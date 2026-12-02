@@ -50,8 +50,54 @@ const permissionBits = 0o777;
 
 const prWritingRulesPath = new URL('../skills/pr/templates/writing.md', import.meta.url);
 
+// Matches T3 Code's lenient settings parser: it drops comments and trailing commas, and leaves a
+// comma right after an opener for JSON.parse to reject.
+const parseLenientJson = (text: string): unknown => {
+  const withoutComments = text.replace(
+    /("(?:[^"\\]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
+    (match, stringLiteral: string | undefined) => (stringLiteral === undefined ? ' ' : match),
+  );
+
+  const withoutTrailingCommas = withoutComments.replace(
+    /("(?:[^"\\]|\\.)*")|([[{]\s*,)|,(\s*[}\]])/g,
+    (
+      match,
+      stringLiteral: string | undefined,
+      leadingComma: string | undefined,
+      bracket: string | undefined,
+    ) => (stringLiteral !== undefined || leadingComma !== undefined ? match : (bracket ?? '')),
+  );
+
+  return JSON.parse(withoutTrailingCommas);
+};
+
+const readSettings = (settingsPath: string): unknown => {
+  let text: string;
+
+  try {
+    text = readFileSync(settingsPath, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      throw new Error(
+        `${settingsPath} does not exist. Start T3 Code once so it creates the file, or pass its home folder.`,
+        { cause: error },
+      );
+    }
+
+    const reason = error instanceof Error ? error.message : String(error);
+
+    throw new Error(`${settingsPath} cannot be read: ${reason}`, { cause: error });
+  }
+
+  try {
+    return parseLenientJson(text);
+  } catch (error) {
+    throw new Error(`${settingsPath} does not hold valid JSON`, { cause: error });
+  }
+};
+
 export const syncT3WritingStyle = (settingsPath: string): void => {
-  const settings: unknown = JSON.parse(readFileSync(settingsPath, 'utf8'));
+  const settings = readSettings(settingsPath);
 
   if (!isRecord(settings)) {
     throw new Error(`${settingsPath} does not hold a JSON object`);

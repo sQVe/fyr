@@ -2,6 +2,7 @@ import {
   chmodSync,
   lstatSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   statSync,
   symlinkSync,
@@ -117,6 +118,68 @@ describe('syncT3WritingStyle', () => {
 
     expect(() => {
       syncT3WritingStyle(settingsPath);
-    }).toThrow('does not hold a JSON object');
+    }).toThrow(`${settingsPath} does not hold a JSON object`);
+
+    expect(readFileSync(settingsPath, 'utf8')).toBe('[]\n');
+  });
+
+  test('reads comments and trailing commas like T3 Code does', () => {
+    const settingsPath = join(mkdtempSync(join(tmpdir(), 'fyr-t3-')), 'settings.json');
+
+    writeFileSync(
+      settingsPath,
+      '{\n  // merge\n  "pullRequestMergeMethod": "squash", /* a // b */\n  "url": "https://t3.dev/*x*/",\n}\n',
+    );
+
+    syncT3WritingStyle(settingsPath);
+
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toMatchObject({
+      pullRequestMergeMethod: 'squash',
+      url: 'https://t3.dev/*x*/',
+      sourceControlWritingStyle: { mode: 'custom' },
+    });
+  });
+
+  test('names the settings file when it holds invalid JSON', () => {
+    const settingsPath = join(mkdtempSync(join(tmpdir(), 'fyr-t3-')), 'settings.json');
+    writeFileSync(settingsPath, '{ "a": }\n');
+
+    expect(() => {
+      syncT3WritingStyle(settingsPath);
+    }).toThrow(`${settingsPath} does not hold valid JSON`);
+
+    expect(readFileSync(settingsPath, 'utf8')).toBe('{ "a": }\n');
+  });
+
+  test('names the settings file when it is missing', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'fyr-t3-'));
+    const settingsPath = join(directory, 'settings.json');
+
+    expect(() => {
+      syncT3WritingStyle(settingsPath);
+    }).toThrow(`${settingsPath} does not exist. Start T3 Code once so it creates the file`);
+
+    expect(readdirSync(directory)).toEqual([]);
+  });
+
+  test('gives the reason when the settings file exists but cannot be read', () => {
+    const settingsPath = mkdtempSync(join(tmpdir(), 'fyr-t3-'));
+
+    expect(() => {
+      syncT3WritingStyle(settingsPath);
+    }).toThrow(`${settingsPath} cannot be read: EISDIR`);
+
+    expect(readdirSync(settingsPath)).toEqual([]);
+  });
+
+  test('rejects a comma right after an opening bracket like T3 Code does', () => {
+    const settingsPath = join(mkdtempSync(join(tmpdir(), 'fyr-t3-')), 'settings.json');
+    writeFileSync(settingsPath, '{ "items": [,] }\n');
+
+    expect(() => {
+      syncT3WritingStyle(settingsPath);
+    }).toThrow(`${settingsPath} does not hold valid JSON`);
+
+    expect(readFileSync(settingsPath, 'utf8')).toBe('{ "items": [,] }\n');
   });
 });
