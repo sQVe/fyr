@@ -1,0 +1,83 @@
+# ADR 0004: Ask the owner in the thread
+
+**Date**: 2026-12-02\
+**Status**: Accepted
+
+## Context
+
+Agents need the owner for two kinds of answer. A choice is a decision between options, such as a
+design direction. An approval is consent to a write that others see or that is hard to undo, such as
+publishing a PR or creating Linear tickets.
+
+Tau asked both in a dialog that locked the agent's terminal pane until the owner came to it, and
+dialogs often waited for hours. The owner now runs agents in T3 Code, which shows every thread that
+waits for an answer, and a waiting thread blocks no other thread. A second place for questions would
+split the owner's attention without unblocking anything.
+
+## Decision
+
+Agents ask the owner in the thread where the work runs, never in a separate inbox.
+
+### Choices
+
+A choice ends the agent's turn with the options, its recommendation and what each option changes.
+The agent does not hold a question prompt open for a choice, so the thread waits without blocking
+and the owner answers when they reach it. A delegate never asks the owner. It reports the choice to
+the agent that started it.
+
+### Approvals
+
+An approval uses the harness's own question prompt, and the agent waits for the answer. It is tied
+to the exact preview the owner saw, so a write that changes after the preview needs a new approval.
+A repository can opt in to publishing PRs as ready, which removes that one approval there.
+
+When a PR uploads screenshots or recordings, their links exist only after the upload. The owner
+approves the text, the exact files and where each one goes. PR read-back then checks that the
+published PR matches.
+
+### Approval up front
+
+After the trial slice shows that stale evidence gets caught, fyr offers an up-front grant in two
+stages:
+
+- **Stage one** approves publishing the task's PRs.
+- **Stage two** also approves merging, only in repositories the owner opts in, and only through the
+  host's auto-merge, so the repository's rules decide when the merge happens. Offer it only where
+  those rules are strong.
+
+The owner grants it in the chat, in their own words, at the start of a task. fyr records the words
+and the scope. A grant never comes from a brief, delegates never inherit it, and it never covers
+Linear writes. It applies only while PR read-back shows a passing check on the head, fresh review
+coverage and nothing unverified. Any miss falls back to asking.
+
+## Consequences
+
+### Positive
+
+- The owner answers everything in one place, next to the work it concerns.
+- What the owner approved is visible next to the write that follows.
+
+### Negative
+
+- An approval stops the agent until the owner answers in that thread.
+- An agent stops at a choice even when it has other work it could do meanwhile.
+- Questions from agents outside T3 land in whatever terminal runs them, with no shared view.
+
+## Alternatives considered
+
+### Choices in the Plannotator Inbox
+
+Send choices to the Plannotator Inbox, where the agent keeps working and the answer wakes it.
+Deferred because T3 already shows every waiting thread, and two places to answer cost more than the
+work an agent saves by not stopping. Revisit if agents often run outside T3.
+
+### A blanket up-front grant
+
+Approve publishing, merging and force-pushing for a whole task up front, as tstack's full send does.
+Rejected because it overrides the repository's own rules and leaves the merge to an agent's
+judgement.
+
+### No approvals
+
+Let agents publish and write tickets on their own. Rejected because these writes are seen by others
+and are hard to undo. Repositories that want this can still opt in to publishing as ready.

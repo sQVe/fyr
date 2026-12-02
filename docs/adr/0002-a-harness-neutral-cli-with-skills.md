@@ -10,7 +10,7 @@ fyr replaces Tau, a set of Pi extensions that ran a lead, an architect and worke
 panes. Most of Tau's code ran that orchestration: worker launch, handover, deadlines, dialogs and
 pane management. That part also drew the owner's sharpest complaints. The owner now runs agents in
 T3 Code, which provides threads, worktrees, delegation across Claude, Codex and Pi, and PR tools.
-Questions and handovers go to the Plannotator Inbox and Board.
+Agents ask the owner their questions in the thread where the work runs.
 
 fyr must work under every harness the owner uses: Claude Code, Codex and Pi today, and possibly Rex
 later, which offers none of T3's orchestration. A study of Tau's 90-day history showed that its

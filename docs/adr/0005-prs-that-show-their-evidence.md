@@ -3,7 +3,7 @@
 **Date**: 2026-12-02\
 **Status**: Accepted\
 **Related**: [ADR 0003 (Guide agents, and check their claims)](./0003-guide-agents-and-check-their-claims.md),
-[ADR 0004 (Approvals in the chat, choices in the Inbox)](./0004-approvals-in-the-chat-choices-in-the-inbox.md)
+[ADR 0004 (Ask the owner in the thread)](./0004-ask-the-owner-in-the-thread.md)
 
 ## Context
 
