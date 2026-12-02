@@ -7,7 +7,9 @@
   "mutate": ["src/**/*.ts", "!src/**/*.test.ts"],
   "checkers": [],
   "plugins": ["@stryker-mutator/vitest-runner"],
+  "concurrency": "50%",
   "tempDirName": ".stryker/tmp",
+  "incremental": true,
   "incrementalFile": ".stryker/incremental.json",
   "ignorePatterns": [".stryker", "docs"],
   "tsconfigFile": "stryker-no-tsconfig.json"
