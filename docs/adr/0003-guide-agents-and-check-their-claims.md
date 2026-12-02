@@ -18,8 +18,8 @@ unnoticed.
 
 ## Decision
 
-fyr guides agents with skills and rules, and the agent that receives work checks the claims made
-about it against saved evidence.
+fyr guides agents with skills and a few always-on rules, as ADR 0002 describes, and the agent that
+receives work checks the claims made about it against saved evidence.
 
 ### Guidance
 

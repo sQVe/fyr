@@ -48,9 +48,21 @@ skill and brief text that a different harness can replace.
 
 ### Packaging
 
-Skills use the `SKILL.md` format that Claude Code, Codex and Pi all load. Rules that every harness
-must follow go in `AGENTS.md` links. Harness-only features, such as Claude Code path-scoped rules,
-are extras on top of that base, never the only path.
+Skills use the `SKILL.md` format that Claude Code, Codex and Pi all load. Harness-only features,
+such as Claude Code path-scoped rules, are extras on top of that base, never the only path.
+
+### Rules
+
+A rule is text the agent always has loaded, so it costs context in every session. Codex and Pi
+cannot load a rule for some paths or tasks only. Anything that applies only to some tasks is a
+skill, and rules stay few and short.
+
+Rules for one repository go in its `AGENTS.md` or files it links to, which every harness reads.
+fyr's global rules have one source in the package, and each harness package installs them into that
+harness's global location, such as `~/.codex/AGENTS.md`. A rule kept only in one harness's own
+folder never reaches the others.
+
+### Skills
 
 There is one tree of skills for every harness. Skill bodies name actions and `fyr` commands, never a
 harness's tool names. A short map per harness turns actions into its tools, and the routing text for
