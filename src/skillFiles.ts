@@ -29,6 +29,11 @@ const distinctiveToolNames = [
 
 // Names that are also plain words, so only a code span counts as a tool name.
 const genericToolNames = [
+  'read',
+  'write',
+  'edit',
+  'bash',
+  'shell',
   'Read',
   'Write',
   'Edit',

@@ -32,17 +32,17 @@ Code holds only what text cannot guarantee:
 - PR read-back;
 - resumable Linear slice writes.
 
-Everything else is a skill, a rule, or a short brief per role. The brief names the role's model tier
+Everything else is a skill, a rule, or a short brief per role. The brief names the role's model size
 and effort, tools, skills and required evidence. Every brief starts by pointing to one shared file
 of worker rules.
 
-### Model tiers
+### Model sizes
 
-A brief names a tier, such as `cheap`, `strong` or `strongest`, never a model. The orchestrator's
-routing rule maps each tier to models, so a model change touches one file. A harness routes a whole
-skill or brief to a model, not a paragraph inside one, so a skill does one job that one tier can do
-reliably. A cheap job and a judgment-heavy job go in separate skills or briefs. A brief for the
-cheap tier asks for a closed answer, such as `keep` or `delete` for each item.
+A brief names a size, `S`, `M` or `L`, never a model. The orchestrator's routing rule maps each size
+to models, so a model change touches one file. A harness routes a whole skill or brief to a model,
+not a paragraph inside one, so a skill does one job that one size can do reliably. A cheap job and a
+judgment-heavy job go in separate skills or briefs. A brief for size `S` asks for a closed answer,
+such as `keep` or `delete` for each item.
 
 The CLI is how agents reach that code, because every harness can run a command and Pi has no
 built-in MCP. A read-only `fyr mcp` may come later over the same functions, for status lookups only.

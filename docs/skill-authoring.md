@@ -29,15 +29,15 @@ Every harness loads the same skill text.
   changes after the approval needs a new approval.
 - Name the full check as the repository's check command from `AGENTS.md`, not a script name.
 
-## One job, one model tier
+## One job, one model size
 
 A harness can route a whole skill or brief to a model, but not a paragraph inside one.
 
-- Give a skill one job that one model tier can do reliably. Split a cheap mechanical job from a
+- Give a skill one job that one model size can do reliably. Split a cheap mechanical job from a
   judgment-heavy one.
-- When a step hands work to a helper agent, link a brief that names its tier and effort, such as
-  `tier: cheap, effort: low`. Never name a model.
-- A brief for the cheap tier asks for a closed answer, such as `keep` or `delete` for each item.
+- When a step hands work to a helper agent, link a brief that names its size and effort, such as
+  `size: S, effort: low`. Never name a model.
+- A brief for size `S` asks for a closed answer, such as `keep` or `delete` for each item.
 
 ## Keep scripts out
 
