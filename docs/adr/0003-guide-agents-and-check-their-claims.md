@@ -36,8 +36,10 @@ workflow packages found that a nudge is what made agents run their reviews.
 - **The full check:** each run is saved as a record of the exact tree and command. `fyr check`
   reuses a passing record when nothing has changed, and a newer failure beats an older pass. The
   receiving agent asks fyr what passed on the tree it got back, instead of trusting the message.
-- **Tests:** fyr runs the branch's new and changed tests against the source at the merge base. A
-  test that passes there does not test the change, and fyr reports it. A test that fails there only
+- **Tests:** fyr runs the branch's new and changed tests against the source at the merge base. fyr
+  reports a test that passes there as one that cannot tell the two trees apart. That is a gap for a
+  change in behavior, and the expected result for a refactor's characterization or equivalence test,
+  so the report states the fact and the receiving agent judges it. A test that fails there only
   because the code it imports does not exist yet counts as a test of new code. fyr checks the tests
   that resulted, not whether the agent saw them fail first, so it needs nothing from the agent.
 - **Reviews:** a review records the tree it saw. fyr tells whether that review still matches the
