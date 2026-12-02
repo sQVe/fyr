@@ -59,21 +59,30 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Body: use the repository's PR template when it has one. Otherwise use the
      [body template](templates/body.md). Describe the change as it stands, never the work that led
      to it. Leave out dead ends and attempts that were dropped.
-   - Aim for 100 to 200 words. Proof names the commit, the command or scenario, and what was
-     observed.
+   - Aim for 100 to 200 words, not counting artifacts. Proof is a list: each item names the command
+     or scenario and what was observed on the head commit.
    - Tickets: `Fixes <id>` for the ticket the PR completes, `References <id>` for the rest.
-   - Screenshots or recordings: list each file and where it goes in the body. Their links exist only
-     after the upload, so step 8 checks them.
+   - Artifacts: when a reviewer can see the change, show it, captured from the head commit.
+     - A screen change: before and after screenshots.
+     - An interaction: one short, silent recording of a scripted run that checks each step.
+     - A command, report or generated file: its output, trimmed to what shows the change, in a
+       collapsed `<details>` block. Link a long log from the CI run instead.
+     - Save images and videos in a scratch folder, never in the branch. Put each in the body as
+       `![<what it shows>](<local path>)`.
 
 7. Preview and ask for approval. Show the title, the full body, the base and head branches, the
-   draft status, the commits to push and the push command. For an open PR, show what changes. Offer
-   to publish as ready, publish as draft, or change something, and mark the status from step 5.
+   draft status, the commits to push, the push command and each artifact file. For an open PR, show
+   what changes. Offer to publish as ready, publish as draft, or change something, and mark the
+   status from step 5.
 
 8. Publish exactly what was approved.
    - First compare the head, the working tree and the open PR with the preview. If anything changed,
      preview again.
    - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, or
      update it with `gh pr edit`. Write the body to a file in a scratch folder first.
+   - Pass `--attach <path>` for each image or video. `gh` uploads it and rewrites the body's local
+     path to the uploaded file. It needs `gh` 2.99 or later and push access.
 
 9. Read the PR back with `gh pr view` and compare its title, body, base, head commit and draft
-   status with what was approved. Report each difference and the PR URL.
+   status with what was approved. Check that no local artifact path is left in the body. Report each
+   difference and the PR URL.

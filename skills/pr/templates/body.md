@@ -8,7 +8,20 @@ except "Not verified" when something is.
 
 <Where to start reading, when the diff is large.>
 
-**Proof** on `<head commit>`: <the command, test or demo, and what it showed.>
+**Proof** on `<head commit>`:
+
+- <A command, test or scenario, and what it showed.>
+
+**Artifacts:**
+
+![<What the screenshot shows>](<local path to the image>)
+
+<details>
+<summary><The command whose output this is></summary>
+
+<The output, trimmed to the part that shows the change.>
+
+</details>
 
 Fixes <ticket>
 
