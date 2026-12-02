@@ -1,0 +1,20 @@
+{
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "stryker.vitest.config.ts",
+    "related": true
+  },
+  "coverageAnalysis": "perTest",
+  "mutate": ["src/**/*.ts", "!src/**/*.test.ts"],
+  "checkers": [],
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "concurrency": "25%",
+  "timeoutMS": 20000,
+  "timeoutFactor": 4,
+  "dryRunTimeoutMinutes": 20,
+  "fileLogLevel": "off",
+  "tempDirName": ".stryker/tmp",
+  "cleanTempDir": true,
+  "ignorePatterns": [".stryker", "docs"],
+  "tsconfigFile": "stryker-no-tsconfig.json"
+}
