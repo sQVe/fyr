@@ -134,16 +134,33 @@ const parseWorktreeList = (worktreeList: string): Worktree[] =>
       lockingProcess: fields.map((field) => lockingProcessPattern.exec(field)?.[1]).find(Boolean),
     }));
 
-const abandonedCopyDirectories = (worktree: Worktree, repositoryDirectory: string): string[] => {
-  const { directory, lockingProcess } = worktree;
+const isCopyOfRepository = (
+  worktree: Worktree,
+  repositoryDirectory: string,
+): worktree is Worktree & { directory: string } =>
+  worktree.directory !== undefined && path.dirname(worktree.directory) === repositoryDirectory;
 
-  if (directory === undefined || path.dirname(directory) !== repositoryDirectory) {
-    return [];
+const isAbandonedCopy = (
+  worktree: Worktree,
+  repositoryDirectory: string,
+): worktree is Worktree & { directory: string } =>
+  isCopyOfRepository(worktree, repositoryDirectory) &&
+  worktree.lockingProcess !== undefined &&
+  processHasExited(Number(worktree.lockingProcess));
+
+const listWorktrees = async (cwd: string): Promise<Worktree[]> =>
+  parseWorktreeList(await runGit(['worktree', 'list', '--porcelain', '-z'], { cwd }));
+
+const removeAbandonedCopy = async (cwd: string, directory: string): Promise<void> => {
+  try {
+    await removeWorktree(cwd, directory);
+  } catch (error) {
+    const worktrees = await listWorktrees(cwd);
+
+    if (worktrees.some((worktree) => worktree.directory === directory)) {
+      throw error;
+    }
   }
-
-  return lockingProcess !== undefined && processHasExited(Number(lockingProcess))
-    ? [directory]
-    : [];
 };
 
 export const removeAbandonedCopies = async (
@@ -152,13 +169,13 @@ export const removeAbandonedCopies = async (
   const { cwd } = options;
   const cacheHome = resolveCacheHome(options.cacheHome);
   const repositoryDirectory = await repositoryCacheDirectory(cwd, cacheHome);
-  const worktreeList = await runGit(['worktree', 'list', '--porcelain', '-z'], { cwd });
+  const worktrees = await listWorktrees(cwd);
 
-  const directories = parseWorktreeList(worktreeList).flatMap((worktree) =>
-    abandonedCopyDirectories(worktree, repositoryDirectory),
-  );
+  const directories = worktrees
+    .filter((worktree) => isAbandonedCopy(worktree, repositoryDirectory))
+    .map((worktree) => worktree.directory);
 
-  const removals = directories.map((directory) => removeWorktree(cwd, directory));
+  const removals = directories.map((directory) => removeAbandonedCopy(cwd, directory));
   const results = await Promise.allSettled(removals);
 
   const failures = results.flatMap((result): unknown[] =>

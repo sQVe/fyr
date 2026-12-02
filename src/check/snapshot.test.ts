@@ -116,6 +116,18 @@ describe('snapshotStagedTree', () => {
     expect(await git(['show', `${tree}:tracked.txt`])).toBe('committed');
   });
 
+  test('reads the index that GIT_INDEX_FILE names when its name ends in a space', async () => {
+    const hookIndex = path.join(repository, '.git', 'hook-index ');
+    const hookEnvironment = { PATH: process.env['PATH'], GIT_INDEX_FILE: hookIndex };
+    await runGit(['read-tree', 'HEAD'], { cwd: repository, environment: hookEnvironment });
+    writeFile('staged.txt', 'staged\n');
+    await runGit(['add', 'staged.txt'], { cwd: repository, environment: hookEnvironment });
+
+    const tree = await snapshotStagedTree(repository, hookEnvironment);
+
+    expect(await listTree(tree)).toBe('.gitignore\nstaged.txt\ntracked.txt');
+  });
+
   test('leaves the index that GIT_INDEX_FILE names unchanged', async () => {
     const hookIndex = path.join(repository, '.git', 'hook-index');
     const hookEnvironment = { PATH: process.env['PATH'], GIT_INDEX_FILE: hookIndex };

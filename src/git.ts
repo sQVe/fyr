@@ -33,7 +33,7 @@ export const runGit = (gitArguments: string[], options: GitOptions): Promise<str
           return;
         }
 
-        resolve(stdout.trim());
+        resolve(stdout.replace(/\n$/u, ''));
       },
     );
   });

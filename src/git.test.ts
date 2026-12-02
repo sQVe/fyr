@@ -86,6 +86,12 @@ describe('runGit', () => {
     expect(branch).toBe('main');
   });
 
+  test('keeps leading and trailing spaces in stdout', async () => {
+    const indexPath = await runGit(['rev-parse', '--git-path', ' index '], { cwd: repository });
+
+    expect(indexPath).toBe('.git/ index ');
+  });
+
   test('keeps variables that do not start with GIT_', async () => {
     const home = mkdtempSync(path.join(tmpdir(), 'fyr-home-'));
     writeFileSync(path.join(home, '.gitconfig'), '[fyr]\n\tmarker = kept\n');

@@ -14,9 +14,31 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 
+import type { GitOptions } from '../git.ts';
 import { runGit } from '../git.ts';
 import { createCopy, defaultCacheHome, removeAbandonedCopies } from './copy.ts';
 import { snapshotWorkingTree } from './snapshot.ts';
+
+const gitHooks = vi.hoisted(() => ({
+  beforeWorktreeRemove: undefined as ((directory: string) => Promise<void>) | undefined,
+}));
+
+vi.mock(import('../git.ts'), async (importOriginal) => {
+  const original = await importOriginal();
+
+  const runGitWithHooks = async (gitArguments: string[], options: GitOptions): Promise<string> => {
+    const [command, subcommand] = gitArguments;
+    const directory = gitArguments.at(-1);
+
+    if (command === 'worktree' && subcommand === 'remove' && directory !== undefined) {
+      await gitHooks.beforeWorktreeRemove?.(directory);
+    }
+
+    return original.runGit(gitArguments, options);
+  };
+
+  return { ...original, runGit: runGitWithHooks };
+});
 
 let repository: string;
 let cacheHome: string;
@@ -51,6 +73,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  gitHooks.beforeWorktreeRemove = undefined;
   vi.unstubAllEnvs();
   rmSync(repository, { recursive: true, force: true });
   rmSync(cacheHome, { recursive: true, force: true });
@@ -384,6 +407,22 @@ describe('removeAbandonedCopies', () => {
     await expect(cleanup).rejects.toThrow(stuck.directory);
     expect(existsSync(removable.directory)).toBe(false);
     expect(await listWorktrees()).not.toContain(removable.directory);
+  });
+
+  test('succeeds when another run removes an abandoned copy first', async () => {
+    const tree = await snapshotWorkingTree(repository);
+    const copy = await createCopy({ cwd: repository, tree, cacheHome });
+    await relock(copy.directory, `fyr ${exitedProcessIdentifier()}`);
+
+    gitHooks.beforeWorktreeRemove = async (directory) => {
+      gitHooks.beforeWorktreeRemove = undefined;
+      await git(['worktree', 'remove', '--force', '--force', directory]);
+    };
+
+    const cleanup = removeAbandonedCopies({ cwd: repository, cacheHome });
+
+    await expect(cleanup).resolves.toBeUndefined();
+    expect(await listWorktrees()).not.toContain(copy.directory);
   });
 
   test('reports each copy it could not remove on its own line', async () => {
