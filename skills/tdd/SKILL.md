@@ -36,19 +36,23 @@ name, which its development guide or `AGENTS.md` gives.
    and run it again.
 
 3. Write the smallest change that makes the test pass. Run the same test again until it passes,
-   without widening or narrowing the selection.
+   without widening or narrowing the selection. Confirm the summary shows that test ran and passed.
 
 4. Refactor the code and the test while it stays green. Format the changed files.
 
 5. Repeat from step 1 for the next behavior.
 
-6. When the behaviors are done, run every test file the change touches, plus the test files of the
-   modules that import the changed code. Leave the full check to the commit or the PR.
+6. When the behaviors are done, run the affected tests. These are the test files of the modules you
+   changed. They also include the test files of every module that imports a changed module.
 
 7. If the repository has a mutation command, run it on the changed files. For each surviving mutant,
-   add the test that kills it, or simplify the code it points at. If no caller could see the
-   mutant's change, such as wording or layout, leave it and list it. Stop after one round of fixes
-   and list what still survives.
+   add the test that kills it, or simplify the code it points at. A new test counts as red when it
+   kills its mutant. If no caller could see the mutant's change, such as a log line nothing reads,
+   leave it and list it. After one round of fixes, run the affected tests and the mutation command
+   again.
 
-8. Report which tests you added, that you saw each one fail before it passed, and the result of the
-   last run of step 6.
+8. Run the repository's check command from `AGENTS.md`.
+
+9. Report each test you added, the failure you saw and the code it failed against: the stub, the
+   unfixed code or a mutant. Report the last result of the affected tests, the mutation command and
+   the full check, and list the mutants that still survive.

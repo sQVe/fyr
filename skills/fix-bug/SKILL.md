@@ -11,7 +11,8 @@ description:
 ## When to use
 
 Use this skill for a defect, a regression or broken behavior. When the owner names a bug ticket,
-read it first. When the defect cannot be fixed now, file it with the `tickets` skill instead.
+read it first. To record a defect without fixing it, use the `tickets` skill when the owner asks for
+that.
 
 ## Hard rules
 
@@ -22,17 +23,17 @@ read it first. When the defect cannot be fixed now, file it with the `tickets` s
   test an observation that would come out differently if it were false.
 - Undo every change made for a hypothesis the evidence ruled out, so only lines the diagnosis
   supports remain.
-- Stop and ask the owner only when the cause stays uncertain, no reliable reproduction exists, or
-  the fix would change behavior beyond the bug.
+- Stop only when the cause stays uncertain, no reliable reproduction exists, or the fix would change
+  behavior beyond the bug. Report the evidence and the decision you need, to the owner in the
+  thread, or to the agent that started you when you are a delegate.
 
 ## Procedure
 
 1. Reproduce. Find one command that shows the bug the same way on every run. If none exists, name
-   the closest one you found and ask the owner.
+   the closest one you found and stop, as the hard rules say.
 
 2. Diagnose. List hypotheses that the evidence could rule out, most likely first, and test them in
-   that order. Name the root cause with the file and line that show it. Wide reading can go to a
-   helper agent when the harness can start one.
+   that order. Name the root cause with the file and line that show it.
 
 3. Fix test-first with the [tdd skill](../tdd/SKILL.md). Its first test is the regression test,
    which fails for the cause from step 2.
