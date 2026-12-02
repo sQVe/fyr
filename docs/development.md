@@ -46,4 +46,15 @@ pnpm exec vp test run src/skillFiles.test.ts -t "rejects a harness tool name"
 A name that matches no test still exits 0, with every test skipped. Read the summary line to see
 which tests ran.
 
-The repository has no mutation command yet.
+## Run mutation testing
+
+Mutate the lines a branch changes, or whole files:
+
+```sh
+pnpm run mutation changed origin/main
+pnpm run mutation audit src/skillFiles.ts
+```
+
+The command prints a JSON report with each surviving mutant. `stryker.config.json` points
+`tsconfigFile` at a file that does not exist, because Stryker cannot rewrite a tsconfig with
+TypeScript 7.

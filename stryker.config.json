@@ -1,0 +1,13 @@
+{
+  "testRunner": "vitest",
+  "vitest": {
+    "related": true
+  },
+  "mutate": ["src/**/*.ts", "!src/**/*.test.ts"],
+  "checkers": [],
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "tempDirName": ".stryker/tmp",
+  "incrementalFile": ".stryker/incremental.json",
+  "ignorePatterns": [".stryker", "docs"],
+  "tsconfigFile": "stryker-no-tsconfig.json"
+}
