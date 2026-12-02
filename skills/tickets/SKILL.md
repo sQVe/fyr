@@ -52,9 +52,10 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
    the ticket, or offer to update the existing one instead. For a list of several tickets, one
    approval covers the whole list as shown.
 
-5. Make the approved writes in the shown order, one `linear` command each. Write a body to a file in
-   a scratch folder: pass a ticket body with `--description-file` and a comment with `--body-file`.
-   A relation or status change has no body.
+5. Make the approved writes in the shown order, one `linear` command each, with `--no-input` so a
+   missing value fails instead of prompting. Write a body to a file in a scratch folder: pass a
+   ticket body with `--description-file` and a comment with `--body-file`. A relation or status
+   change has no body.
 
 6. If a write fails or its result is lost, stop and report what was written and what was not. Before
    you retry, find out which writes landed. For a create, search for a ticket that matches the
