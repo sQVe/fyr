@@ -71,6 +71,13 @@ fyr's global rules have one source in the package, and each harness package inst
 harness's global location, such as `~/.codex/AGENTS.md`. A rule kept only in one harness's own
 folder never reaches the others.
 
+The global rules live in `rules/`, one file per concern, such as writing and workflow. Where a
+harness loads a folder of rule files, as Claude Code does with `~/.claude/rules`, fyr links each
+file. Where it loads one file, as Codex and Pi do, fyr writes the rules between `<!-- fyr:start -->`
+and `<!-- fyr:end -->` markers and leaves the owner's own text in that file alone. A habit that
+applies to every task, such as how to group commits, is a rule, because agents do not load a skill
+for a step they take in passing.
+
 ### Skills
 
 There is one tree of skills for every harness. Skill bodies name actions and `fyr` commands, never a
