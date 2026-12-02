@@ -54,21 +54,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - A confirmed finding that is not fixed.
    - Acceptance items from step 1 that nothing shows are met.
 
-6. Write the title and the body.
-   - Title: follow the repository's convention, such as `feat: ...` in imperative mood.
-   - Body: use the repository's PR template when it has one. Otherwise use the
-     [body template](templates/body.md). Describe the change as it stands, never the work that led
-     to it. Leave out dead ends and attempts that were dropped.
-   - Aim for 100 to 200 words, not counting artifacts. Proof is a list: each item names the command
-     or scenario and what was observed on the head commit.
-   - Tickets: `Fixes <id>` for the ticket the PR completes, `References <id>` for the rest.
-   - Artifacts: when a reviewer can see the change, show it, captured from the head commit.
-     - A screen change: before and after screenshots.
-     - An interaction: one short, silent recording of a scripted run that checks each step.
-     - A command, report or generated file: its output, trimmed to what shows the change, in a
-       collapsed `<details>` block. Link a long log from the CI run instead.
-     - Save images and videos in a scratch folder, never in the branch. Put each in the body as
-       `![<what it shows>](<local path>)`.
+6. Write the title and the body by the [PR writing rules](templates/writing.md). Save images and
+   videos in a scratch folder, never in the branch. Put each in the body as
+   `![<what it shows>](<local path>)`.
 
 7. Preview and ask for approval. Show the title, the full body, the base and head branches, the
    draft status, the commits to push, the push command and each artifact file. For an open PR, show
