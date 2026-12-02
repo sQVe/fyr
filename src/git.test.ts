@@ -1,0 +1,99 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import { runGit } from './git.ts';
+
+let repository: string;
+
+beforeEach(() => {
+  repository = mkdtempSync(path.join(tmpdir(), 'fyr-git-'));
+  execFileSync('git', ['init', '--quiet', '--initial-branch=main', repository], { env: {} });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(repository, { recursive: true, force: true });
+});
+
+describe('runGit', () => {
+  test('ignores inherited GIT_DIR and GIT_INDEX_FILE', async () => {
+    writeFileSync(path.join(repository, 'file.txt'), 'content\n');
+    vi.stubEnv('GIT_DIR', path.join(repository, 'missing-git-dir'));
+    vi.stubEnv('GIT_INDEX_FILE', path.join(repository, 'missing-index'));
+
+    await runGit(['add', 'file.txt'], { cwd: repository });
+
+    const staged = execFileSync('git', ['diff', '--cached', '--name-only'], {
+      cwd: repository,
+      env: { PATH: process.env['PATH'] },
+      encoding: 'utf8',
+    });
+
+    expect(staged).toBe('file.txt\n');
+  });
+
+  test('throws with the git arguments and stderr when git fails', async () => {
+    await expect(
+      runGit(['rev-parse', '--verify', 'refs/heads/missing'], { cwd: repository }),
+    ).rejects.toThrow(
+      new Error(
+        'git rev-parse --verify refs/heads/missing failed: fatal: Needed a single revision',
+      ),
+    );
+  });
+
+  test('refuses to run without an absolute working directory', async () => {
+    const options = JSON.parse('{}') as { cwd: string };
+
+    await expect(runGit(['rev-parse', '--git-dir'], options)).rejects.toThrow(
+      new Error('git rev-parse --git-dir needs an absolute working directory'),
+    );
+
+    await expect(runGit(['rev-parse', '--git-dir'], { cwd: '.' })).rejects.toThrow(
+      new Error('git rev-parse --git-dir needs an absolute working directory'),
+    );
+  });
+
+  test('keeps GIT_ variables from an environment the caller passes', async () => {
+    writeFileSync(path.join(repository, 'file.txt'), 'content\n');
+    const otherIndex = path.join(repository, 'other-index');
+
+    await runGit(['add', 'file.txt'], {
+      cwd: repository,
+      environment: { PATH: process.env['PATH'], GIT_INDEX_FILE: otherIndex },
+    });
+
+    const realIndexEntries = await runGit(['ls-files', '--stage'], { cwd: repository });
+
+    const otherIndexEntries = await runGit(['ls-files'], {
+      cwd: repository,
+      environment: { PATH: process.env['PATH'], GIT_INDEX_FILE: otherIndex },
+    });
+
+    expect({ realIndexEntries, otherIndexEntries }).toEqual({
+      realIndexEntries: '',
+      otherIndexEntries: 'file.txt',
+    });
+  });
+
+  test('returns stdout without the trailing newline', async () => {
+    const branch = await runGit(['symbolic-ref', '--short', 'HEAD'], { cwd: repository });
+
+    expect(branch).toBe('main');
+  });
+
+  test('keeps variables that do not start with GIT_', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'fyr-home-'));
+    writeFileSync(path.join(home, '.gitconfig'), '[fyr]\n\tmarker = kept\n');
+    vi.stubEnv('HOME', home);
+
+    const marker = await runGit(['config', '--global', 'fyr.marker'], { cwd: repository });
+
+    rmSync(home, { recursive: true, force: true });
+    expect(marker).toBe('kept');
+  });
+});

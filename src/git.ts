@@ -1,0 +1,40 @@
+import { execFile } from 'node:child_process';
+import path from 'node:path';
+import { env } from 'node:process';
+
+export interface GitOptions {
+  cwd: string;
+  environment?: NodeJS.ProcessEnv;
+}
+
+export const environmentWithoutGitVariables = (): NodeJS.ProcessEnv => {
+  const entries = Object.entries(env).filter(([name]) => !name.startsWith('GIT_'));
+
+  return Object.fromEntries(entries);
+};
+
+export const runGit = (gitArguments: string[], options: GitOptions): Promise<string> => {
+  const environment = options.environment ?? environmentWithoutGitVariables();
+  const command = ['git', ...gitArguments].join(' ');
+
+  if (typeof options.cwd !== 'string' || !path.isAbsolute(options.cwd)) {
+    return Promise.reject(new Error(`${command} needs an absolute working directory`));
+  }
+
+  return new Promise((resolve, reject) => {
+    execFile(
+      'git',
+      gitArguments,
+      { cwd: options.cwd, env: environment },
+      (error, stdout, stderr) => {
+        if (error) {
+          reject(new Error(`${command} failed: ${stderr.trim()}`));
+
+          return;
+        }
+
+        resolve(stdout.trim());
+      },
+    );
+  });
+};

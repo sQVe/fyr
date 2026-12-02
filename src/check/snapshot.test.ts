@@ -1,0 +1,132 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import { runGit } from '../git.ts';
+import { snapshotStagedTree, snapshotWorkingTree } from './snapshot.ts';
+
+let repository: string;
+
+const git = (gitArguments: string[]): Promise<string> => runGit(gitArguments, { cwd: repository });
+
+const writeFile = (name: string, content: string): void => {
+  writeFileSync(path.join(repository, name), content);
+};
+
+const listTree = (tree: string): Promise<string> => git(['ls-tree', '-r', '--name-only', tree]);
+
+beforeEach(async () => {
+  repository = mkdtempSync(path.join(tmpdir(), 'fyr-snapshot-'));
+  await git(['init', '--quiet', '--initial-branch=main']);
+  await git(['config', 'user.name', 'Test']);
+  await git(['config', 'user.email', 'test@example.com']);
+  await git(['config', 'commit.gpgsign', 'false']);
+  await git(['config', 'tag.gpgsign', 'false']);
+  writeFile('.gitignore', 'ignored.txt\n');
+  writeFile('tracked.txt', 'committed\n');
+  await git(['add', '.']);
+  await git(['commit', '--quiet', '--message', 'initial']);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(repository, { recursive: true, force: true });
+});
+
+describe('snapshotWorkingTree', () => {
+  test('includes unstaged edits and untracked files but not ignored files', async () => {
+    writeFile('tracked.txt', 'edited\n');
+    writeFile('untracked.txt', 'new\n');
+    writeFile('ignored.txt', 'ignored\n');
+
+    const tree = await snapshotWorkingTree(repository);
+
+    expect(await listTree(tree)).toBe('.gitignore\ntracked.txt\nuntracked.txt');
+    expect(await git(['show', `${tree}:tracked.txt`])).toBe('edited');
+  });
+
+  test('keeps a tracked file that matches an ignore pattern', async () => {
+    writeFile('ignored.txt', 'tracked anyway\n');
+    await git(['add', '--force', 'ignored.txt']);
+    await git(['commit', '--quiet', '--message', 'track an ignored file']);
+
+    const tree = await snapshotWorkingTree(repository);
+
+    expect(await listTree(tree)).toBe('.gitignore\nignored.txt\ntracked.txt');
+  });
+
+  test('leaves the staged changes and the status of the checkout unchanged', async () => {
+    writeFile('tracked.txt', 'staged\n');
+    await git(['add', 'tracked.txt']);
+    writeFile('tracked.txt', 'unstaged\n');
+    writeFile('untracked.txt', 'new\n');
+    const stagedBefore = await git(['diff', '--cached']);
+    const statusBefore = await git(['status', '--porcelain']);
+
+    await snapshotWorkingTree(repository);
+
+    expect(await git(['diff', '--cached'])).toBe(stagedBefore);
+    expect(await git(['status', '--porcelain'])).toBe(statusBefore);
+  });
+
+  test('returns the same tree for the same content', async () => {
+    writeFile('untracked.txt', 'new\n');
+
+    const first = await snapshotWorkingTree(repository);
+    const second = await snapshotWorkingTree(repository);
+
+    expect(second).toBe(first);
+  });
+
+  test('keeps its content when a file changes after the snapshot', async () => {
+    writeFile('tracked.txt', 'during the run\n');
+    const tree = await snapshotWorkingTree(repository);
+
+    writeFile('tracked.txt', 'after the snapshot\n');
+
+    expect(await git(['show', `${tree}:tracked.txt`])).toBe('during the run');
+  });
+
+  test('removes its temporary index', async () => {
+    const temporaryRoot = mkdtempSync(path.join(tmpdir(), 'fyr-tmp-'));
+    vi.stubEnv('TMPDIR', temporaryRoot);
+
+    await snapshotWorkingTree(repository);
+
+    const leftovers = readdirSync(temporaryRoot);
+    rmSync(temporaryRoot, { recursive: true, force: true });
+    expect(leftovers).toEqual([]);
+  });
+});
+
+describe('snapshotStagedTree', () => {
+  test('returns the tree of the index that GIT_INDEX_FILE names', async () => {
+    const hookIndex = path.join(repository, '.git', 'hook-index');
+    const hookEnvironment = { PATH: process.env['PATH'], GIT_INDEX_FILE: hookIndex };
+    await runGit(['read-tree', 'HEAD'], { cwd: repository, environment: hookEnvironment });
+    writeFile('staged.txt', 'staged\n');
+    await runGit(['add', 'staged.txt'], { cwd: repository, environment: hookEnvironment });
+    writeFile('tracked.txt', 'unstaged\n');
+
+    const tree = await snapshotStagedTree(repository, hookEnvironment);
+
+    expect(await listTree(tree)).toBe('.gitignore\nstaged.txt\ntracked.txt');
+    expect(await git(['show', `${tree}:tracked.txt`])).toBe('committed');
+  });
+
+  test('leaves the index that GIT_INDEX_FILE names unchanged', async () => {
+    const hookIndex = path.join(repository, '.git', 'hook-index');
+    const hookEnvironment = { PATH: process.env['PATH'], GIT_INDEX_FILE: hookIndex };
+    writeFile('staged.txt', 'staged\n');
+    await runGit(['add', '.'], { cwd: repository, environment: hookEnvironment });
+    const indexBefore = readFileSync(hookIndex);
+
+    await snapshotStagedTree(repository, hookEnvironment);
+
+    const indexAfter = readFileSync(hookIndex);
+
+    expect(indexAfter.equals(indexBefore)).toBe(true);
+  });
+});
