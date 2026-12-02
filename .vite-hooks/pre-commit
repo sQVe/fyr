@@ -1,0 +1,15 @@
+# The check must see the commit, not the working tree, or an unstaged fix or an untracked file could
+# hide a broken commit.
+if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+  mise exec -- pnpm run check
+  exit
+fi
+
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+git checkout-index --all --prefix="$snapshot/"
+ln -s "$PWD/node_modules" "$snapshot/node_modules"
+# Without the flag, pnpm reinstalls through the symlink into the real node_modules. Without the
+# repository's git directory, stomme check silently skips its comparison with the target branch.
+GIT_DIR=$(git rev-parse --absolute-git-dir) GIT_WORK_TREE="$snapshot" \
+  mise exec -- sh -c 'cd "$1" && pnpm --config.verify-deps-before-run=false run check' sh "$snapshot"
