@@ -27,9 +27,9 @@ name, which its development guide or `AGENTS.md` gives.
 ## Procedure
 
 1. Write one test for the next behavior, next to the code it tests, importing the production module
-   the normal way. If the module does not exist yet, create it with an empty export, so a missing
-   import is not taken for red. Choose inputs that would also fail the closest wrong implementation,
-   not only an empty one.
+   the normal way. If what the test calls does not exist yet, add a stub with the signature the test
+   uses and a placeholder result, so the test loads, compiles and fails on its assertion. Choose
+   inputs that would also fail the closest wrong implementation, not only the stub.
 
 2. Run only that test, by file and name. Confirm the summary shows exactly that test failing, and
    read the failure message. If it fails for another reason than the missing behavior, fix the test
