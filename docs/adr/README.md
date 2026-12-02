@@ -2,6 +2,15 @@
 
 ## Index
 
+### Design
+
+- [0002: A harness-neutral CLI with skills](./0002-a-harness-neutral-cli-with-skills.md)
+- [0003: Guide agents, and check their claims](./0003-guide-agents-and-check-their-claims.md)
+- [0004: Ask the owner in the thread](./0004-ask-the-owner-in-the-thread.md)
+- [0005: PRs that explain the change](./0005-prs-that-explain-the-change.md)
+
+### Repository
+
 - [0001: Run the full check before each commit](./0001-full-check-before-each-commit.md)
 
 ## Retired
