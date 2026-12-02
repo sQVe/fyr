@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const t3Preamble = `Commit messages: use Conventional Commits. Choose the narrowest accurate type, add a scope only when the diff makes it obvious, and start the description with a lowercase word.
 
 Pull requests: follow the PR writing rules below, with these changes:
-- The rules below replace the rule to use "## Summary" and "## Testing" headings.
+- Use a repository PR template only when one is supplied. Otherwise use the shape in the rules below, not "## Summary" and "## Testing" headings.
 - You cannot run checks or capture media. Take proof only from checks that the thread shows ran on the head commit. Put every other check under "Not verified".
 - Leave out the Artifacts section.
 - Take ticket IDs from the branch name, the commits and the thread.`;
@@ -34,6 +34,7 @@ export const applyT3WritingStyle = (
   return {
     ...settings,
     sourceControlWritingStyle: {
+      ...(isRecord(current) ? current : {}),
       mode: 'custom',
       customInstructions: instructions,
       followChangeRequestTemplates,
@@ -44,6 +45,8 @@ export const applyT3WritingStyle = (
 export const findT3SettingsPath = (t3Home: string = join(homedir(), '.t3')): string => {
   return join(t3Home, 'userdata', 'settings.json');
 };
+
+const permissionBits = 0o777;
 
 const prWritingRulesPath = new URL('../skills/pr/templates/writing.md', import.meta.url);
 
@@ -57,6 +60,15 @@ export const syncT3WritingStyle = (settingsPath: string): void => {
   const instructions = buildT3WritingInstructions(readFileSync(prWritingRulesPath, 'utf8'));
   const updated = applyT3WritingStyle(settings, instructions);
 
-  // Write in place, so a symlinked settings file stays a symlink. T3 Code reloads the file on change.
-  writeFileSync(settingsPath, `${JSON.stringify(updated, null, 2)}\n`);
+  // Replace the real file by a rename, so T3 Code never reads half-written JSON and a symlinked
+  // settings file stays a symlink. A setting T3 saves between the read and the rename is lost, so
+  // run the sync while T3 is idle.
+  const targetPath = realpathSync(settingsPath);
+  const temporaryPath = `${targetPath}.${process.pid}.tmp`;
+
+  writeFileSync(temporaryPath, `${JSON.stringify(updated, null, 2)}\n`, {
+    mode: statSync(targetPath).mode & permissionBits,
+  });
+
+  renameSync(temporaryPath, targetPath);
 };

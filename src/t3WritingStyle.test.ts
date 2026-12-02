@@ -1,4 +1,12 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -32,6 +40,17 @@ describe('applyT3WritingStyle', () => {
         customInstructions: 'Rules.',
         followChangeRequestTemplates: true,
       },
+    });
+  });
+
+  test('keeps writing style fields it does not set', () => {
+    const settings = { sourceControlWritingStyle: { mode: 'repo_conventions', future: 1 } };
+
+    expect(applyT3WritingStyle(settings, 'Rules.')['sourceControlWritingStyle']).toEqual({
+      mode: 'custom',
+      customInstructions: 'Rules.',
+      followChangeRequestTemplates: true,
+      future: 1,
     });
   });
 
@@ -72,6 +91,24 @@ describe('syncT3WritingStyle', () => {
     });
 
     expect(JSON.stringify(settings)).toContain('# PR writing rules');
+  });
+
+  test('replaces the target of a symlink and keeps its permissions', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'fyr-t3-'));
+    const targetPath = join(directory, 'real-settings.json');
+    const settingsPath = join(directory, 'settings.json');
+    writeFileSync(targetPath, '{}\n');
+    chmodSync(targetPath, 0o600);
+    symlinkSync(targetPath, settingsPath);
+
+    syncT3WritingStyle(settingsPath);
+
+    const permissions = statSync(targetPath).mode & 0o777;
+    const isSymbolicLink = lstatSync(settingsPath).isSymbolicLink();
+
+    expect(isSymbolicLink).toBe(true);
+    expect(permissions).toBe(0o600);
+    expect(readFileSync(targetPath, 'utf8')).toContain('# PR writing rules');
   });
 
   test('rejects a settings file that is not a JSON object', () => {
