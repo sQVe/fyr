@@ -47,10 +47,15 @@ workflow packages found that a nudge is what made agents run their reviews.
   clone sees the same records and none are committed. A PR carries a short receipt copied from them,
   but the receipt is never the store, because anyone can edit a PR body.
 - **Check identity:** the tree of the working state, including unstaged and untracked files that git
-  does not ignore, plus the check command. The tree is taken again after the run, and the record
-  counts only when the two match, because delegates can share one checkout.
-- **The check command:** read from the base branch, so a branch cannot weaken its own check. When a
-  branch changes the command, fyr reports it and refuses nothing.
+  does not ignore, plus the check command, the setup command and the merge base with the base
+  branch. A push to the base alone keeps a record valid, and a rebase ends it.
+- **Where the check runs:** on a copy of that tree in a throwaway worktree outside any checkout,
+  with dependencies installed by the setup command. Delegates can share one checkout, and Node would
+  find the live checkout's `node_modules` from a copy inside it.
+- **The check command:** read from the branch, as CI does. Reading it from the base cannot stop a
+  weakened check, because the script, its configs and the tests all come from the branch. Instead
+  fyr reports what the branch changed about its check since the merge base: changed check files,
+  deleted test files, and added lines that skip or silence a check. It refuses nothing.
 - **Reviews after a rebase:** a review whose patch is unchanged, found by `git patch-id`, is
   reported as carried over, not as fresh. The receiver decides whether that is enough.
 - **Lookups:** fyr logs every query about a tree, and PR read-back reports whether anyone asked
@@ -86,6 +91,13 @@ harnesses, and the guards' cost already outweighed what they caught.
 
 Store evidence only in the PR, as gstack does. Rejected because the receiver needs answers before a
 PR exists, and any agent can edit the body.
+
+### Run the base branch's check
+
+Read the check command from the base branch, or copy the base's check files over the branch.
+Rejected because the command still runs the branch's script, configs and tests. Copying the base's
+files breaks branches that change dependencies or configs on purpose, and disagrees with CI, which
+runs the branch's own check.
 
 ### Trust the worker's message
 
