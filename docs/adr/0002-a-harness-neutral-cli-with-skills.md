@@ -44,9 +44,12 @@ not a paragraph inside one, so a skill does one job that one size can do reliabl
 judgment-heavy job go in separate skills or briefs. A brief for size `S` asks for a closed answer,
 such as `keep` or `delete` for each item.
 
-The CLI is how agents reach that code, because every harness can run a command and Pi has no
-built-in MCP. A read-only `fyr mcp` may come later over the same functions, for status lookups only.
-A full check runs for minutes, which suits a shell call better than a tool call.
+The CLI is how agents reach that code, because every harness, helper agent, hook and CI job can run
+a command without setup in each harness, and a skill can name a command exactly. The same holds for
+outside services: skills use their CLIs, such as `linear` and `gh`, rather than MCP servers, so one
+sign-in on the machine serves every harness, and the previewed command is the exact write. A
+read-only `fyr mcp` may come later over the same functions, for status lookups only. A full check
+runs for minutes, which suits a shell call better than a tool call.
 
 ### What fyr does not do
 
@@ -70,6 +73,13 @@ Rules for one repository go in its `AGENTS.md` or files it links to, which every
 fyr's global rules have one source in the package, and each harness package installs them into that
 harness's global location, such as `~/.codex/AGENTS.md`. A rule kept only in one harness's own
 folder never reaches the others.
+
+The global rules live in `rules/`, one file per concern, such as writing and workflow. Where a
+harness loads a folder of rule files, as Claude Code does with `~/.claude/rules`, fyr links each
+file. Where it loads one file, as Codex and Pi do, fyr writes the rules between `<!-- fyr:start -->`
+and `<!-- fyr:end -->` markers and leaves the owner's own text in that file alone. A habit that
+applies to every task, such as how to group commits, is a rule, because agents do not load a skill
+for a step they take in passing.
 
 ### Skills
 
@@ -116,8 +126,9 @@ the pane-based design.
 ### An MCP server only
 
 Expose all of fyr as MCP tools. Rejected because agents decide whether to call a tool, so MCP alone
-cannot carry procedures, and skills already work in every harness. Pi workers also have no built-in
-MCP, while every harness can run the CLI.
+cannot carry procedures, and skills already work in every harness. Every harness now supports MCP,
+but each needs its own registration and sign-in, tool schemas cost context in every session, and
+hooks and CI cannot call it.
 
 ### A Claude Code plugin only
 
