@@ -33,3 +33,17 @@ The check runs these steps in order and stops at the first step that fails:
 6. `stomme check`
 
 Fix style and format problems with `pnpm run style:fix`.
+
+## Run tests
+
+Run one test file, or one test in it by name:
+
+```sh
+pnpm exec vp test run src/skillFiles.test.ts
+pnpm exec vp test run src/skillFiles.test.ts -t "rejects a harness tool name"
+```
+
+A name that matches no test still exits 0, with every test skipped. Read the summary line to see
+which tests ran.
+
+The repository has no mutation command yet.
