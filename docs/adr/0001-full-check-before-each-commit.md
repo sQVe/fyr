@@ -20,6 +20,11 @@ check with the tool versions that `mise.toml` pins, even in a shell that has not
 Vite+ installs the hook dispatcher, as in our other TypeScript projects, and `pnpm install` sets it
 up through the `prepare` script, so a fresh worktree needs no extra step.
 
+The check runs on what the commit will contain. When the working tree has unstaged or untracked
+changes, the hook copies the staged files to a temporary folder that shares the repository's
+`node_modules` and runs the check there, so an unstaged fix or an untracked file cannot hide a
+broken commit.
+
 ## Consequences
 
 ### Positive
