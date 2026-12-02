@@ -24,6 +24,7 @@
     "prepare": "vp config --hooks --no-agent",
     "style:check": "stomme-ts-style",
     "style:fix": "stomme-ts-style --fix",
+    "t3:sync-writing-style": "node src/syncT3WritingStyle.ts",
     "test": "vp test",
     "typecheck": "tsc --noEmit"
   },
