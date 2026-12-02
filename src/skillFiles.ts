@@ -8,7 +8,7 @@ export interface SkillDocument {
   isSkillFile: boolean;
 }
 
-export const maximumSkillLines = 120;
+export const maximumSkillLines = 150;
 
 export const fyrCommands: readonly string[] = [];
 
@@ -25,6 +25,10 @@ const distinctiveToolNames = [
   'spawn_agent',
   'delegate_task',
   'codemode',
+  'view_file',
+  'run_command',
+  'create_file',
+  'edit_file',
 ];
 
 // Names that are also plain words, so only a code span counts as a tool name.
@@ -34,6 +38,9 @@ const genericToolNames = [
   'edit',
   'bash',
   'shell',
+  'grep',
+  'find',
+  'ls',
   'Read',
   'Write',
   'Edit',

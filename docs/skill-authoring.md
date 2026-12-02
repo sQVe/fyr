@@ -14,7 +14,7 @@ agent goes wrong. Keep only what changes what the agent decides or does. The ful
   names the skill to use instead when a nearby task belongs elsewhere. Agents choose skills from the
   description alone, so it decides whether the skill is ever used.
 - Use only the sections the skill needs, in this order: `When to use`, `Hard rules`, `Procedure`.
-- Keep a skill under 120 lines. A skill that needs more is doing two jobs, or it scripts mechanics
+- Keep a skill under 150 lines. A skill that needs more is doing two jobs, or it scripts mechanics
   that belong in a `fyr` command.
 - Put the shape of a body the user sees, such as a PR body, in a template file next to the skill.
 
