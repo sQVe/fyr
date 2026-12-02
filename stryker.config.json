@@ -15,8 +15,6 @@
   "fileLogLevel": "off",
   "tempDirName": ".stryker/tmp",
   "cleanTempDir": true,
-  "incremental": true,
-  "incrementalFile": ".stryker/incremental.json",
   "ignorePatterns": [".stryker", "docs"],
   "tsconfigFile": "stryker-no-tsconfig.json"
 }
