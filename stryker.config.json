@@ -1,6 +1,7 @@
 {
   "testRunner": "vitest",
   "vitest": {
+    "configFile": "stryker.vitest.config.ts",
     "related": true
   },
   "mutate": ["src/**/*.ts", "!src/**/*.test.ts"],
