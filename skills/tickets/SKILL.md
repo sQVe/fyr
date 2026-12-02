@@ -21,17 +21,19 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
   the approval needs a new preview. An approval to publish a PR never covers a Linear write.
 - Change a ticket's status only when the owner asks. Linear moves a ticket to Done when the PR that
   says `Fixes <id>` merges.
-- Never guess a team, project, parent or label. Take each one from the owner's words, the parent
-  ticket, or the repository's `.linear.toml`. If one is still missing, ask.
+- Never guess a team, project, parent or label. For a new ticket, take each one from the owner's
+  words, the parent ticket, or the repository's `.linear.toml`, and ask if one is still missing. For
+  an existing ticket, keep its current values unless the owner asks to change one.
 - Never create a label.
 - In a PR body, write `Fixes <id>` only for the ticket the PR completes, and `References <id>` for
   every other ticket it touches, such as a parent ticket.
 
 ## Procedure
 
-1. Collect the tickets to write. For each, settle its team, project, parent and labels as the hard
-   rules say. A sub-ticket takes its team and project from its parent unless the owner says
-   otherwise.
+1. Collect the writes. Read each existing ticket a write touches with `linear issue view <id>`, so
+   an edit keeps what the owner or others wrote since. For each new ticket, settle its team,
+   project, parent and labels as the hard rules say. A sub-ticket takes its team and project from
+   its parent unless the owner says otherwise.
 
 2. Search for duplicates with `linear issue query --search "<keywords>" --team <team>`, using two or
    three distinct words from the title. For each ticket, note any open ticket that already covers
@@ -42,18 +44,22 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
      starts with `Fix`, followed by the symptom.
    - Body: the [ticket template](templates/ticket.md), or the [bug template](templates/bug.md) for a
      defect. Leave out an optional section with nothing to say.
-   - For an update, read the ticket first with `linear issue view <id>`, so the edit keeps what the
-     owner or others wrote since.
 
 4. Show the preview and ask for approval. Show every write in the order you will make it: the type
    of write, the title, the team, the project, the parent, the labels and the body, plus each
-   relation or status change. Name each duplicate candidate from step 2 and say why you still create
+   relation or status change. Name the identifier of every existing ticket a write changes, and both
+   identifiers of a relation. Name each duplicate candidate from step 2 and say why you still create
    the ticket, or offer to update the existing one instead. For a list of several tickets, one
    approval covers the whole list as shown.
 
-5. Make the approved writes in the shown order, one `linear` command each. Write the body to a file
-   in a scratch folder and pass it with `--description-file`. If a write fails, stop and report what
-   was written and what was not. Before you retry, search for each ticket by title, so a retry never
-   creates a second copy.
+5. Make the approved writes in the shown order, one `linear` command each. Write a body to a file in
+   a scratch folder: pass a ticket body with `--description-file` and a comment with `--body-file`.
+   A relation or status change has no body.
 
-6. Report each ticket with its identifier and URL.
+6. If a write fails or its result is lost, stop and report what was written and what was not. Before
+   you retry, find out which writes landed. For a create, search for a ticket that matches the
+   approved title and body, and reuse its identifier. For any other write, read the ticket back with
+   `linear issue view <id>`. Retry only the writes that did not land. If you cannot tell whether one
+   landed, ask.
+
+7. Report each ticket with its identifier and URL.
