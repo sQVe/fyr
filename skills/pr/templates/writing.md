@@ -1,0 +1,53 @@
+# PR writing rules
+
+These rules shape a PR's title and body. The `pr` skill follows them, and T3 Code's PR writer gets
+them through its custom writing instructions.
+
+## Title
+
+Follow the repository's convention, such as `feat: ...` when its commits use Conventional Commits.
+Use the imperative mood.
+
+## Body
+
+- Use the repository's PR template when it has one. Otherwise use the shape below.
+- Describe the change as it stands, never the work that led to it. Leave out dead ends and attempts
+  that were dropped.
+- Aim for 100 to 200 words, not counting artifacts.
+- Proof is a list. Each item names the command or scenario and what was observed on the head commit.
+  List only checks that ran on the head commit. Put everything else under "Not verified".
+- Tickets: `Fixes <id>` for the ticket the PR completes, `References <id>` for the rest.
+- Artifacts: when a reviewer can see the change, show it, captured from the head commit.
+  - A screen change: before and after screenshots.
+  - An interaction: one short, silent recording of a scripted run that checks each step.
+  - A command, report or generated file: its output, trimmed to what shows the change, in a
+    collapsed `<details>` block. Link a long log from the CI run instead.
+
+## Shape
+
+Leave out a section with nothing to say, except "Not verified" when something is.
+
+```markdown
+<What changes, for whom, and why this is the fix. One short paragraph, no history.>
+
+<Where to start reading, when the diff is large.>
+
+**Proof** on `<head commit>`:
+
+- <A command, test or scenario, and what it showed.>
+
+**Artifacts:**
+
+![<What the screenshot shows>](<local path to the image>)
+
+<details>
+<summary><The command whose output this is></summary>
+
+<The output, trimmed to the part that shows the change.>
+
+</details>
+
+Fixes <ticket>
+
+**Not verified:** <anything that failed, was skipped, or was never tested.>
+```
