@@ -1,0 +1,56 @@
+---
+name: brainstorm
+description:
+  Turn an unclear request into an agreed design through research and short rounds of questions,
+  saving the design after each round. Use it for "let's brainstorm", "help me design this", "I want
+  to build X but I'm not sure how", or "what are the options here". It does not write code, tickets
+  or PRs.
+---
+
+# Brainstorm
+
+## When to use
+
+Use this skill when the owner describes something to build and the approach or the requirements are
+unclear. Skip it when the owner has already agreed on a design.
+
+## Hard rules
+
+- Write only the design file. Write no code, tickets or PRs.
+- Ask the owner only about priorities, preferences and constraints. Find facts yourself: read the
+  code, run the command, check the data.
+- Before you end a turn, save the design with the decisions so far, the findings and the open
+  questions, so a later session can resume from it.
+- A comment on the design is not agreement. Revise the design and ask again.
+
+## Procedure
+
+1. Pick a short slug for the design. Save the design as `fyr/designs/<slug>.md` inside the folder
+   that `git rev-parse --git-common-dir` prints, so every worktree of the clone sees it. If the file
+   exists, read it and resume from its open questions. Do not reopen a rejected approach unless its
+   condition to revisit holds.
+
+2. Research before you ask. Read the code the request touches and the decision records that cover
+   it. Find the module that owns the concept, the helpers and patterns to reuse, and any refactor
+   the change needs first. Look at how other projects solved the same problem when the answer is not
+   obvious. Hand wide reading to a helper agent when the harness can start one.
+
+3. End the turn with a few questions whose prerequisites are settled, and present the findings that
+   led to them. Hold back a question that depends on an open one. Record each answer in the
+   decisions table with its reason.
+
+4. When the requirements are settled, write three to six criteria the design must meet. Trace each
+   to a finding or a decision. A criterion that fits any project, such as "maintainable", means this
+   step was skipped. Grade two or three approaches against the criteria, recommend one and say why,
+   and end the turn.
+
+5. Write the full design in the shape of the [design template](templates/design.md), and end the
+   turn for the owner to review it.
+
+6. For a design that is hard to undo, offer a premortem. When the owner accepts, give the design to
+   a fresh agent, from a different model when the harness offers one. Ask it to assume the design
+   shipped and failed, and to say how. Without a fresh agent, write the premortem yourself and say
+   so. Turn each credible failure into a question or an open risk in the design.
+
+7. When the owner agrees to the design, report where it is saved and the first piece of work it
+   leads to.

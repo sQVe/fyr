@@ -12,11 +12,11 @@ pane management. That part also drew the owner's sharpest complaints. The owner 
 T3 Code, which provides threads, worktrees, delegation across Claude, Codex and Pi, and PR tools.
 Agents ask the owner their questions in the thread where the work runs.
 
-fyr must work under every harness the owner uses: Claude Code, Codex and Pi today, and possibly Rex
-later, which offers none of T3's orchestration. A study of Tau's 90-day history showed that its
-lasting value was in workflow knowledge and in a few checks, not in orchestration. The workflow
-knowledge covers reviews, PRs, tickets and TDD. The checks are the full-check records and review
-coverage.
+fyr must work under every harness the owner uses: Claude Code, Codex and Pi today, Antigravity soon,
+and possibly Rex later, which offers none of T3's orchestration. A study of Tau's 90-day history
+showed that its lasting value was in workflow knowledge and in a few checks, not in orchestration.
+The workflow knowledge covers reviews, PRs, tickets and TDD. The checks are the full-check records
+and review coverage.
 
 ## Decision
 
@@ -32,9 +32,17 @@ Code holds only what text cannot guarantee:
 - PR read-back;
 - resumable Linear slice writes.
 
-Everything else is a skill, a rule, or a short brief per role. The brief names the role's model,
-tools, skills and required evidence. Every brief starts by pointing to one shared file of worker
-rules.
+Everything else is a skill, a rule, or a short brief per role. The brief names the role's model size
+and effort, tools, skills and required evidence. Every brief starts by pointing to one shared file
+of worker rules.
+
+### Model sizes
+
+A brief names a size, `S`, `M` or `L`, never a model. The orchestrator's routing rule maps each size
+to models, so a model change touches one file. A harness routes a whole skill or brief to a model,
+not a paragraph inside one, so a skill does one job that one size can do reliably. A cheap job and a
+judgment-heavy job go in separate skills or briefs. A brief for size `S` asks for a closed answer,
+such as `keep` or `delete` for each item.
 
 The CLI is how agents reach that code, because every harness can run a command and Pi has no
 built-in MCP. A read-only `fyr mcp` may come later over the same functions, for status lookups only.
@@ -48,8 +56,9 @@ skill and brief text that a different harness can replace.
 
 ### Packaging
 
-Skills use the `SKILL.md` format that Claude Code, Codex and Pi all load. Harness-only features,
-such as Claude Code path-scoped rules, are extras on top of that base, never the only path.
+Skills use the `SKILL.md` format that Claude Code, Codex, Pi and Antigravity all load. Harness-only
+features, such as Claude Code path-scoped rules, are extras on top of that base, never the only
+path.
 
 ### Rules
 
