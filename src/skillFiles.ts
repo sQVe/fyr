@@ -1,0 +1,147 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
+export interface SkillDocument {
+  skillName: string;
+  path: string;
+  text: string;
+  isSkillFile: boolean;
+}
+
+export const maximumSkillLines = 120;
+
+export const fyrCommands: readonly string[] = [];
+
+// Names that only ever mean a harness tool, so any mention is a mistake.
+const distinctiveToolNames = [
+  'AskUserQuestion',
+  'TodoWrite',
+  'NotebookEdit',
+  'WebFetch',
+  'WebSearch',
+  'ask_user_question',
+  'apply_patch',
+  'update_plan',
+  'spawn_agent',
+  'delegate_task',
+  'codemode',
+];
+
+// Names that are also plain words, so only a code span counts as a tool name.
+const genericToolNames = [
+  'Read',
+  'Write',
+  'Edit',
+  'Bash',
+  'Grep',
+  'Glob',
+  'Agent',
+  'Task',
+  'Skill',
+];
+
+const findFrontmatterValue = (text: string, key: string): string | undefined => {
+  const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1];
+
+  if (frontmatter === undefined) {
+    return undefined;
+  }
+
+  const line = frontmatter.split('\n').find((candidate) => candidate.startsWith(`${key}:`));
+
+  return line?.slice(key.length + 1).trim();
+};
+
+const findFrontmatterProblems = (document: SkillDocument): string[] => {
+  const problems: string[] = [];
+  const name = findFrontmatterValue(document.text, 'name');
+
+  if (name !== document.skillName) {
+    problems.push(`name must be "${document.skillName}", the directory name`);
+  }
+
+  if (findFrontmatterValue(document.text, 'description') === undefined) {
+    problems.push('description is missing');
+  }
+
+  return problems;
+};
+
+const findToolNameProblems = (text: string): string[] => {
+  const problems: string[] = [];
+
+  for (const toolName of distinctiveToolNames) {
+    if (new RegExp(`\\b${toolName}\\b`).test(text)) {
+      problems.push(`names the harness tool ${toolName}; name the action instead`);
+    }
+  }
+
+  for (const toolName of genericToolNames) {
+    if (text.includes(`\`${toolName}\``)) {
+      problems.push(`names the harness tool ${toolName}; name the action instead`);
+    }
+  }
+
+  return problems;
+};
+
+const findFyrCommandProblems = (text: string): string[] => {
+  const commandNames = [...text.matchAll(/`fyr ([a-z-]+)/g)].map((match) => match[1]);
+
+  return commandNames
+    .filter((commandName) => commandName !== undefined && !fyrCommands.includes(commandName))
+    .map((commandName) => `names the fyr command "${commandName}", which does not exist`);
+};
+
+const findBrokenLinkProblems = (document: SkillDocument): string[] => {
+  const targets = [...document.text.matchAll(/\]\(([^)\s]+)\)/g)].map((match) => match[1] ?? '');
+
+  const localTargets = targets.filter(
+    (target) => !/^[a-z]+:/.test(target) && !target.startsWith('#'),
+  );
+
+  return localTargets
+    .filter((target) => !existsSync(resolve(dirname(document.path), target.split('#')[0] ?? '')))
+    .map((target) => `links to ${target}, which does not exist`);
+};
+
+export const findSkillDocumentProblems = (document: SkillDocument): string[] => {
+  const problems = [
+    ...findToolNameProblems(document.text),
+    ...findFyrCommandProblems(document.text),
+    ...findBrokenLinkProblems(document),
+  ];
+
+  if (!document.isSkillFile) {
+    return problems;
+  }
+
+  const lineCount = document.text.split('\n').length;
+
+  if (lineCount > maximumSkillLines) {
+    problems.push(`has ${lineCount} lines; keep a skill under ${maximumSkillLines}`);
+  }
+
+  return [...findFrontmatterProblems(document), ...problems];
+};
+
+const listMarkdownFiles = (directory: string): string[] => {
+  return readdirSync(directory, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map((entry) => join(entry.parentPath, entry.name));
+};
+
+export const readSkillDocuments = (skillsDirectory: string): SkillDocument[] => {
+  const skillNames = readdirSync(skillsDirectory, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+
+  return skillNames.flatMap((skillName) =>
+    listMarkdownFiles(join(skillsDirectory, skillName)).map((path) => ({
+      skillName,
+      path,
+      text: readFileSync(path, 'utf8'),
+      isSkillFile: path === join(skillsDirectory, skillName, 'SKILL.md'),
+    })),
+  );
+};

@@ -1,0 +1,76 @@
+# Skill authoring
+
+Read this guide before you write or change a skill in `skills/`. Write every skill in the style of
+the [writing rules](../rules/writing.md).
+
+A skill costs context in every session that loads it, and every unclear line is a place where an
+agent goes wrong. Keep only what changes what the agent decides or does. The full check runs
+`src/skillFiles.test.ts`, which enforces the rules a test can check.
+
+## Shape
+
+- Put each skill in `skills/<name>/SKILL.md`, and set `name` to the directory name.
+- Write a description that says what the skill does, lists phrases a user would say to start it, and
+  names the skill to use instead when a nearby task belongs elsewhere. Agents choose skills from the
+  description alone, so it decides whether the skill is ever used.
+- Use only the sections the skill needs, in this order: `When to use`, `Hard rules`, `Procedure`.
+- Keep a skill under 120 lines. A skill that needs more is doing two jobs, or it scripts mechanics
+  that belong in a `fyr` command.
+- Put the shape of a body the user sees, such as a PR body, in a template file next to the skill.
+
+## Stay harness-neutral
+
+Every harness loads the same skill text.
+
+- Name actions, never a harness's tools. Write "read the file", not the name of a read tool.
+- For a choice, end the turn with the options and your recommendation. Do not hold a question prompt
+  open for it.
+- For an approval, ask with the harness's question prompt and show the exact write. A write that
+  changes after the approval needs a new approval.
+- Name the full check as the repository's check command from `AGENTS.md`, not a script name.
+
+## One job, one model tier
+
+A harness can route a whole skill or brief to a model, but not a paragraph inside one.
+
+- Give a skill one job that one model tier can do reliably. Split a cheap mechanical job from a
+  judgment-heavy one.
+- When a step hands work to a helper agent, link a brief that names its tier and effort, such as
+  `tier: cheap, effort: low`. Never name a model.
+- A brief for the cheap tier asks for a closed answer, such as `keep` or `delete` for each item.
+
+## Keep scripts out
+
+Shell in a skill has no tests, and each copy drifts on its own.
+
+- A step may run one command with its arguments, such as one `gh` or `git` call.
+- When a step needs several commands, conditions or retries, it belongs in a tested `fyr` command.
+  Until that command exists, give the agent the goal and the stop conditions, not the script.
+- Do not explain how a command works. Its help text and errors say that.
+
+## State each rule once
+
+- State a rule in the skill where it applies, and link to it from other skills.
+- Never cite an ADR or a ticket. State the rule itself.
+- A rule for all work, not one workflow, goes in `rules/`, not in a skill.
+- Do not repeat the procedure as a checklist.
+
+## Add a rule after a mistake
+
+Skills grow when every mistake becomes a new paragraph. Before you add a rule:
+
+- Name the failure and the future decision the rule changes.
+- Read the skill. If the rule exists, sharpen or move it instead of adding a copy.
+- Prefer removing the wrong path. Next, prefer a `fyr` command or a check that fails with the fix.
+  Keep prose for judgment.
+- Fix a serious first failure at once. Otherwise let a second failure make the case.
+
+## Check a skill before you finish
+
+- Each input the skill accepts, such as a PR number or a branch, supplies every value later steps
+  use.
+- Missing, ambiguous and nothing-to-do cases each end in a step: ask, stop or report.
+- Every write that others see waits for an approval of the exact write, on every path, retries
+  included.
+- Each command, flag and JSON field matches the installed CLI's `--help`.
+- Each paragraph helps the agent decide or act.
