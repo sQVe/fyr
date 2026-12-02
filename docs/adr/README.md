@@ -7,6 +7,7 @@
 - [0002: A harness-neutral CLI with skills](./0002-a-harness-neutral-cli-with-skills.md)
 - [0003: Guide agents, and check their claims](./0003-guide-agents-and-check-their-claims.md)
 - [0004: Approvals in the chat, choices in the Inbox](./0004-approvals-in-the-chat-choices-in-the-inbox.md)
+- [0005: PRs that show their evidence](./0005-prs-that-show-their-evidence.md)
 
 ### Repository
 

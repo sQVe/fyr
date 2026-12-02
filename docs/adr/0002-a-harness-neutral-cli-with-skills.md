@@ -20,8 +20,8 @@ coverage.
 
 ## Decision
 
-fyr is a TypeScript CLI with a `fyr mcp` server over it. Skills and short rules carry the workflow,
-and each harness gets a thin package that installs them.
+fyr is one TypeScript package: a CLI, plus skills, short rules and a short brief per role that carry
+the workflow. Each harness gets a thin package that installs them.
 
 ### What is code
 
@@ -33,7 +33,12 @@ Code holds only what text cannot guarantee:
 - resumable Linear slice writes.
 
 Everything else is a skill, a rule, or a short brief per role. The brief names the role's model,
-tools, skills and required evidence.
+tools, skills and required evidence. Every brief starts by pointing to one shared file of worker
+rules.
+
+The CLI is how agents reach that code, because every harness can run a command and Pi has no
+built-in MCP. A read-only `fyr mcp` may come later over the same functions, for status lookups only.
+A full check runs for minutes, which suits a shell call better than a tool call.
 
 ### What fyr does not do
 
@@ -46,6 +51,15 @@ skill and brief text that a different harness can replace.
 Skills use the `SKILL.md` format that Claude Code, Codex and Pi all load. Rules that every harness
 must follow go in `AGENTS.md` links. Harness-only features, such as Claude Code path-scoped rules,
 are extras on top of that base, never the only path.
+
+There is one tree of skills for every harness. Skill bodies name actions and `fyr` commands, never a
+harness's tool names. A short map per harness turns actions into its tools, and the routing text for
+an orchestrator such as T3 is a separate rule that is swapped whole. The full check fails when a
+skill names a harness tool or a `fyr` command that does not exist, and it holds the skills to a size
+budget.
+
+The Pi package also loads the destructive-command safety package, so Pi workers get the same
+protection as Claude Code and Codex.
 
 ## Consequences
 
@@ -66,6 +80,12 @@ are extras on top of that base, never the only path.
 
 ## Alternatives considered
 
+### A generated copy of the skills per harness
+
+Render one installable tree per harness and fail CI while a copy is stale, as pstack does. Deferred
+because fyr's skill bodies are the same in every harness. Generation is worth its cost once a real
+difference between harnesses appears.
+
 ### Trim Tau in place
 
 Keep Tau and cut its orchestration. Rejected because Tau is built on Pi extension APIs throughout,
@@ -75,7 +95,8 @@ the pane-based design.
 ### An MCP server only
 
 Expose all of fyr as MCP tools. Rejected because agents decide whether to call a tool, so MCP alone
-cannot carry procedures, and skills already work in every harness.
+cannot carry procedures, and skills already work in every harness. Pi workers also have no built-in
+MCP, while every harness can run the CLI.
 
 ### A Claude Code plugin only
 

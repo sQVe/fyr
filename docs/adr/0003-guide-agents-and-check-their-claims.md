@@ -27,6 +27,10 @@ fyr adds no guard that refuses an agent's command or report. Skills say what to 
 to keep. Destructive commands stay blocked by an existing safety package, which fyr installs for
 every harness it packages, Pi included.
 
+Where a harness supports hooks, fyr may add advisory nudges, such as a note that no check record
+exists for the current tree. A nudge never refuses anything. Skills alone get skipped, and other
+workflow packages found that a nudge is what made agents run their reviews.
+
 ### Checks on the receiving side
 
 - **The full check:** each run is saved as a record of the exact tree and command. `fyr check`
@@ -36,6 +40,21 @@ every harness it packages, Pi included.
   code, and whether the reviews together cover the whole PR range.
 - **Publishing:** after a PR is published, fyr reads it back and compares it with what was intended,
   and with the trees the check and review saw.
+
+### Records
+
+- **Where:** in a `fyr` folder inside the repository's shared git directory, so every worktree of a
+  clone sees the same records and none are committed. A PR carries a short receipt copied from them,
+  but the receipt is never the store, because anyone can edit a PR body.
+- **Check identity:** the tree of the working state, including unstaged and untracked files that git
+  does not ignore, plus the check command. The tree is taken again after the run, and the record
+  counts only when the two match, because delegates can share one checkout.
+- **The check command:** read from the base branch, so a branch cannot weaken its own check. When a
+  branch changes the command, fyr reports it and refuses nothing.
+- **Reviews after a rebase:** a review whose patch is unchanged, found by `git patch-id`, is
+  reported as carried over, not as fresh. The receiver decides whether that is enough.
+- **Lookups:** fyr logs every query about a tree, and PR read-back reports whether anyone asked
+  about the published head before publishing. That measures whether receivers check at all.
 
 Workers still finish and report freely, failures included. fyr tells the receiver which claims the
 evidence supports.
@@ -51,8 +70,10 @@ evidence supports.
 ### Negative
 
 - The check happens after the work, so a worker can waste a run before anyone notices.
-- The receiving agent must remember to ask. Skills and role briefs carry that step, but nothing
-  forces it.
+- The receiving agent must remember to ask. Skills, role briefs and nudges carry that step, but
+  nothing forces it. The lookup log shows how often it is skipped.
+- Records catch honest mistakes, not forgery, and files git ignores are outside a check's identity.
+  CI stays the hard gate.
 
 ## Alternatives considered
 
@@ -60,6 +81,11 @@ evidence supports.
 
 Rebuild the commit, report and question guards as hooks. Rejected because hooks exist only in some
 harnesses, and the guards' cost already outweighed what they caught.
+
+### Keep records in the PR body
+
+Store evidence only in the PR, as gstack does. Rejected because the receiver needs answers before a
+PR exists, and any agent can edit the body.
 
 ### Trust the worker's message
 
