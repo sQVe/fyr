@@ -27,10 +27,11 @@ The check runs these steps in order and stops at the first step that fails:
 1. `tsc --noEmit`
 2. `stomme-ts-style`
 3. `vp fmt --check`
-4. `vp test`
-5. `pnpm run --if-present "/^check:layer:/"`: the checks that layers add as `check:layer:<layer>`
+4. `knip`: unused files, exports and dependencies
+5. `vp test`
+6. `pnpm run --if-present "/^check:layer:/"`: the checks that layers add as `check:layer:<layer>`
    scripts
-6. `stomme check`
+7. `stomme check`
 
 Fix style and format problems with `pnpm run style:fix`.
 
@@ -45,6 +46,9 @@ pnpm exec vp test run src/skillFiles.test.ts -t "rejects a harness tool name"
 
 A name that matches no test still exits 0, with every test skipped. Read the summary line to see
 which tests ran.
+
+`pnpm run test:changed` runs the tests that import changed files. `pnpm run test:coverage` writes a
+coverage report to `coverage/`.
 
 ## Run mutation testing
 

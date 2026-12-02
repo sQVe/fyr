@@ -10,6 +10,8 @@
     "@stryker-mutator/util": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "24.13.3",
+    "@vitest/coverage-v8": "5.1.0",
+    "knip": "6.49.0",
     "typescript": "7.0.2",
     "vite-plus": "1.6.0",
     "vitest": "5.1.0"
@@ -24,14 +26,17 @@
     "changeset": "changeset",
     "changeset:check": "changeset status --since=origin/main",
     "changeset:version": "changeset version && vp fmt",
-    "check": "pnpm run typecheck && pnpm run style:check && pnpm run format:check && pnpm run test && pnpm run --if-present \"/^check:layer:/\" && stomme check",
+    "check": "pnpm run typecheck && pnpm run style:check && pnpm run format:check && pnpm run knip && pnpm run test && pnpm run --if-present \"/^check:layer:/\" && stomme check",
     "format": "vp fmt",
     "format:check": "vp fmt --check",
+    "knip": "knip",
     "mutation": "mutation",
     "prepare": "vp config --hooks --no-agent",
     "style:check": "stomme-ts-style",
     "style:fix": "stomme-ts-style --fix",
     "test": "vp test",
+    "test:changed": "vp test --changed",
+    "test:coverage": "vp test --coverage",
     "typecheck": "tsc --noEmit"
   },
   "type": "module"

@@ -10,7 +10,7 @@ export interface SkillDocument {
 
 export const maximumSkillLines = 150;
 
-export const fyrCommands: readonly string[] = [];
+const fyrCommands: ReadonlySet<string> = new Set();
 
 // Names that only ever mean a harness tool, so any mention is a mistake.
 const distinctiveToolNames = [
@@ -101,7 +101,7 @@ const findFyrCommandProblems = (text: string): string[] => {
   const commandNames = [...text.matchAll(/`fyr ([a-z-]+)/g)].map((match) => match[1]);
 
   return commandNames
-    .filter((commandName) => commandName !== undefined && !fyrCommands.includes(commandName))
+    .filter((commandName) => commandName !== undefined && !fyrCommands.has(commandName))
     .map((commandName) => `names the fyr command "${commandName}", which does not exist`);
 };
 
