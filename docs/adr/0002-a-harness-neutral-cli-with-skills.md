@@ -69,10 +69,12 @@ A rule is text the agent always has loaded, so it costs context in every session
 cannot load a rule for some paths or tasks only. Anything that applies only to some tasks is a
 skill, and rules stay few and short.
 
-Rules for one repository go in its `AGENTS.md` or files it links to, which every harness reads.
-fyr's global rules have one source in the package, and each harness package installs them into that
-harness's global location, such as `~/.codex/AGENTS.md`. A rule kept only in one harness's own
-folder never reaches the others.
+Rules for one repository go in the text of its `AGENTS.md`, which every harness loads. Harnesses do
+not follow links in it, so a rule that only a linked file holds reaches an agent only when the agent
+chooses to open that file. Claude Code reads `AGENTS.md` directly, so a repository adds no
+`CLAUDE.md`: Claude Code loads only `CLAUDE.md` when both exist. fyr's global rules have one source
+in the package, and each harness package installs them into that harness's global location, such as
+`~/.codex/AGENTS.md`. A rule kept only in one harness's own folder never reaches the others.
 
 The global rules live in `rules/`, one file per concern, such as writing and workflow. Where a
 harness loads a folder of rule files, as Claude Code does with `~/.claude/rules`, fyr links each
@@ -80,6 +82,23 @@ file. Where it loads one file, as Codex and Pi do, fyr writes the rules between 
 and `<!-- fyr:end -->` markers and leaves the owner's own text in that file alone. A habit that
 applies to every task, such as how to group commits, is a rule, because agents do not load a skill
 for a step they take in passing.
+
+### Coding defaults
+
+The general coding guide and the TypeScript guide are global rules too, in `rules/coding.md` and
+`rules/typescript.md`, so they reach work repositories that do not use stomme. They are the one
+exception to keeping rules short: together they cost about 1,800 tokens in every session. Code is
+written in passing during most tasks, so a skill would not load in time.
+
+- **Source:** `pnpm run rules:sync` renders them from fyr's own `docs/stomme/`, which the stomme pin
+  already records and checks. Relative links point at the pinned stomme release on GitHub, so they
+  resolve in any repository. The full check fails when a committed file differs from a fresh render.
+- **Scope:** the TypeScript guide loads in every session and every harness, without Claude Code's
+  path scoping. It is small, its first line limits it to TypeScript files, and one behavior across
+  harnesses is easier to trust.
+- **Precedence:** a stomme project also carries its guides in its own `AGENTS.md`, so the owner's
+  sessions there load the text twice, possibly from two stomme releases. Each global file says that
+  a repository's own rules, including its stomme block, win over these defaults.
 
 ### Skills
 
@@ -129,6 +148,23 @@ Expose all of fyr as MCP tools. Rejected because agents decide whether to call a
 cannot carry procedures, and skills already work in every harness. Every harness now supports MCP,
 but each needs its own registration and sign-in, tool schemas cost context in every session, and
 hooks and CI cannot call it.
+
+### Coding guides only through links or the repository
+
+Keep the coding guides linked from `AGENTS.md`, or only in each repository's stomme block. Rejected
+because agents rarely open links before they write code, and work repositories without stomme would
+get no coding rules at all.
+
+### A session-start hook that loads the guides
+
+Load the guides at session start, as Tau's Pi extension did. Rejected as the only path because hooks
+differ per harness, and a harness-only feature may only add to a path that works everywhere.
+
+### A separate stomme guides bundle
+
+Commit the output of `stomme guides` and render the global rules from it. Deferred because fyr's own
+`docs/stomme/` already holds both guides under the same pin. A bundle is worth adding once fyr needs
+a guide outside its own selection, such as a global Rust guide.
 
 ### A Claude Code plugin only
 
