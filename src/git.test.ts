@@ -121,6 +121,14 @@ describe('runGit', () => {
     expect(fromInput).toBe(fromFile);
   });
 
+  test('resolves when git exits without reading the input', async () => {
+    const input = 'x'.repeat(16 * 1024 * 1024);
+
+    const version = await runGit(['--version'], { cwd: repository, input });
+
+    expect(version).toMatch(/^git version /u);
+  });
+
   test('keeps leading and trailing spaces in stdout', async () => {
     const indexPath = await runGit(['rev-parse', '--git-path', ' index '], { cwd: repository });
 

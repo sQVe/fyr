@@ -44,6 +44,14 @@ export const runGit = (gitArguments: string[], options: GitOptions): Promise<str
       },
     );
 
-    child.stdin?.end(options.input ?? '');
+    // Git can exit before it reads the input. The callback reports how it exited, so a broken pipe
+    // here carries no news.
+    child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EPIPE') {
+        reject(new Error(`${command} failed: ${error.message}`, { cause: error }));
+      }
+    });
+
+    child.stdin?.end(options.input);
   });
 };
