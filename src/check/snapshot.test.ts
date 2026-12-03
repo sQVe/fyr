@@ -83,6 +83,45 @@ describe('snapshotWorkingTree', () => {
     expect(await git(['show', `${tree}:tracked.txt`])).toBe('bbbb');
   });
 
+  test('includes an edit to a root file marked assume-unchanged when called from a subfolder', async () => {
+    mkdirSync(path.join(repository, 'sub'));
+    writeFile('sub/file.txt', 'sub\n');
+    await git(['update-index', '--assume-unchanged', 'tracked.txt']);
+    writeFile('tracked.txt', 'edited\n');
+
+    const tree = await snapshotWorkingTree(path.join(repository, 'sub'));
+
+    expect(await git(['show', `${tree}:tracked.txt`])).toBe('edited');
+  });
+
+  test('includes an edit to a file marked skip-worktree and keeps the mark', async () => {
+    await git(['update-index', '--skip-worktree', 'tracked.txt']);
+    writeFile('tracked.txt', 'edited\n');
+
+    const tree = await snapshotWorkingTree(repository);
+
+    expect(await git(['show', `${tree}:tracked.txt`])).toBe('edited');
+    expect(await git(['ls-files', '-v', 'tracked.txt'])).toBe('S tracked.txt');
+  });
+
+  test('keeps files outside the sparse checkout and adds new files there', async () => {
+    mkdirSync(path.join(repository, 'app'));
+    mkdirSync(path.join(repository, 'other'));
+    writeFile('app/main.js', 'app\n');
+    writeFile('other/config.js', 'config\n');
+    await git(['add', '.']);
+    await git(['commit', '--quiet', '--message', 'add folders']);
+    await git(['sparse-checkout', 'set', 'app']);
+    mkdirSync(path.join(repository, 'other'));
+    writeFile('other/new.js', 'new\n');
+
+    const tree = await snapshotWorkingTree(repository);
+
+    expect(await listTree(tree)).toBe(
+      '.gitignore\napp/main.js\nother/config.js\nother/new.js\ntracked.txt',
+    );
+  });
+
   test('keeps a tracked file that matches an ignore pattern', async () => {
     writeFile('ignored.txt', 'tracked anyway\n');
     await git(['add', '--force', 'ignored.txt']);

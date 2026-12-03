@@ -109,6 +109,18 @@ describe('runGit', () => {
     expect(output).toHaveLength(content.length);
   });
 
+  test('writes the input to stdin', async () => {
+    writeFileSync(path.join(repository, 'file.txt'), 'content\n');
+    const fromFile = await runGit(['hash-object', 'file.txt'], { cwd: repository });
+
+    const fromInput = await runGit(['hash-object', '--stdin'], {
+      cwd: repository,
+      input: 'content\n',
+    });
+
+    expect(fromInput).toBe(fromFile);
+  });
+
   test('keeps leading and trailing spaces in stdout', async () => {
     const indexPath = await runGit(['rev-parse', '--git-path', ' index '], { cwd: repository });
 

@@ -176,7 +176,10 @@ describe('createCopy', () => {
 
     const copy = createCopy({ cwd: repository, tree: treeWithMissingBlob, cacheHome });
 
-    await expect(copy).rejects.toThrow(`read-tree --reset -u ${treeWithMissingBlob} failed`);
+    await expect(copy).rejects.toThrow(
+      `read-tree --reset -u --no-sparse-checkout ${treeWithMissingBlob} failed`,
+    );
+
     expect(await listWorktrees()).toBe(worktreesBefore);
   });
 
@@ -210,6 +213,21 @@ describe('createCopy', () => {
     const copy = createCopy({ cwd: repository, tree, cacheHome });
 
     await expect(copy).rejects.toThrow('git rev-parse');
+  });
+
+  test('copies files outside the sparse checkout', async () => {
+    mkdirSync(path.join(repository, 'app'));
+    mkdirSync(path.join(repository, 'other'));
+    writeFile('app/main.js', 'app\n');
+    writeFile('other/config.js', 'config\n');
+    await git(['add', '.']);
+    await git(['commit', '--quiet', '--message', 'add folders']);
+    await git(['sparse-checkout', 'set', 'app']);
+    const tree = await snapshotWorkingTree(repository);
+
+    const { directory } = await createCopy({ cwd: repository, tree, cacheHome });
+
+    expect(readFileSync(path.join(directory, 'other/config.js'), 'utf8')).toBe('config\n');
   });
 
   test('keeps two copies of one checkout in separate directories', async () => {

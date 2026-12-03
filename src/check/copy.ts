@@ -229,7 +229,9 @@ export const createCopy = async (options: CreateCopyOptions): Promise<Copy> => {
   }
 
   try {
-    await runGit([...withoutHooks, 'read-tree', '--reset', '-u', tree], { cwd: directory });
+    await runGit([...withoutHooks, 'read-tree', '--reset', '-u', '--no-sparse-checkout', tree], {
+      cwd: directory,
+    });
   } catch (error) {
     await removeWorktree(cwd, directory);
 

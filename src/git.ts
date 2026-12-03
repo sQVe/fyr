@@ -5,6 +5,7 @@ import { env } from 'node:process';
 export interface GitOptions {
   cwd: string;
   environment?: NodeJS.ProcessEnv;
+  input?: string;
 }
 
 export const environmentWithoutGitVariables = (): NodeJS.ProcessEnv => {
@@ -26,7 +27,7 @@ export const runGit = (gitArguments: string[], options: GitOptions): Promise<str
   }
 
   return new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       'git',
       gitArguments,
       { cwd: options.cwd, env: environment, maxBuffer: maxOutputBytes },
@@ -42,5 +43,7 @@ export const runGit = (gitArguments: string[], options: GitOptions): Promise<str
         resolve(stdout.replace(/\n$/u, ''));
       },
     );
+
+    child.stdin?.end(options.input ?? '');
   });
 };
