@@ -47,6 +47,16 @@ describe('snapshotWorkingTree', () => {
     expect(await git(['show', `${tree}:tracked.txt`])).toBe('edited');
   });
 
+  test('includes an edit to a file marked assume-unchanged and keeps the mark', async () => {
+    await git(['update-index', '--assume-unchanged', 'tracked.txt']);
+    writeFile('tracked.txt', 'edited\n');
+
+    const tree = await snapshotWorkingTree(repository);
+
+    expect(await git(['show', `${tree}:tracked.txt`])).toBe('edited');
+    expect(await git(['ls-files', '-v', 'tracked.txt'])).toBe('h tracked.txt');
+  });
+
   test('keeps a tracked file that matches an ignore pattern', async () => {
     writeFile('ignored.txt', 'tracked anyway\n');
     await git(['add', '--force', 'ignored.txt']);

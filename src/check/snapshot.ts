@@ -5,6 +5,19 @@ import path from 'node:path';
 
 import { environmentWithoutGitVariables, runGit } from '../git.ts';
 
+const clearAssumeUnchanged = async (cwd: string, environment: NodeJS.ProcessEnv): Promise<void> => {
+  const entries = await runGit(['ls-files', '-v', '-z'], { cwd, environment });
+
+  const paths = entries
+    .split('\0')
+    .filter((entry) => /^[a-z] /u.test(entry))
+    .map((entry) => entry.slice(2));
+
+  if (paths.length > 0) {
+    await runGit(['update-index', '--no-assume-unchanged', '--', ...paths], { cwd, environment });
+  }
+};
+
 const writeTreeFromIndexCopy = async (
   cwd: string,
   environment: NodeJS.ProcessEnv,
@@ -23,6 +36,7 @@ const writeTreeFromIndexCopy = async (
     }
 
     if (stageWorkingTree) {
+      await clearAssumeUnchanged(cwd, copyEnvironment);
       await runGit(['add', '--all'], { cwd, environment: copyEnvironment });
     }
 
