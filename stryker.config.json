@@ -15,6 +15,6 @@
   "fileLogLevel": "off",
   "tempDirName": ".stryker/tmp",
   "cleanTempDir": true,
-  "ignorePatterns": [".stryker", "docs"],
+  "ignorePatterns": [".stryker", "docs/**", "!docs/stomme/**"],
   "tsconfigFile": "stryker-no-tsconfig.json"
 }

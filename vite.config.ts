@@ -13,6 +13,8 @@ export default defineConfig({
       'package.json',
       'AGENTS.md',
       'docs/stomme/**',
+      'rules/coding.md',
+      'rules/typescript.md',
       'mods/**/main.js',
       'mods/**/gpui-kit.d.ts',
     ],
