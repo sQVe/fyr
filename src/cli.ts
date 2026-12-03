@@ -2,6 +2,7 @@
 
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
@@ -107,6 +108,12 @@ export const runCli = (cliArguments: string[], output: CliOutput, paths: Install
   return 2;
 };
 
+const findCodexHome = (codexHomeVariable: string | undefined, home: string): string => {
+  const isSet = codexHomeVariable !== undefined && codexHomeVariable !== '';
+
+  return isSet ? resolve(codexHomeVariable) : join(home, '.codex');
+};
+
 const isEntryPoint = (candidate: string | undefined) => {
   if (candidate === undefined) {
     return false;
@@ -121,6 +128,8 @@ const isEntryPoint = (candidate: string | undefined) => {
 
 if (isEntryPoint(process.argv[1])) {
   const source = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+  const home = homedir();
+  const codexHome = findCodexHome(process.env.CODEX_HOME, home);
 
   process.exitCode = runCli(
     process.argv.slice(2),
@@ -128,6 +137,6 @@ if (isEntryPoint(process.argv[1])) {
       stdout: (text) => process.stdout.write(text),
       stderr: (text) => process.stderr.write(text),
     },
-    { home: homedir(), source },
+    { home, source, codexHome },
   );
 }

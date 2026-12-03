@@ -13,6 +13,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 import { applyInstall, describePlan, planInstall } from './install.ts';
+import type { InstallPaths } from './install.ts';
 
 const makeFolder = (): string => mkdtempSync(join(tmpdir(), 'fyr-install-'));
 
@@ -43,6 +44,10 @@ const makeHome = (harnessFolders: string[]): string => {
   return home;
 };
 
+const pathsFor = (home: string, source: string): InstallPaths => {
+  return { home, source, codexHome: join(home, '.codex') };
+};
+
 const allHarnesses = ['.claude', '.codex', '.pi/agent'];
 
 const expectedBlock = '<!-- fyr:start -->\n# Coding\n\n# Writing\n<!-- fyr:end -->';
@@ -52,7 +57,7 @@ describe('planInstall', () => {
     const source = makeSource();
     const home = makeHome(['.claude']);
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan).toEqual({
       actions: [
@@ -89,7 +94,7 @@ describe('planInstall', () => {
     const source = makeSource();
     const home = makeHome(['.codex', '.pi/agent']);
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.actions).toEqual([
       {
@@ -121,7 +126,7 @@ describe('planInstall', () => {
     const file = '# Mine\n\n<!-- fyr:start -->\nold\n<!-- fyr:end -->\nTail\n';
     writeFileSync(join(home, '.codex/AGENTS.md'), file);
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([
       {
@@ -138,9 +143,13 @@ describe('planInstall', () => {
     const source = makeSource();
     const home = makeHome(allHarnesses);
 
-    applyInstall(planInstall({ home, source }));
+    applyInstall(planInstall(pathsFor(home, source)));
 
-    expect(planInstall({ home, source })).toEqual({ actions: [], conflicts: [], skipped: [] });
+    expect(planInstall(pathsFor(home, source))).toEqual({
+      actions: [],
+      conflicts: [],
+      skipped: [],
+    });
   });
 
   test('relinks a link into the source that points at the wrong skill', () => {
@@ -149,7 +158,7 @@ describe('planInstall', () => {
     mkdirSync(join(home, '.claude/skills'));
     symlinkSync(join(source, 'skills/brainstorm'), join(home, '.claude/skills/tdd'));
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.actions).toContainEqual({
       kind: 'relink',
@@ -170,7 +179,7 @@ describe('planInstall', () => {
     symlinkSync(join(other, 'skills/elsewhere'), join(home, '.claude/skills/elsewhere'));
     writeFileSync(join(home, '.claude/rules/mine.md'), '# Mine\n');
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
     const removals = plan.actions.filter((action) => action.kind === 'remove');
 
     expect(removals).toEqual([
@@ -188,7 +197,7 @@ describe('planInstall', () => {
     mkdirSync(join(home, '.claude/rules'));
     writeFileSync(join(home, '.claude/rules/coding.md'), '# Mine\n');
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.conflicts).toEqual([
       {
@@ -211,7 +220,7 @@ describe('planInstall', () => {
     const home = makeHome(['.codex']);
     writeFileSync(join(home, '.codex/AGENTS.md'), '<!-- fyr:start -->\nno end\n');
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.conflicts).toEqual([
       {
@@ -231,16 +240,71 @@ describe('planInstall', () => {
   });
 });
 
+describe('planInstall for Codex', () => {
+  test('uses the Codex home folder it is given', () => {
+    const source = makeSource();
+    const home = makeHome(['profiles/codex']);
+    const codexHome = join(home, 'profiles/codex');
+
+    const plan = planInstall({ home, source, codexHome });
+
+    expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([
+      expect.objectContaining({ path: join(codexHome, 'AGENTS.md') }),
+    ]);
+
+    expect(plan.skipped.map((skipped) => skipped.harness)).toEqual(['Claude Code', 'Pi']);
+  });
+
+  test('skips Codex when its home folder does not exist', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    const codexHome = join(home, 'missing-codex');
+
+    const plan = planInstall({ home, source, codexHome });
+
+    expect(plan.skipped).toContainEqual({ harness: 'Codex', folder: codexHome });
+    expect(plan.actions).toEqual([]);
+  });
+
+  test('writes the block into a non-empty AGENTS.override.md, which Codex reads first', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    writeFileSync(join(home, '.codex/AGENTS.override.md'), '# Override\n');
+    writeFileSync(join(home, '.codex/AGENTS.md'), '# Base\n');
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([
+      expect.objectContaining({
+        path: join(home, '.codex/AGENTS.override.md'),
+        text: `${expectedBlock}\n\n# Override\n`,
+      }),
+    ]);
+  });
+
+  test('writes the block into AGENTS.md when AGENTS.override.md holds only whitespace', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    writeFileSync(join(home, '.codex/AGENTS.override.md'), ' \n\n');
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([
+      expect.objectContaining({ path: join(home, '.codex/AGENTS.md') }),
+    ]);
+  });
+});
+
 describe('planInstall with unusual home folders', () => {
   test('links skills once when the Claude Code skills folder links to the shared folder', () => {
     const source = makeSource();
     const home = makeHome(['.claude', '.codex', '.agents/skills']);
     symlinkSync(join(home, '.agents/skills'), join(home, '.claude/skills'));
 
-    applyInstall(planInstall({ home, source }));
+    applyInstall(planInstall(pathsFor(home, source)));
 
     expect(readlinkSync(join(home, '.agents/skills/tdd'))).toBe(join(source, 'skills/tdd'));
-    expect(planInstall({ home, source }).actions).toEqual([]);
+    expect(planInstall(pathsFor(home, source)).actions).toEqual([]);
   });
 
   test('reports a conflict when a skills folder is a file', () => {
@@ -248,7 +312,7 @@ describe('planInstall with unusual home folders', () => {
     const home = makeHome(['.claude']);
     writeFileSync(join(home, '.claude/skills'), 'Not a folder.\n');
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.conflicts).toEqual([
       { path: join(home, '.claude/skills'), reason: 'a file where fyr needs a folder' },
@@ -260,7 +324,7 @@ describe('planInstall with unusual home folders', () => {
     const home = makeHome(['.claude']);
     symlinkSync(join(home, 'gone'), join(home, '.claude/rules'));
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.conflicts).toEqual([
       {
@@ -274,7 +338,7 @@ describe('planInstall with unusual home folders', () => {
     const source = makeSource();
     const home = makeHome(['.codex/AGENTS.md']);
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.conflicts).toEqual([
       { path: join(home, '.codex/AGENTS.md'), reason: 'a folder where fyr needs a file' },
@@ -286,7 +350,7 @@ describe('planInstall with unusual home folders', () => {
     const home = makeHome(['.codex']);
     symlinkSync(join(home, 'dotfiles/AGENTS.md'), join(home, '.codex/AGENTS.md'));
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.conflicts).toEqual([
       {
@@ -303,7 +367,7 @@ describe('planInstall with unusual home folders', () => {
       const home = makeHome(['.codex']);
       writeFileSync(join(source, 'rules/markers.md'), `Write \`${marker}\` here.\n`);
 
-      const plan = planInstall({ home, source });
+      const plan = planInstall(pathsFor(home, source));
 
       expect(plan.conflicts).toEqual([
         {
@@ -319,7 +383,7 @@ describe('planInstall with unusual home folders', () => {
     const home = makeHome(['.claude']);
     writeFileSync(join(source, 'rules/markers.md'), 'Write `<!-- fyr:end -->` last.\n');
 
-    expect(planInstall({ home, source }).conflicts).toEqual([]);
+    expect(planInstall(pathsFor(home, source)).conflicts).toEqual([]);
   });
 
   test('reports a conflict for an instructions file that links into the source', () => {
@@ -327,7 +391,7 @@ describe('planInstall with unusual home folders', () => {
     const home = makeHome(['.codex']);
     symlinkSync(join(source, 'rules/writing.md'), join(home, '.codex/AGENTS.md'));
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.conflicts).toEqual([
       {
@@ -342,7 +406,7 @@ describe('planInstall with unusual home folders', () => {
     const home = makeHome(['.codex']);
     writeFileSync(join(home, '.codex/AGENTS.md'), Buffer.from([0x4d, 0x69, 0xff, 0xfe, 0x0a]));
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.conflicts).toEqual([
       {
@@ -359,7 +423,7 @@ describe('planInstall with unusual home folders', () => {
     symlinkSync(realFolder, join(home, '.claude/skills'));
     symlinkSync(relative(realFolder, join(source, 'skills/tdd')), join(realFolder, 'tdd'));
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.conflicts).toEqual([]);
 
@@ -374,7 +438,7 @@ describe('planInstall with unusual home folders', () => {
     mkdirSync(join(home, '.claude/skills'));
     symlinkSync(`${join(source, 'skills')}-old/x`, join(home, '.claude/skills/x'));
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(plan.actions.filter((action) => action.kind === 'remove')).toEqual([]);
   });
@@ -393,7 +457,7 @@ describe('applyInstall', () => {
     mkdirSync(join(home, '.claude/skills'));
     symlinkSync(join(source, 'skills/gone'), join(home, '.claude/skills/gone'));
 
-    applyInstall(planInstall({ home, source }));
+    applyInstall(planInstall(pathsFor(home, source)));
 
     expect(readlinkSync(join(home, '.claude/skills/tdd'))).toBe(join(source, 'skills/tdd'));
 
@@ -415,7 +479,7 @@ describe('applyInstall', () => {
     mkdirSync(join(home, '.claude/skills'));
     symlinkSync(join(source, 'skills/brainstorm'), join(home, '.claude/skills/tdd'));
 
-    applyInstall(planInstall({ home, source }));
+    applyInstall(planInstall(pathsFor(home, source)));
 
     expect(readlinkSync(join(home, '.claude/skills/tdd'))).toBe(join(source, 'skills/tdd'));
   });
@@ -427,7 +491,7 @@ describe('applyInstall', () => {
     writeFileSync(join(dotfiles, 'AGENTS.md'), '# Mine\n');
     symlinkSync(join(dotfiles, 'AGENTS.md'), join(home, '.pi/agent/AGENTS.md'));
 
-    applyInstall(planInstall({ home, source }));
+    applyInstall(planInstall(pathsFor(home, source)));
 
     expect(readlinkSync(join(home, '.pi/agent/AGENTS.md'))).toBe(join(dotfiles, 'AGENTS.md'));
     expect(readFileSync(join(dotfiles, 'AGENTS.md'), 'utf8')).toBe(`${expectedBlock}\n\n# Mine\n`);
@@ -438,7 +502,7 @@ describe('applyInstall', () => {
     const home = makeHome(['.claude']);
     mkdirSync(join(home, '.claude/skills/tdd'), { recursive: true });
 
-    const plan = planInstall({ home, source });
+    const plan = planInstall(pathsFor(home, source));
 
     expect(() => {
       applyInstall(plan);
@@ -538,8 +602,8 @@ describe('installing twice', () => {
       symlinkSync(join(source, 'skills', skillName), join(home, '.claude/skills/tdd'));
     }
 
-    applyInstall(planInstall({ home, source }));
+    applyInstall(planInstall(pathsFor(home, source)));
 
-    expect(planInstall({ home, source }).actions).toEqual([]);
+    expect(planInstall(pathsFor(home, source)).actions).toEqual([]);
   });
 });

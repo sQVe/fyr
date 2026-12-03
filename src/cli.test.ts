@@ -15,7 +15,11 @@ interface CliResult {
   stderr: string;
 }
 
-const unusedPaths: InstallPaths = { home: '/nonexistent/home', source: '/nonexistent/source' };
+const unusedPaths: InstallPaths = {
+  home: '/nonexistent/home',
+  source: '/nonexistent/source',
+  codexHome: '/nonexistent/home/.codex',
+};
 
 const run = (cliArguments: string[], paths = unusedPaths): CliResult => {
   let stdout = '';
@@ -72,7 +76,7 @@ const makeInstallPaths = (): InstallPaths => {
   writeFileSync(join(source, 'rules/writing.md'), '# Writing\n');
   mkdirSync(join(home, '.claude'));
 
-  return { home, source };
+  return { home, source, codexHome: join(home, '.codex') };
 };
 
 describe('fyr install', () => {
@@ -214,6 +218,20 @@ describe('the fyr command', () => {
       status: 0,
       firstLine: `Source: ${packageRoot}`,
     });
+  });
+
+  test('installs Codex rules into the folder that CODEX_HOME names', () => {
+    const entryPoint = fileURLToPath(new URL('cli.ts', import.meta.url));
+    const home = mkdtempSync(join(tmpdir(), 'fyr-cli-home-'));
+    const codexHome = join(home, 'profiles/codex');
+    mkdirSync(codexHome, { recursive: true });
+
+    const result = spawnSync(process.execPath, [entryPoint, 'install', '--dry-run'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, CODEX_HOME: codexHome, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect(result.stdout).toContain('add block to ~/profiles/codex/AGENTS.md');
   });
 
   test('imports without running when argv[1] names a path that does not exist', () => {

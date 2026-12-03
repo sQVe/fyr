@@ -85,11 +85,13 @@ for a step they take in passing.
 
 ### Install
 
-`fyr install` connects one fyr checkout to every harness whose folder exists: `~/.claude`,
-`~/.codex` and `~/.pi/agent`. It links each skill into `~/.claude/skills` and into
-`~/.agents/skills`, which Codex and Pi share. It links each rule file into `~/.claude/rules` and
-writes the rules block into `~/.codex/AGENTS.md` and `~/.pi/agent/AGENTS.md`. The links point at the
-checkout that runs the command, so the owner runs it from a checkout that stays on `main`.
+`fyr install` connects one fyr checkout to every harness whose folder exists: `~/.claude`, the Codex
+home and `~/.pi/agent`. The Codex home is `CODEX_HOME` when it is set, else `~/.codex`. It links
+each skill into `~/.claude/skills` and into `~/.agents/skills`, which Codex and Pi share. It links
+each rule file into `~/.claude/rules` and writes the rules block into `~/.pi/agent/AGENTS.md` and
+into the file Codex loads from its home. Codex loads `AGENTS.override.md` when that file holds more
+than whitespace, else `AGENTS.md`. The links point at the checkout that runs the command, so the
+owner runs it from a checkout that stays on `main`.
 
 - **Ownership:** fyr owns a link in a skills folder when it points into that checkout's `skills/`,
   and a link in a rules folder when it points into `rules/`. It keeps no record of what it wrote. It

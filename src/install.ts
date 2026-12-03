@@ -46,6 +46,7 @@ export interface InstallPlan {
 export interface InstallPaths {
   home: string;
   source: string;
+  codexHome: string;
 }
 
 type RulesDelivery = { kind: 'links'; folder: string } | { kind: 'block'; file: string };
@@ -78,27 +79,6 @@ type ExistingEntry =
   | { kind: 'link'; target: string }
   | { kind: 'folder' }
   | { kind: 'file' };
-
-const harnesses: Harness[] = [
-  {
-    name: 'Claude Code',
-    folder: '.claude',
-    skillsFolder: '.claude/skills',
-    rules: { kind: 'links', folder: '.claude/rules' },
-  },
-  {
-    name: 'Codex',
-    folder: '.codex',
-    skillsFolder: '.agents/skills',
-    rules: { kind: 'block', file: '.codex/AGENTS.md' },
-  },
-  {
-    name: 'Pi',
-    folder: '.pi/agent',
-    skillsFolder: '.agents/skills',
-    rules: { kind: 'block', file: '.pi/agent/AGENTS.md' },
-  },
-];
 
 const listSkillNames = (source: string): string[] => {
   return readdirSync(join(source, 'skills'), { withFileTypes: true })
@@ -278,24 +258,18 @@ const planBlock = (path: string, block: string, source: string): PlanPart => {
 
 const findRealFolder = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
 
-const listLinkFolders = (installed: Harness[], paths: InstallPaths): LinkFolder[] => {
-  const skills = {
-    sourceFolder: join(paths.source, 'skills'),
-    names: listSkillNames(paths.source),
-  };
-
-  const rules = { sourceFolder: join(paths.source, 'rules'), names: listRuleNames(paths.source) };
+const listLinkFolders = (installed: Harness[], source: string): LinkFolder[] => {
+  const skills = { sourceFolder: join(source, 'skills'), names: listSkillNames(source) };
+  const rules = { sourceFolder: join(source, 'rules'), names: listRuleNames(source) };
   const folders = new Map<string, LinkFolder>();
 
   for (const harness of installed) {
-    const skillsPath = join(paths.home, harness.skillsFolder);
-
-    folders.set(findRealFolder(skillsPath), { path: skillsPath, ...skills });
+    folders.set(findRealFolder(harness.skillsFolder), { path: harness.skillsFolder, ...skills });
 
     if (harness.rules.kind === 'links') {
-      const rulesPath = join(paths.home, harness.rules.folder);
+      const rulesFolder = harness.rules.folder;
 
-      folders.set(findRealFolder(rulesPath), { path: rulesPath, ...rules });
+      folders.set(findRealFolder(rulesFolder), { path: rulesFolder, ...rules });
     }
   }
 
@@ -323,24 +297,58 @@ const findMarkerConflicts = (rules: RuleFile[]): InstallConflict[] => {
     }));
 };
 
+const findCodexInstructions = (codexHome: string): string => {
+  const overridePath = join(codexHome, 'AGENTS.override.md');
+  const isOverrideFile = statSync(overridePath, { throwIfNoEntry: false })?.isFile() === true;
+  const isOverrideUsed = isOverrideFile && readFileSync(overridePath, 'utf8').trim() !== '';
+
+  return isOverrideUsed ? overridePath : join(codexHome, 'AGENTS.md');
+};
+
+const listHarnesses = (paths: InstallPaths): Harness[] => {
+  const sharedSkillsFolder = join(paths.home, '.agents/skills');
+
+  return [
+    {
+      name: 'Claude Code',
+      folder: join(paths.home, '.claude'),
+      skillsFolder: join(paths.home, '.claude/skills'),
+      rules: { kind: 'links', folder: join(paths.home, '.claude/rules') },
+    },
+    {
+      name: 'Codex',
+      folder: paths.codexHome,
+      skillsFolder: sharedSkillsFolder,
+      rules: { kind: 'block', file: findCodexInstructions(paths.codexHome) },
+    },
+    {
+      name: 'Pi',
+      folder: join(paths.home, '.pi/agent'),
+      skillsFolder: sharedSkillsFolder,
+      rules: { kind: 'block', file: join(paths.home, '.pi/agent/AGENTS.md') },
+    },
+  ];
+};
+
 export const planInstall = (paths: InstallPaths): InstallPlan => {
-  const installed = harnesses.filter((harness) => existsSync(join(paths.home, harness.folder)));
+  const harnesses = listHarnesses(paths);
+  const installed = harnesses.filter((harness) => existsSync(harness.folder));
 
   const skipped = harnesses
     .filter((harness) => !installed.includes(harness))
-    .map((harness) => ({ harness: harness.name, folder: join(paths.home, harness.folder) }));
+    .map((harness) => ({ harness: harness.name, folder: harness.folder }));
 
   const rules = readRuleFiles(paths.source);
   const block = renderBlock(rules.map((rule) => rule.text));
 
   const blockFiles = installed.flatMap((harness) =>
-    harness.rules.kind === 'block' ? [join(paths.home, harness.rules.file)] : [],
+    harness.rules.kind === 'block' ? [harness.rules.file] : [],
   );
 
   const markerConflicts = blockFiles.length > 0 ? findMarkerConflicts(rules) : [];
 
   const parts = [
-    ...listLinkFolders(installed, paths).map(planLinkFolder),
+    ...listLinkFolders(installed, paths.source).map(planLinkFolder),
     ...blockFiles.map((file) => planBlock(file, block, paths.source)),
     { actions: [], conflicts: markerConflicts },
   ];
