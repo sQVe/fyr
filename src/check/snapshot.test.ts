@@ -1,6 +1,7 @@
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -126,14 +127,23 @@ describe('snapshotWorkingTree', () => {
   });
 
   test('removes its temporary index', async () => {
-    const temporaryRoot = mkdtempSync(path.join(tmpdir(), 'fyr-tmp-'));
-    vi.stubEnv('TMPDIR', temporaryRoot);
+    const entriesBefore = readdirSync(path.join(repository, '.git'));
 
     await snapshotWorkingTree(repository);
 
-    const leftovers = readdirSync(temporaryRoot);
-    rmSync(temporaryRoot, { recursive: true, force: true });
-    expect(leftovers).toEqual([]);
+    expect(readdirSync(path.join(repository, '.git'))).toEqual(entriesBefore);
+  });
+
+  test('leaves its temporary index out of the tree when TMPDIR is inside the checkout', async () => {
+    const temporaryRoot = path.join(repository, 'tmp');
+    mkdirSync(temporaryRoot);
+    vi.stubEnv('TMPDIR', temporaryRoot);
+
+    const first = await snapshotWorkingTree(repository);
+    const second = await snapshotWorkingTree(repository);
+
+    expect(await listTree(first)).toBe('.gitignore\ntracked.txt');
+    expect(second).toBe(first);
   });
 });
 

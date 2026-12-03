@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { environmentWithoutGitVariables, runGit, withoutHooks } from '../git.ts';
@@ -27,7 +26,13 @@ const writeTreeFromIndexCopy = async (
   stageWorkingTree: boolean,
 ) => {
   const indexPath = await runGit(['rev-parse', '--git-path', 'index'], { cwd, environment });
-  const temporaryDirectory = await mkdtemp(path.join(tmpdir(), 'fyr-index-'));
+
+  const gitDirectory = await runGit(['rev-parse', '--path-format=absolute', '--git-dir'], {
+    cwd,
+    environment,
+  });
+
+  const temporaryDirectory = await mkdtemp(path.join(gitDirectory, 'fyr-index-'));
   const temporaryIndex = path.join(temporaryDirectory, 'index');
   const copyEnvironment = { ...environment, GIT_INDEX_FILE: temporaryIndex };
 
