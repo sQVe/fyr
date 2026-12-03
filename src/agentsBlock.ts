@@ -5,8 +5,10 @@ const endMarker = '<!-- fyr:end -->';
 
 const countOccurrences = (text: string, marker: string): number => text.split(marker).length - 1;
 
+const endWithNewline = (text: string): string => (text.endsWith('\n') ? text : `${text}\n`);
+
 export const renderBlock = (rules: string[]): string => {
-  return `${startMarker}\n${rules.join('\n')}${endMarker}`;
+  return `${startMarker}\n${rules.map(endWithNewline).join('\n')}${endMarker}`;
 };
 
 export const placeBlock = (fileText: string | undefined, block: string): BlockPlacement => {

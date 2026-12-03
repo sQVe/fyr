@@ -296,19 +296,76 @@ describe('planInstall with unusual home folders', () => {
     ]);
   });
 
-  test('reports a conflict for a rule that holds a fyr marker', () => {
+  test.each(['<!-- fyr:start -->', '<!-- fyr:end -->'])(
+    'reports a conflict for a rule that holds %s',
+    (marker) => {
+      const source = makeSource();
+      const home = makeHome(['.codex']);
+      writeFileSync(join(source, 'rules/markers.md'), `Write \`${marker}\` here.\n`);
+
+      const plan = planInstall({ home, source });
+
+      expect(plan.conflicts).toEqual([
+        {
+          path: join(source, 'rules/markers.md'),
+          reason: 'holds a fyr marker, which would break the block',
+        },
+      ]);
+    },
+  );
+
+  test('allows a rule that holds a fyr marker when no harness gets a block', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude']);
+    writeFileSync(join(source, 'rules/markers.md'), 'Write `<!-- fyr:end -->` last.\n');
+
+    expect(planInstall({ home, source }).conflicts).toEqual([]);
+  });
+
+  test('reports a conflict for an instructions file that links into the source', () => {
     const source = makeSource();
     const home = makeHome(['.codex']);
-    writeFileSync(join(source, 'rules/markers.md'), 'Write `<!-- fyr:end -->` last.\n');
+    symlinkSync(join(source, 'rules/writing.md'), join(home, '.codex/AGENTS.md'));
 
     const plan = planInstall({ home, source });
 
     expect(plan.conflicts).toEqual([
       {
-        path: join(source, 'rules/markers.md'),
-        reason: 'holds a fyr marker, which would break the block',
+        path: join(home, '.codex/AGENTS.md'),
+        reason: `a link into the fyr source at ${join(source, 'rules/writing.md')}`,
       },
     ]);
+  });
+
+  test('reports a conflict for an instructions file that is not valid UTF-8', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    writeFileSync(join(home, '.codex/AGENTS.md'), Buffer.from([0x4d, 0x69, 0xff, 0xfe, 0x0a]));
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.conflicts).toEqual([
+      {
+        path: join(home, '.codex/AGENTS.md'),
+        reason: 'not valid UTF-8, so fyr cannot keep its other text byte for byte',
+      },
+    ]);
+  });
+
+  test('judges a relative link from the real folder that holds it', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude', 'real/deep/skills']);
+    const realFolder = join(home, 'real/deep/skills');
+    symlinkSync(realFolder, join(home, '.claude/skills'));
+    symlinkSync(relative(realFolder, join(source, 'skills/tdd')), join(realFolder, 'tdd'));
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.conflicts).toEqual([]);
+
+    expect(plan.actions.map((action) => action.path)).not.toContain(
+      join(home, '.claude/skills/tdd'),
+    );
   });
 
   test('keeps a link into a sibling folder whose name starts like the source folder', () => {

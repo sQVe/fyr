@@ -128,7 +128,7 @@ const readEntry = (path: string): ExistingEntry => {
   }
 
   if (stats.isSymbolicLink()) {
-    return { kind: 'link', target: resolve(dirname(path), readlinkSync(path)) };
+    return { kind: 'link', target: resolve(realpathSync(dirname(path)), readlinkSync(path)) };
   }
 
   return stats.isDirectory() ? { kind: 'folder' } : { kind: 'file' };
@@ -219,14 +219,7 @@ const findBlockLineCount = (fileText: string | undefined): number | undefined =>
   return block === undefined ? undefined : countLines(block);
 };
 
-const planBlock = (path: string, block: string): PlanPart => {
-  const problem = findPathKindProblem(path, 'file');
-
-  if (problem !== undefined) {
-    return conflictAt(path, problem);
-  }
-
-  const fileText = existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+const planBlockText = (path: string, fileText: string | undefined, block: string): PlanPart => {
   const placement = placeBlock(fileText, block);
 
   if (placement.kind === 'brokenMarkers') {
@@ -248,6 +241,39 @@ const planBlock = (path: string, block: string): PlanPart => {
   };
 
   return { actions: [action], conflicts: [] };
+};
+
+const readUtf8Text = (path: string): string | undefined => {
+  const bytes = readFileSync(path);
+  const text = bytes.toString('utf8');
+
+  return Buffer.from(text, 'utf8').equals(bytes) ? text : undefined;
+};
+
+const planBlock = (path: string, block: string, source: string): PlanPart => {
+  const problem = findPathKindProblem(path, 'file');
+
+  if (problem !== undefined) {
+    return conflictAt(path, problem);
+  }
+
+  if (!existsSync(path)) {
+    return planBlockText(path, undefined, block);
+  }
+
+  const realPath = realpathSync(path);
+
+  if (isInside(realPath, source)) {
+    return conflictAt(path, `a link into the fyr source at ${realPath}`);
+  }
+
+  const fileText = readUtf8Text(path);
+
+  if (fileText === undefined) {
+    return conflictAt(path, 'not valid UTF-8, so fyr cannot keep its other text byte for byte');
+  }
+
+  return planBlockText(path, fileText, block);
 };
 
 const findRealFolder = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
@@ -311,10 +337,12 @@ export const planInstall = (paths: InstallPaths): InstallPlan => {
     harness.rules.kind === 'block' ? [join(paths.home, harness.rules.file)] : [],
   );
 
+  const markerConflicts = blockFiles.length > 0 ? findMarkerConflicts(rules) : [];
+
   const parts = [
     ...listLinkFolders(installed, paths).map(planLinkFolder),
-    ...blockFiles.map((file) => planBlock(file, block)),
-    { actions: [], conflicts: findMarkerConflicts(rules) },
+    ...blockFiles.map((file) => planBlock(file, block, paths.source)),
+    { actions: [], conflicts: markerConflicts },
   ];
 
   return {

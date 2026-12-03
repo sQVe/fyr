@@ -10,6 +10,14 @@ describe('renderBlock', () => {
   });
 });
 
+describe('renderBlock with a rule that lacks a final newline', () => {
+  test('ends the rule with a newline before the next rule and the end marker', () => {
+    expect(renderBlock(['# A\nlast', '# B'])).toBe(
+      '<!-- fyr:start -->\n# A\nlast\n\n# B\n<!-- fyr:end -->',
+    );
+  });
+});
+
 describe('placeBlock', () => {
   const block = '<!-- fyr:start -->\nnew\n<!-- fyr:end -->';
 
