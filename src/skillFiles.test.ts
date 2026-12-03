@@ -1,61 +1,78 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
-import { findSkillDocumentProblems, maximumSkillLines, readSkillDocuments } from './skillFiles.ts';
+import {
+  findSkillDocumentProblems,
+  maximumSkillLines,
+  readRoleNames,
+  readSkillDocuments,
+} from './skillFiles.ts';
 import type { SkillDocument } from './skillFiles.ts';
 
 const skillsDirectory = fileURLToPath(new URL('../skills', import.meta.url));
+const modelsRulePath = fileURLToPath(new URL('../rules/models.md', import.meta.url));
+const roleNames: ReadonlySet<string> = new Set(['review-finder']);
 
 const skillDocument = (body: string, overrides: Partial<SkillDocument> = {}): SkillDocument => {
   return {
     skillName: 'example',
     path: `${skillsDirectory}/example/SKILL.md`,
     text: `---\nname: example\ndescription: Does one thing.\n---\n\n${body}\n`,
-    isSkillFile: true,
+    kind: 'skill',
     ...overrides,
   };
 };
 
+const brief = (header: string): SkillDocument => ({
+  skillName: 'example',
+  path: `${skillsDirectory}/example/briefs/helper.md`,
+  text: `# Helper brief\n\n${header}\n\nYou do one thing.\n`,
+  kind: 'brief',
+});
+
 describe('findSkillDocumentProblems', () => {
   test('accepts a skill that names actions', () => {
-    expect(findSkillDocumentProblems(skillDocument('Read the file, then ask the owner.'))).toEqual(
-      [],
-    );
+    expect(
+      findSkillDocumentProblems(roleNames, skillDocument('Read the file, then ask the owner.')),
+    ).toEqual([]);
   });
 
   test('rejects a name that differs from the directory', () => {
     const document = skillDocument('Body.', { skillName: 'other' });
 
-    expect(findSkillDocumentProblems(document)).toEqual([
+    expect(findSkillDocumentProblems(roleNames, document)).toEqual([
       'name must be "other", the directory name',
     ]);
   });
 
   test('rejects a harness tool name', () => {
-    expect(findSkillDocumentProblems(skillDocument('Ask with AskUserQuestion.'))).toEqual([
-      'names the harness tool AskUserQuestion; name the action instead',
-    ]);
+    expect(
+      findSkillDocumentProblems(roleNames, skillDocument('Ask with AskUserQuestion.')),
+    ).toEqual(['names the harness tool AskUserQuestion; name the action instead']);
   });
 
   test('rejects a generic tool name only in a code span', () => {
-    expect(findSkillDocumentProblems(skillDocument('Use `Read` on it.'))).toEqual([
+    expect(findSkillDocumentProblems(roleNames, skillDocument('Use `Read` on it.'))).toEqual([
       'names the harness tool Read; name the action instead',
     ]);
   });
 
   test('accepts the fyr install command', () => {
-    expect(findSkillDocumentProblems(skillDocument('Run `fyr install --check`.'))).toEqual([]);
+    expect(
+      findSkillDocumentProblems(roleNames, skillDocument('Run `fyr install --check`.')),
+    ).toEqual([]);
   });
 
   test('rejects a fyr command that does not exist', () => {
-    expect(findSkillDocumentProblems(skillDocument('Run `fyr launch`.'))).toEqual([
+    expect(findSkillDocumentProblems(roleNames, skillDocument('Run `fyr launch`.'))).toEqual([
       'names the fyr command "launch", which does not exist',
     ]);
   });
 
   test('rejects a link to a missing file', () => {
-    expect(findSkillDocumentProblems(skillDocument('See [it](missing.md).'))).toEqual([
+    expect(findSkillDocumentProblems(roleNames, skillDocument('See [it](missing.md).'))).toEqual([
       'links to missing.md, which does not exist',
     ]);
   });
@@ -63,7 +80,7 @@ describe('findSkillDocumentProblems', () => {
   test('rejects a skill over the line budget', () => {
     const body = 'Line.\n'.repeat(maximumSkillLines);
 
-    expect(findSkillDocumentProblems(skillDocument(body))).toEqual([
+    expect(findSkillDocumentProblems(roleNames, skillDocument(body))).toEqual([
       `has ${maximumSkillLines + 7} lines; keep a skill under ${maximumSkillLines}`,
     ]);
   });
@@ -71,18 +88,75 @@ describe('findSkillDocumentProblems', () => {
   test('holds a file next to a skill to every rule but the budget and frontmatter', () => {
     const document = skillDocument('Line.\n'.repeat(maximumSkillLines), {
       text: 'Ask with AskUserQuestion.',
-      isSkillFile: false,
+      kind: 'other',
     });
 
-    expect(findSkillDocumentProblems(document)).toEqual([
+    expect(findSkillDocumentProblems(roleNames, document)).toEqual([
       'names the harness tool AskUserQuestion; name the action instead',
     ]);
   });
 });
 
+describe('brief headers', () => {
+  test('accepts a size with a known role', () => {
+    expect(findSkillDocumentProblems(roleNames, brief('`size: L, role: review-finder`'))).toEqual(
+      [],
+    );
+  });
+
+  test('accepts a size without a role', () => {
+    expect(findSkillDocumentProblems(roleNames, brief('`size: S`'))).toEqual([]);
+  });
+
+  test('rejects a brief without a size header', () => {
+    expect(findSkillDocumentProblems(roleNames, brief('`size: L, effort: high`'))).toEqual([
+      'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>`',
+    ]);
+  });
+
+  test('rejects a role the models rule does not list', () => {
+    expect(findSkillDocumentProblems(roleNames, brief('`size: M, role: review-judge`'))).toEqual([
+      'names the role "review-judge", which rules/models.md does not list',
+    ]);
+  });
+});
+
+describe('readRoleNames', () => {
+  test('reads the role keys from the table and skips size rows', () => {
+    const text = [
+      '| Key | Model |',
+      '| --- | --- |',
+      '| `review-finder`  | Sol |',
+      '| `review-checker` | Opus |',
+      '| size `L` | Sol |',
+      '| Effort | `high` |',
+    ].join('\n');
+
+    expect(readRoleNames(text)).toEqual(new Set(['review-finder', 'review-checker']));
+  });
+});
+
+test('readSkillDocuments tells a skill file, a brief and another file apart', () => {
+  const pathsAndKinds = readSkillDocuments(skillsDirectory).map(
+    (document) => [document.path, document.kind] as const,
+  );
+
+  const kinds = new Map(pathsAndKinds);
+
+  expect([
+    kinds.get(`${skillsDirectory}/review/SKILL.md`),
+    kinds.get(`${skillsDirectory}/review/briefs/finder.md`),
+    kinds.get(`${skillsDirectory}/review/templates/report.md`),
+  ]).toEqual(['skill', 'brief', 'other']);
+});
+
 test('every skill in the repository follows the skill rules', () => {
+  const repositoryRoles = readRoleNames(readFileSync(modelsRulePath, 'utf8'));
+
   const problems = readSkillDocuments(skillsDirectory).flatMap((document) =>
-    findSkillDocumentProblems(document).map((problem) => `${document.path}: ${problem}`),
+    findSkillDocumentProblems(repositoryRoles, document).map(
+      (problem) => `${document.path}: ${problem}`,
+    ),
   );
 
   expect(problems).toEqual([]);

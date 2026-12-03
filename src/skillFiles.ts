@@ -5,7 +5,7 @@ export interface SkillDocument {
   skillName: string;
   path: string;
   text: string;
-  isSkillFile: boolean;
+  kind: 'skill' | 'brief' | 'other';
 }
 
 export const maximumSkillLines = 150;
@@ -117,14 +117,47 @@ const findBrokenLinkProblems = (document: SkillDocument): string[] => {
     .map((target) => `links to ${target}, which does not exist`);
 };
 
-export const findSkillDocumentProblems = (document: SkillDocument): string[] => {
+export const readRoleNames = (modelsRuleText: string): ReadonlySet<string> => {
+  const rows = [...modelsRuleText.matchAll(/^\| `([a-z-]+)`\s*\|/gm)];
+
+  return new Set(rows.flatMap((row) => row.slice(1)));
+};
+
+const briefHeader = /^`size: [SML](?:, role: ([a-z-]+))?`$/m;
+
+const findBriefHeaderProblems = (roleNames: ReadonlySet<string>, text: string): string[] => {
+  const header = briefHeader.exec(text);
+
+  if (header === null) {
+    return [
+      'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>`',
+    ];
+  }
+
+  const role = header[1];
+
+  if (role !== undefined && !roleNames.has(role)) {
+    return [`names the role "${role}", which rules/models.md does not list`];
+  }
+
+  return [];
+};
+
+export const findSkillDocumentProblems = (
+  roleNames: ReadonlySet<string>,
+  document: SkillDocument,
+): string[] => {
   const problems = [
     ...findToolNameProblems(document.text),
     ...findFyrCommandProblems(document.text),
     ...findBrokenLinkProblems(document),
   ];
 
-  if (!document.isSkillFile) {
+  if (document.kind === 'brief') {
+    problems.push(...findBriefHeaderProblems(roleNames, document.text));
+  }
+
+  if (document.kind !== 'skill') {
     return problems;
   }
 
@@ -143,6 +176,18 @@ const listMarkdownFiles = (directory: string): string[] => {
     .map((entry) => join(entry.parentPath, entry.name));
 };
 
+const findDocumentKind = (
+  skillsDirectory: string,
+  skillName: string,
+  path: string,
+): SkillDocument['kind'] => {
+  if (path === join(skillsDirectory, skillName, 'SKILL.md')) {
+    return 'skill';
+  }
+
+  return dirname(path) === join(skillsDirectory, skillName, 'briefs') ? 'brief' : 'other';
+};
+
 export const readSkillDocuments = (skillsDirectory: string): SkillDocument[] => {
   const skillNames = readdirSync(skillsDirectory, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -153,7 +198,7 @@ export const readSkillDocuments = (skillsDirectory: string): SkillDocument[] => 
       skillName,
       path,
       text: readFileSync(path, 'utf8'),
-      isSkillFile: path === join(skillsDirectory, skillName, 'SKILL.md'),
+      kind: findDocumentKind(skillsDirectory, skillName, path),
     })),
   );
 };
