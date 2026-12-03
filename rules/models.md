@@ -9,22 +9,23 @@ prefers a native helper. They allow nothing more.
 
 ## Names
 
-`Sol`, `Astra` and `Luna` are the newest `gpt-*-sol`, `gpt-*-astra` and `gpt-*-luna`. `Opus` and
-`Sonnet` are the newest `claude-opus-*` and `claude-sonnet-*`. Compare version numbers, so `6.10` is
-newer than `6.2`. Search every place that can run the helper, past any short list. Pin the exact ID
-before you start the helper. `gpt-*` models are one family, and `claude-*` models are the other.
+`Sol`, `Astra` and `Luna` are the newest `gpt-*-sol`, `gpt-*-astra` and `gpt-*-luna`. `Fable`,
+`Opus` and `Sonnet` are the newest `claude-fable-*`, `claude-opus-*` and `claude-sonnet-*`. Compare
+version numbers, so `6.10` is newer than `6.2`. Search every place that can run the helper, past any
+short list. Pin the exact ID before you start the helper. `gpt-*` models are one family, and
+`claude-*` models are the other.
 
 ## Table
 
 A role row wins over a size row.
 
-| Key              | Model  | Effort | Fallback      |
-| ---------------- | ------ | ------ | ------------- |
-| `review-finder`  | Sol    | high   | Opus, high    |
-| `review-checker` | Opus   | high   | Sol, high     |
-| size `L`         | Sol    | high   | Opus, high    |
-| size `M`         | Sonnet | high   | Astra, medium |
-| size `S`         | Luna   | low    | Sonnet, low   |
+| Key              | Model | Effort | Fallback     |
+| ---------------- | ----- | ------ | ------------ |
+| `review-finder`  | Sol   | high   | Opus, high   |
+| `review-checker` | Opus  | high   | Sol, high    |
+| size `L`         | Fable | high   | Astra, high  |
+| size `M`         | Sol   | high   | Sonnet, high |
+| size `S`         | Luna  | low    | Sonnet, low  |
 
 ## Choose
 
