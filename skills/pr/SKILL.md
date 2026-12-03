@@ -44,9 +44,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    under `git rev-parse --git-common-dir` for a `review` report named `<merge base>..<commit>.md`,
    with full commit IDs, no `-dirty` and the status complete. It covers the range when that commit
    is the head, or when it is an ancestor of the head and every later commit only fixes its findings
-   and changes nothing beyond them. When none does, run the `review` skill on the range, and fix the
-   findings you confirm. When no `review` skill is installed, count the whole range as not reviewed
-   in step 5.
+   and changes nothing beyond them. When none does, run the `review` skill on the range. Act on the
+   report's findings with the `triage` skill. When no `review` skill is installed, count the whole
+   range as not reviewed in step 5.
 
 4. Run the repository's full check on the committed head. Note the head commit it ran on and its
    result. After any later commit, run it again.
@@ -54,7 +54,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 5. Suggest a status: draft while anything below is open, else ready.
    - The full check failed or did not run on the head.
    - Commits no review covers.
-   - A confirmed finding that is not fixed.
+   - A finding that triage marked Blocked.
    - Acceptance items from step 1 that nothing shows are met.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Save images and

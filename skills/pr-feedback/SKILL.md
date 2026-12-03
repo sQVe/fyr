@@ -45,12 +45,8 @@ someone else's PR, and it does not wait for checks to finish.
    task. Switch to `headRefName`, fetch, and stop unless the local head equals `headRefOid`. When
    the PR conflicts with its base, rebase onto the base before you fix anything.
 
-3. Judge each finding against the code on the current head, not by how sure the reviewer sounds.
-   Split a comment that holds several, and read the code even for an outdated thread.
-   - **Valid:** a real defect, a broken convention, or wrong text. Note the evidence.
-   - **Rejected:** the concern does not hold. Note the `file:line` or source that shows it.
-   - **Out of scope:** valid, but beyond the PR's purpose. It belongs in another change.
-   - **Question:** answer it. Do not give a verdict.
+3. Split a comment that holds several points, and read the code even for an outdated thread. A
+   question gets an answer, not a verdict. Every other point is a finding for step 5.
 
 4. Judge each failing check from its log.
    - A GitHub Actions check links to `.../actions/runs/<run>/job/<job>`. Read it with
@@ -62,13 +58,10 @@ someone else's PR, and it does not wait for checks to finish.
      Never rerun a check outside GitHub Actions.
    - Report any other failure as unexplained.
 
-5. Fix each valid finding, and each failure that is the PR's, at its cause.
-   - Use the `fix-bug` skill for a reported defect and the `tdd` skill for any other change, which
-     says when a direct edit is enough.
-   - Commit in logical groups, one per finding where practical, so each reply can name its commit.
-   - Run the repository's full check on the committed head.
-   - For an out-of-scope finding, use an existing ticket that covers it, or offer a new one with the
-     `tickets` skill before the preview.
+5. Act on the findings, and on each failure that is the PR's, with the
+   [triage skill](../triage/SKILL.md). It fixes, commits and runs the full check. For a Blocked
+   finding that belongs in another change, use an existing ticket that covers it, or offer a new one
+   with the `tickets` skill before the preview.
 
 6. Preview the writes and ask for approval. Show:
    - each finding with its verdict and what you did, with a link to the thread;
@@ -83,10 +76,11 @@ someone else's PR, and it does not wait for checks to finish.
    - Push, edit the body, start each rerun, then post each reply and resolve its thread.
    - A fixed thread: "Fixed in `<sha>`.", with a commit on the pushed head, plus a clause only for a
      side effect the reviewer would not expect.
-   - A rejected thread: the reason in one or two sentences, with the source that settles it.
-   - Out of scope: "Tracked in `<id>`.", or without a ticket, why it belongs elsewhere.
-   - Resolve a thread only when every point in it is fixed, rejected or tracked. Leave a question,
-     or a thread that waits on the reviewer, open.
+   - Incorrect or not worth changing: the reason in one or two sentences, with the source that
+     settles it.
+   - Blocked: "Tracked in `<id>`.", or without a ticket, the decision it waits on.
+   - Resolve a thread only when every point in it is fixed, incorrect, not worth changing or
+     tracked. Leave a question, or a thread that waits on the reviewer or the owner, open.
    - Points from review summaries: one PR comment that covers them. None for a bot's summary.
    - Never restate the reviewer's point, thank, praise or sign off.
 
