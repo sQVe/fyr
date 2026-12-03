@@ -91,11 +91,12 @@ for a step they take in passing.
 writes the rules block into `~/.codex/AGENTS.md` and `~/.pi/agent/AGENTS.md`. The links point at the
 checkout that runs the command, so the owner runs it from a checkout that stays on `main`.
 
-- **Ownership:** fyr owns a link when it points into that checkout's `skills/` or `rules/`. It keeps
-  no record of what it wrote. It removes an owned link whose skill or rule is gone, and never
-  touches an entry it does not own.
-- **Conflicts:** when an entry fyr does not own sits where a link must go, or a file has broken
-  markers, the command lists every conflict and writes nothing.
+- **Ownership:** fyr owns a link in a skills folder when it points into that checkout's `skills/`,
+  and a link in a rules folder when it points into `rules/`. It keeps no record of what it wrote. It
+  removes an owned link whose skill or rule is gone, and never touches an entry it does not own.
+- **Conflicts:** the command lists every conflict and writes nothing when an entry fyr does not own
+  sits where a link must go, when a folder or file it needs is the wrong kind or a link to nothing,
+  when a file has broken markers, or when a rule holds a marker.
 - **Staleness:** the block is a copy, so it goes stale when a rule changes. `fyr install --check`
   fails while any link or block is stale, and `fyr install --dry-run` prints the plan without
   writing.
