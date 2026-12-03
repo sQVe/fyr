@@ -2,6 +2,9 @@
 
 `size: M, effort: high`
 
+Follow the [worker rules](../../worker/SKILL.md) first. Tools: read and search files, run `git`
+commands that write nothing, and run existing tests.
+
 You check a finder's defect candidates for a code change. You get the scope, the intent and the
 candidates. The scope is a list of files, or a range from a base commit to a head commit or to the
 working tree, untracked files included. Read only. Change nothing, except that you may run an

@@ -34,7 +34,7 @@ Code holds only what text cannot guarantee:
 
 Everything else is a skill, a rule, or a short brief per role. The brief names the role's model size
 and effort, tools, skills and required evidence. Every brief starts by pointing to one shared file
-of worker rules.
+of worker rules, the `worker` skill, which installs like every other skill.
 
 ### Model sizes
 
