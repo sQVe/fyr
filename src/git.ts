@@ -28,7 +28,9 @@ export const runGit = (gitArguments: string[], options: GitOptions): Promise<str
       { cwd: options.cwd, env: environment },
       (error, stdout, stderr) => {
         if (error) {
-          reject(new Error(`${command} failed: ${stderr.trim()}`));
+          const detail = stderr.trim() || error.message;
+
+          reject(new Error(`${command} failed: ${detail}`, { cause: error }));
 
           return;
         }

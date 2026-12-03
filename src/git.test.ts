@@ -11,7 +11,10 @@ let repository: string;
 
 beforeEach(() => {
   repository = mkdtempSync(path.join(tmpdir(), 'fyr-git-'));
-  execFileSync('git', ['init', '--quiet', '--initial-branch=main', repository], { env: {} });
+
+  execFileSync('git', ['init', '--quiet', '--initial-branch=main', repository], {
+    env: { PATH: process.env['PATH'] },
+  });
 });
 
 afterEach(() => {
@@ -37,12 +40,22 @@ describe('runGit', () => {
   });
 
   test('throws with the git arguments and stderr when git fails', async () => {
+    vi.stubEnv('LC_ALL', 'C');
+
     await expect(
       runGit(['rev-parse', '--verify', 'refs/heads/missing'], { cwd: repository }),
     ).rejects.toThrow(
       new Error(
         'git rev-parse --verify refs/heads/missing failed: fatal: Needed a single revision',
       ),
+    );
+  });
+
+  test('throws with the spawn error when git writes no stderr', async () => {
+    vi.stubEnv('PATH', path.join(repository, 'no-binaries'));
+
+    await expect(runGit(['--version'], { cwd: repository })).rejects.toThrow(
+      /^git --version failed: spawn git ENOENT$/u,
     );
   });
 
