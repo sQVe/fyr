@@ -61,6 +61,8 @@ someone else's PR, and it does not wait for checks to finish.
 5. Fix what is the PR's.
    - Act on the findings with the [triage skill](../triage/SKILL.md). Its verdicts and tickets feed
      the replies.
+   - When a Blocked finding waits on a decision, end the turn with the options and your
+     recommendation. Continue from this step once the owner answers.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
    - Run the repository's full check on the head you will push, even when nothing changed after a
      rebase.
@@ -80,7 +82,7 @@ someone else's PR, and it does not wait for checks to finish.
      side effect the reviewer would not expect.
    - Incorrect or not worth changing: the reason in one or two sentences, with the source that
      settles it.
-   - Blocked: "Tracked in `<id>`.", or without a ticket, the decision it waits on.
+   - Blocked: "Tracked in `<id>`.", or without a ticket, what blocks it.
    - Resolve a thread only when every point in it is fixed, incorrect, not worth changing or
      tracked. Leave a question, or a thread that waits on the reviewer or the owner, open.
    - Points from review summaries: one PR comment that covers them. None for a bot's summary.
