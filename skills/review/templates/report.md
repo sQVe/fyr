@@ -5,6 +5,8 @@ Leave out a section with nothing in it, except "Not read".
 ```markdown
 # Review of <base>..<head>
 
+Status: <complete, or incomplete with the reason>
+
 <One sentence: what the change is for.>
 
 ## Findings
@@ -28,5 +30,7 @@ Leave out a section with nothing in it, except "Not read".
 
 ## Not read
 
-<Files or areas no helper read, and any helper that failed. "None" when everything was read.>
+- Finder: <the scope files and other areas it did not read, or "None">.
+- Checker: <the scope files and other areas it did not read, or "None">.
+- Failed: <each helper that failed twice, or "None">.
 ```

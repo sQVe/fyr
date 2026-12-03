@@ -59,7 +59,9 @@ agent that wrote the change is not independent.
    - Findings the change did not add, listed apart as existing problems.
    - Candidates the checker could not settle, each with what would settle it.
    - Candidates the checker refuted, each with its reason, so the owner can overrule it.
-   - What the helpers did not read, and any helper that failed.
+   - What each helper did not read, listed per helper, and any helper that failed.
+   - The status: incomplete when a helper failed or either helper left a file in the scope unread,
+     else complete.
 
 7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
    neither, say that no defects were found in what was read. Never say the change is correct.
