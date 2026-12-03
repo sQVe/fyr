@@ -11,12 +11,16 @@ Leave out a section with nothing in it, except "Not read".
 
 1. **<The defect in one sentence.>** `<file:line>`
    - Reached by: <the input, state or caller, and the wrong result>.
-   - Checked: <confirmed or checker-new, and the evidence>.
+   - Checked: <confirmed or checker-new, the harm rating, and the evidence>.
    - Fix: <a direction, not a patch>.
 
 ## Existing problems
 
-<Findings in code the change did not touch, in the same shape.>
+<Confirmed findings the change did not add, in the same shape.>
+
+## Unsure
+
+- <Candidate in one sentence> `<file:line>`: <what would settle it>.
 
 ## Refuted
 

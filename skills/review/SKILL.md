@@ -3,8 +3,8 @@ name: review
 description:
   Find defects in a change with two fresh helper agents, a finder and a checker, and report only the
   findings the checker confirms. Use it before a PR, and for "review this branch", "review these
-  files", "find bugs in this change", or "is this ready". It reports and never edits. To act on its
-  findings, use `triage`. For review comments on an open PR, use `pr-feedback`.
+  files", "find bugs in this change", or "is this ready". It reports and never edits. For review
+  comments on an open PR, use `pr-feedback`.
 ---
 
 # Review
@@ -29,13 +29,16 @@ agent that wrote the change is not independent.
 
 1. Pin the scope.
    - The files or range the owner names. Otherwise the merge base with the base branch through the
-     working tree, untracked files included.
-   - Record the base and head commits, and whether the working tree had changes.
+     working tree, untracked files included. The base branch is the parent branch for a stacked
+     branch, else the repository's default branch.
+   - Record the full base and head commit IDs, and whether the scope includes uncommitted changes.
    - When the scope is empty, report that and stop.
 
 2. Write the intent: what the change is for, and each acceptance item of its ticket word for word.
-   Read the ticket with its tracker's CLI, such as `linear issue view <id>`. Leave out your own
-   notes and reasoning about the implementation, so the finder judges the change, not your plan.
+   Take ticket IDs from the owner's words, the branch name and the commit messages, and read each
+   with its tracker's CLI, such as `linear issue view <id>`. Without a ticket, take the intent from
+   the owner's request and the commit messages, and say so. Leave out your own notes and reasoning
+   about the implementation, so the finder judges the change, not your plan.
 
 3. Start a fresh finder with the [finder brief](briefs/finder.md), the scope and the intent. Wait
    for its candidates.
@@ -47,13 +50,15 @@ agent that wrote the change is not independent.
 5. If a helper fails or returns nothing usable, run it once more. If it fails again, report the
    review as incomplete, with the failed helper's notes as unchecked leads.
 
-6. Write the report and save it as `fyr/reviews/<base>..<head>.md` in the folder that
-   `git rev-parse --git-common-dir` prints, with `-dirty` before `.md` when the working tree had
-   changes. Use the [report template](templates/report.md).
-   - Confirmed findings, most severe first.
-   - Findings in code the change did not touch, listed apart as existing problems.
+6. Write the report with the [report template](templates/report.md) and save it in `fyr/reviews/` in
+   the folder that `git rev-parse --git-common-dir` prints. Name it `<base>..<head>.md` with full
+   commit IDs, and add `-dirty` before `.md` when the scope includes uncommitted changes. For named
+   files, name it `files-<head>.md`.
+   - Confirmed findings, most harmful first by the checker's rating.
+   - Findings the change did not add, listed apart as existing problems.
+   - Candidates the checker could not settle, each with what would settle it.
    - Candidates the checker refuted, each with its reason, so the owner can overrule it.
    - What the helpers did not read, and any helper that failed.
 
-7. Reply with the confirmed findings and the report's path. When there are none, say that no defects
-   were found in what was read. Never say the change is correct.
+7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
+   neither, say that no defects were found in what was read. Never say the change is correct.
