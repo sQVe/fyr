@@ -40,10 +40,11 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 2. Commit the task's changes in logical groups, with any release note the repository requires, such
    as a `.changeset` file.
 
-3. Make sure a review covers every commit from the merge base to the head. When none does, run the
-   `review` skill on that range, and fix the findings you confirm. A fix after the review counts as
-   covered only when it changes nothing beyond its finding. When no `review` skill is installed,
-   count the whole range as not reviewed in step 5.
+3. Make sure a review covers every commit from the merge base to the head. A `review` report in
+   `fyr/reviews/` under `git rev-parse --git-common-dir`, named for that range and without `-dirty`,
+   covers it. When none does, run the `review` skill on that range, and fix the findings you
+   confirm. A fix after the review counts as covered only when it changes nothing beyond its
+   finding. When no `review` skill is installed, count the whole range as not reviewed in step 5.
 
 4. Run the repository's full check on the committed head. Note the head commit it ran on and its
    result. After any later commit, run it again.
