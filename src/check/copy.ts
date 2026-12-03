@@ -49,7 +49,7 @@ const resolveCacheHome = (cacheHome: string | undefined) => {
 
 const repositoryHashLength = 12;
 
-const repositoryCacheDirectory = async (cwd: string, cacheHome: string) => {
+const repositoryCachePath = async (cwd: string, cacheHome: string) => {
   const commonDirectory = await runGit(
     ['rev-parse', '--path-format=absolute', '--git-common-dir'],
     { cwd },
@@ -60,8 +60,10 @@ const repositoryCacheDirectory = async (cwd: string, cacheHome: string) => {
     .digest('hex')
     .slice(0, repositoryHashLength);
 
-  const directory = path.join(cacheHome, 'fyr', repositoryHash);
+  return path.join(cacheHome, 'fyr', repositoryHash);
+};
 
+const createDirectory = async (directory: string) => {
   await mkdir(directory, { recursive: true });
 
   return realpath(directory);
@@ -187,8 +189,8 @@ const isInside = (directory: string, ancestor: string) => {
   return relative === '' || isBelow;
 };
 
-const rejectCacheInsideCheckout = async (cwd: string, cacheHome: string) => {
-  const resolvedCacheHome = await resolveExistingPrefix(cacheHome);
+const rejectCacheInsideCheckout = async (cwd: string, cacheDirectory: string) => {
+  const resolvedCacheDirectory = await resolveExistingPrefix(cacheDirectory);
   const worktrees = await listWorktrees(cwd);
 
   const checkouts = await Promise.all(
@@ -197,10 +199,10 @@ const rejectCacheInsideCheckout = async (cwd: string, cacheHome: string) => {
     ),
   );
 
-  const checkout = checkouts.find((directory) => isInside(resolvedCacheHome, directory));
+  const checkout = checkouts.find((directory) => isInside(resolvedCacheDirectory, directory));
 
   if (checkout !== undefined) {
-    throw new Error(`The cache home ${cacheHome} is inside the checkout ${checkout}`);
+    throw new Error(`The cache folder ${cacheDirectory} is inside the checkout ${checkout}`);
   }
 };
 
@@ -208,10 +210,12 @@ export const createCopy = async (options: CreateCopyOptions): Promise<Copy> => {
   const { cwd, tree } = options;
   const cacheHome = resolveCacheHome(options.cacheHome);
 
-  await rejectCacheInsideCheckout(cwd, cacheHome);
+  const cachePath = await repositoryCachePath(cwd, cacheHome);
+
+  await rejectCacheInsideCheckout(cwd, cachePath);
   await rejectSubmodules(cwd, tree);
   const commit = await baseCommit(cwd, tree);
-  const repositoryDirectory = await repositoryCacheDirectory(cwd, cacheHome);
+  const repositoryDirectory = await createDirectory(cachePath);
   const directory = await mkdtemp(path.join(repositoryDirectory, 'run-'));
   const lockOptions = ['--lock', '--reason', `fyr ${pid}`];
   const addArguments = ['--detach', '--no-checkout', ...lockOptions, directory, commit];
@@ -252,7 +256,7 @@ export const removeAbandonedCopies = async (
 ): Promise<void> => {
   const { cwd } = options;
   const cacheHome = resolveCacheHome(options.cacheHome);
-  const repositoryDirectory = await repositoryCacheDirectory(cwd, cacheHome);
+  const repositoryDirectory = await createDirectory(await repositoryCachePath(cwd, cacheHome));
   const worktrees = await listWorktrees(cwd);
 
   const directories = worktrees

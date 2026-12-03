@@ -345,6 +345,18 @@ describe('the default cache home', () => {
     expect(existsSync(path.join(repository, 'fyr'))).toBe(false);
   });
 
+  test('rejects a cache folder that a link below the cache home puts inside a checkout', async () => {
+    const target = path.join(repository, 'linked-target');
+    mkdirSync(target);
+    symlinkSync(target, path.join(cacheHome, 'fyr'));
+    const tree = await snapshotWorkingTree(repository);
+
+    const copy = createCopy({ cwd: repository, tree, cacheHome });
+
+    await expect(copy).rejects.toThrow(repository);
+    expect(readdirSync(target)).toEqual([]);
+  });
+
   test('rejects a relative cache home before it registers a worktree', async () => {
     const tree = await snapshotWorkingTree(repository);
     const worktreesBefore = await listWorktrees();
