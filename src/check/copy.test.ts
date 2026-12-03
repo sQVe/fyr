@@ -1,10 +1,11 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -57,6 +58,14 @@ const relock = async (directory: string, reason: string): Promise<void> => {
 };
 
 const listWorktrees = (): Promise<string> => git(['worktree', 'list', '--porcelain']);
+
+const repositoryCacheFolder = async (): Promise<string> => {
+  const tree = await snapshotWorkingTree(repository);
+  const copy = await createCopy({ cwd: repository, tree, cacheHome });
+  await copy.remove();
+
+  return path.dirname(copy.directory);
+};
 
 beforeEach(async () => {
   repository = mkdtempSync(path.join(tmpdir(), 'fyr-copy-'));
@@ -156,12 +165,51 @@ describe('createCopy', () => {
 
   test('removes the new worktree when the tree cannot be checked out', async () => {
     const worktreesBefore = await listWorktrees();
-    const missingTree = 'a'.repeat(40);
+    const missingBlob = 'a'.repeat(40);
 
-    const copy = createCopy({ cwd: repository, tree: missingTree, cacheHome });
+    const treeWithMissingBlob = execFileSync('git', ['mktree', '--missing'], {
+      cwd: repository,
+      env: { PATH: process.env['PATH'] },
+      encoding: 'utf8',
+      input: `100644 blob ${missingBlob}\tmissing.txt\n`,
+    }).trim();
 
-    await expect(copy).rejects.toThrow(`git read-tree --reset -u ${missingTree} failed`);
+    const copy = createCopy({ cwd: repository, tree: treeWithMissingBlob, cacheHome });
+
+    await expect(copy).rejects.toThrow(`git read-tree --reset -u ${treeWithMissingBlob} failed`);
     expect(await listWorktrees()).toBe(worktreesBefore);
+  });
+
+  test('removes the run folder when git cannot register the worktree', async () => {
+    const tree = await snapshotWorkingTree(repository);
+    const repositoryDirectory = await repositoryCacheFolder();
+    writeFile('.git/worktrees', 'not a folder\n');
+
+    const copy = createCopy({ cwd: repository, tree, cacheHome });
+
+    await expect(copy).rejects.toThrow('git worktree add');
+    expect(readdirSync(repositoryDirectory)).toEqual([]);
+  });
+
+  test('rejects a tree with a submodule before it registers a worktree', async () => {
+    const commit = await git(['rev-parse', 'HEAD']);
+    await git(['update-index', '--add', '--cacheinfo', `160000,${commit},vendor/library`]);
+    const tree = await git(['write-tree']);
+    const worktreesBefore = await listWorktrees();
+
+    const copy = createCopy({ cwd: repository, tree, cacheHome });
+
+    await expect(copy).rejects.toThrow('vendor/library');
+    expect(await listWorktrees()).toBe(worktreesBefore);
+  });
+
+  test('reports a HEAD that cannot be read instead of copying without it', async () => {
+    const tree = await snapshotWorkingTree(repository);
+    writeFile('.git/refs/heads/main', 'not a commit\n');
+
+    const copy = createCopy({ cwd: repository, tree, cacheHome });
+
+    await expect(copy).rejects.toThrow('git rev-parse');
   });
 
   test('keeps two copies of one checkout in separate directories', async () => {
@@ -250,6 +298,35 @@ describe('the default cache home', () => {
     expect(cache).toBe('/home/someone/.cache');
   });
 
+  test('rejects a cache home inside a checkout of the repository', async () => {
+    const tree = await snapshotWorkingTree(repository);
+    const worktreesBefore = await listWorktrees();
+    const insideCheckout = path.join(repository, '.cache');
+
+    const copy = createCopy({ cwd: repository, tree, cacheHome: insideCheckout });
+
+    await expect(copy).rejects.toThrow(insideCheckout);
+    expect(await listWorktrees()).toBe(worktreesBefore);
+    expect(existsSync(insideCheckout)).toBe(false);
+  });
+
+  test('rejects a cache home that links into a checkout of the repository', async () => {
+    const links = mkdtempSync(path.join(tmpdir(), 'fyr-links-'));
+
+    onTestFinished(() => {
+      rmSync(links, { recursive: true, force: true });
+    });
+
+    const linkedCacheHome = path.join(links, 'cache');
+    symlinkSync(repository, linkedCacheHome);
+    const tree = await snapshotWorkingTree(repository);
+
+    const copy = createCopy({ cwd: repository, tree, cacheHome: linkedCacheHome });
+
+    await expect(copy).rejects.toThrow(linkedCacheHome);
+    expect(existsSync(path.join(repository, 'fyr'))).toBe(false);
+  });
+
   test('rejects a relative cache home before it registers a worktree', async () => {
     const tree = await snapshotWorkingTree(repository);
     const worktreesBefore = await listWorktrees();
@@ -298,7 +375,13 @@ describe('removeAbandonedCopies', () => {
   });
 
   test('removes an abandoned copy when the cache home is a symbolic link', async () => {
-    const linkedCacheHome = path.join(repository, 'linked-cache');
+    const links = mkdtempSync(path.join(tmpdir(), 'fyr-links-'));
+
+    onTestFinished(() => {
+      rmSync(links, { recursive: true, force: true });
+    });
+
+    const linkedCacheHome = path.join(links, 'linked-cache');
     symlinkSync(cacheHome, linkedCacheHome);
     const tree = await snapshotWorkingTree(repository);
     const copy = await createCopy({ cwd: repository, tree, cacheHome: linkedCacheHome });
@@ -330,8 +413,9 @@ describe('removeAbandonedCopies', () => {
   });
 
   test('keeps worktrees that fyr did not lock', async () => {
-    const lockedByOther = path.join(cacheHome, 'locked-by-other');
-    const unlocked = path.join(cacheHome, 'unlocked');
+    const repositoryDirectory = await repositoryCacheFolder();
+    const lockedByOther = path.join(repositoryDirectory, 'locked-by-other');
+    const unlocked = path.join(repositoryDirectory, 'unlocked');
     await git(['worktree', 'add', '--detach', '--lock', '--reason', 'in use', lockedByOther]);
     await git(['worktree', 'add', '--detach', unlocked]);
 
@@ -369,7 +453,7 @@ describe('removeAbandonedCopies', () => {
   });
 
   test('keeps the entry of a worktree locked for another reason whose directory is gone', async () => {
-    const lockedByOther = path.join(cacheHome, 'locked-by-other');
+    const lockedByOther = path.join(await repositoryCacheFolder(), 'locked-by-other');
 
     await git([
       'worktree',

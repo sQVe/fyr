@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, realpath } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { env, kill, pid } from 'node:process';
@@ -78,10 +78,30 @@ const snapshotIdentity = {
   GIT_COMMITTER_EMAIL: 'fyr@localhost',
 };
 
+const isUnbornHead = async (cwd: string): Promise<boolean> => {
+  try {
+    await runGit(['symbolic-ref', '--quiet', 'HEAD'], { cwd });
+  } catch {
+    return false;
+  }
+
+  try {
+    await runGit(['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd });
+
+    return false;
+  } catch {
+    return true;
+  }
+};
+
 const baseCommit = async (cwd: string, tree: string): Promise<string> => {
   try {
     return await runGit(['rev-parse', '--verify', 'HEAD^{commit}'], { cwd });
-  } catch {
+  } catch (error) {
+    if (!(await isUnbornHead(cwd))) {
+      throw error;
+    }
+
     const environment = { ...environmentWithoutGitVariables(), ...snapshotIdentity };
 
     return runGit(['commit-tree', '--no-gpg-sign', tree, '-m', 'fyr snapshot'], {
@@ -91,26 +111,19 @@ const baseCommit = async (cwd: string, tree: string): Promise<string> => {
   }
 };
 
-export const createCopy = async (options: CreateCopyOptions): Promise<Copy> => {
-  const { cwd, tree } = options;
-  const cacheHome = resolveCacheHome(options.cacheHome);
-  const commit = await baseCommit(cwd, tree);
-  const repositoryDirectory = await repositoryCacheDirectory(cwd, cacheHome);
-  const directory = await mkdtemp(path.join(repositoryDirectory, 'run-'));
-  const lockOptions = ['--lock', '--reason', `fyr ${pid}`];
-  const addArguments = ['--detach', '--no-checkout', ...lockOptions, directory, commit];
+const gitlinkMode = '160000';
 
-  await runGit(['worktree', 'add', ...addArguments], { cwd });
+const rejectSubmodules = async (cwd: string, tree: string): Promise<void> => {
+  const entries = await runGit(['ls-tree', '-r', '-z', tree], { cwd });
 
-  try {
-    await runGit(['read-tree', '--reset', '-u', tree], { cwd: directory });
-  } catch (error) {
-    await removeWorktree(cwd, directory);
+  const submodules = entries
+    .split('\0')
+    .filter((entry) => entry.startsWith(`${gitlinkMode} `))
+    .map((entry) => entry.slice(entry.indexOf('\t') + 1));
 
-    throw error;
+  if (submodules.length > 0) {
+    throw new Error(`fyr cannot copy a tree with submodules: ${submodules.join(', ')}`);
   }
-
-  return { directory, remove: () => removeWorktree(cwd, directory) };
 };
 
 const lockingProcessPattern = /^locked fyr (\d+)$/u;
@@ -150,6 +163,77 @@ const isAbandonedCopy = (
 
 const listWorktrees = async (cwd: string): Promise<Worktree[]> =>
   parseWorktreeList(await runGit(['worktree', 'list', '--porcelain', '-z'], { cwd }));
+
+const resolveExistingPrefix = async (directory: string): Promise<string> => {
+  try {
+    return await realpath(directory);
+  } catch {
+    const parent = path.dirname(directory);
+
+    if (parent === directory) {
+      return directory;
+    }
+
+    return path.join(await resolveExistingPrefix(parent), path.basename(directory));
+  }
+};
+
+const isInside = (directory: string, ancestor: string): boolean => {
+  const relative = path.relative(ancestor, directory);
+
+  const isBelow =
+    !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative);
+
+  return relative === '' || isBelow;
+};
+
+const rejectCacheInsideCheckout = async (cwd: string, cacheHome: string): Promise<void> => {
+  const resolvedCacheHome = await resolveExistingPrefix(cacheHome);
+  const worktrees = await listWorktrees(cwd);
+
+  const checkouts = await Promise.all(
+    worktrees.flatMap((worktree) =>
+      worktree.directory === undefined ? [] : [resolveExistingPrefix(worktree.directory)],
+    ),
+  );
+
+  const checkout = checkouts.find((directory) => isInside(resolvedCacheHome, directory));
+
+  if (checkout !== undefined) {
+    throw new Error(`The cache home ${cacheHome} is inside the checkout ${checkout}`);
+  }
+};
+
+export const createCopy = async (options: CreateCopyOptions): Promise<Copy> => {
+  const { cwd, tree } = options;
+  const cacheHome = resolveCacheHome(options.cacheHome);
+
+  await rejectCacheInsideCheckout(cwd, cacheHome);
+  await rejectSubmodules(cwd, tree);
+  const commit = await baseCommit(cwd, tree);
+  const repositoryDirectory = await repositoryCacheDirectory(cwd, cacheHome);
+  const directory = await mkdtemp(path.join(repositoryDirectory, 'run-'));
+  const lockOptions = ['--lock', '--reason', `fyr ${pid}`];
+  const addArguments = ['--detach', '--no-checkout', ...lockOptions, directory, commit];
+
+  try {
+    await runGit(['worktree', 'add', ...addArguments], { cwd });
+  } catch (error) {
+    await rm(directory, { recursive: true, force: true });
+
+    throw error;
+  }
+
+  try {
+    await runGit(['read-tree', '--reset', '-u', tree], { cwd: directory });
+  } catch (error) {
+    await removeWorktree(cwd, directory);
+
+    throw error;
+  }
+
+  return { directory, remove: () => removeWorktree(cwd, directory) };
+};
 
 const removeAbandonedCopy = async (cwd: string, directory: string): Promise<void> => {
   try {
