@@ -13,6 +13,8 @@ export const environmentWithoutGitVariables = (): NodeJS.ProcessEnv => {
   return Object.fromEntries(entries);
 };
 
+const maxOutputBytes = 1_073_741_824;
+
 export const runGit = (gitArguments: string[], options: GitOptions): Promise<string> => {
   const environment = options.environment ?? environmentWithoutGitVariables();
   const command = ['git', ...gitArguments].join(' ');
@@ -25,7 +27,7 @@ export const runGit = (gitArguments: string[], options: GitOptions): Promise<str
     execFile(
       'git',
       gitArguments,
-      { cwd: options.cwd, env: environment },
+      { cwd: options.cwd, env: environment, maxBuffer: maxOutputBytes },
       (error, stdout, stderr) => {
         if (error) {
           const detail = stderr.trim() || error.message;

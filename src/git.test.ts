@@ -99,6 +99,16 @@ describe('runGit', () => {
     expect(branch).toBe('main');
   });
 
+  test('returns stdout larger than the default child process buffer', async () => {
+    const content = 'x'.repeat(2 * 1024 * 1024);
+    writeFileSync(path.join(repository, 'large.txt'), content);
+    const blob = await runGit(['hash-object', '-w', 'large.txt'], { cwd: repository });
+
+    const output = await runGit(['cat-file', 'blob', blob], { cwd: repository });
+
+    expect(output).toHaveLength(content.length);
+  });
+
   test('keeps leading and trailing spaces in stdout', async () => {
     const indexPath = await runGit(['rev-parse', '--git-path', ' index '], { cwd: repository });
 
