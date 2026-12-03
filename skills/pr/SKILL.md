@@ -43,9 +43,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 3. Make sure a review covers every commit from the merge base to the head. Look in `fyr/reviews/`
    under `git rev-parse --git-common-dir` for a `review` report named `<merge base>..<commit>.md`,
    with full commit IDs, no `-dirty` and the status complete. It covers the range when that commit
-   is the head, or when every later commit only fixes its findings and changes nothing beyond them.
-   When none does, run the `review` skill on the range, and fix the findings you confirm. When no
-   `review` skill is installed, count the whole range as not reviewed in step 5.
+   is the head, or when it is an ancestor of the head and every later commit only fixes its findings
+   and changes nothing beyond them. When none does, run the `review` skill on the range, and fix the
+   findings you confirm. When no `review` skill is installed, count the whole range as not reviewed
+   in step 5.
 
 4. Run the repository's full check on the committed head. Note the head commit it ran on and its
    result. After any later commit, run it again.

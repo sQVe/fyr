@@ -36,9 +36,10 @@ agent that wrote the change is not independent.
 
 2. Write the intent: what the change is for, and each acceptance item of its ticket word for word.
    Take ticket IDs from the owner's words, the branch name and the commit messages, and read each
-   with its tracker's CLI, such as `linear issue view <id>`. Without a ticket, take the intent from
-   the owner's request and the commit messages, and say so. Leave out your own notes and reasoning
-   about the implementation, so the finder judges the change, not your plan.
+   with its tracker's CLI, such as `linear issue view <id>`. Without a ticket, or when the tracker
+   cannot read it, take the intent from the owner's request and the commit messages, and say so.
+   Leave out your own notes and reasoning about the implementation, so the finder judges the change,
+   not your plan.
 
 3. Start a fresh finder. Its prompt holds the full text of the [finder brief](briefs/finder.md),
    then the pinned scope and the intent from step 2. Never pass only a path or a summary of the
@@ -54,7 +55,8 @@ agent that wrote the change is not independent.
 6. Write the report with the [report template](templates/report.md) and save it in `fyr/reviews/` in
    the folder that `git rev-parse --git-common-dir` prints. Name it `<base>..<head>.md` with full
    commit IDs, and add `-dirty` before `.md` when the scope includes uncommitted changes. For named
-   files, name it `files-<head>.md`.
+   files, name it `files-<head>.md`. When a dirty or named-files report of that name exists, add
+   `-2`, `-3` and so on before `.md`, so no report replaces another.
    - Confirmed findings, most harmful first by the checker's rating.
    - Findings the change did not add, listed apart as existing problems.
    - Candidates the checker could not settle, each with what would settle it.
