@@ -24,9 +24,19 @@ export const runCli = (cliArguments: string[], output: CliOutput): number => {
   return 2;
 };
 
-const entryPoint = process.argv[1];
+const isEntryPoint = (candidate: string | undefined): boolean => {
+  if (candidate === undefined) {
+    return false;
+  }
 
-if (entryPoint !== undefined && realpathSync(entryPoint) === fileURLToPath(import.meta.url)) {
+  try {
+    return realpathSync(candidate) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+};
+
+if (isEntryPoint(process.argv[1])) {
   process.exitCode = runCli(process.argv.slice(2), {
     stdout: (text) => process.stdout.write(text),
     stderr: (text) => process.stderr.write(text),

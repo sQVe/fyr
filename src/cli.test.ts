@@ -66,4 +66,20 @@ describe('the fyr command', () => {
       stderr: run(['deploy']).stderr,
     });
   });
+
+  test('imports without running when argv[1] names a path that does not exist', () => {
+    const entryPoint = fileURLToPath(new URL('cli.ts', import.meta.url));
+    const script = `process.argv[1] = '/missing/fyr'; await import(${JSON.stringify(entryPoint)});`;
+
+    const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 0,
+      stdout: '',
+      stderr: '',
+    });
+  });
 });
