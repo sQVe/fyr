@@ -1,0 +1,396 @@
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+
+import { describe, expect, test } from 'vitest';
+
+import { applyInstall, describePlan, planInstall } from './install.ts';
+
+const makeFolder = (): string => mkdtempSync(join(tmpdir(), 'fyr-install-'));
+
+const makeSource = (): string => {
+  const source = makeFolder();
+
+  for (const skill of ['brainstorm', 'tdd']) {
+    mkdirSync(join(source, 'skills', skill), { recursive: true });
+    writeFileSync(join(source, 'skills', skill, 'SKILL.md'), `# ${skill}\n`);
+  }
+
+  mkdirSync(join(source, 'rules'));
+  writeFileSync(join(source, 'rules', 'writing.md'), '# Writing\n');
+  writeFileSync(join(source, 'rules', 'coding.md'), '# Coding\n');
+  writeFileSync(join(source, 'rules', 'README.txt'), 'Not a rule.\n');
+  writeFileSync(join(source, 'skills', 'README.md'), 'Not a skill.\n');
+
+  return source;
+};
+
+const makeHome = (harnessFolders: string[]): string => {
+  const home = makeFolder();
+
+  for (const folder of harnessFolders) {
+    mkdirSync(join(home, folder), { recursive: true });
+  }
+
+  return home;
+};
+
+const allHarnesses = ['.claude', '.codex', '.pi/agent'];
+
+const expectedBlock = '<!-- fyr:start -->\n# Coding\n\n# Writing\n<!-- fyr:end -->';
+
+describe('planInstall', () => {
+  test('links each skill and rule into Claude Code and skips harnesses without a folder', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude']);
+
+    const plan = planInstall({ home, source });
+
+    expect(plan).toEqual({
+      actions: [
+        {
+          kind: 'link',
+          path: join(home, '.claude/skills/brainstorm'),
+          target: join(source, 'skills/brainstorm'),
+        },
+        {
+          kind: 'link',
+          path: join(home, '.claude/skills/tdd'),
+          target: join(source, 'skills/tdd'),
+        },
+        {
+          kind: 'link',
+          path: join(home, '.claude/rules/coding.md'),
+          target: join(source, 'rules/coding.md'),
+        },
+        {
+          kind: 'link',
+          path: join(home, '.claude/rules/writing.md'),
+          target: join(source, 'rules/writing.md'),
+        },
+      ],
+      conflicts: [],
+      skipped: [
+        { harness: 'Codex', folder: join(home, '.codex') },
+        { harness: 'Pi', folder: join(home, '.pi/agent') },
+      ],
+    });
+  });
+
+  test('links skills once into the folder Codex and Pi share and writes a block for each', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex', '.pi/agent']);
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.actions).toEqual([
+      {
+        kind: 'link',
+        path: join(home, '.agents/skills/brainstorm'),
+        target: join(source, 'skills/brainstorm'),
+      },
+      { kind: 'link', path: join(home, '.agents/skills/tdd'), target: join(source, 'skills/tdd') },
+      {
+        kind: 'writeBlock',
+        path: join(home, '.codex/AGENTS.md'),
+        text: `${expectedBlock}\n`,
+        previousLineCount: undefined,
+        lineCount: 5,
+      },
+      {
+        kind: 'writeBlock',
+        path: join(home, '.pi/agent/AGENTS.md'),
+        text: `${expectedBlock}\n`,
+        previousLineCount: undefined,
+        lineCount: 5,
+      },
+    ]);
+  });
+
+  test('plans an update with both line counts when the block in a file is stale', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    const file = '# Mine\n\n<!-- fyr:start -->\nold\n<!-- fyr:end -->\nTail\n';
+    writeFileSync(join(home, '.codex/AGENTS.md'), file);
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([
+      {
+        kind: 'writeBlock',
+        path: join(home, '.codex/AGENTS.md'),
+        text: `# Mine\n\n${expectedBlock}\nTail\n`,
+        previousLineCount: 3,
+        lineCount: 5,
+      },
+    ]);
+  });
+
+  test('plans nothing when every link and block is current', () => {
+    const source = makeSource();
+    const home = makeHome(allHarnesses);
+
+    applyInstall(planInstall({ home, source }));
+
+    expect(planInstall({ home, source })).toEqual({ actions: [], conflicts: [], skipped: [] });
+  });
+
+  test('relinks a link into the source that points at the wrong skill', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude']);
+    mkdirSync(join(home, '.claude/skills'));
+    symlinkSync(join(source, 'skills/brainstorm'), join(home, '.claude/skills/tdd'));
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.actions).toContainEqual({
+      kind: 'relink',
+      path: join(home, '.claude/skills/tdd'),
+      target: join(source, 'skills/tdd'),
+    });
+  });
+
+  test('removes links into the source whose skill or rule is gone and keeps everything else', () => {
+    const source = makeSource();
+    const other = makeFolder();
+    const home = makeHome(['.claude']);
+    mkdirSync(join(home, '.claude/skills/own-skill'), { recursive: true });
+    mkdirSync(join(home, '.claude/rules'));
+    symlinkSync(join(source, 'skills/retired'), join(home, '.claude/skills/retired'));
+    const relativeTarget = relative(join(home, '.claude/rules'), join(source, 'rules/old.md'));
+    symlinkSync(relativeTarget, join(home, '.claude/rules/old.md'));
+    symlinkSync(join(other, 'skills/elsewhere'), join(home, '.claude/skills/elsewhere'));
+    writeFileSync(join(home, '.claude/rules/mine.md'), '# Mine\n');
+
+    const plan = planInstall({ home, source });
+    const removals = plan.actions.filter((action) => action.kind === 'remove');
+
+    expect(removals).toEqual([
+      { kind: 'remove', path: join(home, '.claude/skills/retired') },
+      { kind: 'remove', path: join(home, '.claude/rules/old.md') },
+    ]);
+  });
+
+  test('reports a conflict for each path fyr does not own where a link must go', () => {
+    const source = makeSource();
+    const other = makeFolder();
+    const home = makeHome(['.claude']);
+    mkdirSync(join(home, '.claude/skills/tdd'), { recursive: true });
+    symlinkSync(join(other, 'brainstorm'), join(home, '.claude/skills/brainstorm'));
+    mkdirSync(join(home, '.claude/rules'));
+    writeFileSync(join(home, '.claude/rules/coding.md'), '# Mine\n');
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.conflicts).toEqual([
+      {
+        path: join(home, '.claude/skills/brainstorm'),
+        reason: `a link to ${join(other, 'brainstorm')}`,
+      },
+      { path: join(home, '.claude/skills/tdd'), reason: 'a folder that fyr does not own' },
+      { path: join(home, '.claude/rules/coding.md'), reason: 'a file that fyr does not own' },
+    ]);
+
+    expect(plan.actions).toContainEqual({
+      kind: 'link',
+      path: join(home, '.claude/rules/writing.md'),
+      target: join(source, 'rules/writing.md'),
+    });
+  });
+
+  test('reports a conflict for an instructions file with broken fyr markers', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    writeFileSync(join(home, '.codex/AGENTS.md'), '<!-- fyr:start -->\nno end\n');
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.conflicts).toEqual([
+      {
+        path: join(home, '.codex/AGENTS.md'),
+        reason: 'broken fyr markers; keep one start marker before one end marker',
+      },
+    ]);
+
+    expect(plan.actions).toEqual([
+      {
+        kind: 'link',
+        path: join(home, '.agents/skills/brainstorm'),
+        target: join(source, 'skills/brainstorm'),
+      },
+      { kind: 'link', path: join(home, '.agents/skills/tdd'), target: join(source, 'skills/tdd') },
+    ]);
+  });
+});
+
+describe('applyInstall', () => {
+  test('makes the planned links and keeps the text outside the markers', () => {
+    const source = makeSource();
+    const home = makeHome(allHarnesses);
+
+    writeFileSync(
+      join(home, '.codex/AGENTS.md'),
+      'Mine  \n\n<!-- fyr:start -->\nx\n<!-- fyr:end -->\n',
+    );
+
+    mkdirSync(join(home, '.claude/skills'));
+    symlinkSync(join(source, 'skills/gone'), join(home, '.claude/skills/gone'));
+
+    applyInstall(planInstall({ home, source }));
+
+    expect(readlinkSync(join(home, '.claude/skills/tdd'))).toBe(join(source, 'skills/tdd'));
+
+    expect(readlinkSync(join(home, '.claude/rules/coding.md'))).toBe(
+      join(source, 'rules/coding.md'),
+    );
+
+    expect(readlinkSync(join(home, '.agents/skills/tdd'))).toBe(join(source, 'skills/tdd'));
+    expect(() => lstatSync(join(home, '.claude/skills/gone'))).toThrow(/ENOENT/);
+
+    expect(readFileSync(join(home, '.codex/AGENTS.md'), 'utf8')).toBe(
+      `Mine  \n\n${expectedBlock}\n`,
+    );
+  });
+
+  test('replaces a stale link with the right one', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude']);
+    mkdirSync(join(home, '.claude/skills'));
+    symlinkSync(join(source, 'skills/brainstorm'), join(home, '.claude/skills/tdd'));
+
+    applyInstall(planInstall({ home, source }));
+
+    expect(readlinkSync(join(home, '.claude/skills/tdd'))).toBe(join(source, 'skills/tdd'));
+  });
+
+  test('writes through a linked instructions file and keeps the link', () => {
+    const source = makeSource();
+    const dotfiles = makeFolder();
+    const home = makeHome(['.pi/agent']);
+    writeFileSync(join(dotfiles, 'AGENTS.md'), '# Mine\n');
+    symlinkSync(join(dotfiles, 'AGENTS.md'), join(home, '.pi/agent/AGENTS.md'));
+
+    applyInstall(planInstall({ home, source }));
+
+    expect(readlinkSync(join(home, '.pi/agent/AGENTS.md'))).toBe(join(dotfiles, 'AGENTS.md'));
+    expect(readFileSync(join(dotfiles, 'AGENTS.md'), 'utf8')).toBe(`${expectedBlock}\n\n# Mine\n`);
+  });
+
+  test('refuses a plan with conflicts and writes nothing', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude']);
+    mkdirSync(join(home, '.claude/skills/tdd'), { recursive: true });
+
+    const plan = planInstall({ home, source });
+
+    expect(() => {
+      applyInstall(plan);
+    }).toThrow(/conflicts/);
+
+    expect(() => lstatSync(join(home, '.claude/skills/brainstorm'))).toThrow(/ENOENT/);
+  });
+});
+
+describe('describePlan', () => {
+  test('names each action and conflict with paths under the home folder shortened', () => {
+    const home = '/home/me';
+
+    const text = describePlan(
+      {
+        actions: [
+          { kind: 'link', path: '/home/me/.claude/skills/tdd', target: '/src/skills/tdd' },
+          { kind: 'relink', path: '/home/me/.claude/skills/pr', target: '/src/skills/pr' },
+          { kind: 'remove', path: '/home/me/.claude/skills/old' },
+          {
+            kind: 'writeBlock',
+            path: '/home/me/.codex/AGENTS.md',
+            text: '',
+            previousLineCount: undefined,
+            lineCount: 9,
+          },
+          {
+            kind: 'writeBlock',
+            path: '/home/me/.pi/agent/AGENTS.md',
+            text: '',
+            previousLineCount: 7,
+            lineCount: 9,
+          },
+        ],
+        conflicts: [
+          { path: '/home/me/.claude/rules/x.md', reason: 'a file that fyr does not own' },
+        ],
+        skipped: [{ harness: 'Pi', folder: '/home/me/.pi/agent' }],
+      },
+      home,
+    );
+
+    expect(text).toBe(
+      [
+        'Skip Pi: ~/.pi/agent does not exist',
+        'link ~/.claude/skills/tdd to /src/skills/tdd',
+        'relink ~/.claude/skills/pr to /src/skills/pr',
+        'remove ~/.claude/skills/old',
+        'add block to ~/.codex/AGENTS.md (9 lines)',
+        'update block in ~/.pi/agent/AGENTS.md (from 7 to 9 lines)',
+        'conflict ~/.claude/rules/x.md: a file that fyr does not own',
+        '',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('installing twice', () => {
+  const harnessChoices = [
+    [],
+    ['.claude'],
+    ['.codex'],
+    ['.pi/agent'],
+    ['.claude', '.codex'],
+    ['.codex', '.pi/agent'],
+    ['.claude', '.pi/agent'],
+    allHarnesses,
+  ];
+
+  const instructionsChoices = [
+    undefined,
+    'Mine\n',
+    'A\n<!-- fyr:start -->\nold\n<!-- fyr:end -->\nB\n',
+    `${expectedBlock}\n`,
+  ];
+
+  const skillLinkChoices = ['missing', 'wrongSkill', 'retiredSkill'] as const;
+
+  const states = harnessChoices.flatMap((folders) =>
+    instructionsChoices.flatMap((instructions) =>
+      skillLinkChoices.map((skillLink) => ({ folders, instructions, skillLink })),
+    ),
+  );
+
+  test.each(states)('leaves nothing to do from %o', ({ folders, instructions, skillLink }) => {
+    const source = makeSource();
+    const home = makeHome(folders);
+    const instructionsPath = join(home, '.codex/AGENTS.md');
+
+    if (instructions !== undefined && folders.includes('.codex')) {
+      writeFileSync(instructionsPath, instructions);
+    }
+
+    if (skillLink !== 'missing' && folders.includes('.claude')) {
+      const skillName = skillLink === 'wrongSkill' ? 'brainstorm' : 'retired';
+      mkdirSync(join(home, '.claude/skills'));
+      symlinkSync(join(source, 'skills', skillName), join(home, '.claude/skills/tdd'));
+    }
+
+    applyInstall(planInstall({ home, source }));
+
+    expect(planInstall({ home, source }).actions).toEqual([]);
+  });
+});
