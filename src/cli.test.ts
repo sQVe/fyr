@@ -159,6 +159,10 @@ describe('fyr install', () => {
     expect(() => lstatSync(join(paths.home, '.claude/rules/writing.md'))).toThrow(/ENOENT/);
   });
 
+  test('prints the usage for install --help', () => {
+    expect(run(['install', '--help'])).toEqual({ exitCode: 0, stdout: usage, stderr: '' });
+  });
+
   test('rejects a second option with the usage', () => {
     const result = run(['install', '--check', '--dry-run']);
 

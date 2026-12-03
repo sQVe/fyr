@@ -74,6 +74,12 @@ const runInstallCommand = (options: string[], output: CliOutput, paths: InstallP
     return runInstall('write', output, paths);
   }
 
+  if (option === '--help') {
+    output.stdout(usage);
+
+    return 0;
+  }
+
   const mode = installModes.get(option);
 
   if (mode === undefined) {

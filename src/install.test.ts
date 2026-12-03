@@ -231,6 +231,98 @@ describe('planInstall', () => {
   });
 });
 
+describe('planInstall with unusual home folders', () => {
+  test('links skills once when the Claude Code skills folder links to the shared folder', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude', '.codex', '.agents/skills']);
+    symlinkSync(join(home, '.agents/skills'), join(home, '.claude/skills'));
+
+    applyInstall(planInstall({ home, source }));
+
+    expect(readlinkSync(join(home, '.agents/skills/tdd'))).toBe(join(source, 'skills/tdd'));
+    expect(planInstall({ home, source }).actions).toEqual([]);
+  });
+
+  test('reports a conflict when a skills folder is a file', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude']);
+    writeFileSync(join(home, '.claude/skills'), 'Not a folder.\n');
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.conflicts).toEqual([
+      { path: join(home, '.claude/skills'), reason: 'a file where fyr needs a folder' },
+    ]);
+  });
+
+  test('reports a conflict when a rules folder is a link to nothing', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude']);
+    symlinkSync(join(home, 'gone'), join(home, '.claude/rules'));
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.conflicts).toEqual([
+      {
+        path: join(home, '.claude/rules'),
+        reason: `a link to ${join(home, 'gone')}, which does not exist`,
+      },
+    ]);
+  });
+
+  test('reports a conflict when an instructions file is a folder', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex/AGENTS.md']);
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.conflicts).toEqual([
+      { path: join(home, '.codex/AGENTS.md'), reason: 'a folder where fyr needs a file' },
+    ]);
+  });
+
+  test('reports a conflict when an instructions file is a link to nothing', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    symlinkSync(join(home, 'dotfiles/AGENTS.md'), join(home, '.codex/AGENTS.md'));
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.conflicts).toEqual([
+      {
+        path: join(home, '.codex/AGENTS.md'),
+        reason: `a link to ${join(home, 'dotfiles/AGENTS.md')}, which does not exist`,
+      },
+    ]);
+  });
+
+  test('reports a conflict for a rule that holds a fyr marker', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    writeFileSync(join(source, 'rules/markers.md'), 'Write `<!-- fyr:end -->` last.\n');
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.conflicts).toEqual([
+      {
+        path: join(source, 'rules/markers.md'),
+        reason: 'holds a fyr marker, which would break the block',
+      },
+    ]);
+  });
+
+  test('keeps a link into a sibling folder whose name starts like the source folder', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude']);
+    mkdirSync(join(home, '.claude/skills'));
+    symlinkSync(`${join(source, 'skills')}-old/x`, join(home, '.claude/skills/x'));
+
+    const plan = planInstall({ home, source });
+
+    expect(plan.actions.filter((action) => action.kind === 'remove')).toEqual([]);
+  });
+});
+
 describe('applyInstall', () => {
   test('makes the planned links and keeps the text outside the markers', () => {
     const source = makeSource();
