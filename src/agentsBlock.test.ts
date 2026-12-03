@@ -32,6 +32,12 @@ describe('placeBlock', () => {
     });
   });
 
+  test('leaves its own output unchanged when placed again', () => {
+    const placed = `# Mine\n\n${block}\nTail\n`;
+
+    expect(placeBlock(placed, block)).toEqual({ kind: 'placed', text: placed });
+  });
+
   test('replaces the old block in place and keeps the text around it byte for byte', () => {
     const before = 'Intro  \r\n\n';
     const after = '\n\nOutro\twith tabs\n';
