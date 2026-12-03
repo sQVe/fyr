@@ -42,21 +42,32 @@ const ruleSources = [
   { name: 'typescript.md', source: 'languages/typescript/guide.md' },
 ];
 
-export const readStommeVersion = (recordText: string): string => {
+export const readStommeVersion = (recordText: string, recordPath: string): string => {
   const version = /^version = "([^"]+)"/m.exec(recordText)?.[1];
 
   if (version === undefined) {
-    throw new Error('The stomme sync record names no version');
+    throw new Error(`${recordPath} names no stomme version`);
   }
 
   return version;
 };
 
+const readSyncedFile = (path: string): string => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    throw new Error(`${path} cannot be read. Run \`stomme sync\` to restore the synced guides.`, {
+      cause: error,
+    });
+  }
+};
+
 export const buildGlobalRules = (folder: string): GlobalRule[] => {
-  const version = readStommeVersion(readFileSync(join(folder, '.sync-record.toml'), 'utf8'));
+  const recordPath = join(folder, '.sync-record.toml');
+  const version = readStommeVersion(readSyncedFile(recordPath), recordPath);
 
   return ruleSources.map(({ name, source }) => {
-    const text = readFileSync(join(folder, source), 'utf8');
+    const text = readSyncedFile(join(folder, source));
 
     return { path: join(rulesFolder, name), text: renderGlobalRule(text, source, version) };
   });

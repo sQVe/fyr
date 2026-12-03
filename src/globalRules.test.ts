@@ -56,18 +56,20 @@ describe('renderGlobalRule', () => {
 
 describe('readStommeVersion', () => {
   test('reads the release from the sync record', () => {
-    expect(readStommeVersion('schema = 1\nversion = "0.2.14"\nagents = "abc"\n')).toBe('0.2.14');
+    expect(readStommeVersion('schema = 1\nversion = "0.2.14"\nagents = "abc"\n', 'record')).toBe(
+      '0.2.14',
+    );
   });
 
   test('reads only the version key, with or without a trailing comment', () => {
     const record = 'tool_version = "9.9.9"\nversion = "0.2.14" # pinned\n';
 
-    expect(readStommeVersion(record)).toBe('0.2.14');
+    expect(readStommeVersion(record, 'record')).toBe('0.2.14');
   });
 
   test('rejects a sync record without a version', () => {
-    expect(() => readStommeVersion('schema = 1\n')).toThrow(
-      'The stomme sync record names no version',
+    expect(() => readStommeVersion('schema = 1\n', '/repo/docs/stomme/.sync-record.toml')).toThrow(
+      '/repo/docs/stomme/.sync-record.toml names no stomme version',
     );
   });
 });
@@ -77,6 +79,15 @@ const readCommitted = (path: string): string | undefined => {
 };
 
 describe('buildGlobalRules', () => {
+  test('names a missing synced file and how to restore it', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'fyr-rules-'));
+    const recordPath = join(folder, '.sync-record.toml');
+
+    expect(() => buildGlobalRules(folder)).toThrow(
+      `${recordPath} cannot be read. Run \`stomme sync\` to restore the synced guides.`,
+    );
+  });
+
   test('matches the committed rule files', () => {
     const rules = buildGlobalRules(stommeFolder);
 
