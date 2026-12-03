@@ -13,11 +13,11 @@ When no row matches, work without a skill.
 | --------------------------------------------------------------------------- | ------------- |
 | Review comments or failing checks on an open pull request                   | `pr-feedback` |
 | File or update a ticket, including "file a bug"                             | `tickets`     |
+| Act on review findings about your own change                                | `triage`      |
 | An unclear request, a design question, "how should we build X"              | `brainstorm`  |
 | Fix a defect: broken behavior, a regression, a test that fails unexpectedly | `fix-bug`     |
 | Any other code change that adds or changes behavior                         | `tdd`         |
 | Review your own change, "is this ready"                                     | `review`      |
-| Act on review findings about your own change                                | `triage`      |
 | Open, update or mark ready a pull request                                   | `pr`          |
 
 A change runs in this order: `brainstorm` when the design is unclear, then `tdd` or `fix-bug`, then
@@ -39,6 +39,6 @@ summary. Check what a helper reports before you repeat it as a fact.
 ## Habits
 
 - Group commits by logical change.
-- Never amend, rebase or force-push history that others may have pulled, unless the user asks or
-  approves a skill's preview that shows it.
+- Never force-push history that others may have pulled, unless the user asks or approves a skill's
+  preview that shows the force-push. Amending or rebasing locally before that is fine.
 - Show the measurement before you claim a change is faster, smaller or cheaper.
