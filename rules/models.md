@@ -31,9 +31,11 @@ A role row wins over a size row.
 1. Model: a model the user named for this request, then the role row, then the size row. Effort: an
    effort the user named, then the row's effort. A named model keeps the row's effort.
 2. In a review, a model the user named applies to the finder only.
-3. The review finder runs the family your own model is not, and the checker runs the other family,
-   so swap the two review rows when you are a `gpt-*` model. A model the user named wins over this.
-   When the family you need cannot run, use your own family and say so in the reply and the report.
+3. The review finder runs the family your own model is not, so swap the two review rows when you are
+   a `gpt-*` model. A model the user named wins over this. The checker always runs the family the
+   finder does not: use whichever review row names a model of that family.
+4. When the family you need cannot run, use the other family and say in the reply and the report
+   that the review lost its independence.
 
 ## When a model cannot run
 
@@ -47,6 +49,7 @@ Try each target once.
 
 ## Record
 
-For each helper, report the model the harness says ran, and the effort you requested, labelled
-"requested". When the harness returns no model, label the model "requested" too. When the model that
-ran differs from the one you asked for, say so before you use the helper's findings.
+For each helper, report the model the harness says ran, and the place and effort you requested,
+labelled "requested". Name any fallback or switch. When the harness returns no model, label the
+model "requested" too. When the model that ran differs from the one you asked for, say so before you
+use the helper's findings.

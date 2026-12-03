@@ -11,8 +11,10 @@ Status: <complete, or incomplete with the reason>
 
 ## Helpers
 
-- Finder: <the model that ran>, <the effort>. <Any fallback or family swap, and why.>
-- Checker: <the model that ran>, <the effort>. <Any fallback or family swap, and why.>
+- Finder: <the model that ran>, on <the requested place>, <the requested effort>. <Any fallback,
+  switch or lost independence, and why.>
+- Checker: <the model that ran>, on <the requested place>, <the requested effort>. <Any fallback,
+  switch or lost independence, and why.>
 
 ## Findings
 
