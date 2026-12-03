@@ -33,8 +33,8 @@ Code holds only what text cannot guarantee:
 - resumable Linear slice writes.
 
 Everything else is a skill, a rule, or a short brief per role. The brief names the role's model size
-and effort, tools, skills and required evidence. Every brief starts by pointing to one shared file
-of worker rules.
+and effort, tools, skills and required evidence. The lead puts the brief's full text in the helper's
+prompt, so each brief carries the worker rules its role needs.
 
 ### Model sizes
 
