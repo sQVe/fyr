@@ -122,6 +122,10 @@ describe('brief headers', () => {
     ]);
   });
 
+  test('skips a blank line that holds only spaces before the header', () => {
+    expect(findSkillDocumentProblems(roleNames, brief('  \n`size: S`'))).toEqual([]);
+  });
+
   test('reads the header only from the first line after the title', () => {
     const document = brief('`role: review-finder`\n\n```markdown\n`size: S`\n```');
 
