@@ -37,7 +37,7 @@ export const defaultCacheHome = (environment: NodeJS.ProcessEnv, homeDirectory: 
   return xdgCacheHome;
 };
 
-const resolveCacheHome = (cacheHome: string | undefined): string => {
+const resolveCacheHome = (cacheHome: string | undefined) => {
   const resolved = cacheHome ?? defaultCacheHome(env, homedir());
 
   if (!path.isAbsolute(resolved)) {
@@ -49,7 +49,7 @@ const resolveCacheHome = (cacheHome: string | undefined): string => {
 
 const repositoryHashLength = 12;
 
-const repositoryCacheDirectory = async (cwd: string, cacheHome: string): Promise<string> => {
+const repositoryCacheDirectory = async (cwd: string, cacheHome: string) => {
   const commonDirectory = await runGit(
     ['rev-parse', '--path-format=absolute', '--git-common-dir'],
     { cwd },
@@ -67,7 +67,7 @@ const repositoryCacheDirectory = async (cwd: string, cacheHome: string): Promise
   return realpath(directory);
 };
 
-const removeWorktree = async (cwd: string, directory: string): Promise<void> => {
+const removeWorktree = async (cwd: string, directory: string) => {
   await runGit(['worktree', 'remove', '--force', '--force', directory], { cwd });
 };
 
@@ -78,7 +78,7 @@ const snapshotIdentity = {
   GIT_COMMITTER_EMAIL: 'fyr@localhost',
 };
 
-const isUnbornHead = async (cwd: string): Promise<boolean> => {
+const isUnbornHead = async (cwd: string) => {
   try {
     await runGit(['symbolic-ref', '--quiet', 'HEAD'], { cwd });
   } catch {
@@ -94,7 +94,7 @@ const isUnbornHead = async (cwd: string): Promise<boolean> => {
   }
 };
 
-const baseCommit = async (cwd: string, tree: string): Promise<string> => {
+const baseCommit = async (cwd: string, tree: string) => {
   try {
     return await runGit(['rev-parse', '--verify', 'HEAD^{commit}'], { cwd });
   } catch (error) {
@@ -113,7 +113,7 @@ const baseCommit = async (cwd: string, tree: string): Promise<string> => {
 
 const gitlinkMode = '160000';
 
-const rejectSubmodules = async (cwd: string, tree: string): Promise<void> => {
+const rejectSubmodules = async (cwd: string, tree: string) => {
   const entries = await runGit(['ls-tree', '-r', '-z', tree], { cwd });
 
   const submodules = entries
@@ -128,7 +128,7 @@ const rejectSubmodules = async (cwd: string, tree: string): Promise<void> => {
 
 const lockingProcessPattern = /^locked fyr (\d+)$/u;
 
-const processHasExited = (processIdentifier: number): boolean => {
+const processHasExited = (processIdentifier: number) => {
   try {
     kill(processIdentifier, 0);
 
@@ -138,7 +138,7 @@ const processHasExited = (processIdentifier: number): boolean => {
   }
 };
 
-const parseWorktreeList = (worktreeList: string): Worktree[] =>
+const parseWorktreeList = (worktreeList: string) =>
   worktreeList
     .split('\0\0')
     .map((block) => block.split('\0'))
@@ -161,7 +161,7 @@ const isAbandonedCopy = (
   worktree.lockingProcess !== undefined &&
   processHasExited(Number(worktree.lockingProcess));
 
-const listWorktrees = async (cwd: string): Promise<Worktree[]> =>
+const listWorktrees = async (cwd: string) =>
   parseWorktreeList(await runGit(['worktree', 'list', '--porcelain', '-z'], { cwd }));
 
 const resolveExistingPrefix = async (directory: string): Promise<string> => {
@@ -178,7 +178,7 @@ const resolveExistingPrefix = async (directory: string): Promise<string> => {
   }
 };
 
-const isInside = (directory: string, ancestor: string): boolean => {
+const isInside = (directory: string, ancestor: string) => {
   const relative = path.relative(ancestor, directory);
 
   const isBelow =
@@ -187,7 +187,7 @@ const isInside = (directory: string, ancestor: string): boolean => {
   return relative === '' || isBelow;
 };
 
-const rejectCacheInsideCheckout = async (cwd: string, cacheHome: string): Promise<void> => {
+const rejectCacheInsideCheckout = async (cwd: string, cacheHome: string) => {
   const resolvedCacheHome = await resolveExistingPrefix(cacheHome);
   const worktrees = await listWorktrees(cwd);
 
@@ -235,7 +235,7 @@ export const createCopy = async (options: CreateCopyOptions): Promise<Copy> => {
   return { directory, remove: () => removeWorktree(cwd, directory) };
 };
 
-const removeAbandonedCopy = async (cwd: string, directory: string): Promise<void> => {
+const removeAbandonedCopy = async (cwd: string, directory: string) => {
   try {
     await removeWorktree(cwd, directory);
   } catch (error) {

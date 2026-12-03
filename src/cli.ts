@@ -25,7 +25,7 @@ export const runCli = (cliArguments: string[], output: CliOutput): number => {
   return 2;
 };
 
-const isEntryPoint = (candidate: string | undefined): boolean => {
+const isEntryPoint = (candidate: string | undefined) => {
   if (candidate === undefined) {
     return false;
   }

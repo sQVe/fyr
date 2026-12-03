@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { environmentWithoutGitVariables, runGit } from '../git.ts';
 
-const clearAssumeUnchanged = async (cwd: string, environment: NodeJS.ProcessEnv): Promise<void> => {
+const clearAssumeUnchanged = async (cwd: string, environment: NodeJS.ProcessEnv) => {
   const entries = await runGit(['ls-files', '-v', '-z'], { cwd, environment });
 
   const paths = entries
@@ -22,7 +22,7 @@ const writeTreeFromIndexCopy = async (
   cwd: string,
   environment: NodeJS.ProcessEnv,
   stageWorkingTree: boolean,
-): Promise<string> => {
+) => {
   const indexPath = await runGit(['rev-parse', '--git-path', 'index'], { cwd, environment });
   const temporaryDirectory = await mkdtemp(path.join(tmpdir(), 'fyr-index-'));
   const temporaryIndex = path.join(temporaryDirectory, 'index');
