@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 export interface SkillDocument {
   skillName: string;
@@ -117,16 +117,25 @@ const findBrokenLinkProblems = (document: SkillDocument): string[] => {
     .map((target) => `links to ${target}, which does not exist`);
 };
 
+const findTableSection = (modelsRuleText: string): string => {
+  const afterHeading = modelsRuleText.split(/^## Table$/m)[1] ?? '';
+
+  return afterHeading.split(/^## /m)[0] ?? '';
+};
+
 export const readRoleNames = (modelsRuleText: string): ReadonlySet<string> => {
-  const rows = [...modelsRuleText.matchAll(/^\| `([a-z-]+)`\s*\|/gm)];
+  const rows = [...findTableSection(modelsRuleText).matchAll(/^\| `([a-z-]+)`\s*\|/gm)];
 
   return new Set(rows.flatMap((row) => row.slice(1)));
 };
 
-const briefHeader = /^`size: [SML](?:, role: ([a-z-]+))?`$/m;
+const briefHeader = /^`size: [SML](?:, role: ([a-z-]+))?`$/;
+
+const isBodyLine = (line: string): boolean => line.trim() !== '' && !line.startsWith('#');
 
 const findBriefHeaderProblems = (roleNames: ReadonlySet<string>, text: string): string[] => {
-  const header = briefHeader.exec(text);
+  const firstBodyLine = text.split(/\r?\n/).find((line) => isBodyLine(line)) ?? '';
+  const header = briefHeader.exec(firstBodyLine);
 
   if (header === null) {
     return [
@@ -185,7 +194,9 @@ const findDocumentKind = (
     return 'skill';
   }
 
-  return dirname(path) === join(skillsDirectory, skillName, 'briefs') ? 'brief' : 'other';
+  const [topFolder] = relative(join(skillsDirectory, skillName), path).split(sep);
+
+  return topFolder === 'briefs' ? 'brief' : 'other';
 };
 
 export const readSkillDocuments = (skillsDirectory: string): SkillDocument[] => {

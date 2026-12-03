@@ -1,8 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
+import { makeTemporaryFolder } from '../tests/temporaryFolders.ts';
 import {
   findSkillDocumentProblems,
   maximumSkillLines,
@@ -119,17 +121,31 @@ describe('brief headers', () => {
       'names the role "review-judge", which rules/models.md does not list',
     ]);
   });
+
+  test('reads the header only from the first line after the title', () => {
+    const document = brief('`role: review-finder`\n\n```markdown\n`size: S`\n```');
+
+    expect(findSkillDocumentProblems(roleNames, document)).toEqual([
+      'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>`',
+    ]);
+  });
 });
 
 describe('readRoleNames', () => {
   test('reads the role keys from the table and skips size rows', () => {
     const text = [
+      '## Table',
+      '',
       '| Key | Model |',
       '| --- | --- |',
       '| `review-finder`  | Sol |',
       '| `review-checker` | Opus |',
       '| size `L` | Sol |',
       '| Effort | `high` |',
+      '',
+      '## Examples',
+      '',
+      '| `review-judge` | Sol |',
     ].join('\n');
 
     expect(readRoleNames(text)).toEqual(new Set(['review-finder', 'review-checker']));
@@ -148,6 +164,18 @@ test('readSkillDocuments tells a skill file, a brief and another file apart', ()
     kinds.get(`${skillsDirectory}/review/briefs/finder.md`),
     kinds.get(`${skillsDirectory}/review/templates/report.md`),
   ]).toEqual(['skill', 'brief', 'other']);
+});
+
+test('readSkillDocuments treats a file in a folder under briefs as a brief', () => {
+  const skills = makeTemporaryFolder('fyr-skills-');
+  const nestedBriefs = join(skills, 'example', 'briefs', 'nested');
+
+  mkdirSync(nestedBriefs, { recursive: true });
+  writeFileSync(join(nestedBriefs, 'helper.md'), '# Helper brief\n');
+
+  const kinds = readSkillDocuments(skills).map((document) => document.kind);
+
+  expect(kinds).toEqual(['brief']);
 });
 
 test('every skill in the repository follows the skill rules', () => {
