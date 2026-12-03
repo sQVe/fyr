@@ -41,6 +41,8 @@ const run = (cliArguments: string[], paths = unusedPaths): CliResult => {
   return { exitCode, stdout, stderr };
 };
 
+const isRoot = process.getuid?.() === 0;
+
 const usage = 'Usage: fyr [--help]\n       fyr install [--dry-run | --check]\n';
 
 describe('runCli', () => {
@@ -177,7 +179,7 @@ describe('fyr install', () => {
     });
   });
 
-  test('reports a failed write as an error and exits 1', () => {
+  test.skipIf(isRoot)('reports a failed write as an error and exits 1', () => {
     const paths = makeInstallPaths();
     chmodSync(join(paths.home, '.claude'), 0o500);
 
@@ -187,7 +189,7 @@ describe('fyr install', () => {
     expect(result.stderr).toMatch(/^fyr: install stopped: EACCES/);
   });
 
-  test('reports a failed plan as an error and exits 1', () => {
+  test.skipIf(isRoot)('reports a failed plan as an error and exits 1', () => {
     const paths = makeInstallPaths();
     chmodSync(join(paths.home, '.claude'), 0o000);
 

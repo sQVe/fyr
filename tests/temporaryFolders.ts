@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -25,5 +25,6 @@ export const makeTemporaryFolder = (prefix: string): string => {
     rmSync(folder, { recursive: true, force: true });
   });
 
-  return folder;
+  // The code under test compares real paths, and `tmpdir()` is a link on some systems, such as macOS.
+  return realpathSync.native(folder);
 };

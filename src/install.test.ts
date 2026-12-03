@@ -62,6 +62,8 @@ const pathsFor = (home: string, source: string): InstallPaths => {
   return { home, source, codexHome: join(home, '.codex') };
 };
 
+const isRoot = process.getuid?.() === 0;
+
 const allHarnesses = ['.claude', '.codex', '.pi/agent'];
 
 const expectedBlock = '<!-- fyr:start -->\n# Coding\n\n# Writing\n<!-- fyr:end -->';
@@ -497,15 +499,18 @@ describe('planInstall with links and folders that mislead', () => {
     expect(plan.actions.filter((action) => action.kind === 'remove')).toEqual([]);
   });
 
-  test('throws an error it cannot read past instead of calling it a link loop', () => {
-    const source = makeSource();
-    const home = makeHome(['.claude']);
-    chmodSync(join(home, '.claude'), 0o000);
+  test.skipIf(isRoot)(
+    'throws an error it cannot read past instead of calling it a link loop',
+    () => {
+      const source = makeSource();
+      const home = makeHome(['.claude']);
+      chmodSync(join(home, '.claude'), 0o000);
 
-    expect(captureError(() => planInstall(pathsFor(home, source)))).toMatchObject({
-      code: 'EACCES',
-    });
-  });
+      expect(captureError(() => planInstall(pathsFor(home, source)))).toMatchObject({
+        code: 'EACCES',
+      });
+    },
+  );
 
   test('reports a conflict when the Claude Code rules folder is the skills folder', () => {
     const source = makeSource();
