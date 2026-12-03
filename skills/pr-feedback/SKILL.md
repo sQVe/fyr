@@ -2,8 +2,8 @@
 name: pr-feedback
 description:
   Handle the feedback on your open GitHub pull request. Reads the unresolved review threads, review
-  summaries and failing checks, checks each finding against the code, fixes the valid ones, previews
-  the push and every reply, then replies and resolves. Use it for "address the review comments",
+  summaries and failing checks, acts on each finding with `triage`, fixes the failures that are the
+  PR's, previews the push and every reply, then replies and resolves. Use it for "address the review comments",
   "fix the PR feedback", "fix CI on my PR", or "fix the actionable findings on PR #12". To open or
   describe a PR, use `pr`.
 ---
@@ -58,10 +58,12 @@ someone else's PR, and it does not wait for checks to finish.
      Never rerun a check outside GitHub Actions.
    - Report any other failure as unexplained.
 
-5. Act on the findings, and on each failure that is the PR's, with the
-   [triage skill](../triage/SKILL.md). It fixes, commits and runs the full check. For a Blocked
-   finding that belongs in another change, use an existing ticket that covers it, or offer a new one
-   with the `tickets` skill before the preview.
+5. Fix what is the PR's.
+   - Act on the findings with the [triage skill](../triage/SKILL.md). Its verdicts and tickets feed
+     the replies.
+   - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
+   - Run the repository's full check on the head you will push, even when nothing changed after a
+     rebase.
 
 6. Preview the writes and ask for approval. Show:
    - each finding with its verdict and what you did, with a link to the thread;

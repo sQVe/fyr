@@ -25,8 +25,8 @@ that and stop.
 
 ## Procedure
 
-1. List the findings. Split one that holds several points. Note each one's `file:line` and the wrong
-   result it claims.
+1. List the findings. From a `review` report, take every section except Refuted. Split a finding
+   that holds several points. Note each one's `file:line` and the wrong result it claims.
 
 2. Check each claim against the current code, its callers and its tests. Run a test when that
    settles it. Do not judge by how sure the finding sounds.
@@ -37,16 +37,20 @@ that and stop.
 
 3. Mark a finding **Blocked** and hold its fix when the fix needs a design choice, changes a
    contract outside the change, such as a public API, a command or a file format, or grows the
-   change well beyond its purpose. Note what would unblock it: the decision needed, or a ticket.
-   Offer a ticket with the `tickets` skill only for work that belongs in another change.
+   change well beyond its purpose. Note what would unblock it: the decision needed, or a ticket. For
+   work that belongs in another change, use an existing ticket that covers it, or offer a new one
+   with the `tickets` skill.
 
 4. Fix each remaining finding at its cause. Use the `fix-bug` skill for a defect and the `tdd` skill
    for any other change, which says when a direct edit is enough. Commit in logical groups, one per
    finding where practical, so each verdict can name its commit.
 
-5. Run the repository's full check on the committed head. When a fix cannot pass it without
-   weakening a check, revert that fix and mark the finding Blocked. Mark each finding whose fix
-   passed **Fixed**, with its commit.
+5. Run the repository's full check on the committed head.
+   - When a fix causes a failure you cannot fix without weakening a check, revert the fix, mark the
+     finding Blocked with the failure as its block, and run the check again.
+   - When something else causes the failure, mark no finding Fixed, and report the failure with its
+     evidence.
+   - When the check passes, mark each fixed finding **Fixed**, with its commit.
 
 6. Report each finding with its verdict and evidence, and the commit for each Fixed one. End with
    each Blocked finding as a choice: the options and your recommendation. When a skill started

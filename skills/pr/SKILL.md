@@ -54,7 +54,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 5. Suggest a status: draft while anything below is open, else ready.
    - The full check failed or did not run on the head.
    - Commits no review covers.
-   - A finding that triage marked Blocked.
+   - A confirmed finding with no triage verdict, or one that triage marked Blocked.
    - Acceptance items from step 1 that nothing shows are met.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Save images and
