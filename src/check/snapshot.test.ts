@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -64,6 +65,22 @@ describe('snapshotWorkingTree', () => {
 
     expect(await git(['show', `${tree}:tracked.txt`])).toBe('edited');
     expect(await git(['ls-files', '-v', 'tracked.txt'])).toBe('h tracked.txt');
+  });
+
+  test('includes a same-size edit that keeps the timestamp the index recorded', async () => {
+    const recorded = new Date('2026-01-01T00:00:00Z');
+    const file = path.join(repository, 'tracked.txt');
+    await git(['config', 'core.trustctime', 'false']);
+    writeFile('tracked.txt', 'aaaa\n');
+    utimesSync(file, recorded, recorded);
+    await git(['add', 'tracked.txt']);
+    utimesSync(path.join(repository, '.git/index'), recorded, recorded);
+    writeFile('tracked.txt', 'bbbb\n');
+    utimesSync(file, recorded, recorded);
+
+    const tree = await snapshotWorkingTree(repository);
+
+    expect(await git(['show', `${tree}:tracked.txt`])).toBe('bbbb');
   });
 
   test('keeps a tracked file that matches an ignore pattern', async () => {

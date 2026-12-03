@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, rm, stat, utimes } from 'node:fs/promises';
 import path from 'node:path';
 
 import { environmentWithoutGitVariables, runGit, withoutHooks } from '../git.ts';
@@ -41,6 +41,11 @@ const writeTreeFromIndexCopy = async (
 
     if (existsSync(index)) {
       await copyFile(index, temporaryIndex);
+      // Git rereads a file whose timestamp is not older than the index, so a newer copy would
+      // hide a same-size edit.
+      const { atime, mtime } = await stat(index);
+
+      await utimes(temporaryIndex, atime, mtime);
     }
 
     if (stageWorkingTree) {
