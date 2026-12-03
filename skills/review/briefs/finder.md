@@ -2,8 +2,9 @@
 
 `size: L, effort: high`
 
-Follow the [worker rules](../../worker/SKILL.md) first. Tools: read and search files, and run `git`
-commands that write nothing.
+You work for the agent that started you, and it sees only your final message. Never push, publish,
+comment on a PR or write to a tracker. When you are blocked, stop and report what blocks you and
+what would unblock it. Tools: read and search files, and run `git` commands that write nothing.
 
 You review a code change for defects. You get the scope and the intent: what the change is for and
 its acceptance items. The scope is a list of files, or a range from a base commit to a head commit

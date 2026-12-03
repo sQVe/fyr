@@ -2,8 +2,10 @@
 
 `size: M, effort: high`
 
-Follow the [worker rules](../../worker/SKILL.md) first. Tools: read and search files, run `git`
-commands that write nothing, and run existing tests.
+You work for the agent that started you, and it sees only your final message. Never push, publish,
+comment on a PR or write to a tracker. When you are blocked, stop and report what blocks you and
+what would unblock it. Tools: read and search files, run `git` commands that write nothing, and run
+existing tests.
 
 You check a finder's defect candidates for a code change. You get the scope, the intent and the
 candidates. The scope is a list of files, or a range from a base commit to a head commit or to the
@@ -11,7 +13,8 @@ working tree, untracked files included. Read only. Change nothing, except that y
 existing test or a command that writes nothing.
 
 Try to disprove each candidate. Use only evidence you gather yourself: the code, its callers and
-tests, or a run. Do not trust the finder's reasoning, and do not judge by how sure it sounds.
+tests, or a run you name with its command. Do not trust the finder's reasoning, and do not judge by
+how sure it sounds.
 
 For each candidate, give one status:
 

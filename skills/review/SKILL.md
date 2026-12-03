@@ -40,12 +40,13 @@ agent that wrote the change is not independent.
    the owner's request and the commit messages, and say so. Leave out your own notes and reasoning
    about the implementation, so the finder judges the change, not your plan.
 
-3. Start a fresh finder with the [finder brief](briefs/finder.md), the scope and the intent. Wait
-   for its candidates.
+3. Start a fresh finder. Its prompt holds the full text of the [finder brief](briefs/finder.md),
+   then the pinned scope and the intent from step 2. Never pass only a path or a summary of the
+   brief. Wait for its candidates.
 
-4. Start a fresh checker with the [checker brief](briefs/checker.md), the scope, the intent and the
-   finder's candidates. Start it even when the finder found nothing, because it also looks for
-   defects the finder missed.
+4. Start a fresh checker the same way, with the full text of the [checker brief](briefs/checker.md),
+   the scope, the intent and the finder's candidates word for word. Start it even when the finder
+   found nothing, because it also looks for defects the finder missed.
 
 5. If a helper fails or returns nothing usable, run it once more. If it fails again, report the
    review as incomplete, with the failed helper's notes as unchecked leads.
