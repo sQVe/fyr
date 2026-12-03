@@ -1,4 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
@@ -9,8 +19,8 @@ import {
   stommeFolder,
 } from './globalRules.ts';
 
-const codingRulePath = new URL('../rules/coding.md', import.meta.url).pathname;
-const typescriptRulePath = new URL('../rules/typescript.md', import.meta.url).pathname;
+const codingRulePath = fileURLToPath(new URL('../rules/coding.md', import.meta.url));
+const typescriptRulePath = fileURLToPath(new URL('../rules/typescript.md', import.meta.url));
 
 describe('renderGlobalRule', () => {
   test('points relative links at the pinned stomme release', () => {
@@ -77,5 +87,36 @@ describe('buildGlobalRules', () => {
         rule.text,
       );
     }
+  });
+});
+
+describe('buildGlobalRules in a checkout whose path has a space', () => {
+  test('reads the guides and names real rule paths', async () => {
+    const checkout = mkdtempSync(join(tmpdir(), 'fyr work repo '));
+    const guides = join(checkout, 'docs', 'stomme');
+
+    mkdirSync(join(checkout, 'src'));
+    mkdirSync(join(guides, 'shared'), { recursive: true });
+    mkdirSync(join(guides, 'languages', 'typescript'), { recursive: true });
+    writeFileSync(join(guides, '.sync-record.toml'), 'version = "0.2.14"\n');
+    writeFileSync(join(guides, 'shared', 'coding.md'), '# Coding guide\n');
+    writeFileSync(join(guides, 'languages', 'typescript', 'guide.md'), '# TypeScript guide\n');
+
+    copyFileSync(
+      new URL('globalRules.ts', import.meta.url),
+      join(checkout, 'src', 'globalRules.ts'),
+    );
+
+    const copy = (await import(pathToFileURL(join(checkout, 'src', 'globalRules.ts')).href)) as {
+      buildGlobalRules: typeof buildGlobalRules;
+      stommeFolder: string;
+    };
+
+    const paths = copy.buildGlobalRules(copy.stommeFolder).map((rule) => rule.path);
+
+    expect(paths).toEqual([
+      join(checkout, 'rules', 'coding.md'),
+      join(checkout, 'rules', 'typescript.md'),
+    ]);
   });
 });

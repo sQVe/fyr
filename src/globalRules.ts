@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 interface GlobalRule {
   path: string;
@@ -32,9 +33,9 @@ export const renderGlobalRule = (text: string, sourcePath: string, version: stri
   return `${header}\n\n${precedence}\n\n${body}`;
 };
 
-export const stommeFolder = new URL('../docs/stomme/', import.meta.url).pathname;
+export const stommeFolder = fileURLToPath(new URL('../docs/stomme/', import.meta.url));
 
-const rulesFolder = new URL('../rules/', import.meta.url).pathname;
+const rulesFolder = fileURLToPath(new URL('../rules/', import.meta.url));
 
 const ruleSources = [
   { name: 'coding.md', source: 'shared/coding.md' },
