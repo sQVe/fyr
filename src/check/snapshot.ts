@@ -3,7 +3,7 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { environmentWithoutGitVariables, runGit } from '../git.ts';
+import { environmentWithoutGitVariables, runGit, withoutHooks } from '../git.ts';
 
 const clearAssumeUnchanged = async (cwd: string, environment: NodeJS.ProcessEnv) => {
   const entries = await runGit(['ls-files', '-v', '-z'], { cwd, environment });
@@ -14,7 +14,10 @@ const clearAssumeUnchanged = async (cwd: string, environment: NodeJS.ProcessEnv)
     .map((entry) => entry.slice(2));
 
   if (paths.length > 0) {
-    await runGit(['update-index', '--no-assume-unchanged', '--', ...paths], { cwd, environment });
+    await runGit([...withoutHooks, 'update-index', '--no-assume-unchanged', '--', ...paths], {
+      cwd,
+      environment,
+    });
   }
 };
 
@@ -37,10 +40,10 @@ const writeTreeFromIndexCopy = async (
 
     if (stageWorkingTree) {
       await clearAssumeUnchanged(cwd, copyEnvironment);
-      await runGit(['add', '--all'], { cwd, environment: copyEnvironment });
+      await runGit([...withoutHooks, 'add', '--all'], { cwd, environment: copyEnvironment });
     }
 
-    return await runGit(['write-tree'], { cwd, environment: copyEnvironment });
+    return await runGit([...withoutHooks, 'write-tree'], { cwd, environment: copyEnvironment });
   } finally {
     await rm(temporaryDirectory, { recursive: true });
   }

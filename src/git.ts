@@ -13,6 +13,8 @@ export const environmentWithoutGitVariables = (): NodeJS.ProcessEnv => {
   return Object.fromEntries(entries);
 };
 
+export const withoutHooks = ['-c', 'core.hooksPath=/dev/null'];
+
 const maxOutputBytes = 1_073_741_824;
 
 export const runGit = (gitArguments: string[], options: GitOptions): Promise<string> => {

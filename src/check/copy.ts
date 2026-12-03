@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { env, kill, pid } from 'node:process';
 
-import { environmentWithoutGitVariables, runGit } from '../git.ts';
+import { environmentWithoutGitVariables, runGit, withoutHooks } from '../git.ts';
 
 export interface CreateCopyOptions {
   cwd: string;
@@ -217,7 +217,7 @@ export const createCopy = async (options: CreateCopyOptions): Promise<Copy> => {
   const addArguments = ['--detach', '--no-checkout', ...lockOptions, directory, commit];
 
   try {
-    await runGit(['worktree', 'add', ...addArguments], { cwd });
+    await runGit([...withoutHooks, 'worktree', 'add', ...addArguments], { cwd });
   } catch (error) {
     await rm(directory, { recursive: true, force: true });
 
@@ -225,7 +225,7 @@ export const createCopy = async (options: CreateCopyOptions): Promise<Copy> => {
   }
 
   try {
-    await runGit(['read-tree', '--reset', '-u', tree], { cwd: directory });
+    await runGit([...withoutHooks, 'read-tree', '--reset', '-u', tree], { cwd: directory });
   } catch (error) {
     await removeWorktree(cwd, directory);
 

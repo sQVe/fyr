@@ -176,7 +176,7 @@ describe('createCopy', () => {
 
     const copy = createCopy({ cwd: repository, tree: treeWithMissingBlob, cacheHome });
 
-    await expect(copy).rejects.toThrow(`git read-tree --reset -u ${treeWithMissingBlob} failed`);
+    await expect(copy).rejects.toThrow(`read-tree --reset -u ${treeWithMissingBlob} failed`);
     expect(await listWorktrees()).toBe(worktreesBefore);
   });
 
@@ -187,7 +187,7 @@ describe('createCopy', () => {
 
     const copy = createCopy({ cwd: repository, tree, cacheHome });
 
-    await expect(copy).rejects.toThrow('git worktree add');
+    await expect(copy).rejects.toThrow('worktree add');
     expect(readdirSync(repositoryDirectory)).toEqual([]);
   });
 
@@ -249,6 +249,24 @@ describe('createCopy', () => {
     const hookRan = existsSync(marker);
     rmSync(hooks, { recursive: true, force: true });
     expect(hookRan).toBe(false);
+  });
+
+  test('does not run the post-index-change hook', async () => {
+    const hooks = mkdtempSync(path.join(tmpdir(), 'fyr-hooks-'));
+
+    onTestFinished(() => {
+      rmSync(hooks, { recursive: true, force: true });
+    });
+
+    const tree = await snapshotWorkingTree(repository);
+    const marker = path.join(hooks, 'marker');
+    writeFileSync(path.join(hooks, 'post-index-change'), `#!/bin/sh\ntouch '${marker}'\n`);
+    chmodSync(path.join(hooks, 'post-index-change'), 0o755);
+    await git(['config', 'core.hooksPath', hooks]);
+
+    await createCopy({ cwd: repository, tree, cacheHome });
+
+    expect(existsSync(marker)).toBe(false);
   });
 
   test('leaves the checkout, its index and its node_modules unchanged', async () => {

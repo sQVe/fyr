@@ -1,8 +1,16 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 
 import { runGit } from '../git.ts';
 import { snapshotStagedTree, snapshotWorkingTree } from './snapshot.ts';
@@ -79,6 +87,24 @@ describe('snapshotWorkingTree', () => {
 
     expect(await git(['diff', '--cached'])).toBe(stagedBefore);
     expect(await git(['status', '--porcelain'])).toBe(statusBefore);
+  });
+
+  test('does not run the post-index-change hook', async () => {
+    const hooks = mkdtempSync(path.join(tmpdir(), 'fyr-hooks-'));
+
+    onTestFinished(() => {
+      rmSync(hooks, { recursive: true, force: true });
+    });
+
+    const marker = path.join(hooks, 'marker');
+    writeFileSync(path.join(hooks, 'post-index-change'), `#!/bin/sh\ntouch '${marker}'\n`);
+    chmodSync(path.join(hooks, 'post-index-change'), 0o755);
+    await git(['config', 'core.hooksPath', hooks]);
+    writeFile('untracked.txt', 'new\n');
+
+    await snapshotWorkingTree(repository);
+
+    expect(existsSync(marker)).toBe(false);
   });
 
   test('returns the same tree for the same content', async () => {
