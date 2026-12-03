@@ -9,19 +9,20 @@ Before you act on a request, find the first row that matches it. Load that skill
 not work from memory of a skill, because skills change. When the user names a skill, use that one.
 When no row matches, work without a skill.
 
-| Request                                                          | Skill         |
-| ---------------------------------------------------------------- | ------------- |
-| An unclear request, a design question, "how should we build X"   | `brainstorm`  |
-| A bug, an error, a regression, a failing test you did not expect | `fix-bug`     |
-| Any other code change that adds or changes behavior              | `tdd`         |
-| File or update a ticket                                          | `tickets`     |
-| Review a change, "is this ready"                                 | `review`      |
-| Act on review findings                                           | `triage`      |
-| Open, update or mark ready a pull request                        | `pr`          |
-| Review comments or failing checks on an open pull request        | `pr-feedback` |
+| Request                                                                     | Skill         |
+| --------------------------------------------------------------------------- | ------------- |
+| Review comments or failing checks on an open pull request                   | `pr-feedback` |
+| File or update a ticket, including "file a bug"                             | `tickets`     |
+| An unclear request, a design question, "how should we build X"              | `brainstorm`  |
+| Fix a defect: broken behavior, a regression, a test that fails unexpectedly | `fix-bug`     |
+| Any other code change that adds or changes behavior                         | `tdd`         |
+| Review your own change, "is this ready"                                     | `review`      |
+| Act on review findings about your own change                                | `triage`      |
+| Open, update or mark ready a pull request                                   | `pr`          |
 
 A change runs in this order: `brainstorm` when the design is unclear, then `tdd` or `fix-bug`, then
-`pr`, which runs `review` and `triage`. A task may start at any step its request names.
+`pr`, which runs `review` and `triage` when no review covers the branch. A task may start at any
+step its request names.
 
 ## Hand over to a helper agent
 
@@ -38,5 +39,6 @@ summary. Check what a helper reports before you repeat it as a fact.
 ## Habits
 
 - Group commits by logical change.
-- Never amend, rebase or force-push history that others may have pulled, unless the user asks.
+- Never amend, rebase or force-push history that others may have pulled, unless the user asks or
+  approves a skill's preview that shows it.
 - Show the measurement before you claim a change is faster, smaller or cheaper.
