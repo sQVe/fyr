@@ -71,10 +71,10 @@ skill, and rules stay few and short.
 
 Rules for one repository go in the text of its `AGENTS.md`, which every harness loads. Harnesses do
 not follow links in it, so a rule that only a linked file holds reaches an agent only when the agent
-chooses to open that file. A repository keeps a `CLAUDE.md` symlink to `AGENTS.md`, so Claude Code
-loads the same file. fyr's global rules have one source in the package, and each harness package
-installs them into that harness's global location, such as `~/.codex/AGENTS.md`. A rule kept only in
-one harness's own folder never reaches the others.
+chooses to open that file. Claude Code reads `AGENTS.md` directly, so a repository adds no
+`CLAUDE.md`: Claude Code loads only `CLAUDE.md` when both exist. fyr's global rules have one source
+in the package, and each harness package installs them into that harness's global location, such as
+`~/.codex/AGENTS.md`. A rule kept only in one harness's own folder never reaches the others.
 
 The global rules live in `rules/`, one file per concern, such as writing and workflow. Where a
 harness loads a folder of rule files, as Claude Code does with `~/.claude/rules`, fyr links each
