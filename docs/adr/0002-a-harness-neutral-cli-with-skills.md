@@ -102,9 +102,11 @@ owner runs it from a checkout that stays on `main`.
   sits where a link must go, when a folder or file it needs is the wrong kind, a link to nothing or
   a link loop, when one folder must hold both skill and rule links, when a file has broken markers,
   or when a rule holds a marker.
-- **Writes:** before each write, the command checks that the path still holds what the plan saw, and
-  stops otherwise. It writes an instructions file to a temporary file beside it, keeps its mode, and
-  renames it into place, so a failed write leaves the owner's text whole.
+- **Writes:** before the first write, the command checks that every path still holds what the plan
+  saw: the same link target, or the same file at the same real path with the same text. It stops
+  with nothing written otherwise. It writes an instructions file to a temporary file in a new
+  private folder beside it, keeps its mode, and renames it into place, so a failed write leaves the
+  owner's text whole.
 - **Staleness:** the block is a copy, so it goes stale when a rule changes. `fyr install --check`
   fails while any link or block is stale, and `fyr install --dry-run` prints the plan without
   writing.

@@ -3,6 +3,7 @@ import {
   chmodSync,
   linkSync,
   lstatSync,
+  readdirSync,
   statSync,
   mkdirSync,
   readFileSync,
@@ -122,6 +123,7 @@ describe('planInstall', () => {
       {
         kind: 'writeBlock',
         path: join(home, '.codex/AGENTS.md'),
+        destination: join(home, '.codex/AGENTS.md'),
         text: `${expectedBlock}\n`,
         previousText: undefined,
         previousLineCount: undefined,
@@ -130,6 +132,7 @@ describe('planInstall', () => {
       {
         kind: 'writeBlock',
         path: join(home, '.pi/agent/AGENTS.md'),
+        destination: join(home, '.pi/agent/AGENTS.md'),
         text: `${expectedBlock}\n`,
         previousText: undefined,
         previousLineCount: undefined,
@@ -150,6 +153,7 @@ describe('planInstall', () => {
       {
         kind: 'writeBlock',
         path: join(home, '.codex/AGENTS.md'),
+        destination: join(home, '.codex/AGENTS.md'),
         text: `# Mine\n\n${expectedBlock}\nTail\n`,
         previousText: file,
         previousLineCount: 3,
@@ -183,6 +187,7 @@ describe('planInstall', () => {
       kind: 'relink',
       path: join(home, '.claude/skills/tdd'),
       target: join(source, 'skills/tdd'),
+      previousTarget: join(source, 'skills/brainstorm'),
     });
   });
 
@@ -201,8 +206,16 @@ describe('planInstall', () => {
     const removals = plan.actions.filter((action) => action.kind === 'remove');
 
     expect(removals).toEqual([
-      { kind: 'remove', path: join(home, '.claude/skills/retired') },
-      { kind: 'remove', path: join(home, '.claude/rules/old.md') },
+      {
+        kind: 'remove',
+        path: join(home, '.claude/skills/retired'),
+        previousTarget: join(source, 'skills/retired'),
+      },
+      {
+        kind: 'remove',
+        path: join(home, '.claude/rules/old.md'),
+        previousTarget: join(source, 'rules/old.md'),
+      },
     ]);
   });
 
@@ -610,6 +623,64 @@ describe('planInstall with links and folders that mislead', () => {
   });
 });
 
+describe('planInstall with folders that share one real location', () => {
+  test('reports a conflict when a parent of the shared skills folder links to nothing', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude', '.codex']);
+    symlinkSync(join(home, 'missing'), join(home, '.agents'));
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.conflicts).toEqual([
+      {
+        path: join(home, '.agents/skills'),
+        reason: `${join(home, '.agents')} is a link to ${join(home, 'missing')}, which does not exist`,
+      },
+    ]);
+  });
+
+  test('reports a conflict when a parent of the shared skills folder is a link that loops', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude', '.codex']);
+    symlinkSync(join(home, '.agents'), join(home, '.agents'));
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.conflicts).toEqual([
+      {
+        path: join(home, '.agents/skills'),
+        reason: `${join(home, '.agents')} is a link that loops`,
+      },
+    ]);
+  });
+
+  test('links skills once when the shared folder will be made inside the Claude Code folder', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude', '.codex']);
+    symlinkSync(join(home, '.claude'), join(home, '.agents'));
+
+    applyInstall(planInstall(pathsFor(home, source)));
+
+    expect(planInstall(pathsFor(home, source))).toMatchObject({ actions: [], conflicts: [] });
+  });
+
+  test('writes the block once when Codex and Pi load the same instructions file', () => {
+    const source = makeSource();
+    const home = makeHome(['.pi/agent']);
+    symlinkSync(join(home, '.pi/agent'), join(home, '.codex'));
+    const paths = pathsFor(home, source);
+
+    const plan = planInstall(paths);
+    applyInstall(plan);
+    const blockWrites = plan.actions.filter((action) => action.kind === 'writeBlock');
+
+    expect({
+      blockWritePaths: blockWrites.map((action) => action.path),
+      next: planInstall(paths).actions,
+    }).toEqual({ blockWritePaths: [join(home, '.codex/AGENTS.md')], next: [] });
+  });
+});
+
 describe('applyInstall when files change after the plan', () => {
   test('refuses to write a block into a file that changed after the plan', () => {
     const source = makeSource();
@@ -627,6 +698,10 @@ describe('applyInstall when files change after the plan', () => {
     ).toEqual(new Error(`${path} changed after the plan; run fyr install again`));
 
     expect(readFileSync(join(home, '.codex/AGENTS.md'), 'utf8')).toBe('# Mine, edited\n');
+
+    expect(lstatSync(join(home, '.agents/skills/brainstorm'), { throwIfNoEntry: false })).toBe(
+      undefined,
+    );
   });
 
   test('refuses to remove a path that is no longer a link', () => {
@@ -646,6 +721,10 @@ describe('applyInstall when files change after the plan', () => {
     ).toEqual(new Error(`${path} changed after the plan; run fyr install again`));
 
     expect(readFileSync(join(home, '.claude/skills/retired'), 'utf8')).toBe('Mine.\n');
+
+    expect(lstatSync(join(home, '.claude/skills/brainstorm'), { throwIfNoEntry: false })).toBe(
+      undefined,
+    );
   });
 
   test('refuses to remove a link that disappeared after the plan', () => {
@@ -661,6 +740,92 @@ describe('applyInstall when files change after the plan', () => {
         applyInstall(plan);
       }),
     ).toEqual(new Error(`${path} changed after the plan; run fyr install again`));
+
+    expect(lstatSync(join(home, '.claude/skills/brainstorm'), { throwIfNoEntry: false })).toBe(
+      undefined,
+    );
+  });
+
+  test('refuses to make a link where an entry appeared after the plan', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude/skills']);
+    const path = join(home, '.claude/skills/tdd');
+    const plan = planInstall(pathsFor(home, source));
+    mkdirSync(path);
+
+    expect(
+      captureError(() => {
+        applyInstall(plan);
+      }),
+    ).toEqual(new Error(`${path} changed after the plan; run fyr install again`));
+
+    expect(lstatSync(join(home, '.claude/skills/brainstorm'), { throwIfNoEntry: false })).toBe(
+      undefined,
+    );
+  });
+
+  test('refuses to remove a link that points somewhere else after the plan', () => {
+    const source = makeSource();
+    const other = makeFolder();
+    const home = makeHome(['.claude/skills']);
+    const path = join(home, '.claude/skills/retired');
+    symlinkSync(join(source, 'skills/retired'), path);
+    const plan = planInstall(pathsFor(home, source));
+    unlinkSync(path);
+    symlinkSync(other, path);
+
+    expect(
+      captureError(() => {
+        applyInstall(plan);
+      }),
+    ).toEqual(new Error(`${path} changed after the plan; run fyr install again`));
+
+    expect(readlinkSync(path)).toBe(other);
+  });
+
+  test('refuses to write a block when its link points at another file after the plan', () => {
+    const source = makeSource();
+    const other = makeFolder();
+    const home = makeHome(['.codex']);
+    const path = join(home, '.codex/AGENTS.md');
+    writeFileSync(join(other, 'planned.md'), '# Mine\n');
+    writeFileSync(join(other, 'swapped.md'), '# Mine\n');
+    symlinkSync(join(other, 'planned.md'), path);
+    const plan = planInstall(pathsFor(home, source));
+    unlinkSync(path);
+    symlinkSync(join(other, 'swapped.md'), path);
+
+    expect(
+      captureError(() => {
+        applyInstall(plan);
+      }),
+    ).toEqual(new Error(`${path} changed after the plan; run fyr install again`));
+
+    expect(readFileSync(join(other, 'swapped.md'), 'utf8')).toBe('# Mine\n');
+  });
+
+  test('leaves a file alone that a link at an old temporary path points at', () => {
+    const source = makeSource();
+    const other = makeFolder();
+    const home = makeHome(['.codex']);
+    const path = join(home, '.codex/AGENTS.md');
+    const planted = `${path}.fyr-install-${process.pid}`;
+    writeFileSync(path, '# Mine\n');
+    writeFileSync(join(other, 'victim.md'), 'Keep me.\n');
+    symlinkSync(join(other, 'victim.md'), planted);
+
+    applyInstall(planInstall(pathsFor(home, source)));
+    const entries = readdirSync(join(home, '.codex')).toSorted();
+
+    expect({
+      victim: readFileSync(join(other, 'victim.md'), 'utf8'),
+      planted: readlinkSync(planted),
+      entries,
+    }).toEqual({
+      victim: 'Keep me.\n',
+      planted: join(other, 'victim.md'),
+      entries: ['AGENTS.md', `AGENTS.md.fyr-install-${String(process.pid)}`],
+    });
   });
 
   test('keeps the mode of an instructions file it rewrites', () => {
@@ -761,11 +926,21 @@ describe('describePlan', () => {
       {
         actions: [
           { kind: 'link', path: '/home/me/.claude/skills/tdd', target: '/src/skills/tdd' },
-          { kind: 'relink', path: '/home/me/.claude/skills/pr', target: '/src/skills/pr' },
-          { kind: 'remove', path: '/home/me/.claude/skills/old' },
+          {
+            kind: 'relink',
+            path: '/home/me/.claude/skills/pr',
+            target: '/src/skills/pr',
+            previousTarget: '/src/skills/old-pr',
+          },
+          {
+            kind: 'remove',
+            path: '/home/me/.claude/skills/old',
+            previousTarget: '/src/skills/old',
+          },
           {
             kind: 'writeBlock',
             path: '/home/me/.codex/AGENTS.md',
+            destination: '/home/me/.codex/AGENTS.md',
             text: '',
             previousText: undefined,
             previousLineCount: undefined,
@@ -774,6 +949,7 @@ describe('describePlan', () => {
           {
             kind: 'writeBlock',
             path: '/home/me/.pi/agent/AGENTS.md',
+            destination: '/home/me/.pi/agent/AGENTS.md',
             text: '',
             previousText: '',
             previousLineCount: 7,

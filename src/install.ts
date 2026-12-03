@@ -4,6 +4,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -15,17 +16,18 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 
 import { placeBlock, renderBlock } from './agentsBlock.ts';
 
 type InstallAction =
   | { kind: 'link'; path: string; target: string }
-  | { kind: 'relink'; path: string; target: string }
-  | { kind: 'remove'; path: string }
+  | { kind: 'relink'; path: string; target: string; previousTarget: string }
+  | { kind: 'remove'; path: string; previousTarget: string }
   | {
       kind: 'writeBlock';
       path: string;
+      destination: string;
       text: string;
       previousText: string | undefined;
       previousLineCount: number | undefined;
@@ -132,6 +134,10 @@ const isFolder = (path: string): boolean => {
   return typeof stats !== 'string' && stats.isDirectory();
 };
 
+const readLinkTarget = (path: string): string => {
+  return resolve(realpathSync.native(dirname(path)), readlinkSync(path));
+};
+
 const readEntry = (path: string): ExistingEntry => {
   const stats = lstatSync(path, { throwIfNoEntry: false });
 
@@ -143,14 +149,10 @@ const readEntry = (path: string): ExistingEntry => {
     return stats.isDirectory() ? { kind: 'folder' } : { kind: 'file' };
   }
 
-  const written = readlinkSync(path);
   const exists = existsSync(path);
+  const target = exists ? realpathSync.native(path) : readLinkTarget(path);
 
-  const target = exists
-    ? realpathSync.native(path)
-    : resolve(realpathSync.native(dirname(path)), written);
-
-  return { kind: 'link', written, target, exists };
+  return { kind: 'link', written: readlinkSync(path), target, exists };
 };
 
 const isPlainAbsolutePath = (path: string): boolean => isAbsolute(path) && normalize(path) === path;
@@ -170,14 +172,29 @@ const isOwnedEntry = (
   return isPlainAbsolutePath(entry.written) && isInside(entry.written, sourceFolder);
 };
 
-const findFileAncestor = (path: string): string | undefined => {
+const findNearestAncestor = (path: string): string => {
   let ancestor = dirname(path);
 
-  while (!existsSync(ancestor) && dirname(ancestor) !== ancestor) {
+  while (lstatSync(ancestor, { throwIfNoEntry: false }) === undefined) {
     ancestor = dirname(ancestor);
   }
 
-  return isFolder(ancestor) ? undefined : ancestor;
+  return ancestor;
+};
+
+const findAncestorProblem = (path: string): string | undefined => {
+  const ancestor = findNearestAncestor(path);
+  const stats = followPath(ancestor);
+
+  if (stats === 'loop') {
+    return `${ancestor} is a link that loops`;
+  }
+
+  if (stats === 'missing') {
+    return `${ancestor} is a link to ${readLinkTarget(ancestor)}, which does not exist`;
+  }
+
+  return stats.isDirectory() ? undefined : `${ancestor} is a file where fyr needs a folder`;
 };
 
 const describeKind = (stats: Stats): string => {
@@ -189,10 +206,10 @@ const describeKind = (stats: Stats): string => {
 };
 
 const findPathKindProblem = (path: string, needed: 'folder' | 'file'): string | undefined => {
-  const fileAncestor = findFileAncestor(path);
+  const ancestorProblem = findAncestorProblem(path);
 
-  if (fileAncestor !== undefined) {
-    return `${fileAncestor} is a file where fyr needs a folder`;
+  if (ancestorProblem !== undefined) {
+    return ancestorProblem;
   }
 
   const stats = followPath(path);
@@ -238,15 +255,24 @@ const planWantedLink = (path: string, target: string, sourceFolder: string): Pla
     return conflictAt(path, describeForeignEntry(entry));
   }
 
-  return entry.target === target
-    ? noChange
-    : { actions: [{ kind: 'relink', path, target }], conflicts: [] };
+  if (entry.target === target) {
+    return noChange;
+  }
+
+  return {
+    actions: [{ kind: 'relink', path, target, previousTarget: entry.written }],
+    conflicts: [],
+  };
 };
 
 const planUnwantedEntry = (path: string, sourceFolder: string): PlanPart => {
-  const isOwned = isOwnedEntry(readEntry(path), sourceFolder);
+  const entry = readEntry(path);
 
-  return isOwned ? { actions: [{ kind: 'remove', path }], conflicts: [] } : noChange;
+  if (!isOwnedEntry(entry, sourceFolder)) {
+    return noChange;
+  }
+
+  return { actions: [{ kind: 'remove', path, previousTarget: entry.written }], conflicts: [] };
 };
 
 const planLinkFolder = (folder: LinkFolder): PlanPart => {
@@ -280,7 +306,12 @@ const findBlockLineCount = (fileText: string | undefined): number | undefined =>
   return block === undefined ? undefined : countLines(block);
 };
 
-const planBlockText = (path: string, fileText: string | undefined, block: string): PlanPart => {
+const planBlockText = (
+  path: string,
+  destination: string,
+  fileText: string | undefined,
+  block: string,
+): PlanPart => {
   const placement = placeBlock(fileText, block);
 
   if (placement.kind === 'brokenMarkers') {
@@ -296,6 +327,7 @@ const planBlockText = (path: string, fileText: string | undefined, block: string
   const action: InstallAction = {
     kind: 'writeBlock',
     path,
+    destination,
     text: placement.text,
     previousText: fileText,
     previousLineCount: findBlockLineCount(fileText),
@@ -303,6 +335,18 @@ const planBlockText = (path: string, fileText: string | undefined, block: string
   };
 
   return { actions: [action], conflicts: [] };
+};
+
+// A path that does not exist yet resolves through its nearest existing parent, so two paths that
+// will name one file share a key before either exists.
+const resolveRealPath = (path: string): string => {
+  if (existsSync(path)) {
+    return realpathSync.native(path);
+  }
+
+  const parent = dirname(path);
+
+  return parent === path ? path : join(resolveRealPath(parent), basename(path));
 };
 
 const readUtf8Text = (path: string): string | undefined => {
@@ -319,27 +363,38 @@ const planBlock = (path: string, block: string, source: string): PlanPart => {
     return conflictAt(path, problem);
   }
 
+  const destination = resolveRealPath(path);
+
+  if (isInside(destination, source)) {
+    return conflictAt(path, `a link into the fyr source at ${destination}`);
+  }
+
   if (!existsSync(path)) {
-    return planBlockText(path, undefined, block);
+    return planBlockText(path, destination, undefined, block);
   }
 
-  const realPath = realpathSync.native(path);
-
-  if (isInside(realPath, source)) {
-    return conflictAt(path, `a link into the fyr source at ${realPath}`);
-  }
-
-  const fileText = readUtf8Text(path);
+  const fileText = readUtf8Text(destination);
 
   if (fileText === undefined) {
     return conflictAt(path, 'not valid UTF-8, so fyr cannot keep its other text byte for byte');
   }
 
-  return planBlockText(path, fileText, block);
+  return planBlockText(path, destination, fileText, block);
 };
 
-const findRealFolder = (path: string): string =>
-  existsSync(path) ? realpathSync.native(path) : path;
+const dedupeByRealPath = (paths: string[]): string[] => {
+  const byRealPath = new Map<string, string>();
+
+  for (const path of paths) {
+    const realPath = resolveRealPath(path);
+
+    if (!byRealPath.has(realPath)) {
+      byRealPath.set(realPath, path);
+    }
+  }
+
+  return [...byRealPath.values()];
+};
 
 const listLinkFolders = (installed: Harness[], source: string): LinkFolderList => {
   const skills = { sourceFolder: join(source, 'skills'), names: listSkillNames(source) };
@@ -354,7 +409,7 @@ const listLinkFolders = (installed: Harness[], source: string): LinkFolderList =
   const conflicts: InstallConflict[] = [];
 
   for (const folder of wanted) {
-    const realFolder = findRealFolder(folder.path);
+    const realFolder = resolveRealPath(folder.path);
     const known = folders.get(realFolder);
 
     if (known === undefined) {
@@ -451,8 +506,8 @@ export const planInstall = (paths: InstallPaths): InstallPlan => {
   const rules = readRuleFiles(paths.source);
   const block = renderBlock(rules.map((rule) => rule.text));
 
-  const blockFiles = installed.flatMap((harness) =>
-    harness.rules.kind === 'block' ? [harness.rules.file] : [],
+  const blockFiles = dedupeByRealPath(
+    installed.flatMap((harness) => (harness.rules.kind === 'block' ? [harness.rules.file] : [])),
   );
 
   const markerConflicts = blockFiles.length > 0 ? findMarkerConflicts(rules) : [];
@@ -480,9 +535,12 @@ const changedAfterPlan = (path: string): Error => {
   return new Error(`${path} changed after the plan; run fyr install again`);
 };
 
+// The temporary file lives in a fresh private folder, so nothing planted beside the destination can
+// redirect the write.
 const replaceFileText = (path: string, text: string): void => {
   const mode = statSync(path, { throwIfNoEntry: false })?.mode;
-  const temporaryPath = `${path}.fyr-install-${process.pid}`;
+  const temporaryFolder = mkdtempSync(join(dirname(path), '.fyr-install-'));
+  const temporaryPath = join(temporaryFolder, basename(path));
 
   try {
     writeFileSync(temporaryPath, text);
@@ -492,39 +550,45 @@ const replaceFileText = (path: string, text: string): void => {
     }
 
     renameSync(temporaryPath, path);
-  } catch (error) {
-    rmSync(temporaryPath, { force: true });
-
-    throw error;
+  } finally {
+    rmSync(temporaryFolder, { recursive: true });
   }
 };
 
-const writeBlockFile = (path: string, text: string, previousText: string | undefined): void => {
-  const exists = existsSync(path);
-  const realPath = exists ? realpathSync.native(path) : path;
-  const currentText = exists ? readFileSync(realPath, 'utf8') : undefined;
+const readLinkText = (path: string): string | undefined => {
+  const isLink = lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
 
-  if (currentText !== previousText) {
-    throw changedAfterPlan(path);
+  return isLink ? readlinkSync(path) : undefined;
+};
+
+const readCurrentText = (path: string): string | undefined => {
+  const exists = lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+
+  return exists ? readFileSync(path, 'utf8') : undefined;
+};
+
+const isUnchangedSincePlan = (action: InstallAction): boolean => {
+  if (action.kind === 'link') {
+    return lstatSync(action.path, { throwIfNoEntry: false }) === undefined;
   }
 
-  replaceFileText(realPath, text);
+  if (action.kind !== 'writeBlock') {
+    return readLinkText(action.path) === action.previousTarget;
+  }
+
+  const sameDestination = resolveRealPath(action.path) === action.destination;
+
+  return sameDestination && readCurrentText(action.destination) === action.previousText;
 };
 
 const applyAction = (action: InstallAction): void => {
   if (action.kind === 'writeBlock') {
-    writeBlockFile(action.path, action.text, action.previousText);
+    replaceFileText(action.destination, action.text);
 
     return;
   }
 
   if (action.kind !== 'link') {
-    const isLink = lstatSync(action.path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
-
-    if (!isLink) {
-      throw changedAfterPlan(action.path);
-    }
-
     unlinkSync(action.path);
   }
 
@@ -537,6 +601,12 @@ const applyAction = (action: InstallAction): void => {
 export const applyInstall = (plan: InstallPlan): void => {
   if (plan.conflicts.length > 0) {
     throw new Error('fyr install cannot apply a plan with conflicts');
+  }
+
+  const changedAction = plan.actions.find((action) => !isUnchangedSincePlan(action));
+
+  if (changedAction !== undefined) {
+    throw changedAfterPlan(changedAction.path);
   }
 
   for (const action of plan.actions) {
