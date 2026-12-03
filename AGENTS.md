@@ -3,7 +3,6 @@
 Read [the development guide](docs/development.md) for local setup and verification.
 
 - Read [the ADR index](docs/adr/README.md) before you change a decision.
-- Follow [the writing rules](rules/writing.md) for every document, skill and message.
 - Read [the skill authoring guide](docs/skill-authoring.md) before you write or change a skill.
 
 <!-- stomme:start -->
