@@ -41,16 +41,18 @@ agent that wrote the change is not independent.
    Leave out your own notes and reasoning about the implementation, so the finder judges the change,
    not your plan.
 
-3. Start a fresh finder. Its prompt holds the full text of the [finder brief](briefs/finder.md),
-   then the pinned scope and the intent from step 2. Never pass only a path or a summary of the
-   brief. Wait for its candidates.
+3. Start a fresh finder on the model the model rules choose for its role. Its prompt holds the full
+   text of the [finder brief](briefs/finder.md), then the pinned scope and the intent from step 2.
+   Never pass only a path or a summary of the brief. Wait for its candidates.
 
-4. Start a fresh checker the same way, with the full text of the [checker brief](briefs/checker.md),
-   the scope, the intent and the finder's candidates word for word. Start it even when the finder
-   found nothing, because it also looks for defects the finder missed.
+4. Start a fresh checker the same way, on the model the model rules choose for its role, with the
+   full text of the [checker brief](briefs/checker.md), the scope, the intent and the finder's
+   candidates word for word. Start it even when the finder found nothing, because it also looks for
+   defects the finder missed.
 
-5. If a helper fails or returns nothing usable, run it once more. If it fails again, report the
-   review as incomplete, with the failed helper's notes as unchecked leads.
+5. If a helper's model cannot run, follow the model rules. If a helper fails in another way or
+   returns nothing usable, run it once more. If it fails again, report the review as incomplete,
+   with the failed helper's notes as unchecked leads.
 
 6. Write the report with the [report template](templates/report.md) and save it in `fyr/reviews/` in
    the folder that `git rev-parse --git-common-dir` prints. Name it `<base>..<head>.md` with full
@@ -61,6 +63,7 @@ agent that wrote the change is not independent.
    - Findings the change did not add, listed apart as existing problems.
    - Candidates the checker could not settle, each with what would settle it.
    - Candidates the checker refuted, each with its reason, so the owner can overrule it.
+   - Each helper's model and effort as the model rules say to record them, and any fallback.
    - What each helper did not read, listed per helper, and any helper that failed.
    - The status: incomplete when a helper failed or either helper left a file in the scope unread,
      else complete.
