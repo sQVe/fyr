@@ -1,17 +1,10 @@
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
+import { makeTemporaryFolder } from '../tests/temporaryFolders.ts';
 import {
   buildGlobalRules,
   readStommeVersion,
@@ -80,7 +73,7 @@ const readCommitted = (path: string): string | undefined => {
 
 describe('buildGlobalRules', () => {
   test('names a missing synced file and how to restore it', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'fyr-rules-'));
+    const folder = makeTemporaryFolder('fyr-rules-');
     const recordPath = join(folder, '.sync-record.toml');
 
     expect(() => buildGlobalRules(folder)).toThrow(
@@ -103,7 +96,7 @@ describe('buildGlobalRules', () => {
 
 describe('buildGlobalRules in a checkout whose path has a space', () => {
   test('reads the guides and names real rule paths', async () => {
-    const checkout = mkdtempSync(join(tmpdir(), 'fyr work repo '));
+    const checkout = makeTemporaryFolder('fyr work repo ');
     const guides = join(checkout, 'docs', 'stomme');
 
     mkdirSync(join(checkout, 'src'));

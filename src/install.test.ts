@@ -5,18 +5,17 @@ import {
   lstatSync,
   statSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readlinkSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
+import { makeTemporaryFolder } from '../tests/temporaryFolders.ts';
 import { applyInstall, describePlan, planInstall } from './install.ts';
 import type { InstallPaths } from './install.ts';
 
@@ -30,7 +29,7 @@ const captureError = (action: () => void): unknown => {
   return undefined;
 };
 
-const makeFolder = (): string => mkdtempSync(join(tmpdir(), 'fyr-install-'));
+const makeFolder = (): string => makeTemporaryFolder('fyr-install-');
 
 const makeSource = (): string => {
   const source = makeFolder();

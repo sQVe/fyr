@@ -1,18 +1,17 @@
 import {
   chmodSync,
   lstatSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
+import { makeTemporaryFolder } from '../tests/temporaryFolders.ts';
 import {
   applyT3WritingStyle,
   buildT3WritingInstructions,
@@ -79,7 +78,7 @@ describe('findT3SettingsPath', () => {
 
 describe('syncT3WritingStyle', () => {
   test('writes the PR writing rules into the settings file', () => {
-    const settingsPath = join(mkdtempSync(join(tmpdir(), 'fyr-t3-')), 'settings.json');
+    const settingsPath = join(makeTemporaryFolder('fyr-t3-'), 'settings.json');
     writeFileSync(settingsPath, '{ "pullRequestMergeMethod": "squash" }\n');
 
     syncT3WritingStyle(settingsPath);
@@ -95,7 +94,7 @@ describe('syncT3WritingStyle', () => {
   });
 
   test('replaces the target of a symlink and keeps its permissions', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'fyr-t3-'));
+    const directory = makeTemporaryFolder('fyr-t3-');
     const targetPath = join(directory, 'real-settings.json');
     const settingsPath = join(directory, 'settings.json');
     writeFileSync(targetPath, '{}\n');
@@ -113,7 +112,7 @@ describe('syncT3WritingStyle', () => {
   });
 
   test('rejects a settings file that is not a JSON object', () => {
-    const settingsPath = join(mkdtempSync(join(tmpdir(), 'fyr-t3-')), 'settings.json');
+    const settingsPath = join(makeTemporaryFolder('fyr-t3-'), 'settings.json');
     writeFileSync(settingsPath, '[]\n');
 
     expect(() => {
@@ -124,7 +123,7 @@ describe('syncT3WritingStyle', () => {
   });
 
   test('reads comments and trailing commas like T3 Code does', () => {
-    const settingsPath = join(mkdtempSync(join(tmpdir(), 'fyr-t3-')), 'settings.json');
+    const settingsPath = join(makeTemporaryFolder('fyr-t3-'), 'settings.json');
 
     writeFileSync(
       settingsPath,
@@ -141,7 +140,7 @@ describe('syncT3WritingStyle', () => {
   });
 
   test('names the settings file when it holds invalid JSON', () => {
-    const settingsPath = join(mkdtempSync(join(tmpdir(), 'fyr-t3-')), 'settings.json');
+    const settingsPath = join(makeTemporaryFolder('fyr-t3-'), 'settings.json');
     writeFileSync(settingsPath, '{ "a": }\n');
 
     expect(() => {
@@ -152,7 +151,7 @@ describe('syncT3WritingStyle', () => {
   });
 
   test('names the settings file when it is missing', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'fyr-t3-'));
+    const directory = makeTemporaryFolder('fyr-t3-');
     const settingsPath = join(directory, 'settings.json');
 
     expect(() => {
@@ -163,7 +162,7 @@ describe('syncT3WritingStyle', () => {
   });
 
   test('gives the reason when the settings file exists but cannot be read', () => {
-    const settingsPath = mkdtempSync(join(tmpdir(), 'fyr-t3-'));
+    const settingsPath = makeTemporaryFolder('fyr-t3-');
 
     expect(() => {
       syncT3WritingStyle(settingsPath);
@@ -173,7 +172,7 @@ describe('syncT3WritingStyle', () => {
   });
 
   test('rejects a comma right after an opening bracket like T3 Code does', () => {
-    const settingsPath = join(mkdtempSync(join(tmpdir(), 'fyr-t3-')), 'settings.json');
+    const settingsPath = join(makeTemporaryFolder('fyr-t3-'), 'settings.json');
     writeFileSync(settingsPath, '{ "items": [,] }\n');
 
     expect(() => {

@@ -1,11 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, lstatSync, mkdirSync, readlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
+import { makeTemporaryFolder } from '../tests/temporaryFolders.ts';
 import { runCli } from './cli.ts';
 import type { InstallPaths } from './install.ts';
 
@@ -68,8 +68,8 @@ describe('runCli', () => {
 });
 
 const makeInstallPaths = (): InstallPaths => {
-  const source = mkdtempSync(join(tmpdir(), 'fyr-cli-source-'));
-  const home = mkdtempSync(join(tmpdir(), 'fyr-cli-home-'));
+  const source = makeTemporaryFolder('fyr-cli-source-');
+  const home = makeTemporaryFolder('fyr-cli-home-');
 
   mkdirSync(join(source, 'skills/tdd'), { recursive: true });
   mkdirSync(join(source, 'rules'));
@@ -227,7 +227,7 @@ describe('the fyr command', () => {
   test('installs from the package that holds the entry point into the HOME folder', () => {
     const entryPoint = fileURLToPath(new URL('cli.ts', import.meta.url));
     const packageRoot = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
-    const home = mkdtempSync(join(tmpdir(), 'fyr-cli-home-'));
+    const home = makeTemporaryFolder('fyr-cli-home-');
     mkdirSync(join(home, '.claude'));
 
     const result = spawnSync(process.execPath, [entryPoint, 'install', '--dry-run'], {
@@ -245,7 +245,7 @@ describe('the fyr command', () => {
 
   test('installs Codex rules into the folder that CODEX_HOME names', () => {
     const entryPoint = fileURLToPath(new URL('cli.ts', import.meta.url));
-    const home = mkdtempSync(join(tmpdir(), 'fyr-cli-home-'));
+    const home = makeTemporaryFolder('fyr-cli-home-');
     const codexHome = join(home, 'profiles/codex');
     mkdirSync(codexHome, { recursive: true });
 

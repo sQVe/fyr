@@ -1,16 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { makeTemporaryFolder } from '../tests/temporaryFolders.ts';
 import { runGit } from './git.ts';
 
 let repository: string;
 
 beforeEach(() => {
-  repository = mkdtempSync(path.join(tmpdir(), 'fyr-git-'));
+  repository = makeTemporaryFolder('fyr-git-');
 
   execFileSync('git', ['init', '--quiet', '--initial-branch=main', repository], {
     env: { PATH: process.env['PATH'] },
@@ -19,7 +19,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  rmSync(repository, { recursive: true, force: true });
 });
 
 describe('runGit', () => {
@@ -136,13 +135,12 @@ describe('runGit', () => {
   });
 
   test('keeps variables that do not start with GIT_', async () => {
-    const home = mkdtempSync(path.join(tmpdir(), 'fyr-home-'));
+    const home = makeTemporaryFolder('fyr-home-');
     writeFileSync(path.join(home, '.gitconfig'), '[fyr]\n\tmarker = kept\n');
     vi.stubEnv('HOME', home);
 
     const marker = await runGit(['config', '--global', 'fyr.marker'], { cwd: repository });
 
-    rmSync(home, { recursive: true, force: true });
     expect(marker).toBe('kept');
   });
 });
