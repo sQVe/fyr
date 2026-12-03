@@ -44,6 +44,10 @@ describe('findSkillDocumentProblems', () => {
     ]);
   });
 
+  test('accepts the fyr install command', () => {
+    expect(findSkillDocumentProblems(skillDocument('Run `fyr install --check`.'))).toEqual([]);
+  });
+
   test('rejects a fyr command that does not exist', () => {
     expect(findSkillDocumentProblems(skillDocument('Run `fyr launch`.'))).toEqual([
       'names the fyr command "launch", which does not exist',

@@ -73,7 +73,7 @@ Rules for one repository go in the text of its `AGENTS.md`, which every harness 
 not follow links in it, so a rule that only a linked file holds reaches an agent only when the agent
 chooses to open that file. Claude Code reads `AGENTS.md` directly, so a repository adds no
 `CLAUDE.md`: Claude Code loads only `CLAUDE.md` when both exist. fyr's global rules have one source
-in the package, and each harness package installs them into that harness's global location, such as
+in the package, and `fyr install` writes them into each harness's global location, such as
 `~/.codex/AGENTS.md`. A rule kept only in one harness's own folder never reaches the others.
 
 The global rules live in `rules/`, one file per concern, such as writing and workflow. Where a
@@ -82,6 +82,34 @@ file. Where it loads one file, as Codex and Pi do, fyr writes the rules between 
 and `<!-- fyr:end -->` markers and leaves the owner's own text in that file alone. A habit that
 applies to every task, such as how to group commits, is a rule, because agents do not load a skill
 for a step they take in passing.
+
+### Install
+
+`fyr install` connects one fyr checkout to every harness whose folder exists: `~/.claude`, the Codex
+home and `~/.pi/agent`. The Codex home is `CODEX_HOME` when it is set, else `~/.codex`. It links
+each skill into `~/.claude/skills` and into `~/.agents/skills`, which Codex and Pi share. It links
+each rule file into `~/.claude/rules` and writes the rules block into `~/.pi/agent/AGENTS.md` and
+into the file Codex loads from its home. Codex loads `AGENTS.override.md` when that file holds more
+than whitespace, else `AGENTS.md`. The links point at the checkout that runs the command, so the
+owner runs it from a checkout that stays on `main`.
+
+- **Ownership:** fyr owns a link in a skills folder when its real target is inside that checkout's
+  `skills/`, and a link in a rules folder when its real target is inside `rules/`. A link to nothing
+  counts as owned only when it holds an absolute path without `..` into those folders, the form fyr
+  writes. It keeps no record of what it wrote. It removes an owned link whose skill or rule is gone,
+  and never touches an entry it does not own.
+- **Conflicts:** the command lists every conflict and writes nothing when an entry fyr does not own
+  sits where a link must go, when a folder or file it needs is the wrong kind, a link to nothing or
+  a link loop, when one folder must hold both skill and rule links, when a file has broken markers,
+  or when a rule holds a marker.
+- **Writes:** before the first write, the command checks that every path still holds what the plan
+  saw: the same link target, or the same file at the same real path with the same text. It stops
+  with nothing written otherwise. It writes an instructions file to a temporary file in a new
+  private folder beside it, keeps its mode, and renames it into place, so a failed write leaves the
+  owner's text whole.
+- **Staleness:** the block is a copy, so it goes stale when a rule changes. `fyr install --check`
+  fails while any link or block is stale, and `fyr install --dry-run` prints the plan without
+  writing.
 
 ### Coding defaults
 
@@ -165,6 +193,12 @@ differ per harness, and a harness-only feature may only add to a path that works
 Commit the output of `stomme guides` and render the global rules from it. Deferred because fyr's own
 `docs/stomme/` already holds both guides under the same pin. A bundle is worth adding once fyr needs
 a guide outside its own selection, such as a global Rust guide.
+
+### A record of installed paths
+
+Record each path that install writes, as `stomme sync` does, and remove only recorded paths.
+Rejected because a link already shows where it points, so the ownership rule needs no state file
+that can drift from the folders.
 
 ### A Claude Code plugin only
 

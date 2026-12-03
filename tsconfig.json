@@ -23,5 +23,5 @@
     "allowUnusedLabels": false,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "mods/**/*.ts", "vite.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "mods/**/*.ts", "vite.config.ts"]
 }

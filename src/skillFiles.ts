@@ -10,7 +10,7 @@ export interface SkillDocument {
 
 export const maximumSkillLines = 150;
 
-const fyrCommands: ReadonlySet<string> = new Set();
+const fyrCommands: ReadonlySet<string> = new Set(['install']);
 
 // Names that only ever mean a harness tool, so any mention is a mistake.
 const distinctiveToolNames = [
