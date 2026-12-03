@@ -1,4 +1,6 @@
+import type { Stats } from 'node:fs';
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -6,12 +8,14 @@ import {
   readFileSync,
   readlinkSync,
   realpathSync,
+  renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 
 import { placeBlock, renderBlock } from './agentsBlock.ts';
 
@@ -23,6 +27,7 @@ type InstallAction =
       kind: 'writeBlock';
       path: string;
       text: string;
+      previousText: string | undefined;
       previousLineCount: number | undefined;
       lineCount: number;
     };
@@ -64,6 +69,11 @@ interface LinkFolder {
   names: string[];
 }
 
+interface LinkFolderList {
+  folders: LinkFolder[];
+  conflicts: InstallConflict[];
+}
+
 interface PlanPart {
   actions: InstallAction[];
   conflicts: InstallConflict[];
@@ -76,7 +86,7 @@ interface RuleFile {
 
 type ExistingEntry =
   | { kind: 'missing' }
-  | { kind: 'link'; target: string }
+  | { kind: 'link'; written: string; target: string; exists: boolean }
   | { kind: 'folder' }
   | { kind: 'file' };
 
@@ -100,6 +110,28 @@ const listEntryNames = (folder: string): string[] => {
 
 const isInside = (path: string, folder: string): boolean => path.startsWith(`${folder}${sep}`);
 
+const isErrorCode = (error: unknown, code: string): boolean => {
+  return error instanceof Error && 'code' in error && error.code === code;
+};
+
+const followPath = (path: string): Stats | 'missing' | 'loop' => {
+  try {
+    return statSync(path, { throwIfNoEntry: false }) ?? 'missing';
+  } catch (error) {
+    if (isErrorCode(error, 'ELOOP')) {
+      return 'loop';
+    }
+
+    throw error;
+  }
+};
+
+const isFolder = (path: string): boolean => {
+  const stats = followPath(path);
+
+  return typeof stats !== 'string' && stats.isDirectory();
+};
+
 const readEntry = (path: string): ExistingEntry => {
   const stats = lstatSync(path, { throwIfNoEntry: false });
 
@@ -107,23 +139,75 @@ const readEntry = (path: string): ExistingEntry => {
     return { kind: 'missing' };
   }
 
-  if (stats.isSymbolicLink()) {
-    return { kind: 'link', target: resolve(realpathSync(dirname(path)), readlinkSync(path)) };
+  if (!stats.isSymbolicLink()) {
+    return stats.isDirectory() ? { kind: 'folder' } : { kind: 'file' };
   }
 
-  return stats.isDirectory() ? { kind: 'folder' } : { kind: 'file' };
+  const written = readlinkSync(path);
+  const exists = existsSync(path);
+
+  const target = exists
+    ? realpathSync.native(path)
+    : resolve(realpathSync.native(dirname(path)), written);
+
+  return { kind: 'link', written, target, exists };
+};
+
+const isPlainAbsolutePath = (path: string): boolean => isAbsolute(path) && normalize(path) === path;
+
+const isOwnedEntry = (
+  entry: ExistingEntry,
+  sourceFolder: string,
+): entry is Extract<ExistingEntry, { kind: 'link' }> => {
+  if (entry.kind !== 'link') {
+    return false;
+  }
+
+  if (entry.exists) {
+    return isInside(entry.target, sourceFolder);
+  }
+
+  return isPlainAbsolutePath(entry.written) && isInside(entry.written, sourceFolder);
+};
+
+const findFileAncestor = (path: string): string | undefined => {
+  let ancestor = dirname(path);
+
+  while (!existsSync(ancestor) && dirname(ancestor) !== ancestor) {
+    ancestor = dirname(ancestor);
+  }
+
+  return isFolder(ancestor) ? undefined : ancestor;
+};
+
+const describeKind = (stats: Stats): string => {
+  if (stats.isDirectory()) {
+    return 'folder';
+  }
+
+  return stats.isFile() ? 'file' : 'special file';
 };
 
 const findPathKindProblem = (path: string, needed: 'folder' | 'file'): string | undefined => {
-  const stats = statSync(path, { throwIfNoEntry: false });
+  const fileAncestor = findFileAncestor(path);
 
-  if (stats === undefined) {
+  if (fileAncestor !== undefined) {
+    return `${fileAncestor} is a file where fyr needs a folder`;
+  }
+
+  const stats = followPath(path);
+
+  if (stats === 'loop') {
+    return 'a link that loops';
+  }
+
+  if (stats === 'missing') {
     const entry = readEntry(path);
 
     return entry.kind === 'link' ? `a link to ${entry.target}, which does not exist` : undefined;
   }
 
-  const kind = stats.isDirectory() ? 'folder' : 'file';
+  const kind = describeKind(stats);
 
   return kind === needed ? undefined : `a ${kind} where fyr needs a ${needed}`;
 };
@@ -150,9 +234,7 @@ const planWantedLink = (path: string, target: string, sourceFolder: string): Pla
     return { actions: [{ kind: 'link', path, target }], conflicts: [] };
   }
 
-  const isOwned = entry.kind === 'link' && isInside(entry.target, sourceFolder);
-
-  if (!isOwned) {
+  if (!isOwnedEntry(entry, sourceFolder)) {
     return conflictAt(path, describeForeignEntry(entry));
   }
 
@@ -162,8 +244,7 @@ const planWantedLink = (path: string, target: string, sourceFolder: string): Pla
 };
 
 const planUnwantedEntry = (path: string, sourceFolder: string): PlanPart => {
-  const entry = readEntry(path);
-  const isOwned = entry.kind === 'link' && isInside(entry.target, sourceFolder);
+  const isOwned = isOwnedEntry(readEntry(path), sourceFolder);
 
   return isOwned ? { actions: [{ kind: 'remove', path }], conflicts: [] } : noChange;
 };
@@ -216,6 +297,7 @@ const planBlockText = (path: string, fileText: string | undefined, block: string
     kind: 'writeBlock',
     path,
     text: placement.text,
+    previousText: fileText,
     previousLineCount: findBlockLineCount(fileText),
     lineCount: countLines(block),
   };
@@ -241,7 +323,7 @@ const planBlock = (path: string, block: string, source: string): PlanPart => {
     return planBlockText(path, undefined, block);
   }
 
-  const realPath = realpathSync(path);
+  const realPath = realpathSync.native(path);
 
   if (isInside(realPath, source)) {
     return conflictAt(path, `a link into the fyr source at ${realPath}`);
@@ -256,24 +338,35 @@ const planBlock = (path: string, block: string, source: string): PlanPart => {
   return planBlockText(path, fileText, block);
 };
 
-const findRealFolder = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
+const findRealFolder = (path: string): string =>
+  existsSync(path) ? realpathSync.native(path) : path;
 
-const listLinkFolders = (installed: Harness[], source: string): LinkFolder[] => {
+const listLinkFolders = (installed: Harness[], source: string): LinkFolderList => {
   const skills = { sourceFolder: join(source, 'skills'), names: listSkillNames(source) };
   const rules = { sourceFolder: join(source, 'rules'), names: listRuleNames(source) };
+
+  const wanted = installed.flatMap((harness) => [
+    { path: harness.skillsFolder, ...skills },
+    ...(harness.rules.kind === 'links' ? [{ path: harness.rules.folder, ...rules }] : []),
+  ]);
+
   const folders = new Map<string, LinkFolder>();
+  const conflicts: InstallConflict[] = [];
 
-  for (const harness of installed) {
-    folders.set(findRealFolder(harness.skillsFolder), { path: harness.skillsFolder, ...skills });
+  for (const folder of wanted) {
+    const realFolder = findRealFolder(folder.path);
+    const known = folders.get(realFolder);
 
-    if (harness.rules.kind === 'links') {
-      const rulesFolder = harness.rules.folder;
+    if (known === undefined) {
+      folders.set(realFolder, folder);
+    } else if (known.sourceFolder !== folder.sourceFolder) {
+      const reason = `the same folder as ${known.path}, which needs other links`;
 
-      folders.set(findRealFolder(rulesFolder), { path: rulesFolder, ...rules });
+      conflicts.push({ path: folder.path, reason });
     }
   }
 
-  return [...folders.values()];
+  return { folders: [...folders.values()], conflicts };
 };
 
 const readRuleFiles = (source: string): RuleFile[] => {
@@ -297,12 +390,24 @@ const findMarkerConflicts = (rules: RuleFile[]): InstallConflict[] => {
     }));
 };
 
-const findCodexInstructions = (codexHome: string): string => {
-  const overridePath = join(codexHome, 'AGENTS.override.md');
-  const isOverrideFile = statSync(overridePath, { throwIfNoEntry: false })?.isFile() === true;
-  const isOverrideUsed = isOverrideFile && readFileSync(overridePath, 'utf8').trim() !== '';
+const isBlankFile = (path: string): boolean => {
+  const stats = followPath(path);
+  const isFile = typeof stats !== 'string' && stats.isFile();
 
-  return isOverrideUsed ? overridePath : join(codexHome, 'AGENTS.md');
+  return isFile && readFileSync(path, 'utf8').trim() === '';
+};
+
+const findCodexInstructions = (codexHome: string): string => {
+  const agentsPath = join(codexHome, 'AGENTS.md');
+  const overridePath = join(codexHome, 'AGENTS.override.md');
+
+  if (!isFolder(codexHome)) {
+    return agentsPath;
+  }
+
+  const hasOverride = lstatSync(overridePath, { throwIfNoEntry: false }) !== undefined;
+
+  return hasOverride && !isBlankFile(overridePath) ? overridePath : agentsPath;
 };
 
 const listHarnesses = (paths: InstallPaths): Harness[] => {
@@ -332,11 +437,16 @@ const listHarnesses = (paths: InstallPaths): Harness[] => {
 
 export const planInstall = (paths: InstallPaths): InstallPlan => {
   const harnesses = listHarnesses(paths);
-  const installed = harnesses.filter((harness) => existsSync(harness.folder));
+  const present = harnesses.filter((harness) => existsSync(harness.folder));
+  const installed = present.filter((harness) => isFolder(harness.folder));
 
   const skipped = harnesses
-    .filter((harness) => !installed.includes(harness))
+    .filter((harness) => !present.includes(harness))
     .map((harness) => ({ harness: harness.name, folder: harness.folder }));
+
+  const harnessConflicts = present
+    .filter((harness) => !installed.includes(harness))
+    .map((harness) => ({ path: harness.folder, reason: 'a file where fyr needs a folder' }));
 
   const rules = readRuleFiles(paths.source);
   const block = renderBlock(rules.map((rule) => rule.text));
@@ -347,8 +457,12 @@ export const planInstall = (paths: InstallPaths): InstallPlan => {
 
   const markerConflicts = blockFiles.length > 0 ? findMarkerConflicts(rules) : [];
 
+  const linkFolders = listLinkFolders(installed, paths.source);
+
   const parts = [
-    ...listLinkFolders(installed, paths.source).map(planLinkFolder),
+    { actions: [], conflicts: harnessConflicts },
+    ...linkFolders.folders.map(planLinkFolder),
+    { actions: [], conflicts: linkFolders.conflicts },
     ...blockFiles.map((file) => planBlock(file, block, paths.source)),
     { actions: [], conflicts: markerConflicts },
   ];
@@ -360,14 +474,57 @@ export const planInstall = (paths: InstallPaths): InstallPlan => {
   };
 };
 
+const permissionBits = 0o7777;
+
+const changedAfterPlan = (path: string): Error => {
+  return new Error(`${path} changed after the plan; run fyr install again`);
+};
+
+const replaceFileText = (path: string, text: string): void => {
+  const mode = statSync(path, { throwIfNoEntry: false })?.mode;
+  const temporaryPath = `${path}.fyr-install-${process.pid}`;
+
+  try {
+    writeFileSync(temporaryPath, text);
+
+    if (mode !== undefined) {
+      chmodSync(temporaryPath, mode & permissionBits);
+    }
+
+    renameSync(temporaryPath, path);
+  } catch (error) {
+    rmSync(temporaryPath, { force: true });
+
+    throw error;
+  }
+};
+
+const writeBlockFile = (path: string, text: string, previousText: string | undefined): void => {
+  const exists = existsSync(path);
+  const realPath = exists ? realpathSync.native(path) : path;
+  const currentText = exists ? readFileSync(realPath, 'utf8') : undefined;
+
+  if (currentText !== previousText) {
+    throw changedAfterPlan(path);
+  }
+
+  replaceFileText(realPath, text);
+};
+
 const applyAction = (action: InstallAction): void => {
   if (action.kind === 'writeBlock') {
-    writeFileSync(action.path, action.text);
+    writeBlockFile(action.path, action.text, action.previousText);
 
     return;
   }
 
   if (action.kind !== 'link') {
+    const isLink = lstatSync(action.path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+
+    if (!isLink) {
+      throw changedAfterPlan(action.path);
+    }
+
     unlinkSync(action.path);
   }
 

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync, mkdirSync, mkdtempSync, readlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -177,6 +177,26 @@ describe('fyr install', () => {
     });
   });
 
+  test('reports a failed write as an error and exits 1', () => {
+    const paths = makeInstallPaths();
+    chmodSync(join(paths.home, '.claude'), 0o500);
+
+    const result = run(['install'], paths);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toMatch(/^fyr: install stopped: EACCES/);
+  });
+
+  test('reports a failed plan as an error and exits 1', () => {
+    const paths = makeInstallPaths();
+    chmodSync(join(paths.home, '.claude'), 0o000);
+
+    const result = run(['install', '--dry-run'], paths);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toMatch(/^fyr: install stopped: EACCES/);
+  });
+
   test('rejects an unknown option with the usage', () => {
     const result = run(['install', '--force']);
 
@@ -208,6 +228,7 @@ describe('the fyr command', () => {
     const entryPoint = fileURLToPath(new URL('cli.ts', import.meta.url));
     const packageRoot = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
     const home = mkdtempSync(join(tmpdir(), 'fyr-cli-home-'));
+    mkdirSync(join(home, '.claude'));
 
     const result = spawnSync(process.execPath, [entryPoint, 'install', '--dry-run'], {
       encoding: 'utf8',
@@ -218,6 +239,8 @@ describe('the fyr command', () => {
       status: 0,
       firstLine: `Source: ${packageRoot}`,
     });
+
+    expect(result.stdout).toContain(`link ~/.claude/skills/tdd to ${packageRoot}/skills/tdd`);
   });
 
   test('installs Codex rules into the folder that CODEX_HOME names', () => {

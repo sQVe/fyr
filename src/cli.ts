@@ -23,7 +23,7 @@ const installModes = new Map<string, InstallMode>([
   ['--check', 'check'],
 ]);
 
-const runInstall = (mode: InstallMode, output: CliOutput, paths: InstallPaths): number => {
+const runInstallSteps = (mode: InstallMode, output: CliOutput, paths: InstallPaths): number => {
   const plan = planInstall(paths);
 
   output.stdout(`Source: ${paths.source}\n${describePlan(plan, paths.home)}`);
@@ -56,6 +56,18 @@ const runInstall = (mode: InstallMode, output: CliOutput, paths: InstallPaths): 
   output.stdout(`Made ${plan.actions.length} changes.\n`);
 
   return 0;
+};
+
+const runInstall = (mode: InstallMode, output: CliOutput, paths: InstallPaths): number => {
+  try {
+    return runInstallSteps(mode, output, paths);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    output.stderr(`fyr: install stopped: ${message}\n`);
+
+    return 1;
+  }
 };
 
 const rejectOption = (option: string, output: CliOutput): number => {

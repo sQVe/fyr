@@ -93,12 +93,18 @@ into the file Codex loads from its home. Codex loads `AGENTS.override.md` when t
 than whitespace, else `AGENTS.md`. The links point at the checkout that runs the command, so the
 owner runs it from a checkout that stays on `main`.
 
-- **Ownership:** fyr owns a link in a skills folder when it points into that checkout's `skills/`,
-  and a link in a rules folder when it points into `rules/`. It keeps no record of what it wrote. It
-  removes an owned link whose skill or rule is gone, and never touches an entry it does not own.
+- **Ownership:** fyr owns a link in a skills folder when its real target is inside that checkout's
+  `skills/`, and a link in a rules folder when its real target is inside `rules/`. A link to nothing
+  counts as owned only when it holds an absolute path without `..` into those folders, the form fyr
+  writes. It keeps no record of what it wrote. It removes an owned link whose skill or rule is gone,
+  and never touches an entry it does not own.
 - **Conflicts:** the command lists every conflict and writes nothing when an entry fyr does not own
-  sits where a link must go, when a folder or file it needs is the wrong kind or a link to nothing,
-  when a file has broken markers, or when a rule holds a marker.
+  sits where a link must go, when a folder or file it needs is the wrong kind, a link to nothing or
+  a link loop, when one folder must hold both skill and rule links, when a file has broken markers,
+  or when a rule holds a marker.
+- **Writes:** before each write, the command checks that the path still holds what the plan saw, and
+  stops otherwise. It writes an instructions file to a temporary file beside it, keeps its mode, and
+  renames it into place, so a failed write leaves the owner's text whole.
 - **Staleness:** the block is a copy, so it goes stale when a rule changes. `fyr install --check`
   fails while any link or block is stale, and `fyr install --dry-run` prints the plan without
   writing.
