@@ -11,6 +11,11 @@ entry = "src/cli/cli.ts"
 public = []
 imports = ["install"]
 
+[modules.cliLauncher]
+entry = "src/cli.ts"
+public = []
+imports = ["cli"]
+
 [modules."check/copy"]
 entry = "src/core/check/copy.ts"
 public = []

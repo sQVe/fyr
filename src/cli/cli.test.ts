@@ -212,7 +212,7 @@ describe('fyr install', () => {
 
 describe('the fyr command', () => {
   test('runs the entry point with node and exits with the code runCli returns', () => {
-    const entryPoint = fileURLToPath(new URL('cli.ts', import.meta.url));
+    const entryPoint = fileURLToPath(new URL('../cli.ts', import.meta.url));
 
     const result = spawnSync(process.execPath, [entryPoint, 'deploy'], {
       encoding: 'utf8',
@@ -227,7 +227,7 @@ describe('the fyr command', () => {
   });
 
   test('installs from the package that holds the entry point into the HOME folder', () => {
-    const entryPoint = fileURLToPath(new URL('cli.ts', import.meta.url));
+    const entryPoint = fileURLToPath(new URL('../cli.ts', import.meta.url));
     const packageRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
     const home = makeTemporaryFolder('fyr-cli-home-');
     mkdirSync(join(home, '.claude'));
@@ -246,7 +246,7 @@ describe('the fyr command', () => {
   });
 
   test('installs Codex rules into the folder that CODEX_HOME names', () => {
-    const entryPoint = fileURLToPath(new URL('cli.ts', import.meta.url));
+    const entryPoint = fileURLToPath(new URL('../cli.ts', import.meta.url));
     const home = makeTemporaryFolder('fyr-cli-home-');
     const codexHome = join(home, 'profiles/codex');
     mkdirSync(codexHome, { recursive: true });
@@ -260,7 +260,7 @@ describe('the fyr command', () => {
   });
 
   test('imports without running when argv[1] names a path that does not exist', () => {
-    const entryPoint = fileURLToPath(new URL('cli.ts', import.meta.url));
+    const entryPoint = fileURLToPath(new URL('../cli.ts', import.meta.url));
     const script = `process.argv[1] = '/missing/fyr'; await import(${JSON.stringify(entryPoint)});`;
 
     const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {

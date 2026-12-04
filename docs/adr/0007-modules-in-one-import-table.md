@@ -15,7 +15,8 @@ a clear home so contributors can find the owner of a change and see which import
 
 `src/cli/` owns argument parsing, output, and dispatch. Each capability in `src/core/` owns its
 logic and the helpers it uses. Name files and module entries according to shared ADR 0003. Keep each
-unit test beside the file it covers.
+unit test beside the file it covers. The package keeps `src/cli.ts` as its executable so existing
+checkout links keep working. That file connects the process to the CLI module.
 
 Fyr lists its modules in `stomme.toml`, with one row per module and one edge per allowed import.
 Keep the table below in sync with that file.
@@ -23,6 +24,7 @@ Keep the table below in sync with that file.
 | Module           | Entry                         | Public files | May import  |
 | ---------------- | ----------------------------- | ------------ | ----------- |
 | `cli`            | `src/cli/cli.ts`              | none         | `install`   |
+| `cliLauncher`    | `src/cli.ts`                  | none         | `cli`       |
 | `check/copy`     | `src/core/check/copy.ts`      | none         | `check/git` |
 | `check/git`      | `src/core/check/git.ts`       | none         | none        |
 | `check/snapshot` | `src/core/check/snapshot.ts`  | none         | `check/git` |

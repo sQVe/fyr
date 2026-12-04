@@ -1,6 +1,6 @@
 {
   "bin": {
-    "fyr": "./src/cli/cli.ts"
+    "fyr": "./src/cli.ts"
   },
   "devDependencies": {
     "@changesets/changelog-github": "2.0.0",
