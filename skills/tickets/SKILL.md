@@ -3,8 +3,8 @@ name: tickets
 description:
   Create or update Linear tickets with the `linear` CLI. Routes each ticket, searches for
   duplicates, previews the exact writes and waits for approval. Use it for "file a ticket", "file a
-  bug", "add a follow-up ticket", "put this plan in Linear", or "update ENG-123". It does not split
-  a design into PR-sized tickets.
+  bug", "add a follow-up ticket", "put this plan in Linear", or "update ENG-123". Use `slice` to
+  split an agreed design into PR-sized tickets.
 ---
 
 # Tickets
@@ -31,9 +31,10 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
 ## Procedure
 
 1. Collect the writes. Read each existing ticket a write touches with `linear issue view <id>`, so
-   an edit keeps what the owner or others wrote since. For each new ticket, settle its team,
-   project, parent and labels as the hard rules say. A sub-ticket takes its team and project from
-   its parent unless the owner says otherwise.
+   an edit keeps what the owner or others wrote since. Before adding a relation between existing
+   tickets, check `linear issue relation list <id>` and leave out any relation already present. For
+   each new ticket, settle its team, project, parent and labels as the hard rules say. A sub-ticket
+   takes its team and project from its parent unless the owner says otherwise.
 
 2. Search for duplicates with `linear issue query --search "<keywords>" --team <team>`, using two or
    three distinct words from the title. For each ticket, note any open ticket that already covers
@@ -47,19 +48,22 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
 
 4. Show the preview and ask for approval. Show every write in the order you will make it: the type
    of write, the title, the team, the project, the parent, the labels and the body, plus each
-   relation or status change. Name the identifier of every existing ticket a write changes, and both
-   identifiers of a relation. Name each duplicate candidate from step 2 and say why you still create
-   the ticket, or offer to update the existing one instead. For a list of several tickets, one
-   approval covers the whole list as shown.
+   relation or status change. Name the identifier of every existing ticket a write changes. For each
+   relation, give its direction and name both tickets by ID or by a unique label on an earlier
+   create in the same preview. Name each duplicate candidate from step 2 and say why you still
+   create the ticket, or offer to update the existing one instead. For a list of several tickets,
+   one approval covers the whole list as shown.
 
 5. Make the approved writes in the shown order, one `linear` command each, with `--no-input` so a
    missing value fails instead of prompting. Write a body to a file in a scratch folder: pass a
    ticket body with `--description-file` and a comment with `--body-file`. A relation or status
-   change has no body.
+   change has no body. Record the ID each approved create returns and use it for that create's label
+   in later writes.
 
 6. If a write fails or its result is lost, stop and report what was written and what was not. Before
    you retry, find out which writes landed. For a create, search for a ticket that matches the
-   approved title and body, and reuse its identifier. For any other write, read the ticket back with
+   approved title and body, and reuse its identifier. For a relation, check with
+   `linear issue relation list <id>`. For other writes, read the ticket back with
    `linear issue view <id>`. Retry only the writes that did not land. If you cannot tell whether one
    landed, ask.
 
