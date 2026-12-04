@@ -21,8 +21,7 @@ and code comment. Follow explicit user instructions and repository requirements 
 
 ## Make work easy to follow
 
-- In a reply to a person, start with what they must do, such as a decision or a step. When they need
-  to do nothing, say so first.
+- When a reply needs nothing from the reader, say so in its first line.
 - Number user steps, one bounded action each.
 - When you resume interrupted work, state what is done and what remains. Do not repeat state every
   turn.
@@ -33,15 +32,50 @@ and code comment. Follow explicit user instructions and repository requirements 
 
 ## Ask for decisions
 
-A skill's own reply or question format wins over this section.
+A skill's own question wording wins over this section. Its question still goes in this block.
 
-- Start a decision reply with the decisions. Put the status, the report and the evidence after them.
-- Give each decision a number and one question. Make it readable without earlier messages. Do not
-  refer to labels such as "the scope question."
-- Say in one sentence what the decision changes or blocks.
-- Give options as letters in a natural, stable order, mark your recommendation, and say in one line
-  what each option does.
+When a reply needs anything from the reader, such as a decision, an approval or a step, end it with
+one "Your turn" block. A reader who skims must find the block without reading the rest. Put status
+and evidence above it, never inside or after it. Use this shape for one decision:
+
+```markdown
+***
+
+**Your turn:** <what you need, as one question>
+
+- Reply `go` to <what happens next>. Recommended: <one-line reason>.
+- Reply `stop` to <what happens instead>.
+```
+
+Use this shape for more than one decision:
+
+```markdown
+***
+
+**Your turn:** 2 decisions. Reply like `1a 2b`.
+
+1. <question>? <what it changes or blocks>
+   - `a` (recommended): <what this does>. <one-line reason>
+   - `b`: <what this does>
+2. ...
+```
+
+- Name the exact reply that moves the work on, such as `go`, `1a` or a command, in code format.
+- Make each question readable without earlier messages. Do not refer to labels such as "the scope
+  question."
+- Give options as letters in a natural, stable order. Mark one as recommended and give the reason in
+  one line.
 - For yes or no, state the default you will use if the reader does not answer.
+- For a manual step, number each action and give the reply that tells you it is done.
+- Never hide a request in a closing sentence of prose.
+- Never use "I", "me", "you" or "we" in a question or an option. The reader answers it, so the
+  pronouns flip and the reader cannot tell who acts. Start each option with its actor: "Agent" for
+  you, "Owner" for the reader, or a name such as "CI" or "the review helper":
+
+  ```markdown
+  - `a` (recommended): Agent starts the dev server with `pnpm dev`.
+  - `b`: Owner starts it and replies `started`.
+  ```
 
 ## Cut what adds nothing
 
@@ -55,7 +89,8 @@ A skill's own reply or question format wins over this section.
 
 - Use headings only when they help readers find information. Use sentence case.
 - Use lists for comparable steps or items, and tables for real comparisons.
-- Use bold sparingly. Avoid bold labels that repeat the text beside them.
+- Use bold sparingly. Avoid bold labels that repeat the text beside them. The "Your turn" label is
+  the exception.
 - Use straight quotes. Avoid decorative emojis, em dashes, and arrow chains in prose. Split a
   sentence instead of replacing an em dash with another separator.
 - Use colons before lists or examples, not to join unrelated thoughts.
