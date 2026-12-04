@@ -1,0 +1,435 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+
+import { makeGhExecutable } from '../../../tests/ghExecutable.ts';
+import {
+  checkRun,
+  connection,
+  earlierHead,
+  head,
+  makePullRequestResponse,
+  requiredChecksRule,
+  review,
+  statusContext,
+} from '../../../tests/pullRequestResponse.ts';
+import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
+import { readPullRequest, runGhProcess } from './gh.ts';
+import type { PullRequestFacts } from './gh.ts';
+
+const read = (changes: Record<string, unknown> = {}): PullRequestFacts =>
+  readPullRequest(30, () => makePullRequestResponse(changes));
+
+describe('readPullRequest', () => {
+  test('asks gh for one pull request of the current repository', () => {
+    const calls: string[][] = [];
+
+    readPullRequest(30, (ghArguments) => {
+      calls.push(ghArguments);
+
+      return makePullRequestResponse();
+    });
+
+    expect(calls).toEqual([
+      [
+        'api',
+        'graphql',
+        '-F',
+        'owner={owner}',
+        '-F',
+        'name={repo}',
+        '-F',
+        'number=30',
+        '-f',
+        expect.stringMatching(/^query=query\(\$owner: String!, \$name: String!, \$number: Int!\)/u),
+      ],
+    ]);
+  });
+
+  test('returns the facts of the head that gh reports', () => {
+    const facts = read({
+      reviewThreads: connection([
+        { isResolved: true },
+        { isResolved: false },
+        { isResolved: false },
+      ]),
+    });
+
+    expect(facts).toEqual({
+      head,
+      requiredCheckNames: ['Check', 'review / OCR review'],
+      checks: [
+        { name: 'Check', state: 'passed' },
+        { name: 'review / OCR review', state: 'passed' },
+        { name: 'Dependency review', state: 'failed' },
+      ],
+      botReviews: [{ login: 'copilot-pull-request-reviewer', reviewedHead: true }],
+      unresolvedThreads: 2,
+      changesRequestedBy: [],
+      mergeState: 'CLEAN',
+      mergeable: 'MERGEABLE',
+    });
+  });
+
+  test.each([
+    { status: 'COMPLETED', conclusion: 'SUCCESS', state: 'passed' },
+    { status: 'COMPLETED', conclusion: 'FAILURE', state: 'failed' },
+    { status: 'COMPLETED', conclusion: 'TIMED_OUT', state: 'failed' },
+    { status: 'COMPLETED', conclusion: 'CANCELLED', state: 'failed' },
+    { status: 'COMPLETED', conclusion: 'ACTION_REQUIRED', state: 'failed' },
+    { status: 'COMPLETED', conclusion: 'STARTUP_FAILURE', state: 'failed' },
+    { status: 'COMPLETED', conclusion: 'STALE', state: 'failed' },
+    { status: 'COMPLETED', conclusion: 'NEUTRAL', state: 'neutral' },
+    { status: 'COMPLETED', conclusion: 'SKIPPED', state: 'skipped' },
+    { status: 'IN_PROGRESS', conclusion: null, state: 'pending' },
+    { status: 'QUEUED', conclusion: null, state: 'pending' },
+  ])('reads a $status check run that concluded $conclusion as $state', (row) => {
+    const facts = read({
+      statusCheckRollup: {
+        contexts: connection([checkRun('Check', row.status, row.conclusion)]),
+      },
+    });
+
+    expect(facts.checks).toEqual([{ name: 'Check', state: row.state }]);
+  });
+
+  test.each([
+    { reported: 'SUCCESS', state: 'passed' },
+    { reported: 'FAILURE', state: 'failed' },
+    { reported: 'ERROR', state: 'failed' },
+    { reported: 'PENDING', state: 'pending' },
+    { reported: 'EXPECTED', state: 'pending' },
+  ])('reads a commit status that reports $reported as $state', (row) => {
+    const facts = read({
+      statusCheckRollup: { contexts: connection([statusContext('ci/build', row.reported)]) },
+    });
+
+    expect(facts.checks).toEqual([{ name: 'ci/build', state: row.state }]);
+  });
+
+  test('reads no checks when nothing reported on the head', () => {
+    expect(read({ statusCheckRollup: null }).checks).toEqual([]);
+  });
+
+  test('joins the required checks of rulesets, branch protection and the checks themselves', () => {
+    const facts = read({
+      baseRef: {
+        branchProtectionRule: { requiredStatusCheckContexts: ['Check', 'Lint'] },
+        rules: connection([requiredChecksRule('Build'), requiredChecksRule('Check', 'Deploy')]),
+      },
+      statusCheckRollup: {
+        contexts: connection([
+          checkRun('Check', 'COMPLETED', 'SUCCESS', true),
+          checkRun('Scan', 'COMPLETED', 'SUCCESS', true),
+          statusContext('ci/build', 'SUCCESS', true),
+          statusContext('ci/docs', 'SUCCESS'),
+        ]),
+      },
+    });
+
+    expect(facts.requiredCheckNames).toEqual([
+      'Build',
+      'Check',
+      'Deploy',
+      'Lint',
+      'Scan',
+      'ci/build',
+    ]);
+  });
+
+  test('reads no required checks when the base branch has no rule for them', () => {
+    const facts = read({
+      baseRef: { branchProtectionRule: null, rules: connection([{ parameters: {} }]) },
+      statusCheckRollup: { contexts: connection([checkRun('Check', 'COMPLETED', 'SUCCESS')]) },
+    });
+
+    expect(facts.requiredCheckNames).toEqual([]);
+  });
+
+  test('says per bot whether one of its reviews is on the head', () => {
+    const facts = read({
+      reviews: connection([
+        review('Bot', 'copilot-pull-request-reviewer', 'COMMENTED', earlierHead),
+        review('Bot', 'github-actions', 'COMMENTED', earlierHead),
+        review('Bot', 'github-actions', 'CHANGES_REQUESTED', head),
+        review('Bot', 'github-actions', 'COMMENTED', earlierHead),
+        review('Bot', 'coderabbitai', 'COMMENTED', null),
+        review('User', 'sQVe', 'COMMENTED', head),
+      ]),
+    });
+
+    expect(facts.botReviews).toEqual([
+      { login: 'copilot-pull-request-reviewer', reviewedHead: false },
+      { login: 'github-actions', reviewedHead: true },
+      { login: 'coderabbitai', reviewedHead: false },
+    ]);
+  });
+
+  test('ignores a bot review that is not submitted and a review without an author', () => {
+    const facts = read({
+      reviews: connection([
+        review('Bot', 'github-actions', 'PENDING', head),
+        { state: 'COMMENTED', author: null, commit: { oid: head } },
+      ]),
+    });
+
+    expect(facts.botReviews).toEqual([]);
+  });
+
+  test('lists the humans whose latest review requests changes', () => {
+    const facts = read({
+      latestOpinionatedReviews: connection([
+        { state: 'CHANGES_REQUESTED', author: { __typename: 'User', login: 'alice' } },
+        { state: 'APPROVED', author: { __typename: 'User', login: 'bob' } },
+        { state: 'DISMISSED', author: { __typename: 'User', login: 'carol' } },
+        { state: 'CHANGES_REQUESTED', author: { __typename: 'Bot', login: 'github-actions' } },
+        { state: 'CHANGES_REQUESTED', author: null },
+      ]),
+    });
+
+    expect(facts.changesRequestedBy).toEqual(['alice', 'ghost']);
+  });
+
+  test('reads the merge facts as gh reports them', () => {
+    const facts = read({ mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' });
+
+    expect({ mergeState: facts.mergeState, mergeable: facts.mergeable }).toEqual({
+      mergeState: 'DIRTY',
+      mergeable: 'CONFLICTING',
+    });
+  });
+
+  test('passes on the error when gh fails', () => {
+    const failure = new Error('gh: Could not resolve to a PullRequest with the number of 9999.');
+
+    expect(() =>
+      readPullRequest(9999, () => {
+        throw failure;
+      }),
+    ).toThrow(failure);
+  });
+
+  test.each([
+    {
+      name: 'output that is not JSON',
+      output: 'not json',
+      message: 'gh returned output that is not JSON',
+    },
+    {
+      name: 'a JSON value that is not an object',
+      output: '[]',
+      message: 'gh returned an unexpected response: the response is not an object',
+    },
+    {
+      name: 'no data',
+      output: '{}',
+      message: "gh returned an unexpected response: 'data' is not an object",
+    },
+    {
+      name: 'no pull request',
+      output: JSON.stringify({ data: { repository: { pullRequest: null } } }),
+      message: "gh returned an unexpected response: 'pullRequest' is not an object",
+    },
+  ])('refuses $name', ({ output, message }) => {
+    expect(() => readPullRequest(30, () => output)).toThrow(new Error(message));
+  });
+
+  test.each([
+    {
+      name: 'a head that is not a string',
+      changes: { headRefOid: 42 },
+      message: "gh returned an unexpected response: 'headRefOid' is not a string",
+    },
+    {
+      name: 'a merge state that is not a string',
+      changes: { mergeStateStatus: null },
+      message: "gh returned an unexpected response: 'mergeStateStatus' is not a string",
+    },
+    {
+      name: 'a missing mergeable value',
+      changes: { mergeable: undefined },
+      message: "gh returned an unexpected response: 'mergeable' is not a string",
+    },
+    {
+      name: 'a base branch that no longer exists',
+      changes: { baseRef: null },
+      message: 'the base branch no longer exists, so its required checks are unknown',
+    },
+    {
+      name: 'a base branch that is not an object',
+      changes: { baseRef: 'main' },
+      message: "gh returned an unexpected response: 'baseRef' is not an object or null",
+    },
+    {
+      name: 'threads without a page marker',
+      changes: { reviewThreads: { nodes: [] } },
+      message: "gh returned an unexpected response: 'pageInfo' is not an object",
+    },
+    {
+      name: 'a page marker that is not a boolean',
+      changes: { reviewThreads: { pageInfo: { hasNextPage: 'no' }, nodes: [] } },
+      message: "gh returned an unexpected response: 'hasNextPage' is not a boolean",
+    },
+    {
+      name: 'threads that are not a list',
+      changes: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: {} } },
+      message: "gh returned an unexpected response: 'nodes' is not a list of objects",
+    },
+    {
+      name: 'a thread that is not an object',
+      changes: { reviewThreads: connection([{ isResolved: true }, 'thread']) },
+      message: "gh returned an unexpected response: 'nodes' is not a list of objects",
+    },
+    {
+      name: 'a thread without its resolved flag',
+      changes: { reviewThreads: connection([{}]) },
+      message: "gh returned an unexpected response: 'isResolved' is not a boolean",
+    },
+    {
+      name: 'more threads than one page holds',
+      changes: { reviewThreads: connection([{ isResolved: true }], true) },
+      message:
+        "gh returned more than 100 entries in 'reviewThreads', and fyr reads only the first 100",
+    },
+    {
+      name: 'more reviews than one page holds',
+      changes: { reviews: connection([], true) },
+      message: "gh returned more than 100 entries in 'reviews', and fyr reads only the first 100",
+    },
+    {
+      name: 'more checks than one page holds',
+      changes: { statusCheckRollup: { contexts: connection([], true) } },
+      message: "gh returned more than 100 entries in 'contexts', and fyr reads only the first 100",
+    },
+    {
+      name: 'a check conclusion it does not know',
+      changes: {
+        statusCheckRollup: { contexts: connection([checkRun('Check', 'COMPLETED', 'EXPLODED')]) },
+      },
+      message: "gh returned an unknown check conclusion: 'EXPLODED'",
+    },
+    {
+      name: 'a finished check run without a conclusion',
+      changes: {
+        statusCheckRollup: { contexts: connection([checkRun('Check', 'COMPLETED', null)]) },
+      },
+      message: "gh returned an unexpected response: 'conclusion' is not a string",
+    },
+    {
+      name: 'a commit status state it does not know',
+      changes: {
+        statusCheckRollup: { contexts: connection([statusContext('ci/build', 'EXPLODED')]) },
+      },
+      message: "gh returned an unknown commit status state: 'EXPLODED'",
+    },
+    {
+      name: 'a kind of check it does not know',
+      changes: {
+        statusCheckRollup: { contexts: connection([{ __typename: 'Deployment', name: 'x' }]) },
+      },
+      message: "gh returned an unknown kind of check: 'Deployment'",
+    },
+    {
+      name: 'a check without its required flag',
+      changes: {
+        statusCheckRollup: {
+          contexts: connection([{ __typename: 'CheckRun', name: 'Check', status: 'QUEUED' }]),
+        },
+      },
+      message: "gh returned an unexpected response: 'isRequired' is not a boolean",
+    },
+    {
+      name: 'a required check rule that is not a list',
+      changes: {
+        baseRef: {
+          branchProtectionRule: null,
+          rules: connection([{ parameters: { requiredStatusChecks: 'Check' } }]),
+        },
+      },
+      message:
+        "gh returned an unexpected response: 'requiredStatusChecks' is not a list of objects",
+    },
+    {
+      name: 'branch protection contexts that are not strings',
+      changes: {
+        baseRef: {
+          branchProtectionRule: { requiredStatusCheckContexts: ['Check', null] },
+          rules: connection([]),
+        },
+      },
+      message:
+        "gh returned an unexpected response: 'requiredStatusCheckContexts' is not a list of strings",
+    },
+    {
+      name: 'branch protection contexts that are not a list',
+      changes: {
+        baseRef: {
+          branchProtectionRule: { requiredStatusCheckContexts: 'Check' },
+          rules: connection([]),
+        },
+      },
+      message:
+        "gh returned an unexpected response: 'requiredStatusCheckContexts' is not a list of strings",
+    },
+    {
+      name: 'a review whose commit is not an object',
+      changes: {
+        reviews: connection([
+          review('Bot', 'github-actions', 'COMMENTED', head),
+          {
+            state: 'COMMENTED',
+            author: { __typename: 'Bot', login: 'github-actions' },
+            commit: 'abc',
+          },
+        ]),
+      },
+      message: "gh returned an unexpected response: 'commit' is not an object or null",
+    },
+  ])('refuses $name', ({ changes, message }) => {
+    expect(() => read(changes)).toThrow(new Error(message));
+  });
+});
+
+describe('runGhProcess', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test('runs gh with each argument as given and returns what it prints', () => {
+    vi.stubEnv('PATH', makeGhExecutable(String.raw`printf '<%s>\n' "$@"`));
+
+    const output = runGhProcess(['api', 'query=a b; echo $HOME', '{owner}']);
+
+    expect(output).toBe('<api>\n<query=a b; echo $HOME>\n<{owner}>\n');
+  });
+
+  test('returns output larger than the default buffer of a child process', () => {
+    vi.stubEnv(
+      'PATH',
+      makeGhExecutable('/usr/bin/head -c 2000000 /dev/zero | /usr/bin/tr "\\0" "x"'),
+    );
+
+    expect(runGhProcess([])).toHaveLength(2_000_000);
+  });
+
+  test('throws with what gh wrote to stderr when gh fails', () => {
+    vi.stubEnv(
+      'PATH',
+      makeGhExecutable('echo "partial"; echo "gh: Not Found (HTTP 404)" >&2; exit 1'),
+    );
+
+    expect(() => runGhProcess(['api'])).toThrow(new Error('gh: Not Found (HTTP 404)'));
+  });
+
+  test('throws with the exit status when gh fails without writing to stderr', () => {
+    vi.stubEnv('PATH', makeGhExecutable('exit 4'));
+
+    expect(() => runGhProcess(['api'])).toThrow(new Error('gh exited with status 4'));
+  });
+
+  test('throws with the spawn error when gh is not installed', () => {
+    vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-gh-'));
+
+    expect(() => runGhProcess(['api'])).toThrow(
+      new Error('gh could not start: spawnSync gh ENOENT'),
+    );
+  });
+});

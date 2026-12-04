@@ -1,0 +1,411 @@
+import { spawnSync } from 'node:child_process';
+
+export type RunGh = (ghArguments: string[]) => string;
+
+export type CheckState = 'passed' | 'failed' | 'pending' | 'skipped' | 'neutral';
+
+export interface Check {
+  name: string;
+  state: CheckState;
+}
+
+export interface BotReview {
+  login: string;
+  reviewedHead: boolean;
+}
+
+export interface PullRequestFacts {
+  head: string;
+  requiredCheckNames: string[];
+  checks: Check[];
+  botReviews: BotReview[];
+  unresolvedThreads: number;
+  changesRequestedBy: string[];
+  mergeState: string;
+  mergeable: string;
+}
+
+type JsonRecord = Record<string, unknown>;
+
+interface ReportedCheck extends Check {
+  isRequired: boolean;
+}
+
+const maxOutputBytes = 1_073_741_824;
+
+export const runGhProcess: RunGh = (ghArguments) => {
+  const result = spawnSync('gh', ghArguments, { encoding: 'utf8', maxBuffer: maxOutputBytes });
+
+  if (result.error !== undefined) {
+    throw new Error(`gh could not start: ${result.error.message}`);
+  }
+
+  if (result.status !== 0) {
+    const detail = result.stderr.trim() || `gh exited with status ${result.status}`;
+
+    throw new Error(detail);
+  }
+
+  return result.stdout;
+};
+
+// Every list asks for one page. `readNodes` refuses a list that has a second page.
+const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      headRefOid
+      mergeable
+      mergeStateStatus
+      baseRef {
+        branchProtectionRule { requiredStatusCheckContexts }
+        rules(first: 100) {
+          pageInfo { hasNextPage }
+          nodes {
+            parameters {
+              ... on RequiredStatusChecksParameters { requiredStatusChecks { context } }
+            }
+          }
+        }
+      }
+      reviewThreads(first: 100) {
+        pageInfo { hasNextPage }
+        nodes { isResolved }
+      }
+      reviews(first: 100) {
+        pageInfo { hasNextPage }
+        nodes {
+          state
+          author { __typename login }
+          commit { oid }
+        }
+      }
+      latestOpinionatedReviews(first: 100) {
+        pageInfo { hasNextPage }
+        nodes {
+          state
+          author { __typename login }
+        }
+      }
+      statusCheckRollup {
+        contexts(first: 100) {
+          pageInfo { hasNextPage }
+          nodes {
+            __typename
+            ... on CheckRun {
+              name
+              status
+              conclusion
+              isRequired(pullRequestNumber: $number)
+            }
+            ... on StatusContext {
+              context
+              state
+              isRequired(pullRequestNumber: $number)
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+const checkRunStates = new Map<string, CheckState>([
+  ['SUCCESS', 'passed'],
+  ['FAILURE', 'failed'],
+  ['TIMED_OUT', 'failed'],
+  ['CANCELLED', 'failed'],
+  ['ACTION_REQUIRED', 'failed'],
+  ['STARTUP_FAILURE', 'failed'],
+  ['STALE', 'failed'],
+  ['NEUTRAL', 'neutral'],
+  ['SKIPPED', 'skipped'],
+]);
+
+const commitStatusStates = new Map<string, CheckState>([
+  ['SUCCESS', 'passed'],
+  ['FAILURE', 'failed'],
+  ['ERROR', 'failed'],
+  ['PENDING', 'pending'],
+  ['EXPECTED', 'pending'],
+]);
+
+const isRecord = (value: unknown): value is JsonRecord =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isRecordList = (value: unknown): value is JsonRecord[] =>
+  Array.isArray(value) && value.every(isRecord);
+
+const isStringList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+const unexpected = (key: string, expected: string): Error =>
+  new Error(`gh returned an unexpected response: '${key}' is not ${expected}`);
+
+const readString = (owner: JsonRecord, key: string): string => {
+  const value = owner[key];
+
+  if (typeof value !== 'string') {
+    throw unexpected(key, 'a string');
+  }
+
+  return value;
+};
+
+const readBoolean = (owner: JsonRecord, key: string): boolean => {
+  const value = owner[key];
+
+  if (typeof value !== 'boolean') {
+    throw unexpected(key, 'a boolean');
+  }
+
+  return value;
+};
+
+const readRecord = (owner: JsonRecord, key: string): JsonRecord => {
+  const value = owner[key];
+
+  if (!isRecord(value)) {
+    throw unexpected(key, 'an object');
+  }
+
+  return value;
+};
+
+const readOptionalRecord = (owner: JsonRecord, key: string): JsonRecord | undefined => {
+  const value = owner[key];
+
+  if (value === null) {
+    return undefined;
+  }
+
+  if (!isRecord(value)) {
+    throw unexpected(key, 'an object or null');
+  }
+
+  return value;
+};
+
+const readRecordList = (owner: JsonRecord, key: string): JsonRecord[] => {
+  const value = owner[key];
+
+  if (!isRecordList(value)) {
+    throw unexpected(key, 'a list of objects');
+  }
+
+  return value;
+};
+
+const readNodes = (owner: JsonRecord, key: string): JsonRecord[] => {
+  const list = readRecord(owner, key);
+  const pageInfo = readRecord(list, 'pageInfo');
+
+  if (readBoolean(pageInfo, 'hasNextPage')) {
+    throw new Error(
+      `gh returned more than 100 entries in '${key}', and fyr reads only the first 100`,
+    );
+  }
+
+  return readRecordList(list, 'nodes');
+};
+
+const readCheckRunState = (node: JsonRecord): CheckState => {
+  if (readString(node, 'status') !== 'COMPLETED') {
+    return 'pending';
+  }
+
+  const conclusion = readString(node, 'conclusion');
+  const state = checkRunStates.get(conclusion);
+
+  if (state === undefined) {
+    throw new Error(`gh returned an unknown check conclusion: '${conclusion}'`);
+  }
+
+  return state;
+};
+
+const readCommitStatusState = (node: JsonRecord): CheckState => {
+  const reported = readString(node, 'state');
+  const state = commitStatusStates.get(reported);
+
+  if (state === undefined) {
+    throw new Error(`gh returned an unknown commit status state: '${reported}'`);
+  }
+
+  return state;
+};
+
+const readCheck = (node: JsonRecord): ReportedCheck => {
+  const kind = readString(node, '__typename');
+
+  if (kind === 'CheckRun') {
+    return {
+      name: readString(node, 'name'),
+      state: readCheckRunState(node),
+      isRequired: readBoolean(node, 'isRequired'),
+    };
+  }
+
+  if (kind === 'StatusContext') {
+    return {
+      name: readString(node, 'context'),
+      state: readCommitStatusState(node),
+      isRequired: readBoolean(node, 'isRequired'),
+    };
+  }
+
+  throw new Error(`gh returned an unknown kind of check: '${kind}'`);
+};
+
+const readChecks = (pullRequest: JsonRecord): ReportedCheck[] => {
+  const rollup = readOptionalRecord(pullRequest, 'statusCheckRollup');
+
+  if (rollup === undefined) {
+    return [];
+  }
+
+  return readNodes(rollup, 'contexts').map(readCheck);
+};
+
+const readRulesetCheckNames = (rule: JsonRecord): string[] => {
+  const parameters = readOptionalRecord(rule, 'parameters');
+  const isOtherRule = parameters === undefined || !('requiredStatusChecks' in parameters);
+
+  if (isOtherRule) {
+    return [];
+  }
+
+  return readRecordList(parameters, 'requiredStatusChecks').map((check) =>
+    readString(check, 'context'),
+  );
+};
+
+const readProtectionCheckNames = (baseRef: JsonRecord): string[] => {
+  const protection = readOptionalRecord(baseRef, 'branchProtectionRule');
+
+  if (protection === undefined) {
+    return [];
+  }
+
+  const contexts = protection['requiredStatusCheckContexts'];
+
+  if (!isStringList(contexts)) {
+    throw unexpected('requiredStatusCheckContexts', 'a list of strings');
+  }
+
+  return contexts;
+};
+
+const readRequiredCheckNames = (pullRequest: JsonRecord, checks: ReportedCheck[]): string[] => {
+  const baseRef = readOptionalRecord(pullRequest, 'baseRef');
+
+  if (baseRef === undefined) {
+    throw new Error('the base branch no longer exists, so its required checks are unknown');
+  }
+
+  const names = [
+    ...readNodes(baseRef, 'rules').flatMap(readRulesetCheckNames),
+    ...readProtectionCheckNames(baseRef),
+    ...checks.filter((check) => check.isRequired).map((check) => check.name),
+  ];
+
+  return [...new Set(names)].toSorted();
+};
+
+const readAuthor = (review: JsonRecord): { login: string; isBot: boolean } | undefined => {
+  const author = readOptionalRecord(review, 'author');
+
+  if (author === undefined) {
+    return undefined;
+  }
+
+  return { login: readString(author, 'login'), isBot: readString(author, '__typename') === 'Bot' };
+};
+
+const readBotReviews = (pullRequest: JsonRecord, head: string): BotReview[] => {
+  const reviewedHeadByLogin = new Map<string, boolean>();
+
+  for (const review of readNodes(pullRequest, 'reviews')) {
+    const author = readAuthor(review);
+    const commit = readOptionalRecord(review, 'commit');
+    const isSubmitted = readString(review, 'state') !== 'PENDING';
+    const isOnHead = commit !== undefined && readString(commit, 'oid') === head;
+
+    if (author?.isBot === true && isSubmitted) {
+      const reviewedHead = reviewedHeadByLogin.get(author.login) === true || isOnHead;
+
+      reviewedHeadByLogin.set(author.login, reviewedHead);
+    }
+  }
+
+  return [...reviewedHeadByLogin].map(([login, reviewedHead]) => ({ login, reviewedHead }));
+};
+
+const readChangeRequesters = (pullRequest: JsonRecord): string[] => {
+  const requesters: string[] = [];
+
+  for (const review of readNodes(pullRequest, 'latestOpinionatedReviews')) {
+    const author = readAuthor(review);
+    const requestsChanges = readString(review, 'state') === 'CHANGES_REQUESTED';
+
+    if (requestsChanges && author?.isBot !== true) {
+      requesters.push(author?.login ?? 'ghost');
+    }
+  }
+
+  return requesters;
+};
+
+const parseJson = (output: string): unknown => {
+  try {
+    return JSON.parse(output);
+  } catch {
+    throw new Error('gh returned output that is not JSON');
+  }
+};
+
+const parsePullRequest = (output: string): PullRequestFacts => {
+  const response = parseJson(output);
+
+  if (!isRecord(response)) {
+    throw new Error('gh returned an unexpected response: the response is not an object');
+  }
+
+  const data = readRecord(response, 'data');
+  const repository = readRecord(data, 'repository');
+  const pullRequest = readRecord(repository, 'pullRequest');
+  const head = readString(pullRequest, 'headRefOid');
+  const checks = readChecks(pullRequest);
+
+  const unresolvedThreads = readNodes(pullRequest, 'reviewThreads').filter(
+    (thread) => !readBoolean(thread, 'isResolved'),
+  );
+
+  return {
+    head,
+    requiredCheckNames: readRequiredCheckNames(pullRequest, checks),
+    checks: checks.map(({ name, state }) => ({ name, state })),
+    botReviews: readBotReviews(pullRequest, head),
+    unresolvedThreads: unresolvedThreads.length,
+    changesRequestedBy: readChangeRequesters(pullRequest),
+    mergeState: readString(pullRequest, 'mergeStateStatus'),
+    mergeable: readString(pullRequest, 'mergeable'),
+  };
+};
+
+// gh fills `{owner}` and `{repo}` from the repository of the working directory, or from `GH_REPO`.
+export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts => {
+  const output = runGh([
+    'api',
+    'graphql',
+    '-F',
+    'owner={owner}',
+    '-F',
+    'name={repo}',
+    '-F',
+    `number=${number}`,
+    '-f',
+    `query=${pullRequestQuery}`,
+  ]);
+
+  return parsePullRequest(output);
+};

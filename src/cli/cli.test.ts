@@ -3,8 +3,10 @@ import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
+import { head, makePullRequestResponse } from '../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import type { InstallPaths } from '../core/install/install.ts';
+import type { RunGh } from '../core/pr/gh.ts';
 import { runCli } from './cli.ts';
 
 interface CliResult {
@@ -20,7 +22,11 @@ const unusedPaths: InstallPaths = {
   codexHome: '/nonexistent/home/.codex',
 };
 
-const run = (cliArguments: string[], paths = unusedPaths): CliResult => {
+const refuseGh: RunGh = () => {
+  throw new Error('this command must not run gh');
+};
+
+const run = (cliArguments: string[], paths = unusedPaths, runGh = refuseGh): CliResult => {
   let stdout = '';
   let stderr = '';
 
@@ -35,6 +41,7 @@ const run = (cliArguments: string[], paths = unusedPaths): CliResult => {
       },
     },
     paths,
+    runGh,
   );
 
   return { exitCode, stdout, stderr };
@@ -42,7 +49,12 @@ const run = (cliArguments: string[], paths = unusedPaths): CliResult => {
 
 const isRoot = process.getuid?.() === 0;
 
-const usage = 'Usage: fyr [--help]\n       fyr install [--dry-run | --check]\n';
+const usage = [
+  'Usage: fyr [--help]',
+  '       fyr install [--dry-run | --check]',
+  '       fyr pr status <pr>',
+  '',
+].join('\n');
 
 describe('runCli', () => {
   test('prints the usage for --help', () => {
@@ -205,6 +217,129 @@ describe('fyr install', () => {
       exitCode: 2,
       stdout: '',
       stderr: `fyr: unknown option '--force' for install\n${usage}`,
+    });
+  });
+});
+
+describe('fyr pr status', () => {
+  test('prints the status of the pull request and exits 0 when it is ready', () => {
+    const ghCalls: string[][] = [];
+
+    const result = run(['pr', 'status', '30'], unusedPaths, (ghArguments) => {
+      ghCalls.push(ghArguments);
+
+      return makePullRequestResponse();
+    });
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: [
+        `Head: ${head}`,
+        'Checks: required',
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Bot review: this-head copilot-pull-request-reviewer',
+        'Threads: 0 unresolved',
+        'Changes requested: none',
+        'Merge state: CLEAN',
+        'Mergeable: MERGEABLE',
+        'Ready: ready',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+
+    expect(ghCalls.map((ghArguments) => ghArguments[7])).toEqual(['number=30']);
+  });
+
+  test('prints the status and exits 1 when the pull request is not ready', () => {
+    const result = run(['pr', 'status', '30'], unusedPaths, () =>
+      makePullRequestResponse({ mergeStateStatus: 'BEHIND' }),
+    );
+
+    expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({
+      exitCode: 1,
+      stderr: '',
+    });
+
+    expect(result.stdout).toMatch(
+      /\nMerge state: BEHIND\nMergeable: MERGEABLE\nReady: not ready: merge state is BEHIND\n$/u,
+    );
+  });
+
+  test('reports a gh failure with its message and exits 2', () => {
+    const result = run(['pr', 'status', '9999'], unusedPaths, () => {
+      throw new Error('gh: Could not resolve to a PullRequest with the number of 9999.');
+    });
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr:
+        'fyr: pr status stopped: gh: Could not resolve to a PullRequest with the number of 9999.\n',
+    });
+  });
+
+  test('reports a response it cannot read and exits 2', () => {
+    const result = run(['pr', 'status', '30'], unusedPaths, () => 'Not Found');
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: 'fyr: pr status stopped: gh returned output that is not JSON\n',
+    });
+  });
+
+  test.each(['abc', '0', '-1', '1.5', '30abc', '#30', ''])(
+    "rejects '%s' as a pull request number without running gh",
+    (argument) => {
+      const result = run(['pr', 'status', argument]);
+
+      expect(result).toEqual({
+        exitCode: 2,
+        stdout: '',
+        stderr: `fyr: '${argument}' is not a pull request number\n${usage}`,
+      });
+    },
+  );
+
+  test('rejects a missing pull request number', () => {
+    const result = run(['pr', 'status']);
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: pr status needs a pull request number\n${usage}`,
+    });
+  });
+
+  test('rejects a second argument', () => {
+    const result = run(['pr', 'status', '30', '31']);
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: unexpected argument '31' for pr status\n${usage}`,
+    });
+  });
+
+  test('rejects pr without a command', () => {
+    const result = run(['pr']);
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: pr needs a command\n${usage}`,
+    });
+  });
+
+  test('rejects an unknown pr command', () => {
+    const result = run(['pr', 'merge', '30']);
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: unknown pr command 'merge'\n${usage}`,
     });
   });
 });

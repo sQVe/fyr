@@ -1,5 +1,8 @@
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
+import { readPullRequest } from '../core/pr/gh.ts';
+import type { RunGh } from '../core/pr/gh.ts';
+import { describeStatus } from '../core/pr/status.ts';
 
 interface CliOutput {
   stdout: (text: string) => void;
@@ -8,7 +11,12 @@ interface CliOutput {
 
 type InstallMode = 'write' | 'dryRun' | 'check';
 
-const usage = 'Usage: fyr [--help]\n       fyr install [--dry-run | --check]\n';
+const usage = [
+  'Usage: fyr [--help]',
+  '       fyr install [--dry-run | --check]',
+  '       fyr pr status <pr>',
+  '',
+].join('\n');
 
 const installModes = new Map<string, InstallMode>([
   ['--dry-run', 'dryRun'],
@@ -94,7 +102,63 @@ const runInstallCommand = (options: string[], output: CliOutput, paths: InstallP
   return runInstall(mode, output, paths);
 };
 
-export const runCli = (cliArguments: string[], output: CliOutput, paths: InstallPaths): number => {
+const rejectPrArguments = (problem: string, output: CliOutput): number => {
+  output.stderr(`fyr: ${problem}\n${usage}`);
+
+  return 2;
+};
+
+const runPrStatus = (number: number, output: CliOutput, runGh: RunGh): number => {
+  try {
+    const facts = readPullRequest(number, runGh);
+    const report = describeStatus(facts);
+
+    output.stdout(report.text);
+
+    return report.isReady ? 0 : 1;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    output.stderr(`fyr: pr status stopped: ${message}\n`);
+
+    return 2;
+  }
+};
+
+const pullRequestNumberPattern = /^[1-9]\d*$/u;
+
+const runPrCommand = (prArguments: string[], output: CliOutput, runGh: RunGh): number => {
+  const [command, number, extraArgument] = prArguments;
+
+  if (command === undefined) {
+    return rejectPrArguments('pr needs a command', output);
+  }
+
+  if (command !== 'status') {
+    return rejectPrArguments(`unknown pr command '${command}'`, output);
+  }
+
+  if (number === undefined) {
+    return rejectPrArguments('pr status needs a pull request number', output);
+  }
+
+  if (extraArgument !== undefined) {
+    return rejectPrArguments(`unexpected argument '${extraArgument}' for pr status`, output);
+  }
+
+  if (!pullRequestNumberPattern.test(number)) {
+    return rejectPrArguments(`'${number}' is not a pull request number`, output);
+  }
+
+  return runPrStatus(Number(number), output, runGh);
+};
+
+export const runCli = (
+  cliArguments: string[],
+  output: CliOutput,
+  paths: InstallPaths,
+  runGh: RunGh,
+): number => {
   const [command, ...options] = cliArguments;
 
   if (command === undefined || command === '--help') {
@@ -105,6 +169,10 @@ export const runCli = (cliArguments: string[], output: CliOutput, paths: Install
 
   if (command === 'install') {
     return runInstallCommand(options, output, paths);
+  }
+
+  if (command === 'pr') {
+    return runPrCommand(options, output, runGh);
   }
 
   output.stderr(`fyr: unknown command '${command}'\n${usage}`);
