@@ -47,13 +47,14 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      fixes a finding, and one that changes Markdown, because a skill or a rule is behavior.
    - When no report covers the range, run the `review` skill on it. It continues from the change's
      earlier report, after a rebase too.
-   - Act with the `triage` skill on each finding of the latest report that has no verdict. When
-     triage commits a fix that needs a round, run `review` again. The loop ends when a report covers
-     the range and each of its findings has a verdict.
-   - The loop also ends when `review` stops without a complete report for the head, whatever its
-     reason, such as its round budget or its diff growth stop. Step 5 then counts those commits as
-     not reviewed. When the budget ends, the findings still open stay Blocked, which keeps the PR a
-     draft in step 5.
+   - Act with the `triage` skill on each finding of the latest report that its Triage section does
+     not hold. An older verdict in the ledger does not count. When triage commits a fix that needs a
+     round, run `review` again. The loop ends when a report covers the range and its Triage section
+     holds each of its findings.
+   - The loop also ends when `review` stops without a complete report for the head, or `triage`
+     stops without verdicts, such as on someone else's commits. Report the reason. Step 5 then
+     counts what is left as not reviewed or not triaged. When the budget ends, the findings still
+     open stay Blocked, which keeps the PR a draft in step 5.
 
 4. Pick and run the checks on the committed head, by the check rules.
    - First settle the status the PR will get: the status the owner picked in step 7, else the PR's
