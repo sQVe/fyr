@@ -60,7 +60,7 @@ const makeHome = (harnessFolders: string[]): string => {
 };
 
 const pathsFor = (home: string, source: string): InstallPaths => {
-  return { home, source, codexHome: join(home, '.codex') };
+  return { home, source, claudeHome: join(home, '.claude'), codexHome: join(home, '.codex') };
 };
 
 const isRoot = process.getuid?.() === 0;
@@ -277,7 +277,7 @@ describe('planInstall for Codex', () => {
     const home = makeHome(['profiles/codex']);
     const codexHome = join(home, 'profiles/codex');
 
-    const plan = planInstall({ home, source, codexHome });
+    const plan = planInstall({ home, source, claudeHome: join(home, '.claude'), codexHome });
 
     expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([
       expect.objectContaining({ path: join(codexHome, 'AGENTS.md') }),
@@ -288,10 +288,10 @@ describe('planInstall for Codex', () => {
 
   test('skips Codex when its home folder does not exist', () => {
     const source = makeSource();
-    const home = makeHome(['.codex']);
+    const home = makeHome([]);
     const codexHome = join(home, 'missing-codex');
 
-    const plan = planInstall({ home, source, codexHome });
+    const plan = planInstall({ home, source, claudeHome: join(home, '.claude'), codexHome });
 
     expect(plan.skipped).toContainEqual({ harness: 'Codex', folder: codexHome });
     expect(plan.actions).toEqual([]);
@@ -323,6 +323,73 @@ describe('planInstall for Codex', () => {
     expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([
       expect.objectContaining({ path: join(home, '.codex/AGENTS.md') }),
     ]);
+  });
+});
+
+describe('planInstall for more than one account', () => {
+  test('installs into every Claude Code and Codex account folder beside the default one', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude', '.claude_work', '.codex', '.codex_work']);
+    writeFileSync(join(home, '.claude.json'), '{}\n');
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.actions.map((action) => action.path)).toEqual([
+      join(home, '.claude/skills/brainstorm'),
+      join(home, '.claude/skills/tdd'),
+      join(home, '.claude/rules/coding.md'),
+      join(home, '.claude/rules/writing.md'),
+      join(home, '.claude_work/skills/brainstorm'),
+      join(home, '.claude_work/skills/tdd'),
+      join(home, '.claude_work/rules/coding.md'),
+      join(home, '.claude_work/rules/writing.md'),
+      join(home, '.agents/skills/brainstorm'),
+      join(home, '.agents/skills/tdd'),
+      join(home, '.codex/AGENTS.md'),
+      join(home, '.codex_work/AGENTS.md'),
+    ]);
+
+    expect(plan.conflicts).toEqual([]);
+  });
+
+  test('installs into the configured homes and the account folders it finds', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude', 'profiles/claude', 'profiles/codex', '.codex_work']);
+
+    const plan = planInstall({
+      home,
+      source,
+      claudeHome: join(home, 'profiles/claude'),
+      codexHome: join(home, 'profiles/codex'),
+    });
+
+    expect(plan.actions.filter((action) => action.path.endsWith('coding.md'))).toEqual([
+      expect.objectContaining({ path: join(home, 'profiles/claude/rules/coding.md') }),
+      expect.objectContaining({ path: join(home, '.claude/rules/coding.md') }),
+    ]);
+
+    expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([
+      expect.objectContaining({ path: join(home, 'profiles/codex/AGENTS.md') }),
+      expect.objectContaining({ path: join(home, '.codex_work/AGENTS.md') }),
+    ]);
+  });
+
+  test('ignores a file named like an account folder and leaves entries it does not own', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude_work/skills/synced']);
+    writeFileSync(join(home, '.claude_notes'), 'Not an account.\n');
+    writeFileSync(join(home, '.codex_backup'), 'Not an account.\n');
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.actions.map((action) => action.path)).toEqual([
+      join(home, '.claude_work/skills/brainstorm'),
+      join(home, '.claude_work/skills/tdd'),
+      join(home, '.claude_work/rules/coding.md'),
+      join(home, '.claude_work/rules/writing.md'),
+    ]);
+
+    expect(plan.conflicts).toEqual([]);
   });
 });
 
@@ -545,7 +612,12 @@ describe('planInstall with links and folders that mislead', () => {
     const home = makeHome([]);
     writeFileSync(join(home, 'codex-home'), 'Not a folder.\n');
 
-    const plan = planInstall({ home, source, codexHome: join(home, 'codex-home') });
+    const plan = planInstall({
+      home,
+      source,
+      claudeHome: join(home, '.claude'),
+      codexHome: join(home, 'codex-home'),
+    });
 
     expect(plan.conflicts).toEqual([
       { path: join(home, 'codex-home'), reason: 'a file where fyr needs a folder' },

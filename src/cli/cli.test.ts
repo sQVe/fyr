@@ -16,6 +16,7 @@ interface CliResult {
 const unusedPaths: InstallPaths = {
   home: '/nonexistent/home',
   source: '/nonexistent/source',
+  claudeHome: '/nonexistent/home/.claude',
   codexHome: '/nonexistent/home/.codex',
 };
 
@@ -76,7 +77,7 @@ const makeInstallPaths = (): InstallPaths => {
   writeFileSync(join(source, 'rules/writing.md'), '# Writing\n');
   mkdirSync(join(home, '.claude'));
 
-  return { home, source, codexHome: join(home, '.codex') };
+  return { home, source, claudeHome: join(home, '.claude'), codexHome: join(home, '.codex') };
 };
 
 describe('fyr install', () => {

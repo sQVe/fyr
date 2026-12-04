@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 
 import { runCli } from './cli/cli.ts';
 
-const findCodexHome = (codexHomeVariable: string | undefined, home: string): string => {
-  const isSet = codexHomeVariable !== undefined && codexHomeVariable !== '';
+const findHarnessHome = (variable: string | undefined, defaultFolder: string): string => {
+  const isSet = variable !== undefined && variable !== '';
 
-  return isSet ? resolve(codexHomeVariable) : join(home, '.codex');
+  return isSet ? resolve(variable) : defaultFolder;
 };
 
 const isEntryPoint = (candidate: string | undefined) => {
@@ -29,7 +29,8 @@ const isEntryPoint = (candidate: string | undefined) => {
 if (isEntryPoint(process.argv[1])) {
   const source = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
   const home = homedir();
-  const codexHome = findCodexHome(process.env.CODEX_HOME, home);
+  const claudeHome = findHarnessHome(process.env.CLAUDE_CONFIG_DIR, join(home, '.claude'));
+  const codexHome = findHarnessHome(process.env.CODEX_HOME, join(home, '.codex'));
 
   process.exitCode = runCli(
     process.argv.slice(2),
@@ -37,6 +38,6 @@ if (isEntryPoint(process.argv[1])) {
       stdout: (text) => process.stdout.write(text),
       stderr: (text) => process.stderr.write(text),
     },
-    { home, source, codexHome },
+    { home, source, claudeHome, codexHome },
   );
 }

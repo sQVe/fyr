@@ -10,6 +10,9 @@ import { makeTemporaryFolder } from './temporaryFolders.ts';
 const entryPoint = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
 const usage = 'Usage: fyr [--help]\n       fyr install [--dry-run | --check]\n';
 
+// The harness that runs the tests may set these, and they would point the command at its real folders.
+const { CLAUDE_CONFIG_DIR: _claudeHome, CODEX_HOME: _codexHome, ...childEnv } = process.env;
+
 test('runs fyr through a link to the original executable path', () => {
   const binDirectory = makeTemporaryFolder('fyr-bin-');
   const command = join(binDirectory, 'fyr');
@@ -54,7 +57,7 @@ describe('the fyr command', () => {
 
     const result = spawnSync(process.execPath, [entryPoint, 'install', '--dry-run'], {
       encoding: 'utf8',
-      env: { ...process.env, HOME: home, NODE_NO_WARNINGS: '1' },
+      env: { ...childEnv, HOME: home, NODE_NO_WARNINGS: '1' },
     });
 
     expect({ status: result.status, firstLine: result.stdout.split('\n')[0] }).toEqual({
@@ -72,12 +75,27 @@ describe('the fyr command', () => {
 
     const result = spawnSync(process.execPath, [entryPoint, 'install', '--dry-run'], {
       encoding: 'utf8',
-      env: { ...process.env, HOME: home, CODEX_HOME: codexHome, NODE_NO_WARNINGS: '1' },
+      env: { ...childEnv, HOME: home, CODEX_HOME: codexHome, NODE_NO_WARNINGS: '1' },
     });
 
     expect(result.status).toBe(0);
 
     expect(result.stdout).toContain('add block to ~/profiles/codex/AGENTS.md');
+  });
+
+  test('installs Claude Code rules into the folder that CLAUDE_CONFIG_DIR names', () => {
+    const home = makeTemporaryFolder('fyr-cli-home-');
+    const claudeHome = join(home, 'profiles/claude');
+    mkdirSync(claudeHome, { recursive: true });
+
+    const result = spawnSync(process.execPath, [entryPoint, 'install', '--dry-run'], {
+      encoding: 'utf8',
+      env: { ...childEnv, HOME: home, CLAUDE_CONFIG_DIR: claudeHome, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect(result.status).toBe(0);
+
+    expect(result.stdout).toContain('link ~/profiles/claude/rules/writing.md');
   });
 
   test('imports without running when argv[1] names a path that does not exist', () => {

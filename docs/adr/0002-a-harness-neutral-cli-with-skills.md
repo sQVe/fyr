@@ -100,13 +100,22 @@ for a step they take in passing.
 
 ### Install
 
-`fyr install` connects one fyr checkout to every harness whose folder exists: `~/.claude`, the Codex
-home and `~/.pi/agent`. The Codex home is `CODEX_HOME` when it is set, else `~/.codex`. It links
-each skill into `~/.claude/skills` and into `~/.agents/skills`, which Codex and Pi share. It links
-each rule file into `~/.claude/rules` and writes the rules block into `~/.pi/agent/AGENTS.md` and
-into the file Codex loads from its home. Codex loads `AGENTS.override.md` when that file holds more
-than whitespace, else `AGENTS.md`. The links point at the checkout that runs the command, so the
-owner runs it from a checkout that stays on `main`.
+`fyr install` connects one fyr checkout to every harness folder that exists: each Claude Code
+account, each Codex account and `~/.pi/agent`. It links each skill into each Claude Code account's
+`skills` folder and into `~/.agents/skills`, which every Codex account and Pi share. It links each
+rule file into each Claude Code account's `rules` folder and writes the rules block into
+`~/.pi/agent/AGENTS.md` and into the file each Codex account loads. Codex loads `AGENTS.override.md`
+when that file holds more than whitespace, else `AGENTS.md`. The links point at the checkout that
+runs the command, so the owner runs it from a checkout that stays on `main`.
+
+- **Accounts:** the owner signs in to a second account of a harness with its own folder, such as
+  `~/.claude_work` through `CLAUDE_CONFIG_DIR` or `~/.codex_work` through `CODEX_HOME`. A session in
+  that account loads only that folder, so a rule that misses it is absent there, including the
+  fallback between accounts. The Claude Code accounts are `CLAUDE_CONFIG_DIR` when it is set, else
+  `~/.claude`, plus every folder named `~/.claude` or `~/.claude_<name>`. The Codex accounts follow
+  the same pattern with `CODEX_HOME` and `~/.codex`. A naming pattern needs no list that the owner
+  must keep in step with their sign-ins. The folder an environment variable names counts as skipped
+  when it does not exist; a folder found by name counts only when it exists.
 
 - **Ownership:** fyr owns a link in a skills folder when its real target is inside that checkout's
   `skills/`, and a link in a rules folder when its real target is inside `rules/`. A link to nothing
@@ -215,6 +224,12 @@ differ per harness, and a harness-only feature may only add to a path that works
 Commit the output of `stomme guides` and render the global rules from it. Deferred because fyr's own
 `docs/stomme/` already holds both guides under the same pin. A bundle is worth adding once fyr needs
 a guide outside its own selection, such as a global Rust guide.
+
+### A list of account folders
+
+Keep the account folders in a fyr config file, or take them as flags on each run. Rejected because
+the list drifts from the folders the owner signs in with, and a missed account silently loses its
+rules. The `_<name>` suffix is a convention the owner already follows.
 
 ### A record of installed paths
 
