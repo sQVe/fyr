@@ -1,6 +1,6 @@
 ---
-'fyr': patch
+'fyr': minor
 ---
 
-Make the writing rules start each reply with what the reader must do, or say that they need to do
-nothing, and keep evidence last and short.
+Make replies to a person start with what they must do, or say that they need to do nothing. Decision
+replies and triage reports now start with the decisions.
