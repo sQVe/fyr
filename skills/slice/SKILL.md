@@ -32,8 +32,9 @@ Use this skill when the owner wants a plan for delivering an agreed
    redraw the slices so each PR can merge in order. If that would change the design, ask the owner
    to settle the change first.
 
-4. Prepare the [ordered plan](templates/plan.md). Stop at the plan preview unless the owner asks to
-   file it. For filing, follow [tickets](../tickets/SKILL.md) to settle routing and check for
+4. Prepare the [ordered plan](templates/plan.md). If the owner has yet to ask for filing, show the
+   plan and end the turn with **Add to Linear** as a reply option. Use that same plan if the owner
+   chooses it. For filing, follow [tickets](../tickets/SKILL.md) to settle routing and check for
    duplicates. When the owner chooses to reuse a ticket, substitute its ID in the plan and check the
    affected relations again before previewing the revised writes.
 
