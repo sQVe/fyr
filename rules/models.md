@@ -41,12 +41,14 @@ A role row wins over a size row.
 ## When a model cannot run
 
 A model is unavailable when no list offers it, or when the helper fails on usage at the start or in
-its first turn. A rejected request, such as a wrong option, is your mistake: fix it and start again.
-Any other failure is unusable output, which the skill's own rerun covers.
+its first turn on every place that offers its exact ID. After a usage failure, start the same model
+on the next place that offers it before you call the model unavailable. A rejected request, such as
+a wrong option, is your mistake: fix it and start again. Any other failure is unusable output, which
+the skill's own rerun covers.
 
 Try the chosen model. When it is unavailable, start the row's fallback and name it in the reply and
 the report. When the user named the model, stop instead and say which model could not run and why.
-Try each target once.
+Try each model on each place once.
 
 ## Record
 
