@@ -42,17 +42,18 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Look in `fyr/reviews/` under `git rev-parse --git-common-dir` for a `review` report named
      `<merge base>..<commit>.md`, with full commit IDs, no `-dirty` and the status complete.
    - It covers the range when that commit is the head. It also covers the range when that commit is
-     an ancestor of the head and every later commit changes only code comments or formatter output.
-     Any other later commit needs a round. That includes a commit that fixes a finding, and one that
-     changes Markdown, because a skill or a rule is behavior.
-   - When no report covers the range, run the `review` skill. Run its follow-up round from the
-     change's latest report, or a full review when the change has none. After a rebase no name
-     matches the range. The latest report is then the one for the branch's head before the rebase,
-     which `git reflog show <branch>` lists.
-   - Act on the report's findings with the `triage` skill, then run a follow-up round on its fix
-     commits. Repeat until a report covers the range, or until `review` starts no round because its
-     round budget ended or the diff grew. When the budget ends, the findings still open stay
-     Blocked, which keeps the PR a draft in step 5.
+     an ancestor of the head and every later commit changes only formatter output or code comments
+     that are not tool directives. Any other later commit needs a round. That includes a commit that
+     fixes a finding, and one that changes Markdown, because a skill or a rule is behavior.
+   - When no report covers the range, run the `review` skill on it. It continues from the change's
+     earlier report, after a rebase too.
+   - Act with the `triage` skill on each finding of the latest report that has no verdict. When
+     triage commits a fix that needs a round, run `review` again. The loop ends when a report covers
+     the range and each of its findings has a verdict.
+   - The loop also ends when `review` stops without a complete report for the head, whatever its
+     reason, such as its round budget or its diff growth stop. Step 5 then counts those commits as
+     not reviewed. When the budget ends, the findings still open stay Blocked, which keeps the PR a
+     draft in step 5.
 
 4. Pick and run the checks on the committed head, by the check rules.
    - First settle the status the PR will get: the status the owner picked in step 7, else the PR's
