@@ -5,7 +5,8 @@ Leave out a section with nothing in it, except "Not read".
 ```markdown
 # Review of <base>..<head>
 
-Status: <complete, or incomplete with the reason>
+Status: <complete, or incomplete with the reason>\
+Author: <you, or the name of whoever wrote the change>
 
 <One sentence: what the change is for.>
 
@@ -21,7 +22,7 @@ Status: <complete, or incomplete with the reason>
 1. **<The defect in one sentence.>** `<file:line>`
    - Reached by: <the input, state or caller, and the wrong result>.
    - Checked: <confirmed or checker-new, the harm rating, and the evidence>.
-   - Fix: <a direction, not a patch>.
+   - Fix: <a direction, not a patch. For someone else's change, a suggestion to the author.>
 
 ## Existing problems
 
@@ -29,7 +30,8 @@ Status: <complete, or incomplete with the reason>
 
 ## Unsure
 
-- <Candidate in one sentence> `<file:line>`: <what would settle it>.
+- <Candidate in one sentence> `<file:line>`: <what would settle it. For someone else's change, a
+  question to the author.>
 
 ## Refuted
 

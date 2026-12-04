@@ -17,7 +17,7 @@ When no row matches, work without a skill.
 | An unclear request, a design question, "how should we build X"              | `brainstorm`  |
 | Fix a defect: broken behavior, a regression, a test that fails unexpectedly | `fix-bug`     |
 | Any other code change that adds or changes behavior                         | `tdd`         |
-| Review your own change, "is this ready"                                     | `review`      |
+| Review a change or a teammate's pull request, "is this ready"               | `review`      |
 | Open, update or mark ready a pull request                                   | `pr`          |
 
 A change runs in this order: `brainstorm` when the design is unclear, then `tdd` or `fix-bug`, then
