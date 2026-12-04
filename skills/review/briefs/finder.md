@@ -26,12 +26,10 @@ that tests each one. Filtering while you read is how defects get missed.
 
 Skip style, naming and preferences that no repository rule states.
 
-In a follow-up round, the scope is what changed since the last round, and you also get a ledger:
-each earlier finding with its verdict and evidence. Review the changed code by the steps above. Then
-test each ledger entry that is not yet resolved against the code at the head. An entry is a
-candidate, with its ledger number, when its fix leaves the path reachable, or when the evidence for
-a verdict of incorrect or not worth changing does not hold. Report nothing else about code the scope
-did not change.
+In a later round you also get a ledger: each earlier finding with its verdict and evidence. Review
+the scope by the steps above. Then test each ledger entry that is not yet resolved against the code
+at the head. An entry is a candidate, with its ledger number, when its fix leaves the path
+reachable, or when the evidence for a verdict of incorrect or not worth changing does not hold.
 
 Return a numbered list. For each candidate give:
 

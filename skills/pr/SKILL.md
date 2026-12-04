@@ -46,7 +46,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      that are not tool directives. Any other later commit needs a round. That includes a commit that
      fixes a finding, and one that changes Markdown, because a skill or a rule is behavior.
    - When no report covers the range, run the `review` skill on it. It continues from the change's
-     earlier report, after a rebase too.
+     earlier report.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
      not hold. An older verdict in the ledger does not count. When triage commits a fix that needs a
      round, run `review` again. The loop ends when a report covers the range and its Triage section

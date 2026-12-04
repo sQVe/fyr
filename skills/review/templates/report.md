@@ -46,8 +46,7 @@ Author: <you, or the name of whoever wrote the change>
 
 Round <number>. Budget: <3, or 5 with the finding that raises it>, <rounds left> left.\
 Diff size: <changed lines at round 1's head>, now <changed lines at this head>.\
-Reviewed: <the whole range, or the previous report's head to this head>. <After a rebase, each
-commit carried over and not reviewed again.>\
+Reviewed: <the whole range, or the previous report's head to this head>.\
 Previous: <a link to the previous report, from round 2 on>.
 
 1. <Earlier finding in one sentence> `<file:line>`, round <number>.
