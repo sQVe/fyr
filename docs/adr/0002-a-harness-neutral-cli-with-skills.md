@@ -138,32 +138,37 @@ runs the command, so the owner runs it from a checkout that stays on `main`.
 
 `fyr pr status <pr>` reads one pull request once and prints the facts a ready gate needs, for the
 head it read. Agents run it before they call a PR ready and before a merge, and they pass the head
-it printed to `gh pr merge --match-head-commit`. A missing fact never counts as passed. A gate that
-reads silence as success passes on a push that no check and no bot has seen yet.
+it printed to `gh pr merge --match-head-commit`. A gate that reads silence as success passes on a
+push that no check has seen yet, so a check that has not reported never counts as passed.
 
+- **Draft:** a draft is not ready. GitHub can report the merge state of a draft as `CLEAN`, so the
+  command reads the draft state itself.
 - **Checks:** a check is required when a ruleset or the branch protection of the base branch names
-  it, or when GitHub marks it as required. Only a check that succeeded counts as passed. A skipped
-  check, a neutral check, and a required check with no report on the head each have their own state.
-  When the base branch requires no checks, every check on the head counts, and a head without any
-  check is not ready.
-- **Bot reviews:** each bot that reviewed the PR must have a review on the head. Requested reviewers
-  say nothing here, because a bot such as Copilot leaves that list after its first review.
-- **Verdict:** the PR is ready when every counted check passed, no bot reviewed only an earlier
-  head, no review thread is unresolved, no human's latest review requests changes, and GitHub
-  reports the merge state `CLEAN`.
+  it, or when GitHub marks it as required. A check passes when it succeeded, was skipped or ended
+  neutral, as GitHub counts them, and the command still prints which of the three it was. A required
+  check with no report on the head is `missing` and does not pass. When the base branch requires no
+  checks, every check on the head counts, and a head without any check is not ready.
+- **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
+  head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
+  bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
+  review the head would keep each PR with a fix push from ever reading ready.
+- **Verdict:** the PR is ready when it is not a draft, every counted check passed, no bot review is
+  pending, no review thread is unresolved, no human's latest review requests changes, and GitHub
+  reports the merge state `CLEAN` or `HAS_HOOKS`.
 - **Exit codes:** 0 when ready, 1 when not ready, and 2 for bad input, an unknown PR or a failed
   `gh` call. The command prints the message of `gh` and never reports such a failure as not ready.
-- **Limits:** the command reads one page of 100 checks, reviews, threads and branch rules. It exits
-  2 when GitHub holds more, because a partial reading could pass the gate.
+- **Limits:** the command reads one page of 100 checks, reviews, review requests, threads and branch
+  rules. It exits 2 when GitHub holds more, because a partial reading could pass the gate.
 
 It prints one fact per line, and a state always comes before a name. Skills and later `fyr pr`
 commands read these lines, so a change to them is a change to this ADR:
 
 ```text
 Head: <sha>
+Draft: <yes|no>
 Checks: required | Checks: all, the base branch requires none
 Check: <passed|failed|pending|skipped|neutral|missing> <name>
-Bot review: <this-head|earlier-head> <login> | Bot reviews: none
+Bot review: <this-head|earlier-head|pending> <login> | Bot reviews: none
 Threads: <count> unresolved
 Changes requested by: <login> | Changes requested: none
 Merge state: <mergeStateStatus>

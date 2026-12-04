@@ -33,12 +33,17 @@ export const review = (
   commit: commit === null ? null : { oid: commit },
 });
 
+export const reviewRequest = (typeName: string, login: string): JsonRecord => ({
+  requestedReviewer: { __typename: typeName, login },
+});
+
 export const requiredChecksRule = (...contexts: string[]): JsonRecord => ({
   parameters: { requiredStatusChecks: contexts.map((context) => ({ context })) },
 });
 
 const readyPullRequest = {
   headRefOid: head,
+  isDraft: false,
   mergeable: 'MERGEABLE',
   mergeStateStatus: 'CLEAN',
   baseRef: {
@@ -54,6 +59,7 @@ const readyPullRequest = {
     review('Bot', 'copilot-pull-request-reviewer', 'COMMENTED', head),
     review('User', 'sQVe', 'COMMENTED', head),
   ]),
+  reviewRequests: connection([]),
   latestOpinionatedReviews: connection([]),
   statusCheckRollup: {
     contexts: connection([

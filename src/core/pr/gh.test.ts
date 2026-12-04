@@ -9,6 +9,7 @@ import {
   makePullRequestResponse,
   requiredChecksRule,
   review,
+  reviewRequest,
   statusContext,
 } from '../../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
@@ -55,13 +56,14 @@ describe('readPullRequest', () => {
 
     expect(facts).toEqual({
       head,
+      isDraft: false,
       requiredCheckNames: ['Check', 'review / OCR review'],
       checks: [
         { name: 'Check', state: 'passed' },
         { name: 'review / OCR review', state: 'passed' },
         { name: 'Dependency review', state: 'failed' },
       ],
-      botReviews: [{ login: 'copilot-pull-request-reviewer', reviewedHead: true }],
+      botReviews: [{ login: 'copilot-pull-request-reviewer', state: 'this-head' }],
       unresolvedThreads: 2,
       changesRequestedBy: [],
       mergeState: 'CLEAN',
@@ -157,10 +159,49 @@ describe('readPullRequest', () => {
     });
 
     expect(facts.botReviews).toEqual([
-      { login: 'copilot-pull-request-reviewer', reviewedHead: false },
-      { login: 'github-actions', reviewedHead: true },
-      { login: 'coderabbitai', reviewedHead: false },
+      { login: 'copilot-pull-request-reviewer', state: 'earlier-head' },
+      { login: 'github-actions', state: 'this-head' },
+      { login: 'coderabbitai', state: 'earlier-head' },
     ]);
+  });
+
+  test('reads a bot that is a requested reviewer as pending, whatever it reviewed before', () => {
+    const facts = read({
+      reviews: connection([
+        review('Bot', 'copilot-pull-request-reviewer', 'COMMENTED', earlierHead),
+        review('Bot', 'github-actions', 'COMMENTED', head),
+        review('Bot', 'coderabbitai', 'COMMENTED', head),
+      ]),
+      reviewRequests: connection([
+        reviewRequest('Bot', 'github-actions'),
+        reviewRequest('Bot', 'new-bot'),
+        reviewRequest('Bot', 'copilot-pull-request-reviewer'),
+      ]),
+    });
+
+    expect(facts.botReviews).toEqual([
+      { login: 'copilot-pull-request-reviewer', state: 'pending' },
+      { login: 'github-actions', state: 'pending' },
+      { login: 'coderabbitai', state: 'this-head' },
+      { login: 'new-bot', state: 'pending' },
+    ]);
+  });
+
+  test('ignores a requested reviewer that is not a bot', () => {
+    const facts = read({
+      reviews: connection([]),
+      reviewRequests: connection([
+        reviewRequest('User', 'alice'),
+        { requestedReviewer: { __typename: 'Team' } },
+        { requestedReviewer: null },
+      ]),
+    });
+
+    expect(facts.botReviews).toEqual([]);
+  });
+
+  test('reads that the pull request is a draft', () => {
+    expect(read({ isDraft: true }).isDraft).toBe(true);
   });
 
   test('ignores a bot review that is not submitted and a review without an author', () => {
@@ -237,6 +278,27 @@ describe('readPullRequest', () => {
       name: 'a head that is not a string',
       changes: { headRefOid: 42 },
       message: "gh returned an unexpected response: 'headRefOid' is not a string",
+    },
+    {
+      name: 'a draft flag that is not a boolean',
+      changes: { isDraft: 'no' },
+      message: "gh returned an unexpected response: 'isDraft' is not a boolean",
+    },
+    {
+      name: 'more review requests than one page holds',
+      changes: { reviewRequests: connection([], true) },
+      message:
+        "gh returned more than 100 entries in 'reviewRequests', and fyr reads only the first 100",
+    },
+    {
+      name: 'a requested reviewer that is not an object',
+      changes: { reviewRequests: connection([{ requestedReviewer: 'copilot' }]) },
+      message: "gh returned an unexpected response: 'requestedReviewer' is not an object or null",
+    },
+    {
+      name: 'a requested bot without a login',
+      changes: { reviewRequests: connection([{ requestedReviewer: { __typename: 'Bot' } }]) },
+      message: "gh returned an unexpected response: 'login' is not a string",
     },
     {
       name: 'a merge state that is not a string',

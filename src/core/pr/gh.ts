@@ -9,13 +9,16 @@ export interface Check {
   state: CheckState;
 }
 
+type BotReviewState = 'this-head' | 'earlier-head' | 'pending';
+
 export interface BotReview {
   login: string;
-  reviewedHead: boolean;
+  state: BotReviewState;
 }
 
 export interface PullRequestFacts {
   head: string;
+  isDraft: boolean;
   requiredCheckNames: string[];
   checks: Check[];
   botReviews: BotReview[];
@@ -54,6 +57,7 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       headRefOid
+      isDraft
       mergeable
       mergeStateStatus
       baseRef {
@@ -77,6 +81,15 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
           state
           author { __typename login }
           commit { oid }
+        }
+      }
+      reviewRequests(first: 100) {
+        pageInfo { hasNextPage }
+        nodes {
+          requestedReviewer {
+            __typename
+            ... on Bot { login }
+          }
         }
       }
       latestOpinionatedReviews(first: 100) {
@@ -321,8 +334,24 @@ const readAuthor = (review: JsonRecord): { login: string; isBot: boolean } | und
   return { login: readString(author, 'login'), isBot: readString(author, '__typename') === 'Bot' };
 };
 
+const readRequestedBots = (pullRequest: JsonRecord): string[] => {
+  const logins: string[] = [];
+
+  for (const request of readNodes(pullRequest, 'reviewRequests')) {
+    const reviewer = readOptionalRecord(request, 'requestedReviewer');
+    const isBot = reviewer !== undefined && readString(reviewer, '__typename') === 'Bot';
+
+    if (isBot) {
+      logins.push(readString(reviewer, 'login'));
+    }
+  }
+
+  return logins;
+};
+
+// A bot that is a requested reviewer has not reviewed the head yet, whatever it reviewed before.
 const readBotReviews = (pullRequest: JsonRecord, head: string): BotReview[] => {
-  const reviewedHeadByLogin = new Map<string, boolean>();
+  const stateByLogin = new Map<string, BotReviewState>();
 
   for (const review of readNodes(pullRequest, 'reviews')) {
     const author = readAuthor(review);
@@ -331,13 +360,18 @@ const readBotReviews = (pullRequest: JsonRecord, head: string): BotReview[] => {
     const isOnHead = commit !== undefined && readString(commit, 'oid') === head;
 
     if (author?.isBot === true && isSubmitted) {
-      const reviewedHead = reviewedHeadByLogin.get(author.login) === true || isOnHead;
+      const reviewedHead = stateByLogin.get(author.login) === 'this-head' || isOnHead;
+      const state = reviewedHead ? 'this-head' : 'earlier-head';
 
-      reviewedHeadByLogin.set(author.login, reviewedHead);
+      stateByLogin.set(author.login, state);
     }
   }
 
-  return [...reviewedHeadByLogin].map(([login, reviewedHead]) => ({ login, reviewedHead }));
+  for (const login of readRequestedBots(pullRequest)) {
+    stateByLogin.set(login, 'pending');
+  }
+
+  return [...stateByLogin].map(([login, state]) => ({ login, state }));
 };
 
 const readChangeRequesters = (pullRequest: JsonRecord): string[] => {
@@ -382,6 +416,7 @@ const parsePullRequest = (output: string): PullRequestFacts => {
 
   return {
     head,
+    isDraft: readBoolean(pullRequest, 'isDraft'),
     requiredCheckNames: readRequiredCheckNames(pullRequest, checks),
     checks: checks.map(({ name, state }) => ({ name, state })),
     botReviews: readBotReviews(pullRequest, head),

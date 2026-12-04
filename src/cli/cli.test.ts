@@ -235,6 +235,7 @@ describe('fyr pr status', () => {
       exitCode: 0,
       stdout: [
         `Head: ${head}`,
+        'Draft: no',
         'Checks: required',
         'Check: passed Check',
         'Check: passed review / OCR review',

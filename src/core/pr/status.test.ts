@@ -7,12 +7,13 @@ const head = '89a7a5dc001ed267bfef89bd12ad53a0875d3ae0';
 
 const readyFacts: PullRequestFacts = {
   head,
+  isDraft: false,
   requiredCheckNames: ['Check', 'Changeset required'],
   checks: [
     { name: 'Check', state: 'passed' },
     { name: 'Changeset required', state: 'passed' },
   ],
-  botReviews: [{ login: 'copilot-pull-request-reviewer', reviewedHead: true }],
+  botReviews: [{ login: 'copilot-pull-request-reviewer', state: 'this-head' }],
   unresolvedThreads: 0,
   changesRequestedBy: [],
   mergeState: 'CLEAN',
@@ -50,26 +51,6 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
     verdict: 'Ready: not ready: check pending: Changeset required',
   },
   {
-    name: 'a required check was skipped',
-    changes: {
-      checks: [
-        { name: 'Check', state: 'skipped' },
-        { name: 'Changeset required', state: 'passed' },
-      ],
-    },
-    verdict: 'Ready: not ready: check skipped: Check',
-  },
-  {
-    name: 'a required check ended neutral',
-    changes: {
-      checks: [
-        { name: 'Check', state: 'neutral' },
-        { name: 'Changeset required', state: 'passed' },
-      ],
-    },
-    verdict: 'Ready: not ready: check neutral: Check',
-  },
-  {
     name: 'a required check has no report on this head',
     changes: { checks: [{ name: 'Check', state: 'passed' }] },
     verdict: 'Ready: not ready: check missing: Changeset required',
@@ -86,9 +67,14 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
     verdict: 'Ready: not ready: check failed: Check',
   },
   {
-    name: 'a bot reviewed an earlier head only',
-    changes: { botReviews: [{ login: 'copilot-pull-request-reviewer', reviewedHead: false }] },
-    verdict: 'Ready: not ready: bot reviewed an earlier head only: copilot-pull-request-reviewer',
+    name: 'a requested bot has not reviewed this head yet',
+    changes: { botReviews: [{ login: 'copilot-pull-request-reviewer', state: 'pending' }] },
+    verdict: 'Ready: not ready: bot review pending: copilot-pull-request-reviewer',
+  },
+  {
+    name: 'the pull request is a draft',
+    changes: { isDraft: true },
+    verdict: 'Ready: not ready: draft',
   },
   {
     name: 'one thread is unresolved',
@@ -129,17 +115,19 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
     name: 'several conditions fail',
     changes: {
       checks: [{ name: 'Check', state: 'failed' }],
+      isDraft: true,
       botReviews: [
-        { login: 'copilot-pull-request-reviewer', reviewedHead: false },
-        { login: 'github-actions', reviewedHead: true },
+        { login: 'github-actions', state: 'pending' },
+        { login: 'copilot-pull-request-reviewer', state: 'pending' },
+        { login: 'coderabbitai', state: 'earlier-head' },
       ],
       unresolvedThreads: 2,
       changesRequestedBy: ['bob', 'alice'],
       mergeState: 'BLOCKED',
     },
     verdict:
-      'Ready: not ready: check failed: Check; check missing: Changeset required; ' +
-      'bot reviewed an earlier head only: copilot-pull-request-reviewer; ' +
+      'Ready: not ready: draft; check failed: Check; check missing: Changeset required; ' +
+      'bot review pending: copilot-pull-request-reviewer; bot review pending: github-actions; ' +
       '2 unresolved threads; changes requested by alice; changes requested by bob; ' +
       'merge state is BLOCKED',
   },
@@ -153,6 +141,7 @@ describe('describeStatus', () => {
       isReady: true,
       text: [
         `Head: ${head}`,
+        'Draft: no',
         'Checks: required',
         'Check: passed Changeset required',
         'Check: passed Check',
@@ -223,6 +212,7 @@ describe('describeStatus', () => {
       isReady: true,
       text: [
         `Head: ${head}`,
+        'Draft: no',
         'Checks: all, the base branch requires none',
         'Check: passed Build',
         'Check: passed Lint',
@@ -251,7 +241,7 @@ describe('describeStatus', () => {
 
   test('is not ready when the base branch requires no checks and none reported on this head', () => {
     const report = describeStatus({ ...readyFacts, requiredCheckNames: [], checks: [] });
-    const lines = report.text.split('\n').slice(1, 3);
+    const lines = report.text.split('\n').slice(2, 4);
 
     expect({ isReady: report.isReady, lines }).toEqual({
       isReady: false,
@@ -264,22 +254,22 @@ describe('describeStatus', () => {
     expect(report.text).toContain('\nReady: not ready: no check reported on this head\n');
   });
 
-  test('prints each bot with whether it reviewed this head, sorted as text', () => {
+  test('prints each bot with the state of its review, sorted as text', () => {
     const botLines = linesWithPrefix(
       {
         botReviews: [
-          { login: 'github-actions', reviewedHead: true },
-          { login: 'copilot-pull-request-reviewer', reviewedHead: false },
-          { login: 'coderabbitai', reviewedHead: true },
-          { login: 'another-bot', reviewedHead: false },
+          { login: 'github-actions', state: 'this-head' },
+          { login: 'copilot-pull-request-reviewer', state: 'earlier-head' },
+          { login: 'coderabbitai', state: 'this-head' },
+          { login: 'another-bot', state: 'pending' },
         ],
       },
       'Bot review',
     );
 
     expect(botLines).toEqual([
-      'Bot review: earlier-head another-bot',
       'Bot review: earlier-head copilot-pull-request-reviewer',
+      'Bot review: pending another-bot',
       'Bot review: this-head coderabbitai',
       'Bot review: this-head github-actions',
     ]);
@@ -288,7 +278,7 @@ describe('describeStatus', () => {
   test('says so when no bot reviewed the pull request, and stays ready', () => {
     const report = describeStatus({ ...readyFacts, botReviews: [] });
 
-    expect({ isReady: report.isReady, line: report.text.split('\n')[4] }).toEqual({
+    expect({ isReady: report.isReady, line: report.text.split('\n')[5] }).toEqual({
       isReady: true,
       line: 'Bot reviews: none',
     });
@@ -303,11 +293,59 @@ describe('describeStatus', () => {
   test('prints the unresolved thread count and both merge facts', () => {
     const lines = linesOf({ unresolvedThreads: 2, mergeState: 'DIRTY', mergeable: 'CONFLICTING' });
 
-    expect(lines.slice(5, 9)).toEqual([
+    expect(lines.slice(6, 10)).toEqual([
       'Threads: 2 unresolved',
       'Changes requested: none',
       'Merge state: DIRTY',
       'Mergeable: CONFLICTING',
     ]);
+  });
+
+  test.each(['skipped', 'neutral'] as const)(
+    'counts a required check that ended %s as passed and prints its state',
+    (state) => {
+      const report = describeStatus({
+        ...readyFacts,
+        checks: [
+          { name: 'Check', state },
+          { name: 'Changeset required', state: 'passed' },
+        ],
+      });
+
+      const lines = report.text.split('\n');
+      const checkLine = lines.find((line) => line.endsWith(' Check'));
+
+      expect({ isReady: report.isReady, checkLine, verdict: lines.at(-2) }).toEqual({
+        isReady: true,
+        checkLine: `Check: ${state} Check`,
+        verdict: 'Ready: ready',
+      });
+    },
+  );
+
+  test('stays ready when a bot reviewed an earlier head only, and prints that state', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      botReviews: [{ login: 'copilot-pull-request-reviewer', state: 'earlier-head' }],
+    });
+
+    const lines = report.text.split('\n');
+
+    expect({ isReady: report.isReady, botLine: lines[5], verdict: lines.at(-2) }).toEqual({
+      isReady: true,
+      botLine: 'Bot review: earlier-head copilot-pull-request-reviewer',
+      verdict: 'Ready: ready',
+    });
+  });
+
+  test('prints that the pull request is a draft', () => {
+    expect(linesOf({ isDraft: true })[1]).toBe('Draft: yes');
+  });
+
+  test('counts the merge state HAS_HOOKS as clean', () => {
+    const report = describeStatus({ ...readyFacts, mergeState: 'HAS_HOOKS' });
+
+    expect(report.isReady).toBe(true);
+    expect(report.text).toContain('\nMerge state: HAS_HOOKS\n');
   });
 });

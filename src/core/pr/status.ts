@@ -10,6 +10,10 @@ interface CheckRow {
   state: CheckState | 'missing';
 }
 
+const passingStates: ReadonlySet<string> = new Set(['passed', 'skipped', 'neutral']);
+
+const cleanMergeStates: ReadonlySet<string> = new Set(['CLEAN', 'HAS_HOOKS']);
+
 const listRequiredRows = (requiredNames: string[], checks: Check[]): CheckRow[] => {
   const reported = checks.filter((check) => requiredNames.includes(check.name));
   const reportedNames = new Set(reported.map((check) => check.name));
@@ -27,14 +31,8 @@ const listCheckReasons = (rows: CheckRow[]): string[] => {
   }
 
   return rows
-    .filter((row) => row.state !== 'passed')
+    .filter((row) => !passingStates.has(row.state))
     .map((row) => `check ${row.state}: ${row.name}`);
-};
-
-const describeBotReview = (review: BotReview): string => {
-  const coverage = review.reviewedHead ? 'this-head' : 'earlier-head';
-
-  return `Bot review: ${coverage} ${review.login}`;
 };
 
 const listBotLines = (botReviews: BotReview[]): string[] => {
@@ -42,7 +40,7 @@ const listBotLines = (botReviews: BotReview[]): string[] => {
     return ['Bot reviews: none'];
   }
 
-  return botReviews.map(describeBotReview);
+  return botReviews.map((review) => `Bot review: ${review.state} ${review.login}`);
 };
 
 const listChangeRequestLines = (reviewers: string[]): string[] => {
@@ -64,20 +62,23 @@ const listThreadReasons = (unresolvedThreads: number): string[] => {
 };
 
 const listMergeReasons = (mergeState: string): string[] =>
-  mergeState === 'CLEAN' ? [] : [`merge state is ${mergeState}`];
+  cleanMergeStates.has(mergeState) ? [] : [`merge state is ${mergeState}`];
 
 const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
-  const staleBotReasons = facts.botReviews
-    .filter((review) => !review.reviewedHead)
-    .map((review) => `bot reviewed an earlier head only: ${review.login}`);
+  const draftReasons = facts.isDraft ? ['draft'] : [];
+
+  const pendingBotReasons = facts.botReviews
+    .filter((review) => review.state === 'pending')
+    .map((review) => `bot review pending: ${review.login}`);
 
   const changeRequestReasons = facts.changesRequestedBy.map(
     (reviewer) => `changes requested by ${reviewer}`,
   );
 
   return [
+    ...draftReasons,
     ...listCheckReasons(rows).toSorted(),
-    ...staleBotReasons.toSorted(),
+    ...pendingBotReasons.toSorted(),
     ...listThreadReasons(facts.unresolvedThreads),
     ...changeRequestReasons.toSorted(),
     ...listMergeReasons(facts.mergeState),
@@ -102,6 +103,7 @@ export const describeStatus = (facts: PullRequestFacts): StatusReport => {
 
   const lines = [
     `Head: ${facts.head}`,
+    `Draft: ${facts.isDraft ? 'yes' : 'no'}`,
     checksLine,
     ...checkLines.toSorted(),
     ...listBotLines(facts.botReviews).toSorted(),
