@@ -2,8 +2,8 @@
 name: structure
 description: >-
   Run one reviewer to find removable complexity, scattered special cases, oversized files and logic
-  in the wrong layer. Reports findings without edits. Run only when the owner asks for `structure`,
-  "review the structure" or "check the code structure". Use `review` to find defects in a change.
+  in the wrong layer. Reports findings without edits. Run only when the owner asks for this skill,
+  such as "$structure" or "run structure on this branch". Use `review` to find defects in a change.
 ---
 
 # Structure
@@ -22,11 +22,11 @@ description: >-
    Record full commit IDs for ranges and whether the scope includes working tree changes. Ask when a
    scope or base cannot be resolved. If the scope is empty, say so and stop.
 
-2. Start one fresh helper using the model rules for size `L`. Give it the full text of the
+2. Start one fresh reviewer using the model rules for size `L`. Give it the full text of the
    [reviewer brief](briefs/reviewer.md), the pinned scope, and any owner-stated intent or
-   constraints. Wait for its findings. If the reviewer cannot finish, report the review as
-   incomplete and say what blocked it.
+   constraints. Wait for its findings. If it returns no usable result, retry once. If no reviewer
+   can run or the retry yields no usable result, report the review as incomplete and say why.
 
 3. Report the scope, the findings in impact order, and any unread part of the scope. Record the
-   helper's model and effort as the model rules require. If the reviewer found nothing, say that no
-   structural issues were found in the code it read.
+   reviewer's model and effort as the model rules require. If the reviewer found nothing, say that
+   no structural issues were found in the code it read.
