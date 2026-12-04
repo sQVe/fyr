@@ -1,17 +1,19 @@
 import { spawnSync } from 'node:child_process';
-import { symlinkSync } from 'node:fs';
+import { mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
+const entryPoint = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+const usage = 'Usage: fyr [--help]\n       fyr install [--dry-run | --check]\n';
+
 test('runs fyr through a link to the original executable path', () => {
   const binDirectory = makeTemporaryFolder('fyr-bin-');
-  const executable = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
   const command = join(binDirectory, 'fyr');
-  symlinkSync(executable, command);
+  symlinkSync(entryPoint, command);
 
   const result = spawnSync(command, ['--help'], {
     encoding: 'utf8',
@@ -20,7 +22,68 @@ test('runs fyr through a link to the original executable path', () => {
 
   expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
     status: 0,
-    stdout: 'Usage: fyr [--help]\n       fyr install [--dry-run | --check]\n',
+    stdout: usage,
     stderr: '',
+  });
+});
+
+describe('the fyr command', () => {
+  test('runs the entry point with node and exits with the code runCli returns', () => {
+    const result = spawnSync(process.execPath, [entryPoint, 'deploy'], {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 2,
+      stdout: '',
+      stderr: `fyr: unknown command 'deploy'\n${usage}`,
+    });
+  });
+
+  test('installs from the package that holds the entry point into the HOME folder', () => {
+    const packageRoot = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
+    const home = makeTemporaryFolder('fyr-cli-home-');
+    mkdirSync(join(home, '.claude'));
+
+    const result = spawnSync(process.execPath, [entryPoint, 'install', '--dry-run'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, firstLine: result.stdout.split('\n')[0] }).toEqual({
+      status: 0,
+      firstLine: `Source: ${packageRoot}`,
+    });
+
+    expect(result.stdout).toContain(`link ~/.claude/skills/tdd to ${packageRoot}/skills/tdd`);
+  });
+
+  test('installs Codex rules into the folder that CODEX_HOME names', () => {
+    const home = makeTemporaryFolder('fyr-cli-home-');
+    const codexHome = join(home, 'profiles/codex');
+    mkdirSync(codexHome, { recursive: true });
+
+    const result = spawnSync(process.execPath, [entryPoint, 'install', '--dry-run'], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, CODEX_HOME: codexHome, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect(result.stdout).toContain('add block to ~/profiles/codex/AGENTS.md');
+  });
+
+  test('imports without running when argv[1] names a path that does not exist', () => {
+    const script = `process.argv[1] = '/missing/fyr'; await import(${JSON.stringify(entryPoint)});`;
+
+    const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 0,
+      stdout: '',
+      stderr: '',
+    });
   });
 });
