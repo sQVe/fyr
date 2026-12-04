@@ -126,6 +126,12 @@ const findTableSection = (modelsRuleText: string): string => {
 export const readRoleNames = (modelsRuleText: string): ReadonlySet<string> => {
   const rows = [...findTableSection(modelsRuleText).matchAll(/^\| `([a-z-]+)`\s*\|/gm)];
 
+  if (rows.length === 0) {
+    throw new Error(
+      'rules/models.md needs a `## Table` section whose first column holds each role name in a code span',
+    );
+  }
+
   return new Set(rows.flatMap((row) => row.slice(1)));
 };
 

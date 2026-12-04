@@ -111,7 +111,7 @@ describe('brief headers', () => {
   });
 
   test('rejects a brief without a size header', () => {
-    expect(findSkillDocumentProblems(roleNames, brief('`size: L, effort: high`'))).toEqual([
+    expect(findSkillDocumentProblems(roleNames, brief('`role: review-finder`'))).toEqual([
       'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>`',
     ]);
   });
@@ -154,6 +154,14 @@ describe('readRoleNames', () => {
 
     expect(readRoleNames(text)).toEqual(new Set(['review-finder', 'review-checker']));
   });
+
+  test('rejects a models rule whose table lists no role', () => {
+    const text = '## Models\n\n| `review-finder` | Sol |\n';
+
+    expect(() => readRoleNames(text)).toThrow(
+      'rules/models.md needs a `## Table` section whose first column holds each role name in a code span',
+    );
+  });
 });
 
 test('readSkillDocuments tells a skill file, a brief and another file apart', () => {
@@ -164,9 +172,9 @@ test('readSkillDocuments tells a skill file, a brief and another file apart', ()
   const kinds = new Map(pathsAndKinds);
 
   expect([
-    kinds.get(`${skillsDirectory}/review/SKILL.md`),
-    kinds.get(`${skillsDirectory}/review/briefs/finder.md`),
-    kinds.get(`${skillsDirectory}/review/templates/report.md`),
+    kinds.get(join(skillsDirectory, 'review', 'SKILL.md')),
+    kinds.get(join(skillsDirectory, 'review', 'briefs', 'finder.md')),
+    kinds.get(join(skillsDirectory, 'review', 'templates', 'report.md')),
   ]).toEqual(['skill', 'brief', 'other']);
 });
 
