@@ -466,10 +466,16 @@ const findCodexInstructions = (codexHome: string): string => {
   return hasOverride && !isBlankFile(overridePath) ? overridePath : agentsPath;
 };
 
+const isAccountFolderName = (entry: string, name: string): boolean => {
+  const isNamedAccount = entry.startsWith(`${name}_`) && entry.length > name.length + 1;
+
+  return entry === name || isNamedAccount;
+};
+
 // Each account of a harness has its own folder beside the default one, such as `~/.claude_work`.
 const listAccountFolders = (home: string, name: string, configured: string): string[] => {
   const found = listEntryNames(home)
-    .filter((entry) => entry === name || entry.startsWith(`${name}_`))
+    .filter((entry) => isAccountFolderName(entry, name))
     .toSorted()
     .map((entry) => join(home, entry))
     .filter((folder) => isFolder(folder));

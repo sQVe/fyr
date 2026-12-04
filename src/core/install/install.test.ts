@@ -393,6 +393,29 @@ describe('planInstall for more than one account', () => {
   });
 });
 
+describe('planInstall for more than one account, edge cases', () => {
+  test('skips a folder with an empty account name', () => {
+    const source = makeSource();
+    const home = makeHome(['.claude_', '.codex_']);
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.actions).toEqual([]);
+  });
+
+  test('writes the block into a non-empty AGENTS.override.md in a found Codex account', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex_work']);
+    writeFileSync(join(home, '.codex_work/AGENTS.override.md'), '# Override\n');
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([
+      expect.objectContaining({ path: join(home, '.codex_work/AGENTS.override.md') }),
+    ]);
+  });
+});
+
 describe('planInstall with unusual home folders', () => {
   test('links skills once when the Claude Code skills folder links to the shared folder', () => {
     const source = makeSource();
