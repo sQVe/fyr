@@ -88,28 +88,37 @@ the change is not independent.
      Anchor each comment on a line in the diff. When its line is outside the diff, move it to the
      nearest related changed line and say so.
 
-8. Run a follow-up round, not a full review, when a skill or the owner asks to review what changed
-   since an earlier report of the same change. Follow steps 1 to 7 with these changes.
-   - Input: the previous report, the `triage` verdicts on its findings, and the new head commit.
-     When the new head is the previous report's head, report that nothing changed and stop.
+8. When the scope is a range and the change has an earlier report, run a follow-up round: steps 1 to
+   7 with these changes.
+   - Previous report: the range report whose head is the new head or its nearest ancestor. After a
+     rebase, the one for the newest head in `git reflog show <branch>` that has a report. Read it
+     with the `triage` verdicts in it.
    - Round budget: a change gets 3 rounds, or 5 while a finding its latest report confirms is about
-     security, permissions, data loss or concurrency. The first review is round 1. The count belongs
-     to the change, not to a skill or a session. Each round is one more than the previous report's,
-     after a rebase too. Only the owner adds rounds. When the previous report shows no round left,
-     start no helper, and reply that the budget ended, with the findings still open.
+     security, permissions, data loss or concurrency. The count belongs to the change, not to a
+     skill or a session. The first review is round 1, and each later one is one more than the
+     previous report's, after a rebase too. Only the owner adds rounds. When the previous report
+     shows no round left, start no helper, and reply that the budget ended, with the findings still
+     open.
    - Diff growth: count the changed lines in `git diff --shortstat <base> <head>`, and compare them
      with the count round 1 recorded. Leave out work the owner asked for after round 1. When the
      fixes grew the diff by more than half, start no helper. Reply with that blocker and the
      options: cut the fixes down, or the owner allows the round.
-   - Scope: the diff from the previous report's head to the new head. After a rebase, the previous
-     head is no ancestor of the new head. Then the scope is each commit that
-     `git range-diff <previous base>..<previous head> <base>..<head>` marks as new or changed. The
-     report lists the commits it marks as unchanged as carried over, not as reviewed again.
-   - When the previous report is incomplete, or its commits can no longer be read, review the whole
-     range instead. It still counts as the next round.
-   - Ledger: the previous report's ledger, then its Findings, Existing problems and Unsure entries,
-     numbered on. Each entry has its triage verdict and evidence, or "not triaged".
-   - Prompts: each helper gets its full brief, the scope, the original intent and the ledger. The
-     checker gives each ledger entry that is not yet resolved a status.
+   - Whole range: review the whole range, as the next round with the same ledger, when the previous
+     report is incomplete or dirty, when its commits can no longer be read, or when the owner asks
+     for a full review.
+   - Scope: when the previous report has this range's base and its head is an ancestor of the new
+     head, the diff from that head to the new head. When the two heads are the same, report that
+     nothing changed and stop.
+   - Otherwise a rebase or a new base changed the range. Run
+     `git range-diff --remerge-diff <previous base>..<previous head> <base>..<head>`. The scope is
+     each commit it marks as new or changed, and what each commit it marks as dropped removed. The
+     report lists the unchanged commits as carried over, not as reviewed again. When every commit is
+     unchanged, start no helper and spend no round. Save the previous report under the new range's
+     name, with every commit listed as carried over.
+   - Ledger: the previous report's ledger, then its Findings, Existing problems and Unsure entries
+     that have no ledger number, numbered on. Each entry has its triage verdict and evidence, or
+     "not triaged".
+   - Prompts: each helper gets its full brief, the scope, the previous report's intent and the
+     ledger. The checker gives each ledger entry that is not yet resolved a status.
    - Report: name it for the whole range, `<base>..<head>.md`, and link the previous report. List an
-     entry that is still open under Findings again, with its ledger number.
+     entry that is still open again, in the section it came from, with its ledger number.
