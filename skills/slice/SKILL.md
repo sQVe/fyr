@@ -2,9 +2,9 @@
 name: slice
 description:
   Turn an agreed design into a delivery plan with useful outcomes and dependencies. Use it for
-  "slice this design", "break this design into tickets" or "what can we ship first?". Use
-  `brainstorm` to settle an open design and `tickets` to file or edit tickets that are already
-  scoped.
+  "slice this design", "break this design into tickets" or "what can we ship first?", and for "Add
+  to Linear" in reply to a slice preview. Use `brainstorm` to settle an open design and `tickets` to
+  file or edit tickets that are already scoped.
 ---
 
 # Slice
@@ -16,6 +16,9 @@ Use this skill when the owner wants a plan for delivering an agreed
 implementation and preparation for review.
 
 ## Procedure
+
+When the owner asks to file a previewed slice plan, recover that plan and start at filing in step 5.
+If the preview is missing or ambiguous, ask which plan to use.
 
 1. Read the saved design by path, or find its slug in `fyr/designs/` under the directory that
    `git rev-parse --git-common-dir` prints. If the design is missing or several match, ask which
@@ -45,9 +48,9 @@ implementation and preparation for review.
 
 5. For filing, follow [tickets](../tickets/SKILL.md) to settle routing and check for duplicates.
    When reusing an issue, show its current parent in the plan unless the owner asks to move it.
-   Preview any requested move and check affected relations again. Carry each slice's outcome,
-   rollout conditions, and acceptance criteria into its issue body. A parent body states the overall
-   outcome, the first usable slice, and what later slices add. Show the plan with the exact write
-   preview. List creates in plan order, with parents before children, then `blocks` relations from
-   prerequisite to dependent. Follow `tickets` for approval, writes and recovery. Report the
-   resulting IDs and URLs with their dependencies.
+   Preview any requested move. Carry each slice's outcome, rollout conditions, and acceptance
+   criteria into its issue body. A parent body states the overall outcome, the first usable slice,
+   and what later slices add. Show the plan with the exact write preview. List creates in plan
+   order, with parents before children, then `blocks` relations from prerequisite to dependent.
+   Follow `tickets` for approval, writes and recovery. Report the resulting IDs and URLs with their
+   dependencies.

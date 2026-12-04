@@ -13,6 +13,7 @@ When no row matches, work without a skill.
 | --------------------------------------------------------------------------- | ------------- |
 | Review comments or failing checks on an open pull request                   | `pr-feedback` |
 | Plan delivery outcomes and ticket dependencies from an agreed design        | `slice`       |
+| Resume a previewed slice plan, including "Add to Linear"                    | `slice`       |
 | File or update a ticket, including "file a bug"                             | `tickets`     |
 | Act on review findings about your own change                                | `triage`      |
 | An unclear request, a design question, "how should we build X"              | `brainstorm`  |
