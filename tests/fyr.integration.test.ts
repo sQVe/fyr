@@ -98,6 +98,26 @@ describe('the fyr command', () => {
     expect(result.stdout).toContain('link ~/profiles/claude/rules/writing.md');
   });
 
+  test('ignores an empty CLAUDE_CONFIG_DIR or CODEX_HOME', () => {
+    const home = makeTemporaryFolder('fyr-cli-home-');
+    const workingFolder = makeTemporaryFolder('fyr-cli-cwd-');
+
+    const result = spawnSync(process.execPath, [entryPoint, 'install', '--dry-run'], {
+      cwd: workingFolder,
+      encoding: 'utf8',
+      env: {
+        ...childEnv,
+        HOME: home,
+        CLAUDE_CONFIG_DIR: '',
+        CODEX_HOME: '',
+        NODE_NO_WARNINGS: '1',
+      },
+    });
+
+    expect(result.stdout).toContain('Skip Claude Code: ~/.claude does not exist');
+    expect(result.stdout).toContain('Skip Codex: ~/.codex does not exist');
+  });
+
   test('imports without running when argv[1] names a path that does not exist', () => {
     const script = `process.argv[1] = '/missing/fyr'; await import(${JSON.stringify(entryPoint)});`;
 
