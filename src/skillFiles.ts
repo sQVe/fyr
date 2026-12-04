@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
+import { parse } from 'yaml';
+
 export interface SkillDocument {
   skillName: string;
   path: string;
@@ -52,28 +54,34 @@ const genericToolNames = [
   'Skill',
 ];
 
-const findFrontmatterValue = (text: string, key: string): string | undefined => {
-  const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1];
+const parseFrontmatter = (text: string): Record<string, unknown> | undefined => {
+  const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? '';
 
-  if (frontmatter === undefined) {
+  try {
+    const parsed: unknown = parse(frontmatter);
+
+    return typeof parsed === 'object' && parsed !== null ? { ...parsed } : {};
+  } catch {
     return undefined;
   }
-
-  const line = frontmatter.split('\n').find((candidate) => candidate.startsWith(`${key}:`));
-
-  return line?.slice(key.length + 1).trim();
 };
 
 const findFrontmatterProblems = (document: SkillDocument): string[] => {
-  const problems: string[] = [];
-  const name = findFrontmatterValue(document.text, 'name');
+  const frontmatter = parseFrontmatter(document.text);
 
-  if (name !== document.skillName) {
+  if (frontmatter === undefined) {
+    return ['frontmatter is not valid YAML'];
+  }
+
+  const problems: string[] = [];
+  const description = frontmatter['description'];
+
+  if (frontmatter['name'] !== document.skillName) {
     problems.push(`name must be "${document.skillName}", the directory name`);
   }
 
-  if (findFrontmatterValue(document.text, 'description') === undefined) {
-    problems.push('description is missing');
+  if (typeof description !== 'string' || description.trim() === '') {
+    problems.push('description must be a non-empty string');
   }
 
   return problems;

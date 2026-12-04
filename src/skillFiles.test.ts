@@ -49,6 +49,26 @@ describe('findSkillDocumentProblems', () => {
     ]);
   });
 
+  test('rejects frontmatter that is not valid YAML', () => {
+    const document = skillDocument('Body.', {
+      text: '---\nname: example\ndescription:\n  Fix the findings on PR #12. To open or\n  describe a PR, use `pr`.\n---\n\nBody.\n',
+    });
+
+    expect(findSkillDocumentProblems(roleNames, document)).toEqual([
+      'frontmatter is not valid YAML',
+    ]);
+  });
+
+  test('rejects a description that is not a string', () => {
+    const document = skillDocument('Body.', {
+      text: '---\nname: example\ndescription:\n  - one\n---\n\nBody.\n',
+    });
+
+    expect(findSkillDocumentProblems(roleNames, document)).toEqual([
+      'description must be a non-empty string',
+    ]);
+  });
+
   test('rejects a harness tool name', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillDocument('Ask with AskUserQuestion.')),
