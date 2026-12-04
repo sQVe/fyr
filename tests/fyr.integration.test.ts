@@ -20,7 +20,13 @@ test('runs fyr through a link to the original executable path', () => {
     env: { ...process.env, NODE_NO_WARNINGS: '1' },
   });
 
-  expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+  expect({
+    error: result.error?.message,
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  }).toEqual({
+    error: undefined,
     status: 0,
     stdout: usage,
     stderr: '',
