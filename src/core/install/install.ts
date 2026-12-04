@@ -53,6 +53,7 @@ export interface InstallPlan {
 export interface InstallPaths {
   home: string;
   source: string;
+  claudeHome: string;
   codexHome: string;
 }
 
@@ -465,22 +466,47 @@ const findCodexInstructions = (codexHome: string): string => {
   return hasOverride && !isBlankFile(overridePath) ? overridePath : agentsPath;
 };
 
+const isAccountFolderName = (entry: string, name: string): boolean => {
+  const isNamedAccount = entry.startsWith(`${name}_`) && entry.length > name.length + 1;
+
+  return entry === name || isNamedAccount;
+};
+
+// Each account of a harness has its own folder beside the default one, such as `~/.claude_work`.
+const listAccountFolders = (home: string, name: string, configured: string): string[] => {
+  const found = listEntryNames(home)
+    .filter((entry) => isAccountFolderName(entry, name))
+    .toSorted()
+    .map((entry) => join(home, entry))
+    .filter((folder) => isFolder(folder));
+
+  return [...new Set([configured, ...found])];
+};
+
 const listHarnesses = (paths: InstallPaths): Harness[] => {
   const sharedSkillsFolder = join(paths.home, '.agents/skills');
 
-  return [
-    {
+  const claudeHarnesses = listAccountFolders(paths.home, '.claude', paths.claudeHome).map(
+    (folder): Harness => ({
       name: 'Claude Code',
-      folder: join(paths.home, '.claude'),
-      skillsFolder: join(paths.home, '.claude/skills'),
-      rules: { kind: 'links', folder: join(paths.home, '.claude/rules') },
-    },
-    {
+      folder,
+      skillsFolder: join(folder, 'skills'),
+      rules: { kind: 'links', folder: join(folder, 'rules') },
+    }),
+  );
+
+  const codexHarnesses = listAccountFolders(paths.home, '.codex', paths.codexHome).map(
+    (folder): Harness => ({
       name: 'Codex',
-      folder: paths.codexHome,
+      folder,
       skillsFolder: sharedSkillsFolder,
-      rules: { kind: 'block', file: findCodexInstructions(paths.codexHome) },
-    },
+      rules: { kind: 'block', file: findCodexInstructions(folder) },
+    }),
+  );
+
+  return [
+    ...claudeHarnesses,
+    ...codexHarnesses,
     {
       name: 'Pi',
       folder: join(paths.home, '.pi/agent'),
