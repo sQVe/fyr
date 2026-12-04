@@ -14,7 +14,7 @@ export const maximumSkillLines = 150;
 
 export const maximumDescriptionWords = 40;
 
-const fyrCommands: ReadonlySet<string> = new Set(['install']);
+const fyrCommands: ReadonlySet<string> = new Set(['install', 'pr']);
 
 // Names that only ever mean a harness tool, so any mention is a mistake.
 const distinctiveToolNames = [

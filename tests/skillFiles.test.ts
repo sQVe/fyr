@@ -143,6 +143,12 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual([]);
   });
 
+  test('accepts the fyr pr status command', () => {
+    expect(findSkillDocumentProblems(roleNames, skillDocument('Run `fyr pr status 30`.'))).toEqual(
+      [],
+    );
+  });
+
   test('rejects a fyr command that does not exist', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr launch`.')),
