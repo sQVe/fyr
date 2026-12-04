@@ -99,7 +99,7 @@ describe('buildGlobalRules in a checkout whose path has a space', () => {
     const checkout = makeTemporaryFolder('fyr work repo ');
     const guides = join(checkout, 'docs', 'stomme');
 
-    mkdirSync(join(checkout, 'src'));
+    mkdirSync(join(checkout, 'scripts'), { recursive: true });
     mkdirSync(join(guides, 'shared'), { recursive: true });
     mkdirSync(join(guides, 'languages', 'typescript'), { recursive: true });
     writeFileSync(join(guides, '.sync-record.toml'), 'version = "0.2.14"\n');
@@ -108,10 +108,12 @@ describe('buildGlobalRules in a checkout whose path has a space', () => {
 
     copyFileSync(
       new URL('globalRules.ts', import.meta.url),
-      join(checkout, 'src', 'globalRules.ts'),
+      join(checkout, 'scripts', 'globalRules.ts'),
     );
 
-    const copy = (await import(pathToFileURL(join(checkout, 'src', 'globalRules.ts')).href)) as {
+    const copy = (await import(
+      pathToFileURL(join(checkout, 'scripts', 'globalRules.ts')).href
+    )) as {
       buildGlobalRules: typeof buildGlobalRules;
       stommeFolder: string;
     };

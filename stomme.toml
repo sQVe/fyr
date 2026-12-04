@@ -1,3 +1,42 @@
 schema = 1
 version = "0.2.14"
 language = "typescript"
+
+[roles]
+cli = "src/cli"
+core = "src/core"
+
+[modules.cli]
+entry = "src/cli/cli.ts"
+public = []
+imports = ["install"]
+
+[modules.cliLauncher]
+entry = "src/cli.ts"
+public = []
+imports = ["cli"]
+
+[modules."check/copy"]
+entry = "src/core/check/copy.ts"
+public = []
+imports = ["check/git"]
+
+[modules."check/git"]
+entry = "src/core/check/git.ts"
+public = []
+imports = []
+
+[modules."check/snapshot"]
+entry = "src/core/check/snapshot.ts"
+public = []
+imports = ["check/git"]
+
+[modules.install]
+entry = "src/core/install/install.ts"
+public = []
+imports = []
+
+[modules.main]
+entry = "src/main.ts"
+public = []
+imports = []

@@ -5,7 +5,7 @@ the [writing rules](../rules/writing.md).
 
 A skill costs context in every session that loads it, and every unclear line is a place where an
 agent goes wrong. Keep only what changes what the agent decides or does. The full check runs
-`src/skillFiles.test.ts`, which enforces the rules a test can check.
+`tests/skillFiles.test.ts`, which enforces the rules a test can check.
 
 ## Shape
 

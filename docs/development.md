@@ -40,8 +40,8 @@ Fix style and format problems with `pnpm run style:fix`.
 Run one test file, or one test in it by name:
 
 ```sh
-pnpm exec vp test run src/skillFiles.test.ts
-pnpm exec vp test run src/skillFiles.test.ts -t "rejects a harness tool name"
+pnpm exec vp test run tests/skillFiles.test.ts
+pnpm exec vp test run tests/skillFiles.test.ts -t "rejects a harness tool name"
 ```
 
 A name that matches no test still exits 0, with every test skipped. Read the summary line to see
@@ -56,7 +56,7 @@ Mutate the lines a branch changes, or whole files:
 
 ```sh
 pnpm run mutation changed origin/main
-pnpm run mutation audit src/skillFiles.ts
+pnpm run mutation audit tests/skillFiles.ts
 ```
 
 The command prints a JSON report with each surviving mutant. `stryker.config.json` repeats the run

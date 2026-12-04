@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { makeTemporaryFolder } from '../tests/temporaryFolders.ts';
+import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import { runGit } from './git.ts';
 
 let repository: string;

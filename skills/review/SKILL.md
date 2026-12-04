@@ -2,18 +2,19 @@
 name: review
 description:
   Find defects in a change with two fresh helper agents, a finder and a checker, and report only the
-  findings the checker confirms. Use it before a PR, and for "review this branch", "review these
-  files", "find bugs in this change", or "is this ready". It reports and never edits. To act on its
-  findings, use `triage`. For review comments on an open PR, use `pr-feedback`.
+  findings the checker confirms. Use it before a PR, on a teammate's PR, and for "review this
+  branch", "review these files", "find bugs in this change", or "is this ready". It reports and
+  never edits. To act on findings about your own change, use `triage`. For review comments on your
+  open PR, use `pr-feedback`.
 ---
 
 # Review
 
 ## When to use
 
-Use this skill on a branch, a commit range or named files, usually your own work before a PR. It
-needs a harness that can start helper agents. Without one, stop and say so, because a review by the
-agent that wrote the change is not independent.
+Use this skill on a branch, a commit range or named files: your own work before a PR, or a change
+someone else wrote. It needs a harness that can start helper agents. Without one, stop and say so,
+because a review by the agent that wrote the change is not independent.
 
 ## Hard rules
 
@@ -24,6 +25,8 @@ agent that wrote the change is not independent.
   counts.
 - Style, naming and preferences no repository rule states are not findings.
 - Never call a review clean when a helper failed or part of the scope went unread.
+- When someone else wrote the change, its findings are theirs to settle. Never offer to fix their
+  code, and never put their design choices to the owner as decisions.
 
 ## Procedure
 
@@ -33,6 +36,10 @@ agent that wrote the change is not independent.
      branch, else the repository's default branch.
    - Record the full base and head commit IDs, and whether the scope includes uncommitted changes.
    - When the scope is empty, report that and stop.
+   - Record who wrote the change. When the branch has a PR, compare its author from
+     `gh pr view --json author` with `gh api user --jq .login`. Otherwise compare the commit authors
+     in the range with `git config user.email`. The change is the owner's only when every commit is
+     theirs. Named files with no range are the owner's unless they say otherwise.
 
 2. Write the intent: what the change is for, and each acceptance item of its ticket word for word.
    Take ticket IDs from the owner's words, the branch name and the commit messages, and read each
@@ -59,6 +66,7 @@ agent that wrote the change is not independent.
    commit IDs, and add `-dirty` before `.md` when the scope includes uncommitted changes. For named
    files, name it `files-<head>.md`. When a dirty or named-files report of that name exists, add
    `-2`, `-3` and so on before `.md`, so no report replaces another.
+   - The author: the owner, or the name of whoever wrote the change.
    - Confirmed findings, most harmful first by the checker's rating.
    - Findings the change did not add, listed apart as existing problems.
    - Candidates the checker could not settle, each with what would settle it.
@@ -70,3 +78,12 @@ agent that wrote the change is not independent.
 
 7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
    neither, say that no defects were found in what was read. Never say the change is correct.
+   - For the owner's change, offer the `triage` skill to act on the findings.
+   - For someone else's change, offer to draft comments addressed to the author, each a finding or a
+     question, never a decision for the owner. Recommend which ones are worth the author's time.
+     Without a PR, give the owner the text to pass on.
+   - With a PR, once the owner picks the comments, add them to the PR as a pending review with no
+     summary and no verdict, using `gh api repos/{owner}/{repo}/pulls/<number>/reviews` without an
+     `event`. Only the owner sees a pending review, and they finish and submit it. Never submit it.
+     Anchor each comment on a line in the diff. When its line is outside the diff, move it to the
+     nearest related changed line and say so.
