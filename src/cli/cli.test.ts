@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
-import { makeTemporaryFolder } from '../tests/temporaryFolders.ts';
+import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
+import type { InstallPaths } from '../core/install/install.ts';
 import { runCli } from './cli.ts';
-import type { InstallPaths } from './install.ts';
 
 interface CliResult {
   exitCode: number;
@@ -228,7 +228,7 @@ describe('the fyr command', () => {
 
   test('installs from the package that holds the entry point into the HOME folder', () => {
     const entryPoint = fileURLToPath(new URL('cli.ts', import.meta.url));
-    const packageRoot = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
+    const packageRoot = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
     const home = makeTemporaryFolder('fyr-cli-home-');
     mkdirSync(join(home, '.claude'));
 

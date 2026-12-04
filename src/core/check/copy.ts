@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { env, kill, pid } from 'node:process';
 
-import { environmentWithoutGitVariables, runGit, withoutHooks } from '../git.ts';
+import { environmentWithoutGitVariables, runGit, withoutHooks } from './git.ts';
 
 export interface CreateCopyOptions {
   cwd: string;

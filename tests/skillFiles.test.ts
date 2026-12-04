@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
-import { makeTemporaryFolder } from '../tests/temporaryFolders.ts';
 import {
   findSkillDocumentProblems,
   maximumSkillLines,
@@ -12,6 +11,7 @@ import {
   readSkillDocuments,
 } from './skillFiles.ts';
 import type { SkillDocument } from './skillFiles.ts';
+import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 const skillsDirectory = fileURLToPath(new URL('../skills', import.meta.url));
 const modelsRulePath = fileURLToPath(new URL('../rules/models.md', import.meta.url));

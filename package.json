@@ -1,6 +1,6 @@
 {
   "bin": {
-    "fyr": "./src/cli.ts"
+    "fyr": "./src/cli/cli.ts"
   },
   "devDependencies": {
     "@changesets/changelog-github": "2.0.0",
@@ -36,10 +36,10 @@
     "knip": "knip",
     "mutation": "mutation",
     "prepare": "vp config --hooks --no-agent",
-    "rules:sync": "node src/syncGlobalRules.ts",
+    "rules:sync": "node scripts/syncGlobalRules.ts",
     "style:check": "stomme-ts-style",
     "style:fix": "stomme-ts-style --fix",
-    "t3:sync-writing-style": "node src/syncT3WritingStyle.ts",
+    "t3:sync-writing-style": "node scripts/syncT3WritingStyle.ts",
     "test": "vp test",
     "test:changed": "vp test --changed",
     "test:coverage": "vp test --coverage",

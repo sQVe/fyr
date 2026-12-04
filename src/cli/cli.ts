@@ -6,8 +6,8 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-import { applyInstall, describePlan, planInstall } from './install.ts';
-import type { InstallPaths } from './install.ts';
+import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
+import type { InstallPaths } from '../core/install/install.ts';
 
 export interface CliOutput {
   stdout: (text: string) => void;
@@ -139,7 +139,7 @@ const isEntryPoint = (candidate: string | undefined) => {
 };
 
 if (isEntryPoint(process.argv[1])) {
-  const source = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+  const source = realpathSync(fileURLToPath(new URL('../..', import.meta.url)));
   const home = homedir();
   const codexHome = findCodexHome(process.env.CODEX_HOME, home);
 

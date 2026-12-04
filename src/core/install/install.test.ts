@@ -16,7 +16,7 @@ import { join, relative } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
-import { makeTemporaryFolder } from '../tests/temporaryFolders.ts';
+import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import { applyInstall, describePlan, planInstall } from './install.ts';
 import type { InstallPaths } from './install.ts';
 

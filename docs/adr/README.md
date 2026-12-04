@@ -9,6 +9,7 @@
 - [0004: Ask the owner in the thread](./0004-ask-the-owner-in-the-thread.md)
 - [0005: PRs that explain the change](./0005-prs-that-explain-the-change.md)
 - [0006: Leave findings on others' changes to their author](./0006-leave-findings-on-others-changes-to-their-author.md)
+- [0007: Fyr's modules live in one import table](./0007-modules-in-one-import-table.md)
 
 ### Repository
 

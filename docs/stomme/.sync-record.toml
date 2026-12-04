@@ -4,7 +4,7 @@ agents = "722cf0ac1629fdbfc39cebb2031e2224a038061f7713f8878ff19b250b6d9c60"
 
 [files]
 "languages/typescript/guide.md" = "b4351f78d47d9aa627ee205d333032691e752e726b29fb3cc23d8c4f10525207"
-"ocr-rules.json" = "4af37307e9e134c0ea51dc3e022f797d26b3d8df4a95350e93337a7f4ab6d16c"
+"ocr-rules.json" = "58840193cb4fb79d039f2c7a3b0fafa628526651ab5036b91f2db075fc75e1a1"
 "shared/adr/0001-documentation-scope.md" = "4b32e3d006224eb541fb43852692cd7bf05a279c33b366cec856e246ba191297"
 "shared/adr/0002-capability-modules.md" = "70beb0336937fbcd9ded53b535068c0de8bef4f6b0959a133278017bf114831c"
 "shared/adr/0003-owner-folders-and-file-names.md" = "0d26b102337e44c74af89e4f935d8db6db5d7594d8f0a1b860d7d7393fe0d727"

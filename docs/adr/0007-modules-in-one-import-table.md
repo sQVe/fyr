@@ -1,0 +1,52 @@
+# ADR 0007: Fyr's modules live in one import table
+
+**Date**: 2026-12-04\
+**Status**: Accepted\
+**Related**: [Shared ADR 0002 (Capability modules)](../stomme/shared/adr/0002-capability-modules.md),
+[Shared ADR 0003 (Owner folders, entry files, and file names)](../stomme/shared/adr/0003-owner-folders-and-file-names.md),
+[Shared ADR 0004 (Roles, languages, and layers)](../stomme/shared/adr/0004-roles-languages-and-layers.md)
+
+## Context
+
+Fyr has a command line entry, command logic, and tools that maintain its own repository. Each needs
+a clear home so contributors can find the owner of a change and see which imports are allowed.
+
+## Decision
+
+`src/cli/` owns argument parsing, output, and dispatch. Each capability in `src/core/` owns its
+logic and the helpers it uses. Name files and module entries according to shared ADR 0003. Keep each
+unit test beside the file it covers.
+
+Fyr lists its modules in `stomme.toml`, with one row per module and one edge per allowed import.
+Keep the table below in sync with that file.
+
+| Module           | Entry                         | Public files | May import  |
+| ---------------- | ----------------------------- | ------------ | ----------- |
+| `cli`            | `src/cli/cli.ts`              | none         | `install`   |
+| `check/copy`     | `src/core/check/copy.ts`      | none         | `check/git` |
+| `check/git`      | `src/core/check/git.ts`       | none         | none        |
+| `check/snapshot` | `src/core/check/snapshot.ts`  | none         | `check/git` |
+| `install`        | `src/core/install/install.ts` | none         | none        |
+
+`src/core/check/` groups the snapshot, copy, and Git modules. Add `check.ts` when the check command
+needs a coordinator. Move a helper out of its capability when a second capability needs it.
+
+### Repository tooling
+
+- `scripts/` holds repository maintenance commands and their implementation.
+- `tests/` holds repository checks, such as skill validation, and support used by unit tests.
+
+### Enforcement
+
+Review checks TypeScript imports against the table while Stomme's TypeScript import check is
+pending.
+
+## Consequences
+
+The role paths give Stomme a way to identify Fyr's command line and core. Capability paths show who
+owns the code. Each module table change needs a matching edit here.
+
+## Alternatives considered
+
+Flat files under `src/` would put the command line entry, command logic, and repository tooling at
+the same level. Review would have to infer ownership from individual file names.
