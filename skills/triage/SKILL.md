@@ -41,6 +41,9 @@ that and stop.
    change well beyond its purpose. Note what would unblock it: the decision needed, or a ticket. For
    work that belongs in another change, use an existing ticket that covers it, or offer a new one
    with the `tickets` skill.
+   - Also hold every fix when the `review` report shows no round left in its
+     [round budget](../review/SKILL.md), because no round would review the fix. Each finding that
+     needs one is Blocked until the owner allows another round.
 
 4. Fix each remaining finding at its cause. Use the `fix-bug` skill for a defect and the `tdd` skill
    for any other change, which says when a direct edit is enough. Commit in logical groups, one per
