@@ -2,7 +2,7 @@ import { existsSync, lstatSync } from 'node:fs';
 import { copyFile, mkdtemp, rm, stat, utimes } from 'node:fs/promises';
 import path from 'node:path';
 
-import { environmentWithoutGitVariables, runGit, withoutHooks } from '../git.ts';
+import { environmentWithoutGitVariables, runGit, withoutHooks } from './git.ts';
 
 const isOnDisk = (file: string) => {
   try {
