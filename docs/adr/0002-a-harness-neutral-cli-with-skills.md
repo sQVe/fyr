@@ -48,8 +48,11 @@ asks for a closed answer, such as `keep` or `delete` for each item.
 
 - **Names:** the user's short names, such as Sol or Opus, mean the newest model of that name. The
   agent pins the exact ID before it starts the helper, so it never guesses.
-- **Fallback:** when a model cannot run, the agent starts the row's fallback and names it. When the
-  user named the model, the agent stops instead. A switch is never silent.
+- **Fallback:** each place that runs a model, such as a provider instance, is an account with its
+  own usage. After a usage failure, the agent tries the same model on every other place that offers
+  it, because a limit on one account says nothing about another. When a model cannot run anywhere,
+  the agent starts the row's fallback and names it. When the user named the model, the agent stops
+  instead. A switch is never silent.
 - **Independence:** a review's finder runs the model family the lead does not, and its checker the
   other family, so the checker is not anchored on the finder's model.
 - **Orchestrator:** the T3 Code text is its own rule, `rules/t3.md`, which applies only when T3's
