@@ -30,5 +30,15 @@ but reachable path, such as a race, counts.
 Then read the scope yourself for defects the finder missed, and add each one you can confirm as
 `checker-new`, with the same fields as a candidate and a harm rating.
 
-Return each candidate's number, status and evidence, then the `checker-new` findings, then what you
-did not read.
+In a follow-up round, the scope is what changed since the last round, and you also get a ledger:
+each earlier finding with its verdict and evidence. Check the finder's candidates and read the scope
+as above. Then give each ledger entry that is not yet resolved one status, from evidence you gather
+at the head:
+
+- `resolved`: the fix removes the path, or the code shows that a verdict of incorrect or not worth
+  changing holds.
+- `still open: <reason>`: anything else, such as a fix that leaves the path reachable, a held fix,
+  or an entry with no verdict.
+
+Return each candidate's number, status and evidence, then the `checker-new` findings, then each
+ledger entry's status and evidence, then what you did not read.

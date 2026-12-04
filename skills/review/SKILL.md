@@ -11,8 +11,9 @@ description: >-
 ## When to use
 
 Use this skill on a branch, a commit range or named files: your own work before a PR, or a change
-someone else wrote. It needs a harness that can start helper agents. Without one, stop and say so,
-because a review by the agent that wrote the change is not independent.
+someone else wrote. Step 8 reviews only what changed since an earlier report. It needs a harness
+that can start helper agents. Without one, stop and say so, because a review by the agent that wrote
+the change is not independent.
 
 ## Hard rules
 
@@ -73,6 +74,7 @@ because a review by the agent that wrote the change is not independent.
    - What each helper did not read, listed per helper, and any helper that failed.
    - The status: incomplete when a helper failed or either helper left a file in the scope unread,
      else complete.
+   - The round, the budget and the diff size, so a follow-up round can continue from this report.
 
 7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
    neither, say that no defects were found in what was read. Never say the change is correct.
@@ -85,3 +87,29 @@ because a review by the agent that wrote the change is not independent.
      `event`. Only the owner sees a pending review, and they finish and submit it. Never submit it.
      Anchor each comment on a line in the diff. When its line is outside the diff, move it to the
      nearest related changed line and say so.
+
+8. Run a follow-up round, not a full review, when a skill or the owner asks to review what changed
+   since an earlier report of the same change. Follow steps 1 to 7 with these changes.
+   - Input: the previous report, the `triage` verdicts on its findings, and the new head commit.
+     When the new head is the previous report's head, report that nothing changed and stop.
+   - Round budget: a change gets 3 rounds, or 5 while a finding its latest report confirms is about
+     security, permissions, data loss or concurrency. The first review is round 1. The count belongs
+     to the change, not to a skill or a session. Each round is one more than the previous report's,
+     after a rebase too. Only the owner adds rounds. When the previous report shows no round left,
+     start no helper, and reply that the budget ended, with the findings still open.
+   - Diff growth: count the changed lines in `git diff --shortstat <base> <head>`, and compare them
+     with the count round 1 recorded. Leave out work the owner asked for after round 1. When the
+     fixes grew the diff by more than half, start no helper. Reply with that blocker and the
+     options: cut the fixes down, or the owner allows the round.
+   - Scope: the diff from the previous report's head to the new head. After a rebase, the previous
+     head is no ancestor of the new head. Then the scope is each commit that
+     `git range-diff <previous base>..<previous head> <base>..<head>` marks as new or changed. The
+     report lists the commits it marks as unchanged as carried over, not as reviewed again.
+   - When the previous report is incomplete, or its commits can no longer be read, review the whole
+     range instead. It still counts as the next round.
+   - Ledger: the previous report's ledger, then its Findings, Existing problems and Unsure entries,
+     numbered on. Each entry has its triage verdict and evidence, or "not triaged".
+   - Prompts: each helper gets its full brief, the scope, the original intent and the ledger. The
+     checker gives each ledger entry that is not yet resolved a status.
+   - Report: name it for the whole range, `<base>..<head>.md`, and link the previous report. List an
+     entry that is still open under Findings again, with its ledger number.

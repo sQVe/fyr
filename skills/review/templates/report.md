@@ -37,6 +37,18 @@ Author: <you, or the name of whoever wrote the change>
 
 - <Candidate in one sentence>: <the checker's reason, with the line that shows it>.
 
+## Rounds
+
+Round <number>. Budget: <3, or 5 with the finding that raises it>, <rounds left> left.\
+Diff size: <changed lines at round 1's head>, now <changed lines at this head>.\
+Reviewed: <the whole range, or the previous report's head to this head>. <After a rebase, each
+commit carried over and not reviewed again.>\
+Previous: <a link to the previous report, from round 2 on>.
+
+1. <Earlier finding in one sentence> `<file:line>`, round <number>.
+   - Triage: <the verdict and its evidence, or "not triaged">.
+   - Now: <resolved in round <number>, or still open with the checker's reason>.
+
 ## Not read
 
 - Finder: <the scope files and other areas it did not read, or "None">.
