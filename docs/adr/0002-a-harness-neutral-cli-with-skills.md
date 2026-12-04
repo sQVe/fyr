@@ -138,7 +138,7 @@ written in passing during most tasks, so a skill would not load in time.
   harnesses is easier to trust.
 - **Precedence:** a stomme project also carries its guides in its own `AGENTS.md`, so the owner's
   sessions there load the text twice, possibly from two stomme releases. Each global file says that
-  a repository's own rules, including its stomme block, win over these defaults.
+  a repository's own rules win over these defaults.
 
 ### Skills
 

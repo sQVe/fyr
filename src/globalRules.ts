@@ -25,12 +25,9 @@ export const renderGlobalRule = (text: string, sourcePath: string, version: stri
     return `](${releaseUrl}/${posix.join(sourceFolder, target)})`;
   });
 
-  const header = `<!-- Generated from stomme v${version} by \`pnpm run rules:sync\`. Do not edit. -->`;
+  const precedence = "These are global defaults. A repository's own rules win over them.";
 
-  const precedence =
-    "These are global defaults. A repository's own rules, including its stomme block, win over them.";
-
-  return `${header}\n\n${precedence}\n\n${body}`;
+  return `${precedence}\n\n${body}`;
 };
 
 export const stommeFolder = fileURLToPath(new URL('../docs/stomme/', import.meta.url));

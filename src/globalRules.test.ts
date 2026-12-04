@@ -41,9 +41,9 @@ describe('renderGlobalRule', () => {
   test('states the stomme version and that repository rules win', () => {
     const rule = renderGlobalRule('# Coding guide\n\nBody.\n', 'shared/coding.md', '0.2.14');
 
-    expect(rule).toMatch(/^<!-- Generated from stomme v0\.2\.14 /);
-    expect(rule).toContain("A repository's own rules, including its stomme block, win");
-    expect(rule).toMatch(/\n\n# Coding guide\n\nBody\.\n$/);
+    expect(rule).toBe(
+      "These are global defaults. A repository's own rules win over them.\n\n# Coding guide\n\nBody.\n",
+    );
   });
 });
 
