@@ -1,7 +1,7 @@
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
 
-export interface CliOutput {
+interface CliOutput {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
 }
