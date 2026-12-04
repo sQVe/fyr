@@ -35,9 +35,10 @@ A harness can route a whole skill or brief to a model, but not a paragraph insid
 
 - Give a skill one job that one model size can do reliably. Split a cheap mechanical job from a
   judgment-heavy one.
-- When a step hands work to a helper agent, link a brief whose header names its size, and a role
-  when the role needs its own model, such as `size: L, role: review-finder`. Never name a model or
-  an effort. The model rules in `rules/models.md` choose them, and a new role needs a row there.
+- When a step hands work to a helper agent, link a brief in the skill's `briefs/` folder. The skill
+  check reads brief headers only there. The header names the brief's size, and a role when the role
+  needs its own model, such as `size: L, role: review-finder`. Never name a model or an effort. The
+  model rules in `rules/models.md` choose them, and a new role needs a row there.
 - A brief for size `S` asks for a closed answer, such as `keep` or `delete` for each item.
 
 ## Keep scripts out
