@@ -39,7 +39,8 @@ Author: <you, or the name of whoever wrote the change>
 
 ## Triage
 
-- <Finding number>: <the `triage` verdict, its evidence, and the commit of a fix>.
+- <The entry's ledger number, or its section and number, such as "Unsure 2">: <the `triage`
+  verdict, its evidence, and the commit of a fix>.
 
 ## Rounds
 
