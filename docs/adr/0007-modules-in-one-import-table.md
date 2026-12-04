@@ -29,6 +29,7 @@ Keep the table below in sync with that file.
 | `check/git`      | `src/core/check/git.ts`       | none         | none        |
 | `check/snapshot` | `src/core/check/snapshot.ts`  | none         | `check/git` |
 | `install`        | `src/core/install/install.ts` | none         | none        |
+| `main`           | `src/main.ts`                 | none         | none        |
 
 `src/core/check/` groups the snapshot, copy, and Git modules. Add `check.ts` when the check command
 needs a coordinator. Move a helper out of its capability when a second capability needs it.
