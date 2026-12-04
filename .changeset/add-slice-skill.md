@@ -2,5 +2,5 @@
 'fyr': minor
 ---
 
-Add the `slice` skill to turn an agreed design into ordered, PR-sized tickets. Preview dependencies
-before filing through `tickets`.
+Add the `slice` skill to plan useful delivery outcomes from an agreed design. Preview rollout
+conditions and dependencies before filing through `tickets`.
