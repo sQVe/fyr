@@ -10,7 +10,9 @@ and code comment. Follow explicit user instructions and repository requirements 
 - Use simple terms without losing precision. Prefer "use" over "utilize" and "start" over
   "initiate." Keep exact technical names, file paths, and commands, and explain unfamiliar terms
   briefly when first used.
-- Lead with the answer, or with the first action for instructions. Put supporting evidence after it.
+- Start a reply with what the reader must do, or say that they need to do nothing. Then give the
+  answer, or the first action for instructions. Put evidence last, and keep only what the reader
+  needs to trust the answer.
 - Use active voice and name the actor. Use passive voice only when the actor is unknown or does not
   matter.
 - State concrete facts and actions. Cut vague praise, flattery, sales language, abstract metaphors,
