@@ -8,7 +8,7 @@ Leave out a section with nothing in it, except "Not read".
 Status: <complete, or incomplete with the reason>\
 Author: <you, or the name of whoever wrote the change>
 
-<One sentence: what the change is for.>
+<One sentence: what the change is for. Then each acceptance item, word for word.>
 
 ## Helpers
 
@@ -36,6 +36,10 @@ Author: <you, or the name of whoever wrote the change>
 ## Refuted
 
 - <Candidate in one sentence>: <the checker's reason, with the line that shows it>.
+
+## Triage
+
+- <Finding number>: <the `triage` verdict, its evidence, and the commit of a fix>.
 
 ## Rounds
 

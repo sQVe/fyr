@@ -61,3 +61,5 @@ that and stop.
 6. Report each finding with its verdict and evidence, and the commit for each Fixed one. End the
    report with each Blocked finding as a choice: the options and your recommendation. When a skill
    started triage, hand this report back to that skill instead, which puts the choices to the owner.
+   When the findings came from a `review` report, also add each verdict, with its evidence and its
+   commit, to that report's Triage section, so the next round reads them.
