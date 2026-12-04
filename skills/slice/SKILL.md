@@ -32,12 +32,12 @@ Use this skill when the owner wants a plan for delivering an agreed
    redraw the slices so each PR can merge in order. If that would change the design, ask the owner
    to settle the change first.
 
-4. Show the [ordered plan](templates/plan.md). For a plan-only request, stop there. For filing,
-   follow [tickets](../tickets/SKILL.md) to settle routing, check for duplicates and show the exact
-   write preview with the plan. Use an existing ticket ID when the owner chooses to reuse it, and
-   update the preview to show that choice.
+4. Prepare the [ordered plan](templates/plan.md). Stop at the plan preview unless the owner asks to
+   file it. For filing, follow [tickets](../tickets/SKILL.md) to settle routing and check for
+   duplicates. When the owner chooses to reuse a ticket, substitute its ID in the plan and check the
+   affected relations again before previewing the revised writes.
 
-5. In the write preview, show the ticket creates in plan order, then the `blocks` relations in the
-   direction from prerequisite to dependent. Refer to a new ticket by its preview label until the
-   create returns its ID. Let `tickets` handle approval, writes and recovery. Report the resulting
-   IDs and URLs in plan order with their dependencies.
+5. Show the plan with the write preview. List creates in plan order, then the `blocks` relations
+   from prerequisite to dependent. Refer to a new ticket by its preview label until the create
+   returns its ID. Follow `tickets` for approval, writes and recovery. Report the resulting IDs and
+   URLs in plan order with their dependencies.
