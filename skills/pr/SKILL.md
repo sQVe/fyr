@@ -40,7 +40,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 3. Make sure a review covers every commit from the merge base to the head. When no `review` skill is
    installed, count the whole range as not reviewed in step 5.
    - Look in `fyr/reviews/` under `git rev-parse --git-common-dir` for a `review` report named
-     `<merge base>..<commit>.md`, with full commit IDs, no `-dirty` and the status complete.
+     `<merge base>..<commit>.md`, or with a number before `.md`, with full commit IDs, no `-dirty`
+     and the status complete.
    - It covers the range when that commit is the head. It also covers the range when that commit is
      an ancestor of the head and every later commit changes only formatter output or code comments
      that are not tool directives. Any other later commit needs a round. That includes a commit that
@@ -54,7 +55,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - The loop also ends when `review` stops without a complete report for the head, or `triage`
      stops without verdicts, such as on someone else's commits. Report the reason. Step 5 then
      counts what is left as not reviewed or not triaged. When the budget ends, the findings still
-     open stay Blocked, which keeps the PR a draft in step 5.
+     open stay Blocked, which keeps the PR a draft in step 5. When the owner grants a round, run
+     `triage` again on the findings held for the budget.
 
 4. Pick and run the checks on the committed head, by the check rules.
    - First settle the status the PR will get: the status the owner picked in step 7, else the PR's
