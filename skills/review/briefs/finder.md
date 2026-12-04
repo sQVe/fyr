@@ -1,6 +1,6 @@
 # Finder brief
 
-`size: L, effort: high`
+`size: L, role: review-finder`
 
 You work for the agent that started you, and it sees only your final message. Never push, publish,
 comment on a PR or write to a tracker. When you are blocked, stop and report what blocks you and

@@ -9,6 +9,13 @@ Status: <complete, or incomplete with the reason>
 
 <One sentence: what the change is for.>
 
+## Helpers
+
+- Finder: <the model that ran>, on <the requested place>, <the requested effort>. <Any fallback,
+  switch or lost independence, and why.>
+- Checker: <the model that ran>, on <the requested place>, <the requested effort>. <Any fallback,
+  switch or lost independence, and why.>
+
 ## Findings
 
 1. **<The defect in one sentence.>** `<file:line>`

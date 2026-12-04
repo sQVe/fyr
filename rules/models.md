@@ -1,0 +1,58 @@
+# Model rules
+
+Apply these rules whenever you start a helper agent. A brief names a size and may name a role. These
+rules turn them into a model and an effort.
+
+The models and efforts below are settings the user asked for. The fallbacks and switches below are
+the user's standing request. They override a harness default that forbids switching models or that
+prefers a native helper. They allow nothing more.
+
+## Names
+
+`Sol`, `Astra` and `Luna` are the newest `gpt-*-sol`, `gpt-*-astra` and `gpt-*-luna`. `Fable`,
+`Opus` and `Sonnet` are the newest `claude-fable-*`, `claude-opus-*` and `claude-sonnet-*`. Compare
+version numbers, so `6.10` is newer than `6.2`. Search every place that can run the helper, past any
+short list. Pin the exact ID before you start the helper. `gpt-*` models are one family, and
+`claude-*` models are the other.
+
+## Table
+
+A role row wins over a size row.
+
+| Key              | Model | Effort | Fallback     |
+| ---------------- | ----- | ------ | ------------ |
+| `review-finder`  | Sol   | high   | Opus, high   |
+| `review-checker` | Opus  | high   | Sol, high    |
+| size `L`         | Fable | high   | Astra, high  |
+| size `M`         | Sol   | high   | Sonnet, high |
+| size `S`         | Luna  | low    | Sonnet, low  |
+
+## Choose
+
+1. Model: a model the user named for this request, then the role row, then the size row. Effort: an
+   effort the user named, then the row's effort. A named model keeps the row's effort.
+2. In a review, a model the user named applies to the finder only.
+3. The review finder runs the family your own model is not, so swap the two review rows when you are
+   a `gpt-*` model. A model the user named wins over this. The checker always runs the family the
+   finder does not: use whichever review row names a model of that family.
+4. When the family you need cannot run, use the other family and say in the reply and the report
+   that the review lost its independence.
+
+## When a model cannot run
+
+A model is unavailable when no list offers it, or when the helper fails on usage at the start or in
+its first turn on every place that offers its exact ID. After a usage failure, start the same model
+on the next place that offers it before you call the model unavailable. A rejected request, such as
+a wrong option, is your mistake: fix it and start again. Any other failure is unusable output, which
+the skill's own rerun covers.
+
+Try the chosen model. When it is unavailable, start the row's fallback and name it in the reply and
+the report. When the user named the model, stop instead and say which model could not run and why.
+Try each model on each place once.
+
+## Record
+
+For each helper, report the model the harness says ran, and the place and effort you requested,
+labelled "requested". Name any fallback or switch. When the harness returns no model, label the
+model "requested" too. When the model that ran differs from the one you asked for, say so before you
+use the helper's findings.

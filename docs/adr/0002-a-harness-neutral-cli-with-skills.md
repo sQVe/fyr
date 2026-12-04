@@ -33,16 +33,28 @@ Code holds only what text cannot guarantee:
 - resumable Linear slice writes.
 
 Everything else is a skill, a rule, or a short brief per role. The brief names the role's model size
-and effort, tools, skills and required evidence. The lead puts the brief's full text in the helper's
-prompt, so each brief carries the worker rules its role needs.
+and, where it needs one, a role key, plus its tools, skills and required evidence. The lead puts the
+brief's full text in the helper's prompt, so each brief carries the worker rules its role needs.
 
 ### Model sizes
 
-A brief names a size, `S`, `M` or `L`, never a model. The orchestrator's routing rule maps each size
-to models, so a model change touches one file. A harness routes a whole skill or brief to a model,
-not a paragraph inside one, so a skill does one job that one size can do reliably. A cheap job and a
-judgment-heavy job go in separate skills or briefs. A brief for size `S` asks for a closed answer,
-such as `keep` or `delete` for each item.
+A brief names a size, `S`, `M` or `L`, and may name a role, such as `review-finder`. It never names
+a model or an effort. The global rule `rules/models.md` maps each role and size to a model, an
+effort and a fallback, so a model change touches one file. A role row wins over a size row, and the
+full check fails when a brief names a role that file does not list. A harness routes a whole skill
+or brief to a model, not a paragraph inside one, so a skill does one job that one size can do
+reliably. A cheap job and a judgment-heavy job go in separate skills or briefs. A brief for size `S`
+asks for a closed answer, such as `keep` or `delete` for each item.
+
+- **Names:** the user's short names, such as Sol or Opus, mean the newest model of that name. The
+  agent pins the exact ID before it starts the helper, so it never guesses.
+- **Fallback:** when a model cannot run, the agent starts the row's fallback and names it. When the
+  user named the model, the agent stops instead. A switch is never silent.
+- **Independence:** a review's finder runs the model family the lead does not, and its checker the
+  other family, so the checker is not anchored on the finder's model.
+- **Orchestrator:** the T3 Code text is its own rule, `rules/t3.md`, which applies only when T3's
+  tools exist. It starts every helper through T3 with an exact model and effort, because a native
+  helper or an empty model leaves the choice to the harness.
 
 The CLI is how agents reach that code, because every harness, helper agent, hook and CI job can run
 a command without setup in each harness, and a skill can name a command exactly. The same holds for
@@ -163,6 +175,13 @@ protection as Claude Code and Codex.
 Render one installable tree per harness and fail CI while a copy is stale, as pstack does. Deferred
 because fyr's skill bodies are the same in every harness. Generation is worth its cost once a real
 difference between harnesses appears.
+
+### Model routing in T3 Code or a fyr command
+
+Add role defaults to T3 Code's project settings, or a `fyr route <role>` command that prints the
+target. Rejected because T3 settings reach no harness outside T3, a fork change needs maintenance,
+and the table is text that agents can apply without code. A per-project config was rejected too: the
+user's Codex instances differ only in usage, not in which projects they serve.
 
 ### Trim Tau in place
 

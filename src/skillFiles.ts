@@ -1,11 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 export interface SkillDocument {
   skillName: string;
   path: string;
   text: string;
-  isSkillFile: boolean;
+  kind: 'skill' | 'brief' | 'other';
 }
 
 export const maximumSkillLines = 150;
@@ -117,14 +117,62 @@ const findBrokenLinkProblems = (document: SkillDocument): string[] => {
     .map((target) => `links to ${target}, which does not exist`);
 };
 
-export const findSkillDocumentProblems = (document: SkillDocument): string[] => {
+const findTableSection = (modelsRuleText: string): string => {
+  const afterHeading = modelsRuleText.split(/^## Table$/m)[1] ?? '';
+
+  return afterHeading.split(/^## /m)[0] ?? '';
+};
+
+export const readRoleNames = (modelsRuleText: string): ReadonlySet<string> => {
+  const rows = [...findTableSection(modelsRuleText).matchAll(/^\| `([a-z-]+)`\s*\|/gm)];
+
+  if (rows.length === 0) {
+    throw new Error(
+      'rules/models.md needs a `## Table` section whose first column holds each role name in a code span',
+    );
+  }
+
+  return new Set(rows.flatMap((row) => row.slice(1)));
+};
+
+const briefHeader = /^`size: [SML](?:, role: ([a-z-]+))?`$/;
+
+const isBodyLine = (line: string): boolean => line.trim() !== '' && !line.startsWith('#');
+
+const findBriefHeaderProblems = (roleNames: ReadonlySet<string>, text: string): string[] => {
+  const firstBodyLine = text.split(/\r?\n/).find((line) => isBodyLine(line)) ?? '';
+  const header = briefHeader.exec(firstBodyLine);
+
+  if (header === null) {
+    return [
+      'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>`',
+    ];
+  }
+
+  const role = header[1];
+
+  if (role !== undefined && !roleNames.has(role)) {
+    return [`names the role "${role}", which rules/models.md does not list`];
+  }
+
+  return [];
+};
+
+export const findSkillDocumentProblems = (
+  roleNames: ReadonlySet<string>,
+  document: SkillDocument,
+): string[] => {
   const problems = [
     ...findToolNameProblems(document.text),
     ...findFyrCommandProblems(document.text),
     ...findBrokenLinkProblems(document),
   ];
 
-  if (!document.isSkillFile) {
+  if (document.kind === 'brief') {
+    problems.push(...findBriefHeaderProblems(roleNames, document.text));
+  }
+
+  if (document.kind !== 'skill') {
     return problems;
   }
 
@@ -143,6 +191,20 @@ const listMarkdownFiles = (directory: string): string[] => {
     .map((entry) => join(entry.parentPath, entry.name));
 };
 
+const findDocumentKind = (
+  skillsDirectory: string,
+  skillName: string,
+  path: string,
+): SkillDocument['kind'] => {
+  if (path === join(skillsDirectory, skillName, 'SKILL.md')) {
+    return 'skill';
+  }
+
+  const [topFolder] = relative(join(skillsDirectory, skillName), path).split(sep);
+
+  return topFolder === 'briefs' ? 'brief' : 'other';
+};
+
 export const readSkillDocuments = (skillsDirectory: string): SkillDocument[] => {
   const skillNames = readdirSync(skillsDirectory, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -153,7 +215,7 @@ export const readSkillDocuments = (skillsDirectory: string): SkillDocument[] => 
       skillName,
       path,
       text: readFileSync(path, 'utf8'),
-      isSkillFile: path === join(skillsDirectory, skillName, 'SKILL.md'),
+      kind: findDocumentKind(skillsDirectory, skillName, path),
     })),
   );
 };
