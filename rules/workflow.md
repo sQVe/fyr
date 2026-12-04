@@ -12,6 +12,8 @@ When no row matches, work without a skill.
 | Request                                                                     | Skill         |
 | --------------------------------------------------------------------------- | ------------- |
 | Review comments or failing checks on an open pull request                   | `pr-feedback` |
+| Plan delivery outcomes and ticket dependencies from an agreed design        | `slice`       |
+| Resume a previewed slice plan, including "Add to Linear"                    | `slice`       |
 | File or update a ticket, including "file a bug"                             | `tickets`     |
 | Act on review findings about your own change                                | `triage`      |
 | An unclear request, a design question, "how should we build X"              | `brainstorm`  |
@@ -22,7 +24,7 @@ When no row matches, work without a skill.
 
 A change runs in this order: `brainstorm` when the design is unclear, then `tdd` or `fix-bug`, then
 `pr`, which runs `review` and `triage` when no review covers the branch. A task may start at any
-step its request names.
+step its request names. When the owner asks for a ticket plan, use `slice` after design agreement.
 
 ## Hand over to a helper agent
 
