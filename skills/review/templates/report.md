@@ -6,6 +6,7 @@ Leave out a section with nothing in it, except "Not read".
 # Review of <base>..<head>
 
 Status: <complete, or incomplete with the reason>\
+Branch: <the branch the range is on>\
 Author: <you, or the name of whoever wrote the change>
 
 <One sentence: what the change is for. Then each acceptance item, word for word.>
