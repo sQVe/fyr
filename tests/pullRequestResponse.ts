@@ -8,12 +8,23 @@ export const connection = (nodes: unknown[], hasNextPage = false): JsonRecord =>
   nodes,
 });
 
+const actionsAppId = 15_368;
+
 export const checkRun = (
   name: string,
   status: string,
   conclusion: string | null,
-  isRequired = false,
-): JsonRecord => ({ __typename: 'CheckRun', name, status, conclusion, isRequired });
+  changes: JsonRecord = {},
+): JsonRecord => ({
+  __typename: 'CheckRun',
+  name,
+  status,
+  conclusion,
+  isRequired: false,
+  startedAt: '2026-12-04T10:00:00Z',
+  checkSuite: { app: { databaseId: actionsAppId } },
+  ...changes,
+});
 
 export const statusContext = (context: string, state: string, isRequired = false): JsonRecord => ({
   __typename: 'StatusContext',
@@ -63,8 +74,8 @@ const readyPullRequest = {
   latestOpinionatedReviews: connection([]),
   statusCheckRollup: {
     contexts: connection([
-      checkRun('Check', 'COMPLETED', 'SUCCESS', true),
-      checkRun('review / OCR review', 'COMPLETED', 'SUCCESS', true),
+      checkRun('Check', 'COMPLETED', 'SUCCESS', { isRequired: true }),
+      checkRun('review / OCR review', 'COMPLETED', 'SUCCESS', { isRequired: true }),
       checkRun('Dependency review', 'COMPLETED', 'FAILURE'),
     ]),
   },

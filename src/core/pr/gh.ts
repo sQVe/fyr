@@ -30,9 +30,19 @@ export interface PullRequestFacts {
 
 type JsonRecord = Record<string, unknown>;
 
-interface ReportedCheck extends Check {
+interface ReportedRun extends Check {
+  kind: 'run';
+  isRequired: boolean;
+  appId: number | undefined;
+  startedAt: string | undefined;
+}
+
+interface ReportedStatus extends Check {
+  kind: 'status';
   isRequired: boolean;
 }
+
+type ReportedCheck = ReportedRun | ReportedStatus;
 
 const maxOutputBytes = 1_073_741_824;
 
@@ -108,7 +118,9 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
               name
               status
               conclusion
+              startedAt
               isRequired(pullRequestNumber: $number)
+              checkSuite { app { databaseId } }
             }
             ... on StatusContext {
               context
@@ -169,6 +181,34 @@ const readBoolean = (owner: JsonRecord, key: string): boolean => {
 
   if (typeof value !== 'boolean') {
     throw unexpected(key, 'a boolean');
+  }
+
+  return value;
+};
+
+const readOptionalString = (owner: JsonRecord, key: string): string | undefined => {
+  const value = owner[key];
+
+  if (value === null) {
+    return undefined;
+  }
+
+  if (typeof value !== 'string') {
+    throw unexpected(key, 'a string or null');
+  }
+
+  return value;
+};
+
+const readOptionalNumber = (owner: JsonRecord, key: string): number | undefined => {
+  const value = owner[key];
+
+  if (value === null) {
+    return undefined;
+  }
+
+  if (typeof value !== 'number') {
+    throw unexpected(key, 'a number or null');
   }
 
   return value;
@@ -247,19 +287,31 @@ const readCommitStatusState = (node: JsonRecord): CheckState => {
   return state;
 };
 
+const readRun = (node: JsonRecord): ReportedRun => {
+  const checkSuite = readRecord(node, 'checkSuite');
+  const app = readOptionalRecord(checkSuite, 'app');
+  const appId = app === undefined ? undefined : readOptionalNumber(app, 'databaseId');
+
+  return {
+    kind: 'run',
+    name: readString(node, 'name'),
+    state: readCheckRunState(node),
+    isRequired: readBoolean(node, 'isRequired'),
+    appId,
+    startedAt: readOptionalString(node, 'startedAt'),
+  };
+};
+
 const readCheck = (node: JsonRecord): ReportedCheck => {
   const kind = readString(node, '__typename');
 
   if (kind === 'CheckRun') {
-    return {
-      name: readString(node, 'name'),
-      state: readCheckRunState(node),
-      isRequired: readBoolean(node, 'isRequired'),
-    };
+    return readRun(node);
   }
 
   if (kind === 'StatusContext') {
     return {
+      kind: 'status',
       name: readString(node, 'context'),
       state: readCommitStatusState(node),
       isRequired: readBoolean(node, 'isRequired'),
@@ -269,6 +321,38 @@ const readCheck = (node: JsonRecord): ReportedCheck => {
   throw new Error(`gh returned an unknown kind of check: '${kind}'`);
 };
 
+// A run that has not started was queued after every run that has, so it is the latest one.
+const startedLater = (run: ReportedRun, other: ReportedRun): boolean => {
+  if (run.startedAt === undefined) {
+    return true;
+  }
+
+  return other.startedAt !== undefined && run.startedAt > other.startedAt;
+};
+
+// A rerun leaves the earlier run of the check on the head, so only the latest run per name and app
+// says how the check stands.
+const keepLatestRuns = (checks: ReportedCheck[]): ReportedCheck[] => {
+  const latestRuns = new Map<string, ReportedRun>();
+  const statuses: ReportedStatus[] = [];
+
+  for (const check of checks) {
+    if (check.kind === 'status') {
+      statuses.push(check);
+    } else {
+      const key = JSON.stringify([check.name, check.appId]);
+      const latest = latestRuns.get(key);
+      const isLatest = latest === undefined || startedLater(check, latest);
+
+      if (isLatest) {
+        latestRuns.set(key, check);
+      }
+    }
+  }
+
+  return [...latestRuns.values(), ...statuses];
+};
+
 const readChecks = (pullRequest: JsonRecord): ReportedCheck[] => {
   const rollup = readOptionalRecord(pullRequest, 'statusCheckRollup');
 
@@ -276,7 +360,9 @@ const readChecks = (pullRequest: JsonRecord): ReportedCheck[] => {
     return [];
   }
 
-  return readNodes(rollup, 'contexts').map(readCheck);
+  const checks = readNodes(rollup, 'contexts').map(readCheck);
+
+  return keepLatestRuns(checks);
 };
 
 const readRulesetCheckNames = (rule: JsonRecord): string[] => {

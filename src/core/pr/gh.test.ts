@@ -107,6 +107,79 @@ describe('readPullRequest', () => {
     expect(facts.checks).toEqual([{ name: 'ci/build', state: row.state }]);
   });
 
+  test.each([
+    { name: 'the later run is listed last', order: [0, 1] },
+    { name: 'the later run is listed first', order: [1, 0] },
+  ])('keeps only the latest run of a check from one app when $name', ({ order }) => {
+    const runs = [
+      checkRun('Check', 'COMPLETED', 'FAILURE', { startedAt: '2026-12-04T10:25:08Z' }),
+      checkRun('Check', 'COMPLETED', 'SUCCESS', { startedAt: '2026-12-04T10:35:20Z' }),
+    ];
+
+    const facts = read({
+      statusCheckRollup: { contexts: connection(order.map((index) => runs[index])) },
+    });
+
+    expect(facts.checks).toEqual([{ name: 'Check', state: 'passed' }]);
+  });
+
+  test.each([
+    { name: 'it is listed last', order: [0, 1] },
+    { name: 'it is listed first', order: [1, 0] },
+  ])('counts a run that has not started as the latest when $name', ({ order }) => {
+    const runs = [
+      checkRun('Check', 'COMPLETED', 'SUCCESS', { startedAt: '2026-12-04T10:25:08Z' }),
+      checkRun('Check', 'QUEUED', null, { startedAt: null }),
+    ];
+
+    const facts = read({
+      statusCheckRollup: { contexts: connection(order.map((index) => runs[index])) },
+    });
+
+    expect(facts.checks).toEqual([{ name: 'Check', state: 'pending' }]);
+  });
+
+  test('keeps the first listed run when two runs of a check started at the same time', () => {
+    const facts = read({
+      statusCheckRollup: {
+        contexts: connection([
+          checkRun('Check', 'COMPLETED', 'FAILURE', { startedAt: '2026-12-04T10:25:08Z' }),
+          checkRun('Check', 'COMPLETED', 'SUCCESS', { startedAt: '2026-12-04T10:25:08Z' }),
+        ]),
+      },
+    });
+
+    expect(facts.checks).toEqual([{ name: 'Check', state: 'failed' }]);
+  });
+
+  test('keeps runs that share a name but come from different apps or have no app', () => {
+    const facts = read({
+      statusCheckRollup: {
+        contexts: connection([
+          checkRun('CodeQL', 'COMPLETED', 'FAILURE', { startedAt: '2026-12-04T10:25:08Z' }),
+          checkRun('CodeQL', 'COMPLETED', 'SUCCESS', {
+            startedAt: '2026-12-04T10:35:20Z',
+            checkSuite: { app: { databaseId: 57_789 } },
+          }),
+          checkRun('CodeQL', 'COMPLETED', 'NEUTRAL', {
+            startedAt: '2026-12-04T10:45:00Z',
+            checkSuite: { app: null },
+          }),
+          checkRun('Lint', 'COMPLETED', 'SKIPPED', { startedAt: '2026-12-04T10:50:00Z' }),
+          statusContext('CodeQL', 'PENDING'),
+        ]),
+      },
+    });
+
+    expect(facts.checks).toEqual([
+      { name: 'CodeQL', state: 'failed' },
+      { name: 'CodeQL', state: 'passed' },
+      { name: 'CodeQL', state: 'neutral' },
+      { name: 'Lint', state: 'skipped' },
+      { name: 'CodeQL', state: 'pending' },
+    ]);
+  });
+
   test('reads no checks when nothing reported on the head', () => {
     expect(read({ statusCheckRollup: null }).checks).toEqual([]);
   });
@@ -119,8 +192,8 @@ describe('readPullRequest', () => {
       },
       statusCheckRollup: {
         contexts: connection([
-          checkRun('Check', 'COMPLETED', 'SUCCESS', true),
-          checkRun('Scan', 'COMPLETED', 'SUCCESS', true),
+          checkRun('Check', 'COMPLETED', 'SUCCESS', { isRequired: true }),
+          checkRun('Scan', 'COMPLETED', 'SUCCESS', { isRequired: true }),
           statusContext('ci/build', 'SUCCESS', true),
           statusContext('ci/docs', 'SUCCESS'),
         ]),
@@ -390,10 +463,50 @@ describe('readPullRequest', () => {
       message: "gh returned an unknown kind of check: 'Deployment'",
     },
     {
+      name: 'a check run whose start time is not a string',
+      changes: {
+        statusCheckRollup: {
+          contexts: connection([checkRun('Check', 'QUEUED', null, { startedAt: 1 })]),
+        },
+      },
+      message: "gh returned an unexpected response: 'startedAt' is not a string or null",
+    },
+    {
+      name: 'a check run without its check suite',
+      changes: {
+        statusCheckRollup: {
+          contexts: connection([checkRun('Check', 'QUEUED', null, { checkSuite: null })]),
+        },
+      },
+      message: "gh returned an unexpected response: 'checkSuite' is not an object",
+    },
+    {
+      name: 'a check run whose app is not an object',
+      changes: {
+        statusCheckRollup: {
+          contexts: connection([
+            checkRun('Check', 'QUEUED', null, { checkSuite: { app: 15_368 } }),
+          ]),
+        },
+      },
+      message: "gh returned an unexpected response: 'app' is not an object or null",
+    },
+    {
+      name: 'a check run whose app has no number',
+      changes: {
+        statusCheckRollup: {
+          contexts: connection([
+            checkRun('Check', 'QUEUED', null, { checkSuite: { app: { databaseId: '15368' } } }),
+          ]),
+        },
+      },
+      message: "gh returned an unexpected response: 'databaseId' is not a number or null",
+    },
+    {
       name: 'a check without its required flag',
       changes: {
         statusCheckRollup: {
-          contexts: connection([{ __typename: 'CheckRun', name: 'Check', status: 'QUEUED' }]),
+          contexts: connection([checkRun('Check', 'QUEUED', null, { isRequired: undefined })]),
         },
       },
       message: "gh returned an unexpected response: 'isRequired' is not a boolean",
