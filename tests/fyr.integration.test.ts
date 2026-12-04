@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -48,7 +48,7 @@ describe('the fyr command', () => {
   });
 
   test('installs from the package that holds the entry point into the HOME folder', () => {
-    const packageRoot = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
+    const packageRoot = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
     const home = makeTemporaryFolder('fyr-cli-home-');
     mkdirSync(join(home, '.claude'));
 
@@ -74,6 +74,8 @@ describe('the fyr command', () => {
       encoding: 'utf8',
       env: { ...process.env, HOME: home, CODEX_HOME: codexHome, NODE_NO_WARNINGS: '1' },
     });
+
+    expect(result.status).toBe(0);
 
     expect(result.stdout).toContain('add block to ~/profiles/codex/AGENTS.md');
   });
