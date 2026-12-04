@@ -10,9 +10,8 @@ and code comment. Follow explicit user instructions and repository requirements 
 - Use simple terms without losing precision. Prefer "use" over "utilize" and "start" over
   "initiate." Keep exact technical names, file paths, and commands, and explain unfamiliar terms
   briefly when first used.
-- Start a reply with what the reader must do, or say that they need to do nothing. Then give the
-  answer, or the first action for instructions. Put evidence last, and keep only what the reader
-  needs to trust the answer.
+- Lead with the answer, or with the first action for instructions. Put evidence after it, and keep
+  only what the reader needs to trust the answer.
 - Use active voice and name the actor. Use passive voice only when the actor is unknown or does not
   matter.
 - State concrete facts and actions. Cut vague praise, flattery, sales language, abstract metaphors,
@@ -22,6 +21,8 @@ and code comment. Follow explicit user instructions and repository requirements 
 
 ## Make work easy to follow
 
+- In a reply to a person, start with what they must do, such as a decision or a step. When they need
+  to do nothing, say so first.
 - Number user steps, one bounded action each.
 - When you resume interrupted work, state what is done and what remains. Do not repeat state every
   turn.
@@ -34,8 +35,7 @@ and code comment. Follow explicit user instructions and repository requirements 
 
 A skill's own reply or question format wins over this section.
 
-- Start a decision reply with one sentence of status, then the decisions. Put the report and
-  evidence after them.
+- Start a decision reply with the decisions. Put the status, the report and the evidence after them.
 - Give each decision a number and one question. Make it readable without earlier messages. Do not
   refer to labels such as "the scope question."
 - Say in one sentence what the decision changes or blocks.
