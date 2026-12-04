@@ -134,11 +134,11 @@ written in passing during most tasks, so a skill would not load in time.
   already records and checks. Relative links point at the pinned stomme release on GitHub, so they
   resolve in any repository. The full check fails when a committed file differs from a fresh render.
 - **Scope:** the TypeScript guide loads in every session and every harness, without Claude Code's
-  path scoping. It is small, its first line limits it to TypeScript files, and one behavior across
-  harnesses is easier to trust.
+  path scoping. It is small, its opening sentence limits it to TypeScript files, and one behavior
+  across harnesses is easier to trust.
 - **Precedence:** a stomme project also carries its guides in its own `AGENTS.md`, so the owner's
   sessions there load the text twice, possibly from two stomme releases. Each global file says that
-  a repository's own rules, including its stomme block, win over these defaults.
+  a repository's own rules win over these defaults.
 
 ### Skills
 

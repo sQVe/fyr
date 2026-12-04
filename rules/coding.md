@@ -1,6 +1,4 @@
-<!-- Generated from stomme v0.2.14 by `pnpm run rules:sync`. Do not edit. -->
-
-These are global defaults. A repository's own rules, including its stomme block, win over them.
+These are global defaults. A repository's own rules win over them.
 
 # Coding guide
 
