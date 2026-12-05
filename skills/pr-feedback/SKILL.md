@@ -64,8 +64,8 @@ someone else's PR, and it does not wait for checks to finish.
    - When a Blocked finding waits on a decision, end the turn with the options and your
      recommendation. Continue from this step once the owner answers.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
-   - Run the repository's full check on the head you will push, even when nothing changed after a
-     rebase.
+   - Run the checks that step 4 of the [pr skill](../pr/SKILL.md) picks on the head you will push,
+     even when nothing changed after a rebase.
 
 6. Preview the writes and ask for approval. Show:
    - each finding with its verdict and what you did, with a link to the thread;

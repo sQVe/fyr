@@ -27,7 +27,6 @@ the workflow. Each harness gets a thin package that installs them.
 
 Code holds only what text cannot guarantee:
 
-- the full check, with its records and reuse;
 - review capture, freshness and coverage;
 - PR read-back;
 - resumable Linear slice writes.
@@ -63,8 +62,7 @@ The CLI is how agents reach that code, because every harness, helper agent, hook
 a command without setup in each harness, and a skill can name a command exactly. The same holds for
 outside services: skills use their CLIs, such as `linear` and `gh`, rather than MCP servers, so one
 sign-in on the machine serves every harness, and the previewed command is the exact write. A
-read-only `fyr mcp` may come later over the same functions, for status lookups only. A full check
-runs for minutes, which suits a shell call better than a tool call.
+read-only `fyr mcp` may come later over the same functions, for status lookups only.
 
 ### What fyr does not do
 

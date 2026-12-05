@@ -42,17 +42,15 @@ name, which its development guide or `AGENTS.md` gives.
 
 5. Repeat from step 1 for the next behavior.
 
-6. When the behaviors are done, run the affected tests. These are the test files of the modules you
-   changed. They also include the test files of every module that imports a changed module.
+6. When the behaviors are done, run the focused checks once, by the check rules. The affected tests
+   include the test files of every module that imports a changed module.
 
-7. If the repository has a mutation command, run it on the changed files. For each surviving mutant,
-   add the test that kills it, or simplify the code it points at. A new test counts as red when it
-   kills its mutant. If no caller could see the mutant's change, such as a log line nothing reads,
-   leave it and list it. After one round of fixes, run the affected tests and the mutation command
-   again.
+7. If the repository has a mutation command, run it once on the lines the branch changed, such as
+   `mutation changed <merge base>`, never on whole files. For each surviving mutant, add the test
+   that kills it, or simplify the code it points at. A new test counts as red when it kills its
+   mutant. If no caller could see the mutant's change, such as a log line nothing reads, leave it
+   and list it. After one round of fixes, run the affected tests and the mutation command once more.
 
-8. Run the repository's check command from `AGENTS.md`.
-
-9. Report each test you added, the failure you saw and the code it failed against: the stub, the
-   unfixed code or a mutant. Report the last result of the affected tests, the mutation command and
-   the full check, and list the mutants that still survive.
+8. Report each test you added, the failure you saw and the code it failed against: the stub, the
+   unfixed code or a mutant. Report the last result of the focused checks and the mutation command,
+   each check that could not run with its cause, and the mutants that still survive.
