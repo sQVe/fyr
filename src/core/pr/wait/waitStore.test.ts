@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -158,6 +158,57 @@ describe('takeLock', () => {
     expect(lock.outcome).toBe('taken');
     expect(readdirSync(folder)).toEqual([lockName]);
     expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+  });
+
+  test('takes over the lock of an ended process that another watcher removes first', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    writeFileSync(join(folder, lockName), String(findEndedProcess()));
+
+    otherWatcher.actions.beforeFirstChange = () => {
+      rmSync(join(folder, lockName));
+    };
+
+    const lock = takeLock(folder, pullRequestUrl);
+
+    expect(lock.outcome).toBe('taken');
+    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+  });
+
+  test('passes on a failure to read the lock, and changes nothing', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    mkdirSync(join(folder, lockName));
+
+    expect(() => takeLock(folder, pullRequestUrl)).toThrow(/^EISDIR: /u);
+    expect(readdirSync(folder)).toEqual([lockName]);
+  });
+
+  test('passes on a failure to make the lock, and leaves no file', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const failure = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+
+    otherWatcher.actions.beforeLink = () => {
+      throw failure;
+    };
+
+    expect(() => takeLock(folder, pullRequestUrl)).toThrow(failure);
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  test('releases without a failure a lock that goes away while it is released', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const lock = takeLock(folder, pullRequestUrl);
+
+    if (lock.outcome !== 'taken') {
+      throw new Error('the lock was not taken');
+    }
+
+    otherWatcher.actions.beforeFirstChange = () => {
+      rmSync(join(folder, lockName));
+    };
+
+    lock.release();
+
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   test('leaves a lock that another process holds when it is released', () => {
