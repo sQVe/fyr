@@ -196,11 +196,12 @@ Ready: ready | Ready: not ready: <reason>; <reason>
 
 ### PR wait
 
-`fyr pr wait [<pr>] [--until ready|green|any-change]` waits for one pull request to change. It
-prints one line per event, and it exits when its condition holds, when the pull request ends, or
-when the pull request needs action. A skill uses it to wait in any harness, because a harness may
-offer no way to watch a pull request. It finds the pull request as `fyr pr status` does and reads it
-with the same query, so both commands count checks and bot reviews by the same rules.
+`fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]` waits for one pull
+request to change. It prints one line per event, and it exits when its condition holds, when the
+pull request ends, when the pull request needs action, or when its timeout passes. A skill uses it
+to wait in any harness, because a harness may offer no way to watch a pull request. It finds the
+pull request as `fyr pr status` does and reads it with the same query, so both commands count checks
+and bot reviews by the same rules.
 
 - **Events:** an event is a difference between two reads of the pull request. The events are: the
   head moved, a counted check finished, all counted checks finished, a bot finished its review of
@@ -239,9 +240,15 @@ with the same query, so both commands count checks and bot reviews by the same r
   keeps waiting.
 - **Exit codes:** 0 when the condition holds or the pull request merged, 1 when the pull request
   needs action or closed without a merge, and 2 for bad input, a failed `gh` or `git` call, a saved
-  state it cannot read, or a lock that another watcher holds. After each read the command looks at
-  these in order: merged, closed, needs action, condition. So a new comment or a conflict exits 1
-  also when the condition holds, and a pull request that merged or closed has no problem left.
+  state it cannot read, or a lock that another watcher holds. It exits 3 when the timeout passed
+  first. After each read the command looks at these in order: merged, closed, needs action,
+  condition, timeout. So a new comment or a conflict exits 1 also when the condition holds, and a
+  pull request that merged or closed has no problem left.
+- **Timeout:** `--timeout <minutes>` takes a whole number of at least 1, and without it the command
+  waits for as long as it takes. The time starts when the command starts. The command reads the pull
+  request once more when the time is up, so it listens and sleeps no longer than the time that is
+  left. When that read gives no other exit, the command prints `Timed out` and exits 3. A caller
+  that cannot wait without an end uses it to get control back.
 - **Saved state:** the command keeps what each read found in `fyr/pr-wait/`, inside the folder that
   `git rev-parse --git-common-dir` prints, which all worktrees of a repository share. A file is
   named after the node ID of its pull request, which stays when the repository is renamed or moved.
@@ -308,11 +315,12 @@ Reply: <login>
 Base: moved, touches <n> files
 Merge state: <BEHIND|DIRTY>
 State: <merged|closed>
+Timed out
 ```
 
 One read prints its events in this order, with `Check` and `Bot review` lines sorted as text. Then
-it prints each problem that none of its events named. `Review` prints the state as GitHub names it,
-such as `CHANGES_REQUESTED`.
+it prints each problem that none of its events named, and `Timed out` comes last. `Review` prints
+the state as GitHub names it, such as `CHANGES_REQUESTED`.
 
 ### Coding defaults
 

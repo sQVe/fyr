@@ -23,7 +23,8 @@ const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
   '       fyr pr status [<pr>]',
-  '       fyr pr wait [<pr>] [--until ready|green|any-change]',
+  '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
+  '         exits 3 when the timeout passes first',
   '',
 ].join('\n');
 

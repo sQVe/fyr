@@ -15,13 +15,28 @@ type InstallMode = 'write' | 'dryRun' | 'check';
 
 type ParsedNumber = { number: number } | { problem: string };
 
-type WaitRequest = { number: string | undefined; condition: WaitCondition } | { problem: string };
+// What `fyr pr wait` was asked for. Without a number it waits for the pull request of the branch
+// that is checked out.
+interface WaitArguments {
+  number: number | undefined;
+  condition: WaitCondition;
+  timeoutMinutes: number | undefined;
+}
+
+type TakenOption =
+  | { isGiven: false; others: string[] }
+  | { isGiven: true; value: string | undefined; others: string[] };
+
+type ParsedCondition = { condition: WaitCondition } | { problem: string };
+
+type ParsedTimeout = { timeoutMinutes: number | undefined } | { problem: string };
 
 const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
   '       fyr pr status [<pr>]',
-  '       fyr pr wait [<pr>] [--until ready|green|any-change]',
+  '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
+  '         exits 3 when the timeout passes first',
   '',
 ].join('\n');
 
@@ -41,6 +56,7 @@ const waitExitCodes: Record<WaitOutcome, number> = {
   merged: 0,
   closed: 1,
   'needs-action': 1,
+  'timed-out': 3,
 };
 
 const describeError = (error: unknown): string =>
@@ -186,27 +202,88 @@ const runPrStatusCommand = (statusArguments: string[], output: CliOutput, runGh:
   return runPrStatus(parsed.number, output, runGh);
 };
 
-const parseWaitArguments = (waitArguments: string[]): WaitRequest => {
-  const untilIndex = waitArguments.indexOf('--until');
-  const hasUntil = untilIndex !== -1;
-  const conditionName = hasUntil ? waitArguments[untilIndex + 1] : 'ready';
-  const others = hasUntil ? waitArguments.toSpliced(untilIndex, 2) : waitArguments;
-  const [number, extraArgument] = others;
-  const unknownOption = others.find((argument) => argument.startsWith('-'));
+// Takes the first `name` and the argument after it out of `waitArguments`.
+const takeOption = (waitArguments: string[], name: string): TakenOption => {
+  const index = waitArguments.indexOf(name);
 
-  if (conditionName === undefined) {
+  if (index === -1) {
+    return { isGiven: false, others: waitArguments };
+  }
+
+  return {
+    isGiven: true,
+    value: waitArguments[index + 1],
+    others: waitArguments.toSpliced(index, 2),
+  };
+};
+
+const parseCondition = (until: TakenOption): ParsedCondition => {
+  if (!until.isGiven) {
+    return { condition: 'ready' };
+  }
+
+  if (until.value === undefined) {
     return { problem: '--until needs a condition: ready, green or any-change' };
   }
 
-  if (others.includes('--until')) {
+  if (until.others.includes('--until')) {
     return { problem: '--until was given twice' };
   }
 
-  const condition = waitConditions.get(conditionName);
+  const condition = waitConditions.get(until.value);
 
   if (condition === undefined) {
-    return { problem: `'${conditionName}' is not a condition; use ready, green or any-change` };
+    return { problem: `'${until.value}' is not a condition; use ready, green or any-change` };
   }
+
+  return { condition };
+};
+
+const wholeNumberPattern = /^-?\d+$/u;
+
+const parseTimeout = (timeout: TakenOption): ParsedTimeout => {
+  if (!timeout.isGiven) {
+    return { timeoutMinutes: undefined };
+  }
+
+  if (timeout.value === undefined) {
+    return { problem: '--timeout needs a number of minutes' };
+  }
+
+  if (timeout.others.includes('--timeout')) {
+    return { problem: '--timeout was given twice' };
+  }
+
+  if (!wholeNumberPattern.test(timeout.value)) {
+    return { problem: `'${timeout.value}' is not a whole number of minutes` };
+  }
+
+  const timeoutMinutes = Number(timeout.value);
+
+  if (timeoutMinutes < 1) {
+    return { problem: `'${timeout.value}' is below the smallest timeout, 1 minute` };
+  }
+
+  return { timeoutMinutes };
+};
+
+const parseWaitArguments = (waitArguments: string[]): WaitArguments | { problem: string } => {
+  const until = takeOption(waitArguments, '--until');
+  const parsedCondition = parseCondition(until);
+
+  if ('problem' in parsedCondition) {
+    return parsedCondition;
+  }
+
+  const timeout = takeOption(until.others, '--timeout');
+  const parsedTimeout = parseTimeout(timeout);
+
+  if ('problem' in parsedTimeout) {
+    return parsedTimeout;
+  }
+
+  const [number, extraArgument] = timeout.others;
+  const unknownOption = timeout.others.find((argument) => argument.startsWith('-'));
 
   if (unknownOption !== undefined) {
     return { problem: `unknown option '${unknownOption}' for pr wait` };
@@ -216,19 +293,21 @@ const parseWaitArguments = (waitArguments: string[]): WaitRequest => {
     return { problem: `unexpected argument '${extraArgument}' for pr wait` };
   }
 
-  return { number, condition };
+  const parsedNumber = number === undefined ? { number } : parsePullRequestNumber(number);
+
+  if ('problem' in parsedNumber) {
+    return parsedNumber;
+  }
+
+  return { ...parsedNumber, ...parsedCondition, ...parsedTimeout };
 };
 
-const runPrWait = (
-  givenNumber: number | undefined,
-  condition: WaitCondition,
-  output: CliOutput,
-  effects: WaitEffects,
-): number => {
+const runPrWait = (wanted: WaitArguments, output: CliOutput, effects: WaitEffects): number => {
   try {
-    const number = givenNumber ?? findBranchPullRequest(effects.runGh);
+    const number = wanted.number ?? findBranchPullRequest(effects.runGh);
+    const request = { ...wanted, number };
 
-    const outcome = waitForPullRequest(number, condition, effects, {
+    const outcome = waitForPullRequest(request, effects, {
       line: (line) => {
         output.stdout(`${line}\n`);
       },
@@ -250,23 +329,11 @@ const runPrWaitCommand = (
   output: CliOutput,
   effects: WaitEffects,
 ): number => {
-  const request = parseWaitArguments(waitArguments);
+  const wanted = parseWaitArguments(waitArguments);
 
-  if ('problem' in request) {
-    return rejectPrArguments(request.problem, output);
-  }
-
-  if (request.number === undefined) {
-    return runPrWait(undefined, request.condition, output, effects);
-  }
-
-  const parsed = parsePullRequestNumber(request.number);
-
-  if ('problem' in parsed) {
-    return rejectPrArguments(parsed.problem, output);
-  }
-
-  return runPrWait(parsed.number, request.condition, output, effects);
+  return 'problem' in wanted
+    ? rejectPrArguments(wanted.problem, output)
+    : runPrWait(wanted, output, effects);
 };
 
 const runPrCommand = (prArguments: string[], output: CliOutput, effects: WaitEffects): number => {

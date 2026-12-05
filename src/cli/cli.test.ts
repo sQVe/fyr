@@ -39,6 +39,9 @@ const refuseWait: Omit<WaitEffects, 'runGh'> = {
   sleep: () => {
     throw new Error('this command must not sleep');
   },
+  now: () => {
+    throw new Error('this command must not read the clock');
+  },
   findStateFolder: () => {
     throw new Error('this command must not look for the state folder');
   },
@@ -74,7 +77,8 @@ const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
   '       fyr pr status [<pr>]',
-  '       fyr pr wait [<pr>] [--until ready|green|any-change]',
+  '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
+  '         exits 3 when the timeout passes first',
   '',
 ].join('\n');
 
@@ -440,12 +444,16 @@ describe('fyr pr status', () => {
 
 // Runs `fyr pr wait` with a gh that listens for the whole timeout each time. The watcher reads once
 // for the address of the pull request before it takes the lock. That read gets the first of
-// `reads`, and the reads after it get all of `reads`.
+// `reads`, and the reads after it get all of `reads`. The clock moves one minute each time gh
+// listens.
 const runWait = (waitArguments: string[], reads: string[], folder: string): CliResult => {
   const remainingReads = [...reads.slice(0, 1), ...reads];
+  let elapsed = 0;
 
   const runGh: RunGh = (ghArguments) => {
     if (ghArguments[0] === 'event') {
+      elapsed += 60_000;
+
       throw new GhExitError('Timed out waiting for events.', 8);
     }
 
@@ -461,6 +469,7 @@ const runWait = (waitArguments: string[], reads: string[], folder: string): CliR
   return runWith(['pr', 'wait', ...waitArguments], unusedPaths, {
     ...refuseWait,
     runGh,
+    now: () => elapsed,
     findStateFolder: () => folder,
   });
 };
@@ -606,6 +615,7 @@ describe('fyr pr wait', () => {
       sleep: (milliseconds) => {
         sleeps.push(milliseconds);
       },
+      now: refuseWait.now,
       findStateFolder: () => folder,
     });
 
@@ -618,6 +628,26 @@ describe('fyr pr wait', () => {
     });
 
     expect(sleeps).toEqual([30_000]);
+  });
+
+  test('prints that it timed out and exits 3 when the minutes of --timeout pass first', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+    const reads = [pendingPullRequest, pendingPullRequest, pendingPullRequest];
+
+    const result = runWait(['30', '--timeout', '2'], reads, folder);
+
+    expect(result).toEqual({ exitCode: 3, stdout: 'Timed out\n', stderr: '' });
+  });
+
+  test.each([
+    { waitArguments: ['--timeout', '1', '--until', 'green', '30'] },
+    { waitArguments: ['30', '--until', 'green', '--timeout', '007'] },
+  ])('accepts --timeout beside --until, as in $waitArguments', ({ waitArguments }) => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+
+    const result = runWait(waitArguments, [draftPullRequest], folder);
+
+    expect(result).toEqual({ exitCode: 0, stdout: '', stderr: '' });
   });
 
   test('exits 2 when another watcher holds the lock of the pull request', () => {
@@ -668,6 +698,32 @@ describe('fyr pr wait', () => {
     {
       waitArguments: ['--until', 'green', '30', '--until', 'ready'],
       problem: '--until was given twice',
+    },
+    { waitArguments: ['30', '--timeout'], problem: '--timeout needs a number of minutes' },
+    {
+      waitArguments: ['--timeout', '--until', 'ready'],
+      problem: '--timeout needs a number of minutes',
+    },
+    {
+      waitArguments: ['--timeout', '5', '30', '--timeout', '6'],
+      problem: '--timeout was given twice',
+    },
+    {
+      waitArguments: ['--timeout', 'abc', '30'],
+      problem: "'abc' is not a whole number of minutes",
+    },
+    { waitArguments: ['--timeout', '1.5'], problem: "'1.5' is not a whole number of minutes" },
+    { waitArguments: ['--timeout', '5m'], problem: "'5m' is not a whole number of minutes" },
+    { waitArguments: ['--timeout', ''], problem: "'' is not a whole number of minutes" },
+    { waitArguments: ['--timeout', '0'], problem: "'0' is below the smallest timeout, 1 minute" },
+    { waitArguments: ['--timeout', '-5'], problem: "'-5' is below the smallest timeout, 1 minute" },
+    {
+      waitArguments: ['--timeout', '5', '--watch'],
+      problem: "unknown option '--watch' for pr wait",
+    },
+    {
+      waitArguments: ['abc', '--timeout', '0'],
+      problem: "'0' is below the smallest timeout, 1 minute",
     },
     { waitArguments: ['30', '--watch'], problem: "unknown option '--watch' for pr wait" },
     { waitArguments: ['--help'], problem: "unknown option '--help' for pr wait" },

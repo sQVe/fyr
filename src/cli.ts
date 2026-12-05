@@ -49,6 +49,7 @@ if (isEntryPoint(process.argv[1])) {
     {
       runGh: runGhProcess,
       sleep: sleepProcess,
+      now: () => performance.now(),
       findStateFolder: () => findStateFolder(process.cwd(), process.env),
     },
   );

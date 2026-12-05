@@ -10,11 +10,20 @@ import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
 
 export type WaitCondition = 'ready' | 'green' | 'any-change';
 
-export type WaitOutcome = 'met' | 'merged' | 'closed' | 'needs-action';
+export type WaitOutcome = 'met' | 'merged' | 'closed' | 'needs-action' | 'timed-out';
+
+export interface WaitRequest {
+  number: number;
+  condition: WaitCondition;
+  // The watcher gives up after this many minutes. Without them it waits for as long as it takes.
+  timeoutMinutes: number | undefined;
+}
 
 export interface WaitEffects {
   runGh: RunGh;
   sleep: (milliseconds: number) => void;
+  // The milliseconds on a clock that never goes back.
+  now: () => number;
   findStateFolder: () => string;
 }
 
@@ -29,6 +38,13 @@ interface Watch {
   folder: string;
   // The node ID of the pull request, which names its lock and its saved state.
   id: string;
+  // The time on the clock at which the watcher gives up, when it has a limit.
+  deadline: number | undefined;
+}
+
+interface PauseLimits {
+  listenSeconds: number;
+  sleepMilliseconds: number;
 }
 
 // An event wakes the watcher at once. The timeout only bounds how late it sees what gh reports no
@@ -39,6 +55,8 @@ const listenTimeoutSeconds = 60;
 const pollIntervalSeconds = 30;
 
 const millisecondsPerSecond = 1000;
+
+const millisecondsPerMinute = 60_000;
 
 // Every worktree of a repository shares this folder, so they share the lock of a pull request too.
 export const findStateFolder = (workingFolder: string, environment: NodeJS.ProcessEnv): string => {
@@ -106,29 +124,47 @@ const listLines = (facts: PullRequestFacts, events: PullRequestEvent[]): string[
   return [...eventLines, ...otherProblems];
 };
 
-// Waits for the next reason to read the pull request again. Returns whether gh can still listen.
-const pause = (
+// Listens for an event for at most `seconds`. Returns whether gh can still listen.
+const listen = (
   url: string,
-  canListen: boolean,
+  seconds: number,
   effects: WaitEffects,
   output: WaitOutput,
 ): boolean => {
-  if (canListen) {
-    const result = listenForEvents(url, listenTimeoutSeconds, effects.runGh);
+  const result = listenForEvents(url, seconds, effects.runGh);
 
-    if (result.outcome !== 'failed') {
-      return true;
-    }
-
-    output.notice(
-      'gh event listen failed, so pr wait reads the pull request every ' +
-        `${pollIntervalSeconds} seconds: ${result.message}`,
-    );
+  if (result.outcome !== 'failed') {
+    return true;
   }
 
-  effects.sleep(pollIntervalSeconds * millisecondsPerSecond);
+  output.notice(
+    'gh event listen failed, so pr wait reads the pull request every ' +
+      `${pollIntervalSeconds} seconds: ${result.message}`,
+  );
 
   return false;
+};
+
+// The time starts when the command starts, before its first read.
+const findDeadline = (
+  timeoutMinutes: number | undefined,
+  effects: WaitEffects,
+): number | undefined =>
+  timeoutMinutes === undefined ? undefined : effects.now() + timeoutMinutes * millisecondsPerMinute;
+
+// A watcher without a deadline has all the time there is.
+const findTimeLeft = (deadline: number | undefined, effects: WaitEffects): number =>
+  deadline === undefined ? Number.POSITIVE_INFINITY : deadline - effects.now();
+
+// How long the watcher may listen or sleep before its next read, which is due when the time is
+// up at the latest. gh takes its timeout in whole seconds.
+const limitPause = (timeLeft: number): PauseLimits => {
+  const secondsLeft = Math.ceil(timeLeft / millisecondsPerSecond);
+
+  return {
+    listenSeconds: Math.min(listenTimeoutSeconds, secondsLeft),
+    sleepMilliseconds: Math.min(pollIntervalSeconds * millisecondsPerSecond, timeLeft),
+  };
 };
 
 // A first watcher has no earlier read to compare with, so it starts from what it reads now. It
@@ -163,19 +199,36 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
       return outcome;
     }
 
-    canListen = pause(facts.url, canListen, effects, output);
+    const timeLeft = findTimeLeft(watch.deadline, effects);
+
+    if (timeLeft <= 0) {
+      output.line('Timed out');
+
+      return 'timed-out';
+    }
+
+    const { listenSeconds, sleepMilliseconds } = limitPause(timeLeft);
+
+    canListen = canListen && listen(facts.url, listenSeconds, effects, output);
+
+    if (!canListen) {
+      effects.sleep(sleepMilliseconds);
+    }
+
     facts = readWatchedPullRequest(watch.number, effects.runGh);
   }
 };
 
-// Reports each event of the pull request until `condition` holds, the pull request ends, or it
-// needs action. One watcher at a time may wait for a pull request.
+// Reports each event of the pull request until its condition holds, the pull request ends, it needs
+// action, or the time of the request has passed. One watcher at a time may wait for a pull request.
 export const waitForPullRequest = (
-  number: number,
-  condition: WaitCondition,
+  request: WaitRequest,
   effects: WaitEffects,
   output: WaitOutput,
 ): WaitOutcome => {
+  const { number, condition, timeoutMinutes } = request;
+  const deadline = findDeadline(timeoutMinutes, effects);
+
   // The ID names the lock, so this read comes before the lock. Another watcher may report and save
   // until the lock is taken, so the watcher compares and saves only reads from after it.
   const { id, url } = readWatchedPullRequest(number, effects.runGh);
@@ -187,7 +240,7 @@ export const waitForPullRequest = (
   }
 
   try {
-    return watchPullRequest({ number, condition, folder, id }, effects, output);
+    return watchPullRequest({ number, condition, folder, id, deadline }, effects, output);
   } finally {
     lock.release();
   }

@@ -23,10 +23,14 @@ import { takeSnapshot } from '../events.ts';
 import { GhExitError, readPullRequest } from '../gh.ts';
 import type { RunGh } from '../gh.ts';
 import { findStateFolder, waitForPullRequest } from './wait.ts';
-import type { WaitCondition, WaitOutcome } from './wait.ts';
+import type { WaitCondition, WaitOutcome, WaitRequest } from './wait.ts';
 import { loadSnapshot, saveSnapshot } from './waitStore.ts';
 
-type Listen = 'event' | 'timeout' | Error;
+// What `gh event listen` does: it prints an event at once or after a number of seconds, it listens
+// for its whole timeout, or it fails.
+type Listen = 'event' | 'timeout' | Error | number;
+
+type Wanted = Omit<WaitRequest, 'number'>;
 
 interface WaitRun {
   outcome: WaitOutcome;
@@ -34,6 +38,9 @@ interface WaitRun {
   notices: string[];
   sleeps: number[];
   ghCalls: string[][];
+  // The milliseconds that passed on the clock of the test, which moves only while gh listens and
+  // while the watcher sleeps.
+  elapsed: number;
 }
 
 type Recorder = Omit<WaitRun, 'outcome'>;
@@ -90,7 +97,20 @@ const onMovedBase = (changes: Record<string, unknown> = {}, rules: unknown[] = [
 const comparison = (...fileNames: string[]): string =>
   JSON.stringify({ files: fileNames.map((filename) => ({ filename })) });
 
-const makeRecorder = (): Recorder => ({ events: [], notices: [], sleeps: [], ghCalls: [] });
+const makeRecorder = (): Recorder => ({
+  events: [],
+  notices: [],
+  sleeps: [],
+  ghCalls: [],
+  elapsed: 0,
+});
+
+// The seconds that `gh event listen` was told to listen for at most.
+const readListenTimeout = (ghArguments: string[]): number => {
+  const timeout = ghArguments[ghArguments.indexOf('--timeout') + 1] ?? '';
+
+  return Number.parseInt(timeout, 10);
+};
 
 const isCompare = (ghArguments: string[]): boolean =>
   ghArguments[0] === 'api' && ghArguments[1] !== 'graphql';
@@ -108,7 +128,7 @@ const scriptGh = (
   const remainingListens = [...listens];
   const remainingCompares = [...compares];
 
-  const takeAnswer = (ghArguments: string[]): string | Error | undefined => {
+  const takeAnswer = (ghArguments: string[]): string | Error | number | undefined => {
     if (ghArguments[0] === 'event') {
       return remainingListens.shift();
     }
@@ -128,6 +148,8 @@ const scriptGh = (
     }
 
     if (answer === 'timeout') {
+      run.elapsed += readListenTimeout(ghArguments) * 1000;
+
       throw new GhExitError('Timed out waiting for events.', 8);
     }
 
@@ -135,24 +157,26 @@ const scriptGh = (
       throw answer;
     }
 
+    if (typeof answer === 'number') {
+      run.elapsed += answer * 1000;
+
+      return 'event';
+    }
+
     return answer;
   };
 };
 
-const waitWith = (
-  folder: string,
-  condition: WaitCondition,
-  run: Recorder,
-  runGh: RunGh,
-): WaitRun => {
+const waitWith = (folder: string, wanted: Wanted, run: Recorder, runGh: RunGh): WaitRun => {
   const outcome = waitForPullRequest(
-    30,
-    condition,
+    { number: 30, ...wanted },
     {
       runGh,
       sleep: (milliseconds) => {
         run.sleeps.push(milliseconds);
+        run.elapsed += milliseconds;
       },
+      now: () => run.elapsed,
       findStateFolder: () => folder,
     },
     {
@@ -178,9 +202,27 @@ const wait = (
 ): WaitRun => {
   const run = makeRecorder();
   const addressRead = reads.slice(0, 1);
+  const runGh = scriptGh(run, [...addressRead, ...reads], listens);
 
-  return waitWith(folder, condition, run, scriptGh(run, [...addressRead, ...reads], listens));
+  return waitWith(folder, { condition, timeoutMinutes: undefined }, run, runGh);
 };
+
+// Waits for a ready pull request as `wait` does, for at most `timeoutMinutes`.
+const waitAtMost = (
+  folder: string,
+  timeoutMinutes: number,
+  reads: string[],
+  listens: Listen[],
+): WaitRun => {
+  const run = makeRecorder();
+  const addressRead = reads.slice(0, 1);
+  const runGh = scriptGh(run, [...addressRead, ...reads], listens);
+
+  return waitWith(folder, { condition: 'ready', timeoutMinutes }, run, runGh);
+};
+
+const listenTimeouts = (run: WaitRun): number[] =>
+  run.ghCalls.filter((ghArguments) => ghArguments[0] === 'event').map(readListenTimeout);
 
 const listenCalls = (run: WaitRun): string[][] =>
   run.ghCalls.filter((ghArguments) => ghArguments[0] === 'event');
@@ -200,12 +242,9 @@ const waitOnBase = (
   const addressRead = reads.slice(0, 1);
   const listens = reads.map(() => 'timeout' as const);
 
-  return waitWith(
-    folder,
-    condition,
-    run,
-    scriptGh(run, [...addressRead, ...reads], listens, compares),
-  );
+  const runGh = scriptGh(run, [...addressRead, ...reads], listens, compares);
+
+  return waitWith(folder, { condition, timeoutMinutes: undefined }, run, runGh);
 };
 
 describe('waitForPullRequest', () => {
@@ -220,6 +259,7 @@ describe('waitForPullRequest', () => {
       notices: [],
       sleeps: [],
       ghCalls: [expect.arrayContaining(['number=30']), expect.arrayContaining(['number=30'])],
+      elapsed: 0,
     });
   });
 
@@ -546,6 +586,82 @@ describe('waitForPullRequest', () => {
     expect(readdirSync(folder)).toEqual([stateName]);
   });
 
+  test('says that it timed out when the time passes with nothing to exit for', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = waitAtMost(folder, 2, [pending, pending, pending], ['timeout', 'timeout']);
+
+    expect({ outcome: run.outcome, events: run.events, elapsed: run.elapsed }).toEqual({
+      outcome: 'timed-out',
+      events: ['Timed out'],
+      elapsed: 120_000,
+    });
+
+    expect(listenTimeouts(run)).toEqual([60, 60]);
+  });
+
+  test('listens only for the time that is left, in whole seconds', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = waitAtMost(folder, 1, [pending, pending, pending], [44.5, 'timeout']);
+
+    expect(run.outcome).toBe('timed-out');
+    expect(listenTimeouts(run)).toEqual([60, 16]);
+  });
+
+  test('sleeps only for the time that is left when gh cannot listen', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const failure = new GhExitError('unknown command "event" for "gh"', 1);
+
+    const run = waitAtMost(folder, 1, [pending, pending, pending, pending], [15, failure]);
+
+    expect({ outcome: run.outcome, sleeps: run.sleeps, elapsed: run.elapsed }).toEqual({
+      outcome: 'timed-out',
+      sleeps: [30_000, 15_000],
+      elapsed: 60_000,
+    });
+  });
+
+  test('prints what the read at the end of the time finds before it says that it timed out', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = waitAtMost(folder, 1, [pending, halfDone], ['timeout']);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'timed-out',
+      events: ['Check: passed Check', 'Timed out'],
+    });
+
+    const facts = readPullRequest(30, () => halfDone);
+
+    expect(loadSnapshot(folder, pullRequestId)).toEqual(takeSnapshot(facts));
+  });
+
+  test.each([
+    { name: 'holds the condition', last: ready, outcome: 'met' },
+    { name: 'needs action', last: failed, outcome: 'needs-action' },
+  ])('does not time out when the read at the end of the time $name', ({ last, outcome }) => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = waitAtMost(folder, 1, [pending, last], ['timeout']);
+
+    expect(run.outcome).toBe(outcome);
+    expect(run.events).not.toContain('Timed out');
+  });
+
+  test('waits past any time when no timeout is given', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const listens = Array.from({ length: 6 }, () => 'timeout' as const);
+    const reads = [...Array.from({ length: 6 }, () => pending), ready];
+
+    const run = wait(folder, 'ready', reads, listens);
+
+    expect({ outcome: run.outcome, elapsed: run.elapsed }).toEqual({
+      outcome: 'met',
+      elapsed: 360_000,
+    });
+  });
+
   test.each([
     { reported: 'MERGED', outcome: 'merged', events: ['State: merged'] },
     { reported: 'CLOSED', outcome: 'closed', events: ['State: closed'] },
@@ -613,7 +729,8 @@ describe('waitForPullRequest', () => {
       return output;
     };
 
-    const { outcome, events } = waitWith(folder, 'ready', run, runGh);
+    const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+    const { outcome, events } = waitWith(folder, wanted, run, runGh);
 
     expect({ outcome, events }).toEqual({
       outcome: 'met',
@@ -681,8 +798,7 @@ describe('waitForPullRequest', () => {
 
     const waitAgain = (): WaitOutcome =>
       waitForPullRequest(
-        30,
-        'ready',
+        { number: 30, condition: 'ready', timeoutMinutes: undefined },
         {
           runGh: (ghArguments) => {
             calls.push(ghArguments);
@@ -692,6 +808,7 @@ describe('waitForPullRequest', () => {
           sleep: () => {
             lines.push('sleep');
           },
+          now: () => 0,
           findStateFolder: () => folder,
         },
         { line: (line) => lines.push(line), notice: (text) => lines.push(text) },
@@ -728,13 +845,13 @@ describe('waitForPullRequest', () => {
 
     expect(() =>
       waitForPullRequest(
-        30,
-        'ready',
+        { number: 30, condition: 'ready', timeoutMinutes: undefined },
         {
           runGh: () => {
             throw failure;
           },
           sleep: () => {},
+          now: () => 0,
           findStateFolder: () => folder,
         },
         { line: () => {}, notice: () => {} },
