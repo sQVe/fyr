@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { readyFacts } from '../../../tests/pullRequestFacts.ts';
 import { listEvents, listProblems, takeSnapshot } from './events.ts';
 import type { PullRequestEvent } from './events.ts';
-import type { Activity, BotReview, CheckState, PullRequestFacts } from './gh.ts';
+import type { Activity, BaseChanges, BotReview, CheckState, PullRequestFacts } from './gh.ts';
 import { listCountedChecks } from './status.ts';
 
 type Random = () => number;
@@ -25,17 +25,45 @@ const mergeStates = ['CLEAN', 'BEHIND', 'DIRTY', 'BLOCKED', 'UNKNOWN'];
 const states: PullRequestFacts['state'][] = ['open', 'open', 'open', 'merged', 'closed'];
 const activityKinds: Activity['kind'][] = ['comment', 'review', 'reply'];
 const finishedStates = new Set(['passed', 'failed', 'skipped', 'neutral']);
-const baseHeads = ['base-a', 'base-b'];
 const fileNames = ['src/a.ts', 'src/b.ts', 'src/c.ts'];
 
-// The files that the base branch changed between two of its heads.
+const baseHeads = ['base-a', 'base-b', 'base-c'];
+
+// The files that the base branch changed between two of its heads. GitHub cannot say what
+// changed on the way to `base-c`.
 const filesBetweenBaseHeads = new Map([
   ['base-a...base-b', ['src/a.ts', 'src/b.ts', 'package.json']],
   ['base-b...base-a', ['src/c.ts']],
+  ['base-c...base-a', []],
+  ['base-c...base-b', ['src/b.ts']],
 ]);
 
-const listBaseChanges = (earlierHead: string, baseHead: string): string[] =>
-  filesBetweenBaseHeads.get(`${earlierHead}...${baseHead}`) ?? [];
+const listBaseChanges = (earlierHead: string, baseHead: string): BaseChanges => {
+  const files = filesBetweenBaseHeads.get(`${earlierHead}...${baseHead}`);
+
+  return files === undefined ? { outcome: 'unknown' } : { outcome: 'listed', files };
+};
+
+// The line that a watcher prints for a move of the base branch between two reads, if any.
+const describeBaseMove = (earlier: PullRequestFacts, facts: PullRequestFacts): string[] => {
+  const earlierHead = earlier.baseHead;
+  const baseHead = facts.baseHead;
+  const knowsHeads = earlierHead !== undefined && baseHead !== undefined;
+
+  if (!knowsHeads || earlierHead === baseHead || facts.state !== 'open') {
+    return [];
+  }
+
+  const changes = listBaseChanges(earlierHead, baseHead);
+
+  if (changes.outcome === 'unknown') {
+    return ['Base: moved'];
+  }
+
+  const touchedCount = facts.changedFiles.filter((path) => changes.files.includes(path)).length;
+
+  return touchedCount > 0 ? [`Base: moved, touches ${touchedCount} files`] : [];
+};
 
 // The mulberry32 generator: the same seed gives the same numbers on every run.
 const makeRandom = (seed: number): Random => {
@@ -187,7 +215,7 @@ const isTrueOf = (event: PullRequestEvent, earlierHead: string, facts: PullReque
   }
 
   if (line.startsWith('Base: ')) {
-    return /^Base: moved, touches [1-9]\d* files$/u.test(line) && facts.state === 'open';
+    return /^Base: moved(?:, touches [1-9]\d* files)?$/u.test(line) && facts.state === 'open';
   }
 
   if (line.startsWith('Merge state: ')) {
@@ -299,17 +327,14 @@ describe('listEvents across reads', () => {
     }
   });
 
-  test('reports a move of the base branch exactly when it touches a file of an open pull request', () => {
+  test('reports a move of the base branch exactly when it touches a file of an open pull request, or may touch one', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
 
       for (const [index, events] of watch(reads).entries()) {
         const earlier = reads[index] ?? readyFacts;
         const facts = reads[index + 1] ?? readyFacts;
-        const changes = listBaseChanges(String(earlier.baseHead), String(facts.baseHead));
-        const touchedCount = facts.changedFiles.filter((path) => changes.includes(path)).length;
-        const isReported = facts.state === 'open' && touchedCount > 0;
-        const expected = isReported ? [`Base: moved, touches ${touchedCount} files`] : [];
+        const expected = describeBaseMove(earlier, facts);
 
         const baseLines = events
           .map((event) => event.line)
@@ -320,7 +345,7 @@ describe('listEvents across reads', () => {
     }
   });
 
-  test('marks a failed check, a new comment, review or reply, a conflict and a wanted update as needing action', () => {
+  test('marks a failed check, a new comment, review or reply, a conflict and a wanted update as needing action, and nothing else', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
 
@@ -328,8 +353,8 @@ describe('listEvents across reads', () => {
         const facts = reads[index + 1] ?? readyFacts;
 
         const expected = events.map((event) => {
-          const fallsBehind = /^(?:Merge state: BEHIND$|Base: )/u.test(event.line);
-          const needsUpdate = fallsBehind && facts.requiresUpToDateBranch;
+          const isBehind = event.line === 'Merge state: BEHIND';
+          const needsUpdate = isBehind && facts.requiresUpToDateBranch;
           const isProblem = /^(?:Check: failed |Merge state: DIRTY$)/u.test(event.line);
 
           return isProblem || needsUpdate || isActivityLine(event.line);

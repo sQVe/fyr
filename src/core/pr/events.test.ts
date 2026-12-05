@@ -20,7 +20,10 @@ const eventsBetween = (
 ): PullRequestEvent[] => {
   const previous = takeSnapshot({ ...readyFacts, ...before });
 
-  return listEvents(previous, { ...readyFacts, ...after }, () => baseChanges);
+  return listEvents(previous, { ...readyFacts, ...after }, () => ({
+    outcome: 'listed',
+    files: baseChanges,
+  }));
 };
 
 const movedBase: Changes = { baseHead: earlierBaseHead };
@@ -444,7 +447,7 @@ describe('listEvents', () => {
     listEvents(previous, readyFacts, (...heads) => {
       asked.push(heads);
 
-      return [];
+      return { outcome: 'listed', files: [] };
     });
 
     expect(asked).toEqual([[earlierBaseHead, baseHead]]);
@@ -465,7 +468,7 @@ describe('listEvents', () => {
     const events = listEvents(previous, { ...readyFacts, ...after }, (...heads) => {
       asked.push(heads);
 
-      return ['src/cli.ts'];
+      return { outcome: 'unknown' };
     });
 
     expect(events).toEqual([]);
@@ -481,7 +484,7 @@ describe('listEvents', () => {
       const events = listEvents(previous, { ...readyFacts, state }, (...heads) => {
         asked.push(heads);
 
-        return ['src/cli.ts'];
+        return { outcome: 'unknown' };
       });
 
       expect(events).toEqual([{ line: `State: ${state}`, needsAction: false }]);
@@ -489,10 +492,19 @@ describe('listEvents', () => {
     },
   );
 
-  test('marks a move of the base branch as needing action when a rule requires an up-to-date branch', () => {
+  test('reports a move of the base branch as needing no action, also when a rule requires an up-to-date branch', () => {
     const events = eventsBetween(movedBase, { requiresUpToDateBranch: true }, ['src/cli.ts']);
 
-    expect(events).toEqual([{ line: 'Base: moved, touches 1 files', needsAction: true }]);
+    expect(events).toEqual([{ line: 'Base: moved, touches 1 files', needsAction: false }]);
+  });
+
+  test('reports a move of the base branch without a count when its files are unknown', () => {
+    const previous = takeSnapshot({ ...readyFacts, ...movedBase });
+    const facts = { ...readyFacts, changedFiles: [], requiresUpToDateBranch: true };
+
+    const events = listEvents(previous, facts, () => ({ outcome: 'unknown' }));
+
+    expect(events).toEqual([{ line: 'Base: moved', needsAction: false }]);
   });
 
   test('prints a move of the base branch after the comments and before the merge state', () => {

@@ -80,6 +80,9 @@ interface BaseBranch {
   requiresUpToDateBranch: boolean;
 }
 
+// What the base branch changed between two of its heads, when GitHub can say.
+export type BaseChanges = { outcome: 'listed'; files: string[] } | { outcome: 'unknown' };
+
 export type ListenResult =
   | { outcome: 'event' }
   | { outcome: 'timeout' }
@@ -805,13 +808,35 @@ const readFileNames = (file: JsonRecord): string[] => {
   return wasRenamed ? [name, readString(file, 'previous_filename')] : [name];
 };
 
+// gh exits with a status of its own when GitHub refuses the compare, as it does for a head that
+// it no longer knows after a force push. That head stays unknown, so the failure is an answer.
+const compareHeads = (earlierHead: string, head: string, runGh: RunGh): string | undefined => {
+  try {
+    return runGh(['api', `repos/{owner}/{repo}/compare/${earlierHead}...${head}?per_page=1`]);
+  } catch (error) {
+    const hasExitStatus = error instanceof GhExitError && error.exitStatus !== null;
+
+    if (!hasExitStatus) {
+      throw error;
+    }
+
+    return undefined;
+  }
+};
+
 // Lists the files that the base branch changed between two of its heads. GitHub lists at most 300
 // files, all with the first page of commits, so one commit a page keeps the answer small.
-export const listBaseChanges = (earlierHead: string, head: string, runGh: RunGh): string[] => {
-  const output = runGh(['api', `repos/{owner}/{repo}/compare/${earlierHead}...${head}?per_page=1`]);
-  const comparison = readResponse(output);
+export const listBaseChanges = (earlierHead: string, head: string, runGh: RunGh): BaseChanges => {
+  const output = compareHeads(earlierHead, head, runGh);
 
-  return readRecordList(comparison, 'files').flatMap(readFileNames);
+  if (output === undefined) {
+    return { outcome: 'unknown' };
+  }
+
+  const comparison = readResponse(output);
+  const files = readRecordList(comparison, 'files').flatMap(readFileNames);
+
+  return { outcome: 'listed', files };
 };
 
 const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {

@@ -35,7 +35,7 @@ import {
   readWatchedPullRequest,
   runGhProcess,
 } from './gh.ts';
-import type { PullRequestFacts } from './gh.ts';
+import type { BaseChanges, PullRequestFacts } from './gh.ts';
 
 const read = (changes: Record<string, unknown> = {}): PullRequestFacts =>
   readPullRequest(30, () => makePullRequestResponse(changes));
@@ -1550,8 +1550,8 @@ describe('runGhProcess', () => {
   });
 });
 
-// The files between two heads of the base branch, when gh prints `comparison` for them.
-const compare = (comparison: unknown): string[] =>
+// What the base branch changed between two of its heads, when gh prints `comparison` for them.
+const compare = (comparison: unknown): BaseChanges =>
   listBaseChanges(earlierHead, baseHead, () => JSON.stringify(comparison));
 
 describe('listBaseChanges', () => {
@@ -1577,11 +1577,34 @@ describe('listBaseChanges', () => {
       ],
     });
 
-    expect(files).toEqual(['src/cli.ts', 'docs/guide.md', 'docs/development.md']);
+    expect(files).toEqual({
+      outcome: 'listed',
+      files: ['src/cli.ts', 'docs/guide.md', 'docs/development.md'],
+    });
   });
 
   test('lists no file when the heads differ in none', () => {
-    expect(compare({ files: [] })).toEqual([]);
+    expect(compare({ files: [] })).toEqual({ outcome: 'listed', files: [] });
+  });
+
+  test('says that the files are unknown when gh exits with a status of its own', () => {
+    const changes = listBaseChanges(earlierHead, baseHead, () => {
+      throw new GhExitError('gh: Not Found (HTTP 404)', 1);
+    });
+
+    expect(changes).toEqual({ outcome: 'unknown' });
+  });
+
+  test.each([
+    { name: 'gh could not start', failure: new Error('gh could not start: spawn gh ENOENT') },
+    { name: 'gh ended without an exit status', failure: new GhExitError('gh was killed', null) },
+  ])('passes on the failure when $name', ({ failure }) => {
+    const compareHeads = (): BaseChanges =>
+      listBaseChanges(earlierHead, baseHead, () => {
+        throw failure;
+      });
+
+    expect(compareHeads).toThrow(failure);
   });
 
   test('refuses output that is not JSON', () => {

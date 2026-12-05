@@ -535,15 +535,26 @@ describe('waitForPullRequest', () => {
     });
   });
 
-  test('stops for a move of the base branch while a rule requires an up-to-date branch', () => {
+  test('keeps waiting after a move of the base branch, also while a rule requires an up-to-date branch', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const reads = [pending, onMovedBase(checks('pending', 'pending'), [upToDateRule])];
+    const rules = [upToDateRule];
+
+    const reads = [
+      pending,
+      onMovedBase(checks('pending', 'pending'), rules),
+      onMovedBase({}, rules),
+    ];
 
     const run = waitOnBase(folder, 'ready', reads, [comparison('src/cli.ts')]);
 
     expect({ outcome: run.outcome, events: run.events }).toEqual({
-      outcome: 'needs-action',
-      events: ['Base: moved, touches 1 files'],
+      outcome: 'met',
+      events: [
+        'Base: moved, touches 1 files',
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Checks: finished',
+      ],
     });
   });
 
@@ -576,9 +587,43 @@ describe('waitForPullRequest', () => {
     expect(loadSnapshot(folder, pullRequestId)?.baseHead).toBe(movedBaseHead);
   });
 
-  test('passes on a failure to compare the base heads, and keeps the base head it saved', () => {
+  test('reports a move without a count when gh fails the compare, and saves the new base head', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     const failure = new GhExitError('gh: Not Found (HTTP 404)', 1);
+    const pendingOnMovedBase = onMovedBase(checks('pending', 'pending'));
+    const reads = [pending, pendingOnMovedBase, pendingOnMovedBase, onMovedBase()];
+
+    const run = waitOnBase(folder, 'ready', reads, [failure]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'met',
+      events: [
+        'Base: moved',
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Checks: finished',
+      ],
+    });
+
+    expect(run.ghCalls.filter(isCompare)).toHaveLength(1);
+    expect(loadSnapshot(folder, pullRequestId)?.baseHead).toBe(movedBaseHead);
+  });
+
+  test('ends a wait for any change with a move whose compare gh fails', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const failure = new GhExitError('gh: Not Found (HTTP 404)', 1);
+
+    const run = waitOnBase(folder, 'any-change', [ready, onMovedBase()], [failure]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'met',
+      events: ['Base: moved'],
+    });
+  });
+
+  test('passes on a failure to start gh for the compare, and keeps the base head it saved', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const failure = new Error('gh could not start: spawn gh ENOENT');
     const reads = [pending, onMovedBase(checks('pending', 'pending'))];
 
     expect(() => waitOnBase(folder, 'ready', reads, [failure])).toThrow(failure);

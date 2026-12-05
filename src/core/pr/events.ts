@@ -1,4 +1,4 @@
-import type { Activity, BotReview, PullRequestFacts, PullRequestState } from './gh.ts';
+import type { Activity, BaseChanges, BotReview, PullRequestFacts, PullRequestState } from './gh.ts';
 import { listCountedChecks, onOneLine } from './status.ts';
 import type { CheckRow } from './status.ts';
 
@@ -13,8 +13,8 @@ export interface Snapshot {
   activityIds: string[];
 }
 
-// Lists the files that the base branch changed between two of its heads.
-export type ListBaseChanges = (earlierHead: string, head: string) => string[];
+// Says what the base branch changed between two of its heads.
+export type ListBaseChanges = (earlierHead: string, head: string) => BaseChanges;
 
 export interface PullRequestEvent {
   line: string;
@@ -93,10 +93,26 @@ const listActivityEvents = (previous: Snapshot, facts: PullRequestFacts): PullRe
     .filter((entry) => !previous.activityIds.includes(entry.id))
     .map((entry) => ({ line: describeActivity(entry), needsAction: true }));
 
+// The line for a move of the base branch, when the move may matter to the pull request.
+const describeBaseMove = (
+  facts: PullRequestFacts,
+  baseChanges: BaseChanges,
+): string | undefined => {
+  if (baseChanges.outcome === 'unknown') {
+    return 'Base: moved';
+  }
+
+  const touchedFiles = facts.changedFiles.filter((path) => baseChanges.files.includes(path));
+
+  return touchedFiles.length === 0
+    ? undefined
+    : `Base: moved, touches ${touchedFiles.length} files`;
+};
+
 // The base branch moved when both reads know its head and the heads differ. A merge moves the
 // base branch too, so a pull request that ended reports no move. A move matters to the pull
-// request when it changes a file that the pull request changes too. It needs action only when a
-// rule asks for an up-to-date branch.
+// request when it changes a file that the pull request changes too, or when its files are
+// unknown. It needs no action: a branch that must be up to date shows as `BEHIND`.
 const listBaseEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
@@ -114,15 +130,9 @@ const listBaseEvents = (
   }
 
   const baseChanges = listBaseChanges(earlierHead, head);
-  const touchedFiles = facts.changedFiles.filter((path) => baseChanges.includes(path));
+  const line = describeBaseMove(facts, baseChanges);
 
-  if (touchedFiles.length === 0) {
-    return [];
-  }
-
-  const line = `Base: moved, touches ${touchedFiles.length} files`;
-
-  return [{ line, needsAction: facts.requiresUpToDateBranch }];
+  return line === undefined ? [] : [{ line, needsAction: false }];
 };
 
 // A branch that is behind its base needs an update only when a rule asks for one.

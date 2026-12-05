@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { listEvents, listProblems, takeSnapshot } from '../events.ts';
 import type { PullRequestEvent, Snapshot } from '../events.ts';
 import { listBaseChanges, listenForEvents, readWatchedPullRequest } from '../gh.ts';
-import type { PullRequestFacts, RunGh } from '../gh.ts';
+import type { BaseChanges, PullRequestFacts, RunGh } from '../gh.ts';
 import { describeStatus, isGreen } from '../status.ts';
 import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
 
@@ -180,7 +180,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
   let snapshot = findStartSnapshot(watch, facts);
   let canListen = true;
 
-  const compareBaseHeads = (earlierHead: string, head: string): string[] =>
+  const compareBaseHeads = (earlierHead: string, head: string): BaseChanges =>
     listBaseChanges(earlierHead, head, effects.runGh);
 
   for (;;) {
