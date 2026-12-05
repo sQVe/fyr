@@ -167,8 +167,11 @@ that no check has seen yet, so a check that has not reported never counts as pas
   reports the merge state `CLEAN` or `HAS_HOOKS`.
 - **Exit codes:** 0 when ready, 1 when not ready, and 2 for bad input, an unknown PR or a failed
   `gh` call. The command prints the message of `gh` and never reports such a failure as not ready.
-- **Limits:** the command reads one page of 100 checks, reviews, review requests, threads and branch
-  rules. It exits 2 when GitHub holds more, because a partial reading could pass the gate.
+- **Limits:** the command reads one page of 100 checks, reviews, review requests, threads, branch
+  rules and pull requests of a branch. It exits 2 when GitHub holds more, because a partial reading
+  could pass the gate. Without a number it needs the branch of the working directory, so it exits 2
+  when `GH_REPO` names the repository instead. A commit status that GitHub marks as required
+  satisfies every rule of its name, whichever app the rule names.
 
 It prints one fact per line, and a state always comes before a name. Skills and later `fyr pr`
 commands read these lines, so a change to them is a change to this ADR:
