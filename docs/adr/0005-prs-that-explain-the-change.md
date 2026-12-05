@@ -19,7 +19,6 @@ A PR explains the change as it stands, not the work that led to it.
 
 - **Lead:** one or two bold sentences that say what changes for whom. A reader can stop after them.
 - **What and why:** why this is the fix. A short paragraph, no history.
-- **Where to look:** the file or function to start reading, when the diff is large.
 - **Proof:** the command, test or demo that shows it works, with its result on the head commit.
 - **Not verified:** anything that failed, was skipped or was never tested. Leave it out when empty.
 
