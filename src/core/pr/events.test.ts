@@ -659,9 +659,13 @@ describe('reportRead', () => {
   test.each(['merged', 'closed'] as const)(
     'lists nothing for a pull request that %s, whatever its checks and merge state',
     (state) => {
-      const report = reportFirstRead({ ...failedCheck, ...conflict, state });
+      const ended: Changes = { ...failedCheck, ...conflict, state };
 
-      expect(report).toEqual({ lines: [`State: ${state}`], hasEvents: true, needsAction: false });
+      expect(reportBetween(ended, ended)).toEqual({
+        lines: [],
+        hasEvents: false,
+        needsAction: false,
+      });
     },
   );
 
