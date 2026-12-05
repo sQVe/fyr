@@ -3,13 +3,12 @@ import { describe, expect, test } from 'vitest';
 import { readyFacts } from '../../../tests/pullRequestFacts.ts';
 import {
   listEvents,
-  listProblems,
   reportRead,
   takeNextSnapshot,
   takeSnapshot,
   takeStartSnapshot,
 } from './events.ts';
-import type { PullRequestEvent, ReadReport, Snapshot } from './events.ts';
+import type { ReadReport, Snapshot } from './events.ts';
 import type { Activity, BaseChanges, BotReview, CheckState, PullRequestFacts } from './gh.ts';
 import { listCountedChecks } from './status.ts';
 import type { CheckRow } from './status.ts';
@@ -258,7 +257,7 @@ const listResultLines = (rows: CheckRow[], knownResults: string[] = []): string[
 };
 
 // What a watcher prints when it reads each of `reads` in turn, after a first read of `reads[0]`.
-const watch = (reads: PullRequestFacts[]): PullRequestEvent[][] => {
+const watch = (reads: PullRequestFacts[]): string[][] => {
   let snapshot = takeSnapshot(reads[0] ?? readyFacts);
 
   return reads.slice(1).map((facts) => {
@@ -469,10 +468,9 @@ describe('listEvents across reads', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
 
-      for (const [index, events] of watch(reads).entries()) {
+      for (const [index, lines] of watch(reads).entries()) {
         const earlier = reads[index] ?? readyFacts;
         const facts = reads[index + 1] ?? readyFacts;
-        const lines = events.map((event) => event.line);
         const untrue = lines.filter((line) => !isTrueOf(line, lines, earlier, facts));
 
         expect(untrue, `seed ${seed}, read ${index + 1}`).toEqual([]);
@@ -487,14 +485,9 @@ describe('listEvents across reads', () => {
       const last = reads.at(-1) ?? readyFacts;
       const newCount = last.activityByOthers.length - first.activityByOthers.length;
 
-      const stepLines = watch(reads)
-        .flat()
-        .map((event) => event.line)
-        .filter(isActivityLine);
-
-      const restartLines = listEvents(takeSnapshot(first), last, listBaseChanges)
-        .map((event) => event.line)
-        .filter(isActivityLine);
+      const stepLines = watch(reads).flat().filter(isActivityLine);
+      const restartEvents = listEvents(takeSnapshot(first), last, listBaseChanges);
+      const restartLines = restartEvents.filter(isActivityLine);
 
       expect(stepLines, `seed ${seed}`).toHaveLength(newCount);
       expect(restartLines, `seed ${seed}`).toEqual(stepLines);
@@ -529,9 +522,7 @@ describe('listEvents across reads', () => {
           reportedIds.add(id);
         }
 
-        const botLines = events
-          .map((event) => event.line)
-          .filter((line) => line.startsWith('Bot review: '));
+        const botLines = events.filter((line) => line.startsWith('Bot review: '));
 
         expect(botLines, `seed ${seed}, read ${index + 1}`).toEqual(expected);
       }
@@ -551,8 +542,8 @@ describe('listEvents across reads', () => {
           reported.clear();
         }
 
-        for (const event of events) {
-          reported.add(event.line);
+        for (const line of events) {
+          reported.add(line);
         }
 
         const unreported = listFinishedCheckLines(facts).filter((line) => !reported.has(line));
@@ -572,9 +563,7 @@ describe('listEvents across reads', () => {
         const earlierRows = earlier.head === facts.head ? listCountedChecks(earlier) : [];
         const expected = listResultLines(listCountedChecks(facts), earlierRows.map(nameResult));
 
-        const checkLines = events
-          .map((event) => event.line)
-          .filter((line) => line.startsWith('Check: '));
+        const checkLines = events.filter((line) => line.startsWith('Check: '));
 
         expect(checkLines, `seed ${seed}, read ${index + 1}`).toEqual(expected);
       }
@@ -590,65 +579,10 @@ describe('listEvents across reads', () => {
         const facts = reads[index + 1] ?? readyFacts;
         const expected = describeBaseMove(earlier, facts);
 
-        const baseLines = events
-          .map((event) => event.line)
-          .filter((line) => line.startsWith('Base: '));
+        const baseLines = events.filter((line) => line.startsWith('Base: '));
 
         expect(baseLines, `seed ${seed}, read ${index + 1}`).toEqual(expected);
       }
-    }
-  });
-
-  test('marks a failed check, a new comment, review or reply, a conflict and a wanted update as needing action, and nothing else', () => {
-    for (const seed of seeds) {
-      const reads = makeReads(seed);
-
-      for (const [index, events] of watch(reads).entries()) {
-        const facts = reads[index + 1] ?? readyFacts;
-
-        const expected = events.map((event) => {
-          const isBehind = event.line === 'Merge state: BEHIND';
-          const needsUpdate = isBehind && facts.requiresUpToDateBranch;
-          const isProblem = /^(?:Check: failed |Merge state: DIRTY$)/u.test(event.line);
-
-          return isProblem || needsUpdate || isActivityLine(event.line);
-        });
-
-        expect(
-          events.map((event) => event.needsAction),
-          `seed ${seed}, read ${index + 1}`,
-        ).toEqual(expected);
-      }
-    }
-  });
-
-  test('lists as a problem each failed check and merge state whose event needs action', () => {
-    for (const seed of seeds) {
-      const reads = makeReads(seed);
-
-      for (const [index, events] of watch(reads).entries()) {
-        const facts = reads[index + 1] ?? readyFacts;
-        const problems = listProblems({ ...facts, state: 'open' });
-
-        const unlisted = events
-          .filter((event) => event.needsAction && /^(?:Check|Merge state): /u.test(event.line))
-          .filter((event) => !problems.includes(event.line));
-
-        expect(unlisted, `seed ${seed}, read ${index + 1}`).toEqual([]);
-      }
-    }
-  });
-
-  test('lists the same problems however the reads before fell', () => {
-    for (const seed of seeds) {
-      const reads = makeReads(seed);
-      const last = reads.at(-1) ?? readyFacts;
-
-      const failedRows = listCountedChecks(last).filter((row) => row.state === 'failed');
-      const expected = last.state === 'open' ? listResultLines(failedRows) : [];
-      const checkProblems = listProblems(last).filter((line) => line.startsWith('Check: '));
-
-      expect(checkProblems, `seed ${seed}`).toEqual(expected);
     }
   });
 });
@@ -678,6 +612,20 @@ describe('reportRead across reads', () => {
 
         expect(report, `seed ${seed}, restart ${index}`).toEqual(modelRead(watcher.model, last));
       }
+    }
+  });
+
+  test('lists the same problems on the first read of a watcher however the reads before fell', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+      const last = reads.at(-1) ?? readyFacts;
+
+      const failedRows = listCountedChecks(last).filter((row) => row.state === 'failed');
+      const expected = last.state === 'open' ? listResultLines(failedRows) : [];
+      const report = reportRead(takeStartSnapshot(last), last, listBaseChanges);
+      const checkProblems = report.lines.filter((line) => line.startsWith('Check: '));
+
+      expect(checkProblems, `seed ${seed}`).toEqual(expected);
     }
   });
 });
