@@ -149,6 +149,24 @@ describe('findSkillDocumentProblems', () => {
     );
   });
 
+  test('rejects a fyr pr subcommand that does not exist', () => {
+    expect(findSkillDocumentProblems(roleNames, skillDocument('Run `fyr pr stats 30`.'))).toEqual([
+      'names the fyr command "pr stats", which does not exist',
+    ]);
+  });
+
+  test('rejects fyr pr without a subcommand', () => {
+    expect(findSkillDocumentProblems(roleNames, skillDocument('Run `fyr pr`.'))).toEqual([
+      'names the fyr command "pr", which does not exist',
+    ]);
+  });
+
+  test('names only the first word of an unknown command that has no subcommands', () => {
+    expect(findSkillDocumentProblems(roleNames, skillDocument('Run `fyr launch status`.'))).toEqual(
+      ['names the fyr command "launch", which does not exist'],
+    );
+  });
+
   test('rejects a fyr command that does not exist', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr launch`.')),
