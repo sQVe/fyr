@@ -56,7 +56,6 @@ that and stop.
      as its block, and report the failure with its evidence.
    - When the check passes, mark each fixed finding **Fixed**, with its commit.
 
-6. Start the report with each Blocked finding as a choice: the options and your recommendation. Then
-   report each finding with its verdict and evidence, and the commit for each Fixed one. When a
-   skill started triage, hand this report back to that skill instead, which puts the choices to the
-   owner.
+6. Report each finding with its verdict and evidence, and the commit for each Fixed one. End the
+   report with each Blocked finding as a choice: the options and your recommendation. When a skill
+   started triage, hand this report back to that skill instead, which puts the choices to the owner.

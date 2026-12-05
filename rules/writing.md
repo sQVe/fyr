@@ -11,7 +11,8 @@ and code comment. Follow explicit user instructions and repository requirements 
   "initiate." Keep exact technical names, file paths, and commands, and explain unfamiliar terms
   briefly when first used.
 - Lead with the answer, or with the first action for instructions. Put evidence after it, and keep
-  only what the reader needs to trust the answer.
+  only what the reader needs to trust the answer. A request to the reader goes in the "Your turn"
+  block at the end.
 - Use active voice and name the actor. Use passive voice only when the actor is unknown or does not
   matter.
 - State concrete facts and actions. Cut vague praise, flattery, sales language, abstract metaphors,
@@ -32,19 +33,22 @@ and code comment. Follow explicit user instructions and repository requirements 
 
 ## Ask for decisions
 
-A skill's own question wording wins over this section. Its question still goes in this block.
+A skill's own reply or question format wins over this section. Its choices still go in this block.
 
-When a reply needs anything from the reader, such as a decision, an approval or a step, end it with
-one "Your turn" block. A reader who skims must find the block without reading the rest. Put status
-and evidence above it, never inside or after it. Use this shape for one decision:
+Ask for an approval with the harness's question prompt, never with this block. Use the block only
+when the harness has no question prompt.
+
+When a reply needs anything else from the reader, such as a decision, a value or a manual step, end
+it with one "Your turn" block. A reader who skims must find the block without reading the rest. Put
+status and evidence above it, never inside or after it. Use this shape for one decision:
 
 ```markdown
 ***
 
-**Your turn:** <what you need, as one question>
+**Your turn:** <the question>? Reply `a` or `b`.
 
-- Reply `go` to <what happens next>. Recommended: <one-line reason>.
-- Reply `stop` to <what happens instead>.
+- `a` (recommended): <actor> <does what>. <one-line reason>
+- `b`: <actor> <does what>.
 ```
 
 Use this shape for more than one decision:
@@ -55,16 +59,18 @@ Use this shape for more than one decision:
 **Your turn:** 2 decisions. Reply like `1a 2b`.
 
 1. <question>? <what it changes or blocks>
-   - `a` (recommended): <what this does>. <one-line reason>
-   - `b`: <what this does>
+   - `a` (recommended): <actor> <does what>. <one-line reason>
+   - `b`: <actor> <does what>.
 2. ...
 ```
 
-- Name the exact reply that moves the work on, such as `go`, `1a` or a command, in code format.
+- Name the exact reply that moves the work on, such as `1a` or a command, in code format.
 - Make each question readable without earlier messages. Do not refer to labels such as "the scope
   question."
 - Give options as letters in a natural, stable order. Mark one as recommended and give the reason in
   one line.
+- For a value with no options, such as a team key, name the reply's format and give no
+  recommendation.
 - For yes or no, state the default you will use if the reader does not answer.
 - For a manual step, number each action and give the reply that tells you it is done.
 - Never hide a request in a closing sentence of prose.
@@ -73,7 +79,7 @@ Use this shape for more than one decision:
   you, "Owner" for the reader, or a name such as "CI" or "the review helper":
 
   ```markdown
-  - `a` (recommended): Agent starts the dev server with `pnpm dev`.
+  - `a` (recommended): Agent starts the dev server with `pnpm dev`. No handoff is needed.
   - `b`: Owner starts it and replies `started`.
   ```
 
