@@ -98,11 +98,13 @@ the change is not independent.
    - Scope: otherwise the commits after the previous report's head, with the findings still open.
      When no commit follows that head, report that nothing changed and stop. Read the authors from
      the whole range in every round. Name the report after the whole range.
-   - Round budget: a change gets 3 rounds, or 5 while its latest report confirms a finding about
-     security, permissions, data loss or concurrency. Each round, whole range or not, is one more
-     than the previous report's, in any skill or session. A report with no Rounds section is the
-     first round. Only the owner adds rounds or lifts the growth stop. Save each grant in the
-     previous report's Rounds section at once, update its rounds left, and count it in later rounds.
+   - Round budget: a change gets 3 rounds, or 5 while its latest report confirms a write-safety
+     finding: one the checker rated high and tagged write safety, that the change added. Rounds 4
+     and 5 review only the fixes for such findings. Each round, whole range or not, is one more than
+     the previous report's, in any skill or session. A report with no Rounds section is the first
+     round. Only the owner adds rounds or lifts the growth stop, in their own words. Never ask for
+     either. Save each grant in the previous report's Rounds section at once, update its rounds
+     left, and count it in later rounds.
    - Start no helper, and reply with the reason and the findings still open, when the previous
      report shows no round left, or when the changed lines, uncommitted changes included, grew by
      more than half since round 1. Then say what grew it: fixes or new work.

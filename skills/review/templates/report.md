@@ -22,7 +22,7 @@ Author: <you, or the name of whoever wrote the change>
 
 1. **<The defect in one sentence.>** `<file:line>`
    - Reached by: <the input, state or caller, and the wrong result>.
-   - Checked: <confirmed or checker-new, the harm rating, and the evidence>.
+   - Checked: <confirmed or checker-new, the harm rating, any `write safety` tag, and the evidence>.
    - Fix: <a direction, not a patch. For someone else's change, a suggestion to the author.>
 
 ## Existing problems
