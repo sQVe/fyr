@@ -732,6 +732,18 @@ describe('fyr pr wait', () => {
     { waitArguments: ['--timeout', '5m'], problem: "'5m' is not a whole number of minutes" },
     { waitArguments: ['--timeout', ''], problem: "'' is not a whole number of minutes" },
     { waitArguments: ['--timeout', '0'], problem: "'0' is below the smallest timeout, 1 minute" },
+    {
+      waitArguments: ['--timeout', '9007199254740992'],
+      problem: "'9007199254740992' is above the largest timeout, 9007199254740991 minutes",
+    },
+    {
+      waitArguments: ['--timeout', '9'.repeat(309)],
+      problem: `'${'9'.repeat(309)}' is above the largest timeout, 9007199254740991 minutes`,
+    },
+    {
+      waitArguments: ['--timeout', `-${'9'.repeat(309)}`],
+      problem: `'-${'9'.repeat(309)}' is below the smallest timeout, 1 minute`,
+    },
     { waitArguments: ['--timeout', '-5'], problem: "'-5' is below the smallest timeout, 1 minute" },
     {
       waitArguments: ['--timeout', '5', '--watch'],

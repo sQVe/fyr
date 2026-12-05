@@ -279,6 +279,12 @@ const parseTimeout = (given: GivenOption[]): ParsedTimeout => {
     return { problem: `'${timeout.value}' is below the smallest timeout, 1 minute` };
   }
 
+  if (!Number.isSafeInteger(timeoutMinutes)) {
+    const limit = String(Number.MAX_SAFE_INTEGER);
+
+    return { problem: `'${timeout.value}' is above the largest timeout, ${limit} minutes` };
+  }
+
   return { timeoutMinutes };
 };
 
