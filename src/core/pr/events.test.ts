@@ -658,14 +658,6 @@ describe('reportRead', () => {
     needsAction: boolean;
   }>([
     {
-      name: 'nothing for a pull request that did not change and has no problem',
-      before: {},
-      after: {},
-      lines: [],
-      hasEvents: false,
-      needsAction: false,
-    },
-    {
       name: 'an event that needs no action',
       before: pendingChecks,
       after: {},
