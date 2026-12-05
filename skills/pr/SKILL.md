@@ -57,7 +57,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      touches the lockfile, tool versions, or config that changes the build or tests of more than one
      package. CI will not run it when the repository has no CI, or when the test job's triggers and
      conditions skip this head, such as a draft, a skip label or a path filter.
-   - Note the head commit and each result. After any later commit, run the checks again.
+   - Note the head commit and each result. After any later commit that changes the tree, run the
+     checks again.
 
 5. Suggest a status: draft while anything below is open, else ready.
    - A check from step 4 failed, could not run, or did not run on the head. A check the repository

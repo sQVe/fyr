@@ -13,7 +13,8 @@ the project's runner, such as the `package.json` scripts.
   them, and tests that read a changed file as data, such as a test that validates every skill file
   or every owned path.
 - **Static check:** whole-repository lint, format, rules and typecheck, with no tests. When no
-  single command does it, the read-only steps the repository names together are the static check.
+  single command does it, the read-only steps the repository names together are the static check,
+  even when they leave out a part, such as a typecheck that also builds and writes files.
 - **Full check:** the repository's check command.
 
 ## Follow the repository first
