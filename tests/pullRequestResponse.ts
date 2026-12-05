@@ -54,6 +54,11 @@ export const requiredChecksRule = (...contexts: string[]): JsonRecord => ({
   },
 });
 
+export const protectedCheck = (context: string, appId: number | null = null): JsonRecord => ({
+  context,
+  app: appId === null ? null : { databaseId: appId },
+});
+
 export const appChecksRule = (integrationId: number, ...contexts: string[]): JsonRecord => ({
   parameters: {
     requiredStatusChecks: contexts.map((context) => ({ context, integrationId })),

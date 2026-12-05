@@ -10,6 +10,7 @@ import {
   head,
   makeBranchResponse,
   makePullRequestResponse,
+  protectedCheck,
   requiredChecksRule,
   review,
   reviewRequest,
@@ -52,7 +53,7 @@ describe('readPullRequest', () => {
           '      mergeable',
           '      mergeStateStatus',
           '      baseRef {',
-          '        branchProtectionRule { requiredStatusCheckContexts }',
+          '        branchProtectionRule { requiredStatusChecks { context app { databaseId } } }',
           '        rules(first: 100) {',
           '          pageInfo { hasNextPage }',
           '          nodes {',
@@ -261,7 +262,9 @@ describe('readPullRequest', () => {
   test('marks a check as required when a ruleset, branch protection or GitHub says so', () => {
     const facts = read({
       baseRef: {
-        branchProtectionRule: { requiredStatusCheckContexts: ['Lint', 'Docs'] },
+        branchProtectionRule: {
+          requiredStatusChecks: [protectedCheck('Lint'), protectedCheck('Docs')],
+        },
         rules: connection([requiredChecksRule('Build'), requiredChecksRule('Check', 'Deploy')]),
       },
       statusCheckRollup: {
@@ -292,7 +295,7 @@ describe('readPullRequest', () => {
   test('lists a required check once when two rules name it and none reported', () => {
     const facts = read({
       baseRef: {
-        branchProtectionRule: { requiredStatusCheckContexts: ['Check'] },
+        branchProtectionRule: { requiredStatusChecks: [protectedCheck('Check')] },
         rules: connection([requiredChecksRule('Check'), appChecksRule(actionsAppId, 'Check')]),
       },
       statusCheckRollup: null,
@@ -328,6 +331,39 @@ describe('readPullRequest', () => {
         { name: 'Deploy', state: 'passed', isRequired: false },
       ],
       missingCheckNames: ['Check', 'Deploy'],
+    });
+  });
+
+  test('lets only a run from the app that branch protection names satisfy its required check', () => {
+    const otherApp = { checkSuite: { app: { databaseId: 57_789 } } };
+
+    const facts = read({
+      baseRef: {
+        branchProtectionRule: {
+          requiredStatusChecks: [
+            protectedCheck('Check', actionsAppId),
+            protectedCheck('Build', actionsAppId),
+            protectedCheck('Lint'),
+          ],
+        },
+        rules: connection([]),
+      },
+      statusCheckRollup: {
+        contexts: connection([
+          checkRun('Check', 'COMPLETED', 'SUCCESS', otherApp),
+          checkRun('Build', 'COMPLETED', 'SUCCESS'),
+          checkRun('Lint', 'COMPLETED', 'SUCCESS', otherApp),
+        ]),
+      },
+    });
+
+    expect({ checks: facts.checks, missingCheckNames: facts.missingCheckNames }).toEqual({
+      checks: [
+        { name: 'Check', state: 'passed', isRequired: false },
+        { name: 'Build', state: 'passed', isRequired: true },
+        { name: 'Lint', state: 'passed', isRequired: true },
+      ],
+      missingCheckNames: ['Check'],
     });
   });
 
@@ -696,26 +732,35 @@ describe('readPullRequest', () => {
       message: "gh returned an unexpected response: 'integrationId' is not a number or null",
     },
     {
-      name: 'branch protection contexts that are not strings',
+      name: 'branch protection checks that are not a list',
       changes: {
         baseRef: {
-          branchProtectionRule: { requiredStatusCheckContexts: ['Check', null] },
+          branchProtectionRule: { requiredStatusChecks: null },
           rules: connection([]),
         },
       },
       message:
-        "gh returned an unexpected response: 'requiredStatusCheckContexts' is not a list of strings",
+        "gh returned an unexpected response: 'requiredStatusChecks' is not a list of objects",
     },
     {
-      name: 'branch protection contexts that are not a list',
+      name: 'a branch protection check without a name',
       changes: {
         baseRef: {
-          branchProtectionRule: { requiredStatusCheckContexts: 'Check' },
+          branchProtectionRule: { requiredStatusChecks: [{ app: null }] },
           rules: connection([]),
         },
       },
-      message:
-        "gh returned an unexpected response: 'requiredStatusCheckContexts' is not a list of strings",
+      message: "gh returned an unexpected response: 'context' is not a string",
+    },
+    {
+      name: 'a branch protection check whose app is not an object',
+      changes: {
+        baseRef: {
+          branchProtectionRule: { requiredStatusChecks: [{ context: 'Check', app: 15_368 }] },
+          rules: connection([]),
+        },
+      },
+      message: "gh returned an unexpected response: 'app' is not an object or null",
     },
     {
       name: 'a review whose commit is not an object',

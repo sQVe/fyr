@@ -75,7 +75,7 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
       mergeable
       mergeStateStatus
       baseRef {
-        branchProtectionRule { requiredStatusCheckContexts }
+        branchProtectionRule { requiredStatusChecks { context app { databaseId } } }
         rules(first: 100) {
           pageInfo { hasNextPage }
           nodes {
@@ -165,9 +165,6 @@ const isRecord = (value: unknown): value is JsonRecord =>
 
 const isRecordList = (value: unknown): value is JsonRecord[] =>
   Array.isArray(value) && value.every(isRecord);
-
-const isStringList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 const unexpected = (key: string, expected: string): Error =>
   new Error(`gh returned an unexpected response: '${key}' is not ${expected}`);
@@ -373,13 +370,14 @@ const readProtectionChecks = (baseRef: JsonRecord): RequiredCheck[] => {
     return [];
   }
 
-  const contexts = protection['requiredStatusCheckContexts'];
+  return readRecordList(protection, 'requiredStatusChecks').map((check) => {
+    const app = readOptionalRecord(check, 'app');
 
-  if (!isStringList(contexts)) {
-    throw unexpected('requiredStatusCheckContexts', 'a list of strings');
-  }
-
-  return contexts.map((name) => ({ name, appId: undefined }));
+    return {
+      name: readString(check, 'context'),
+      appId: app === undefined ? undefined : readOptionalNumber(app, 'databaseId'),
+    };
+  });
 };
 
 const readRequiredChecks = (pullRequest: JsonRecord): RequiredCheck[] => {
