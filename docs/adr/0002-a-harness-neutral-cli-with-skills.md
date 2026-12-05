@@ -252,9 +252,23 @@ with the same query, so both commands count checks and bot reviews by the same r
   command says so on stderr and reads every 30 seconds for the rest of the run. One read costs 1 of
   the 5,000 points per hour that GitHub gives GraphQL, so a watcher uses at most 120 points per hour
   for its timed reads.
-- **Limits:** the command reads the 100 newest comments and the 100 newest comments of each thread,
-  and the limits of `fyr pr status` apply. Two watchers that take over the same ended lock in the
-  same instant can both run.
+- **Limits:**
+  - The command reads the 100 newest comments and the 100 newest comments of each thread, and the
+    limits of `fyr pr status` apply.
+  - The saved state names only the comments that the last read showed. A comment that leaves the 100
+    newest and comes back, after a newer one is deleted, is reported again.
+  - An event is a difference between two reads. A check that runs again and ends with the same
+    result on the same head between two reads is no event.
+  - The command leaves out what the signed-in user wrote, and it names the saved state after the
+    pull request only. After `gh auth switch`, the comments, reviews and replies of the account
+    before count as new.
+  - Two watchers that take over the same ended lock in the same instant can both run.
+  - A lock stays held after its watcher ended when another process got the process ID of the
+    watcher. The same holds for a lock that a process wrote where process IDs are counted apart,
+    such as a container that shares the git folder. Deleting the lock file frees it.
+  - The command prints the lines of a read before it saves the state. When the save fails, the
+    command exits 2, and the next run prints those lines again. A repeated line is the chosen trade,
+    because a lost line hides an event for good.
 
 It prints one line per event, and a state comes before a name, as in `fyr pr status`. A problem
 prints the line of its event: `Check: failed <name>`, `Merge state: DIRTY` or `Merge state: BEHIND`.
