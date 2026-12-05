@@ -84,9 +84,8 @@ interface BaseBranch {
 export type BaseChanges = { outcome: 'listed'; files: string[] } | { outcome: 'unknown' };
 
 interface Comparison {
-  // How the second commit of a compare stands to the first: `ahead`, `behind`, `diverged` or
-  // `identical`.
-  status: string;
+  // Whether the second commit of the compare lacks commits of the first.
+  hasLostCommits: boolean;
   files: string[];
 }
 
@@ -107,8 +106,14 @@ export class GhExitError extends Error {
 
 const maxOutputBytes = 1_073_741_824;
 
-// The second commit of a compare lacks commits of the first one.
-const statusesWithLostCommits: ReadonlySet<string> = new Set(['behind', 'diverged']);
+// How the second commit of a compare can stand to the first, and whether it then lacks commits of
+// the first.
+const lostCommitsByStatus = new Map<string, boolean>([
+  ['ahead', false],
+  ['identical', false],
+  ['behind', true],
+  ['diverged', true],
+]);
 
 export const runGhProcess: RunGh = (ghArguments) => {
   const result = spawnSync('gh', ghArguments, { encoding: 'utf8', maxBuffer: maxOutputBytes });
@@ -834,6 +839,17 @@ const fetchComparison = (base: string, head: string, runGh: RunGh): string | und
   }
 };
 
+const readHasLostCommits = (comparison: JsonRecord): boolean => {
+  const status = readString(comparison, 'status');
+  const hasLostCommits = lostCommitsByStatus.get(status);
+
+  if (hasLostCommits === undefined) {
+    throw unexpected('status', 'a status that fyr knows');
+  }
+
+  return hasLostCommits;
+};
+
 // An answer that cannot be read stays the same on every later run, so it is no answer and no
 // failure of the command.
 const parseComparison = (output: string): Comparison | undefined => {
@@ -841,7 +857,7 @@ const parseComparison = (output: string): Comparison | undefined => {
     const comparison = readResponse(output);
 
     return {
-      status: readString(comparison, 'status'),
+      hasLostCommits: readHasLostCommits(comparison),
       files: readRecordList(comparison, 'files').flatMap(readFileNames),
     };
   } catch {
@@ -868,7 +884,7 @@ export const listBaseChanges = (earlierHead: string, head: string, runGh: RunGh)
     return { outcome: 'unknown' };
   }
 
-  if (!statusesWithLostCommits.has(gained.status)) {
+  if (!gained.hasLostCommits) {
     return { outcome: 'listed', files: gained.files };
   }
 

@@ -1668,6 +1668,8 @@ describe('listBaseChanges', () => {
     { name: 'a response that is not an object', comparison: ['src/cli.ts'] },
     { name: 'a response without files', comparison: { status: 'ahead', commits: [] } },
     { name: 'a response without a status', comparison: { files: [] } },
+    { name: 'a status that it does not know', comparison: { status: 'unrelated', files: [] } },
+    { name: 'a status in other letters', comparison: { status: 'Ahead', files: [] } },
     { name: 'a file without a name', comparison: { status: 'ahead', files: [{}] } },
     {
       name: 'an earlier name that is not a string',
