@@ -31,7 +31,7 @@ someone else's PR, and it does not wait for checks to finish.
 1. Gather the feedback for the PR the owner names, or else the current branch's PR. Stop and ask
    when no PR or several match, or when a thread the request names cannot be found.
    - The PR, with `gh pr view <pr> --json`
-     `number,url,state,author,baseRefName,headRefName,headRefOid,headRepository,isCrossRepository,mergeable,body`.
+     `number,url,state,isDraft,author,baseRefName,headRefName,headRefOid,headRepository,isCrossRepository,mergeable,body`.
      Stop when the state is not `OPEN`.
    - With `gh api graphql`, every review thread's node `id`, `isResolved`, `isOutdated`, `path`,
      `line` and comments, and every review's summary body, paged to the end.
@@ -64,8 +64,8 @@ someone else's PR, and it does not wait for checks to finish.
    - When a Blocked finding waits on a decision, end the turn with the options and your
      recommendation. Continue from this step once the owner answers.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
-   - Run the checks that step 4 of the [pr skill](../pr/SKILL.md) picks on the head you will push,
-     even when nothing changed after a rebase.
+   - Run the checks that step 4 of the [pr skill](../pr/SKILL.md) picks for the PR's current status
+     on the head you will push, even when nothing changed after a rebase.
 
 6. Preview the writes and ask for approval. Show:
    - each finding with its verdict and what you did, with a link to the thread;

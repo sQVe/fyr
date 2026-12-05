@@ -49,7 +49,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    range as not reviewed in step 5.
 
 4. Pick and run the checks on the committed head, by the check rules.
-   - First settle the status the PR gets if the checks pass: draft while step 5 lists anything
+   - First settle the status the PR will get: the status the owner picked in step 7, else the PR's
+     current status when `pr-feedback` started this step, else draft while step 5 lists anything
      besides the checks, else ready.
    - Run the static check and the affected tests.
    - Also run the full check when CI will not run the test suite on this head, or when the change
@@ -59,7 +60,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Note the head commit and each result. After any later commit, run the checks again.
 
 5. Suggest a status: draft while anything below is open, else ready.
-   - A check from step 4 failed, could not run, or did not run on the head.
+   - A check from step 4 failed, could not run, or did not run on the head. A check the repository
+     forbids does not count here, because the body reports it as unverified.
    - Commits no review covers.
    - A confirmed finding with no triage verdict, or one that triage marked Blocked.
    - Acceptance items from step 1 that nothing shows are met.
@@ -71,7 +73,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 7. Preview and ask for approval. Show the title, the full body, the base and head branches, the
    draft status, the commits to push, the push command and each artifact file. For an open PR, show
    what changes. Offer to publish as ready, publish as draft, or change something, and mark the
-   status from step 5. When the owner picks the other status, go back to step 4 with it.
+   status from step 5. When the owner picks a status other than the one step 4 settled, go back to
+   step 4 with the owner's status.
 
 8. Publish exactly what was approved.
    - First compare the head, the working tree and the open PR with the preview. If anything changed,
