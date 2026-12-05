@@ -136,7 +136,9 @@ const findToolNameProblems = (text: string): string[] => {
 
 // `pr` only groups commands, so the word after it is part of the command name.
 const findFyrCommandProblems = (text: string): string[] => {
-  const commandNames = [...text.matchAll(/`fyr ((?:pr )?[^\s`]+)/g)].map((match) => match[1]);
+  const commandNames = [...text.matchAll(/`fyr\s+((?:pr\s+)?[\w-]+)/g)].map((match) =>
+    match[1]?.replaceAll(/\s+/g, ' '),
+  );
 
   return commandNames
     .filter((commandName) => commandName !== undefined && !fyrCommands.has(commandName))

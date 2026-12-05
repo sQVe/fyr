@@ -165,6 +165,18 @@ describe('findSkillDocumentProblems', () => {
     ]);
   });
 
+  test('accepts a fyr command followed by a shell operator', () => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillDocument('Run `fyr pr status>status.txt`.')),
+    ).toEqual([]);
+  });
+
+  test('rejects an unknown fyr pr subcommand after extra spaces', () => {
+    expect(findSkillDocumentProblems(roleNames, skillDocument('Run `fyr  pr  stats`.'))).toEqual([
+      'names the fyr command "pr stats", which does not exist',
+    ]);
+  });
+
   test('rejects fyr pr without a subcommand', () => {
     expect(findSkillDocumentProblems(roleNames, skillDocument('Run `fyr pr`.'))).toEqual([
       'names the fyr command "pr", which does not exist',
