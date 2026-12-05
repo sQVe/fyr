@@ -45,12 +45,13 @@ someone else's PR, and it does not wait for checks to finish.
 2. Run steps 2 to 6 once per PR with something left after step 1. A stop or a return to step 1
    applies to that PR only, and a PR with source `stack` publishes only through step 7. Work in a
    checkout this run owns: the current worktree when it holds `headRefName`, else a worktree you add
-   with `git worktree add --detach` at `headRefOid` after `git fetch origin pull/<pr>/head`, set up
-   as the repository documents. At the end of the run, remove it when it is clean, else report its
-   path. Name its path in every command. Stop when the working tree has changes that are not part of
-   this task. Fetch, and stop unless the local head equals `headRefOid`, or is `headRefOid` plus
-   this task's unpushed fix commits. When the PR conflicts with its base, rebase onto the base
-   before you fix anything, unless step 5 reported it as conflicting after a lower fix.
+   with `git worktree add --detach` at `headRefOid` after you fetch `pull/<pr>/head` from the PR's
+   base repository, set up as the repository documents. At the end of the run, remove it when it is
+   clean and holds no unpushed commit, else report its path. Name its path in every command. Stop
+   when the working tree has changes that are not part of this task. Fetch, and stop unless the
+   local head equals `headRefOid`, or is `headRefOid` plus this task's unpushed fix commits. When
+   the PR conflicts with its base, rebase onto the base before you fix anything, unless step 5
+   reported it after a lower fix.
 
 3. Split a comment that holds several points, and read the code even for an outdated thread. A
    question gets an answer, not a verdict. Every other point is a finding for step 5.
@@ -102,8 +103,8 @@ someone else's PR, and it does not wait for checks to finish.
 
 7. Preview only the remaining writes and ask for approval. Dismissals, answers to questions, the
    summary comment, PR body edits, force-pushes, check reruns and writes that miss step 6 all need
-   approval. Drop a planned rerun when the head changed since step 4. When no writes remain, go to
-   step 9. Show:
+   approval. Drop a planned rerun when the head changed since step 4 or the preview pushes a new
+   head. When no writes remain, go to step 9. Show:
    - each remaining finding with its verdict and what you did, with a link to the thread;
    - the commits to push and the push command, as a force-push with a lease on `headRefOid` after a
      rebase;
