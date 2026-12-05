@@ -3,7 +3,11 @@ import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
-import { head, makePullRequestResponse } from '../../tests/pullRequestResponse.ts';
+import {
+  head,
+  makeBranchResponse,
+  makePullRequestResponse,
+} from '../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import type { InstallPaths } from '../core/install/install.ts';
 import type { RunGh } from '../core/pr/gh.ts';
@@ -52,7 +56,7 @@ const isRoot = process.getuid?.() === 0;
 const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
-  '       fyr pr status <pr>',
+  '       fyr pr status [<pr>]',
   '',
 ].join('\n');
 
@@ -304,13 +308,45 @@ describe('fyr pr status', () => {
     },
   );
 
-  test('rejects a missing pull request number', () => {
-    const result = run(['pr', 'status']);
+  test('reads the pull request of the current branch when no number is given', () => {
+    const ghCalls: string[][] = [];
+
+    const result = run(['pr', 'status'], unusedPaths, (ghArguments) => {
+      ghCalls.push(ghArguments);
+
+      return ghCalls.length === 1 ? makeBranchResponse(31) : makePullRequestResponse();
+    });
+
+    expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({
+      exitCode: 0,
+      stderr: '',
+    });
+
+    expect(result.stdout).toMatch(/\nReady: ready\n$/u);
+    expect(ghCalls.map((ghArguments) => ghArguments[7])).toEqual(['branch={branch}', 'number=31']);
+  });
+
+  test('exits 2 when the current branch has no open pull request', () => {
+    const result = run(['pr', 'status'], unusedPaths, () => makeBranchResponse());
 
     expect(result).toEqual({
       exitCode: 2,
       stdout: '',
-      stderr: `fyr: pr status needs a pull request number\n${usage}`,
+      stderr:
+        'fyr: pr status stopped: no open pull request has the current branch as its head; ' +
+        'pass a pull request number\n',
+    });
+  });
+
+  test('exits 2 when several open pull requests have the current branch as their head', () => {
+    const result = run(['pr', 'status'], unusedPaths, () => makeBranchResponse(12, 15));
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr:
+        'fyr: pr status stopped: the open pull requests #12 and #15 both have the current ' +
+        'branch as their head; pass a pull request number\n',
     });
   });
 

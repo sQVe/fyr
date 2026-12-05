@@ -8,6 +8,7 @@ import {
   connection,
   earlierHead,
   head,
+  makeBranchResponse,
   makePullRequestResponse,
   requiredChecksRule,
   review,
@@ -15,7 +16,7 @@ import {
   statusContext,
 } from '../../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
-import { readPullRequest, runGhProcess } from './gh.ts';
+import { findBranchPullRequest, readPullRequest, runGhProcess } from './gh.ts';
 import type { PullRequestFacts } from './gh.ts';
 
 const read = (changes: Record<string, unknown> = {}): PullRequestFacts =>
@@ -649,6 +650,89 @@ describe('readPullRequest', () => {
     },
   ])('refuses $name', ({ changes, message }) => {
     expect(() => read(changes)).toThrow(new Error(message));
+  });
+});
+
+describe('findBranchPullRequest', () => {
+  test('asks gh for the open pull requests of the current branch', () => {
+    const calls: string[][] = [];
+
+    findBranchPullRequest((ghArguments) => {
+      calls.push(ghArguments);
+
+      return makeBranchResponse(31);
+    });
+
+    expect(calls).toEqual([
+      [
+        'api',
+        'graphql',
+        '-F',
+        'owner={owner}',
+        '-F',
+        'name={repo}',
+        '-F',
+        'branch={branch}',
+        '-f',
+        [
+          'query=query($owner: String!, $name: String!, $branch: String!) {',
+          '  repository(owner: $owner, name: $name) {',
+          '    pullRequests(headRefName: $branch, states: OPEN, first: 2) {',
+          '      nodes { number }',
+          '    }',
+          '  }',
+          '}',
+        ].join('\n'),
+      ],
+    ]);
+  });
+
+  test('returns the number of the only open pull request of the branch', () => {
+    expect(findBranchPullRequest(() => makeBranchResponse(31))).toBe(31);
+  });
+
+  test('refuses a branch without an open pull request', () => {
+    expect(() => findBranchPullRequest(() => makeBranchResponse())).toThrow(
+      new Error(
+        'no open pull request has the current branch as its head; pass a pull request number',
+      ),
+    );
+  });
+
+  test('refuses a branch that is the head of several open pull requests', () => {
+    expect(() => findBranchPullRequest(() => makeBranchResponse(12, 15))).toThrow(
+      new Error(
+        'the open pull requests #12 and #15 both have the current branch as their head; ' +
+          'pass a pull request number',
+      ),
+    );
+  });
+
+  test.each([
+    {
+      name: 'output that is not JSON',
+      output: 'not json',
+      message: 'gh returned output that is not JSON',
+    },
+    {
+      name: 'no repository',
+      output: JSON.stringify({ data: {} }),
+      message: "gh returned an unexpected response: 'repository' is not an object",
+    },
+    {
+      name: 'pull requests that are not a list',
+      output: JSON.stringify({ data: { repository: { pullRequests: { nodes: null } } } }),
+      message: "gh returned an unexpected response: 'nodes' is not a list of objects",
+    },
+    {
+      name: 'a pull request number that is not a number',
+      output: JSON.stringify({
+        data: { repository: { pullRequests: { nodes: [{ number: '31' }] } } },
+      }),
+      message: "gh returned an unexpected response: 'number' is not a number",
+    },
+  ])('refuses $name', ({ output, message }) => {
+    expect(() => findBranchPullRequest(() => output)).toThrow(new Error(message));
   });
 });
 

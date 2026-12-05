@@ -136,10 +136,12 @@ runs the command, so the owner runs it from a checkout that stays on `main`.
 
 ### PR status
 
-`fyr pr status <pr>` reads one pull request once and prints the facts a ready gate needs, for the
-head it read. Agents run it before they call a PR ready and before a merge, and they pass the head
-it printed to `gh pr merge --match-head-commit`. A gate that reads silence as success passes on a
-push that no check has seen yet, so a check that has not reported never counts as passed.
+`fyr pr status [<pr>]` reads one pull request once and prints the facts a ready gate needs, for the
+head it read. Without a number it reads the open pull request whose head is the current branch, and
+exits 2 when none or several match, so it never picks one for the caller. Agents run it before they
+call a PR ready and before a merge, and they pass the head it printed to
+`gh pr merge --match-head-commit`. A gate that reads silence as success passes on a push that no
+check has seen yet, so a check that has not reported never counts as passed.
 
 - **Draft:** a draft is not ready. GitHub can report the merge state of a draft as `CLEAN`, so the
   command reads the draft state itself.

@@ -206,6 +206,16 @@ const readOptionalString = (owner: JsonRecord, key: string): string | undefined 
   return value;
 };
 
+const readNumber = (owner: JsonRecord, key: string): number => {
+  const value = owner[key];
+
+  if (typeof value !== 'number') {
+    throw unexpected(key, 'a number');
+  }
+
+  return value;
+};
+
 const readOptionalNumber = (owner: JsonRecord, key: string): number | undefined => {
   const value = owner[key];
 
@@ -500,7 +510,7 @@ const parseJson = (output: string): unknown => {
   }
 };
 
-const parsePullRequest = (output: string): PullRequestFacts => {
+const readRepository = (output: string): JsonRecord => {
   const response = parseJson(output);
 
   if (!isRecord(response)) {
@@ -508,7 +518,12 @@ const parsePullRequest = (output: string): PullRequestFacts => {
   }
 
   const data = readRecord(response, 'data');
-  const repository = readRecord(data, 'repository');
+
+  return readRecord(data, 'repository');
+};
+
+const parsePullRequest = (output: string): PullRequestFacts => {
+  const repository = readRepository(output);
   const pullRequest = readRecord(repository, 'pullRequest');
   const head = readString(pullRequest, 'headRefOid');
   const reportedChecks = readChecks(pullRequest);
@@ -557,4 +572,50 @@ export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts 
   ]);
 
   return parsePullRequest(output);
+};
+
+const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(headRefName: $branch, states: OPEN, first: 2) {
+      nodes { number }
+    }
+  }
+}`;
+
+// gh fills `{branch}` from the branch that is checked out in the working directory.
+export const findBranchPullRequest = (runGh: RunGh): number => {
+  const output = runGh([
+    'api',
+    'graphql',
+    '-F',
+    'owner={owner}',
+    '-F',
+    'name={repo}',
+    '-F',
+    'branch={branch}',
+    '-f',
+    `query=${branchQuery}`,
+  ]);
+
+  const repository = readRepository(output);
+  const pullRequests = readRecord(repository, 'pullRequests');
+
+  const [first, second] = readRecordList(pullRequests, 'nodes').map((node) =>
+    readNumber(node, 'number'),
+  );
+
+  if (first === undefined) {
+    throw new Error(
+      'no open pull request has the current branch as its head; pass a pull request number',
+    );
+  }
+
+  if (second !== undefined) {
+    throw new Error(
+      `the open pull requests #${first} and #${second} both have the current branch as their ` +
+        'head; pass a pull request number',
+    );
+  }
+
+  return first;
 };

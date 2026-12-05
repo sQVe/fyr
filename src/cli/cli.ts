@@ -1,6 +1,6 @@
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
-import { readPullRequest } from '../core/pr/gh.ts';
+import { findBranchPullRequest, readPullRequest } from '../core/pr/gh.ts';
 import type { RunGh } from '../core/pr/gh.ts';
 import { describeStatus } from '../core/pr/status.ts';
 
@@ -14,7 +14,7 @@ type InstallMode = 'write' | 'dryRun' | 'check';
 const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
-  '       fyr pr status <pr>',
+  '       fyr pr status [<pr>]',
   '',
 ].join('\n');
 
@@ -108,8 +108,9 @@ const rejectPrArguments = (problem: string, output: CliOutput): number => {
   return 2;
 };
 
-const runPrStatus = (number: number, output: CliOutput, runGh: RunGh): number => {
+const runPrStatus = (argument: string | undefined, output: CliOutput, runGh: RunGh): number => {
   try {
+    const number = argument === undefined ? findBranchPullRequest(runGh) : Number(argument);
     const facts = readPullRequest(number, runGh);
     const report = describeStatus(facts);
 
@@ -138,19 +139,17 @@ const runPrCommand = (prArguments: string[], output: CliOutput, runGh: RunGh): n
     return rejectPrArguments(`unknown pr command '${command}'`, output);
   }
 
-  if (number === undefined) {
-    return rejectPrArguments('pr status needs a pull request number', output);
-  }
-
   if (extraArgument !== undefined) {
     return rejectPrArguments(`unexpected argument '${extraArgument}' for pr status`, output);
   }
 
-  if (!pullRequestNumberPattern.test(number)) {
+  const isNumber = number === undefined || pullRequestNumberPattern.test(number);
+
+  if (!isNumber) {
     return rejectPrArguments(`'${number}' is not a pull request number`, output);
   }
 
-  return runPrStatus(Number(number), output, runGh);
+  return runPrStatus(number, output, runGh);
 };
 
 export const runCli = (

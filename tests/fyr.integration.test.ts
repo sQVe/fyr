@@ -14,7 +14,7 @@ const entryPoint = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
 const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
-  '       fyr pr status <pr>',
+  '       fyr pr status [<pr>]',
   '',
 ].join('\n');
 

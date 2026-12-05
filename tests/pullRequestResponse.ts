@@ -89,6 +89,12 @@ const readyPullRequest = {
   },
 };
 
+// What `gh api graphql` prints for the open pull requests that have one branch as their head.
+export const makeBranchResponse = (...numbers: number[]): string =>
+  JSON.stringify({
+    data: { repository: { pullRequests: { nodes: numbers.map((number) => ({ number })) } } },
+  });
+
 // What `gh api graphql` prints for a pull request that is ready, with `changes` laid over it.
 export const makePullRequestResponse = (changes: JsonRecord = {}): string =>
   JSON.stringify({ data: { repository: { pullRequest: { ...readyPullRequest, ...changes } } } });
