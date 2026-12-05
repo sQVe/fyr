@@ -667,10 +667,24 @@ describe('reportRead across reads', () => {
 
       const failedRows = listCountedChecks(last).filter((row) => row.state === 'failed');
       const expected = last.state === 'open' ? listResultLines(failedRows) : [];
-      const report = reportRead(takeStartSnapshot(last), last, listBaseChanges);
-      const checkProblems = report.lines.filter((line) => line.startsWith('Check: '));
+      const snapshots = [takeStartSnapshot(last)];
 
-      expect(checkProblems, `seed ${seed}`).toEqual(expected);
+      // A closed or merged pull request can still report newly failed checks as events.
+      if (last.state === 'open') {
+        for (const watcher of followFirstWatcher(reads).slice(1)) {
+          snapshots.push(watcher.snapshot);
+        }
+      }
+
+      for (const [index, previous] of snapshots.entries()) {
+        const report = reportRead(previous, last, listBaseChanges);
+
+        const failedCheckLines = report.lines
+          .filter((line) => line.startsWith('Check: failed '))
+          .toSorted();
+
+        expect(failedCheckLines, `seed ${seed}, snapshot ${index}`).toEqual(expected);
+      }
     }
   });
 });
