@@ -153,20 +153,6 @@ describe('listEvents', () => {
     expect(events).toEqual([`Head: ${head}`]);
   });
 
-  test.each(['passed', 'skipped', 'neutral'] as const)(
-    'reports a required check that %s while another still runs',
-    (state) => {
-      const events = eventsBetween(pendingChecks, {
-        checks: [
-          { name: 'Check', state, isRequired: true },
-          { name: 'Changeset required', state: 'pending', isRequired: true },
-        ],
-      });
-
-      expect(events).toEqual([`Check: ${state} Check`]);
-    },
-  );
-
   test('reports that all checks finished after the last one, sorted as text', () => {
     const events = eventsBetween(pendingChecks, {
       checks: [
@@ -435,19 +421,6 @@ describe('listEvents', () => {
     ]);
   });
 
-  test.each([
-    { mergeState: 'DIRTY', requiresUpToDateBranch: false },
-    { mergeState: 'BEHIND', requiresUpToDateBranch: true },
-    { mergeState: 'BEHIND', requiresUpToDateBranch: false },
-  ])(
-    'reports $mergeState when an up-to-date branch is required: $requiresUpToDateBranch',
-    ({ mergeState, requiresUpToDateBranch }) => {
-      const events = eventsBetween({}, { mergeState, requiresUpToDateBranch });
-
-      expect(events).toEqual([`Merge state: ${mergeState}`]);
-    },
-  );
-
   test.each(['DIRTY', 'BEHIND'])('reports nothing while the merge state stays %s', (mergeState) => {
     expect(eventsBetween({ mergeState }, { mergeState })).toEqual([]);
   });
@@ -647,6 +620,50 @@ describe('reportRead', () => {
   const conflict: Changes = { mergeState: 'DIRTY' };
   const behind: Changes = { mergeState: 'BEHIND', requiresUpToDateBranch: false };
   const wantedUpdate: Changes = { mergeState: 'BEHIND', requiresUpToDateBranch: true };
+
+  test.each(['passed', 'skipped', 'neutral'] as const)(
+    'reports a required check that %s while another still runs, and no action',
+    (state) => {
+      const running = { name: 'Changeset required', state: 'pending', isRequired: true } as const;
+
+      const report = reportBetween(
+        { checks: [{ ...check, state: 'pending' }, running] },
+        { checks: [{ ...check, state }, running] },
+      );
+
+      expect(report).toEqual({
+        lines: [`Check: ${state} Check`],
+        hasEvents: true,
+        needsAction: false,
+      });
+    },
+  );
+
+  test.each([
+    { mergeState: 'DIRTY', requiresUpToDateBranch: false, needsAction: true },
+    { mergeState: 'BEHIND', requiresUpToDateBranch: true, needsAction: true },
+    { mergeState: 'BEHIND', requiresUpToDateBranch: false, needsAction: false },
+  ])(
+    'reports $mergeState with needs action $needsAction when an up-to-date branch is required: $requiresUpToDateBranch',
+    ({ mergeState, requiresUpToDateBranch, needsAction }) => {
+      const report = reportBetween({}, { mergeState, requiresUpToDateBranch });
+
+      expect(report).toEqual({
+        lines: [`Merge state: ${mergeState}`],
+        hasEvents: true,
+        needsAction,
+      });
+    },
+  );
+
+  test.each(['merged', 'closed'] as const)(
+    'lists nothing for a pull request that %s, whatever its checks and merge state',
+    (state) => {
+      const report = reportFirstRead({ ...failedCheck, ...conflict, state });
+
+      expect(report).toEqual({ lines: [`State: ${state}`], hasEvents: true, needsAction: false });
+    },
+  );
 
   test.each<{
     name: string;
