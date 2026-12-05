@@ -172,7 +172,7 @@ export const readRoleNames = (modelsRuleText: string): ReadonlySet<string> => {
   return new Set(rows.flatMap((row) => row.slice(1)));
 };
 
-const briefHeader = /^`size: [SML](?:, role: ([a-z-]+))?`$/;
+const briefHeader = /^`size: [SML](?:, role: ([a-z-]+(?:, [a-z-]+)*))?`$/;
 
 const isBodyLine = (line: string): boolean => line.trim() !== '' && !line.startsWith('#');
 
@@ -182,17 +182,15 @@ const findBriefHeaderProblems = (roleNames: ReadonlySet<string>, text: string): 
 
   if (header === null) {
     return [
-      'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>`',
+      'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>` with a comma and space between role names',
     ];
   }
 
-  const role = header[1];
+  const roles = header[1]?.split(', ') ?? [];
 
-  if (role !== undefined && !roleNames.has(role)) {
-    return [`names the role "${role}", which rules/models.md does not list`];
-  }
-
-  return [];
+  return roles
+    .filter((role) => !roleNames.has(role))
+    .map((role) => `names the role "${role}", which rules/models.md does not list`);
 };
 
 export const findSkillDocumentProblems = (

@@ -40,15 +40,17 @@ unclear. Skip it when the owner has already agreed on a design.
 4. When the requirements are settled, write three to six criteria the design must meet. Trace each
    to a finding or a decision. A criterion that fits any project, such as "maintainable", means this
    step was skipped. Grade two or three approaches against the criteria, recommend one and say why,
-   and end the turn.
+   and offer the [council](../council/SKILL.md) before you end the turn. If the owner accepts, ask
+   the council members to grade the approaches against the same criteria on their own. Show the
+   grades side by side and update your recommendation if the evidence warrants it.
 
 5. Write the full design in the shape of the [design template](templates/design.md), and end the
    turn for the owner to review it.
 
 6. For a design that is hard to undo, offer a premortem. When the owner accepts, give the design to
-   a fresh agent, from a different model when the harness offers one. Ask it to assume the design
-   shipped and failed, and to say how. Without a fresh agent, write the premortem yourself and say
-   so. Turn each credible failure into a question or an open risk in the design.
+   the [council](../council/SKILL.md). Ask the members to assume the design shipped and failed, and
+   to say how. If no member can run or answer, write the premortem yourself and say so. Turn each
+   credible failure into a question or an open risk in the design.
 
 7. When the owner agrees to the design, report where it is saved and the first piece of work it
    leads to.

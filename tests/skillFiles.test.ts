@@ -16,7 +16,13 @@ import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 const skillsDirectory = fileURLToPath(new URL('../skills', import.meta.url));
 const modelsRulePath = fileURLToPath(new URL('../rules/models.md', import.meta.url));
-const roleNames: ReadonlySet<string> = new Set(['review-finder']);
+
+const roleNames: ReadonlySet<string> = new Set([
+  'review-finder',
+  'council-member-claude',
+  'council-member-openai',
+]);
+
 const skillNames: ReadonlySet<string> = new Set(['example', 'review']);
 
 const skillDocument = (body: string, overrides: Partial<SkillDocument> = {}): SkillDocument => {
@@ -186,11 +192,33 @@ describe('brief headers', () => {
     expect(findSkillDocumentProblems(roleNames, skillNames, brief('`size: S`'))).toEqual([]);
   });
 
+  test('accepts a brief with both council roles', () => {
+    const document = brief('`size: L, role: council-member-claude, council-member-openai`');
+
+    expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([]);
+  });
+
+  test('rejects an unlisted role after a listed role', () => {
+    const document = brief('`size: L, role: council-member-claude, council-member-other`');
+
+    expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
+      'names the role "council-member-other", which rules/models.md does not list',
+    ]);
+  });
+
+  test('rejects an unlisted role before a listed role', () => {
+    const document = brief('`size: L, role: council-member-other, council-member-claude`');
+
+    expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
+      'names the role "council-member-other", which rules/models.md does not list',
+    ]);
+  });
+
   test('rejects a brief without a size header', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, brief('`role: review-finder`')),
     ).toEqual([
-      'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>`',
+      'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>` with a comma and space between role names',
     ]);
   });
 
@@ -208,7 +236,7 @@ describe('brief headers', () => {
     const document = brief('`role: review-finder`\n\n```markdown\n`size: S`\n```');
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
-      'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>`',
+      'needs a header line `size: S`, `size: M` or `size: L`, optionally followed by `, role: <name>` with a comma and space between role names',
     ]);
   });
 });
