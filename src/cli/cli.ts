@@ -3,6 +3,8 @@ import type { InstallPaths } from '../core/install/install.ts';
 import { findBranchPullRequest, readPullRequest } from '../core/pr/gh.ts';
 import type { RunGh } from '../core/pr/gh.ts';
 import { describeStatus } from '../core/pr/status.ts';
+import { waitForPullRequest } from '../core/pr/wait/wait.ts';
+import type { WaitCondition, WaitEffects, WaitOutcome } from '../core/pr/wait/wait.ts';
 
 interface CliOutput {
   stdout: (text: string) => void;
@@ -11,10 +13,15 @@ interface CliOutput {
 
 type InstallMode = 'write' | 'dryRun' | 'check';
 
+type ParsedNumber = { number: number } | { problem: string };
+
+type WaitRequest = { number: string | undefined; condition: WaitCondition } | { problem: string };
+
 const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
   '       fyr pr status [<pr>]',
+  '       fyr pr wait [<pr>] [--until ready|green|any-change]',
   '',
 ].join('\n');
 
@@ -22,6 +29,22 @@ const installModes = new Map<string, InstallMode>([
   ['--dry-run', 'dryRun'],
   ['--check', 'check'],
 ]);
+
+const waitConditions = new Map<string, WaitCondition>([
+  ['ready', 'ready'],
+  ['green', 'green'],
+  ['any-change', 'any-change'],
+]);
+
+const waitExitCodes: Record<WaitOutcome, number> = {
+  met: 0,
+  merged: 0,
+  closed: 1,
+  'needs-action': 1,
+};
+
+const describeError = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 const runInstallSteps = (mode: InstallMode, output: CliOutput, paths: InstallPaths): number => {
   const plan = planInstall(paths);
@@ -62,9 +85,7 @@ const runInstall = (mode: InstallMode, output: CliOutput, paths: InstallPaths): 
   try {
     return runInstallSteps(mode, output, paths);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    output.stderr(`fyr: install stopped: ${message}\n`);
+    output.stderr(`fyr: install stopped: ${describeError(error)}\n`);
 
     return 1;
   }
@@ -118,9 +139,7 @@ const runPrStatus = (givenNumber: number | undefined, output: CliOutput, runGh: 
 
     return report.isReady ? 0 : 1;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    output.stderr(`fyr: pr status stopped: ${message}\n`);
+    output.stderr(`fyr: pr status stopped: ${describeError(error)}\n`);
 
     return 2;
   }
@@ -131,16 +150,24 @@ const pullRequestNumberPattern = /^[1-9]\d*$/u;
 // GitHub's GraphQL `Int` is a signed 32-bit integer.
 const largestPullRequestNumber = 2_147_483_647;
 
-const runPrCommand = (prArguments: string[], output: CliOutput, runGh: RunGh): number => {
-  const [command, number, extraArgument] = prArguments;
-
-  if (command === undefined) {
-    return rejectPrArguments('pr needs a command', output);
+const parsePullRequestNumber = (number: string): ParsedNumber => {
+  if (!pullRequestNumberPattern.test(number)) {
+    return { problem: `'${number}' is not a pull request number` };
   }
 
-  if (command !== 'status') {
-    return rejectPrArguments(`unknown pr command '${command}'`, output);
+  const parsedNumber = Number(number);
+
+  if (parsedNumber > largestPullRequestNumber) {
+    const limit = String(largestPullRequestNumber);
+
+    return { problem: `'${number}' is above the largest pull request number, ${limit}` };
   }
+
+  return { number: parsedNumber };
+};
+
+const runPrStatusCommand = (statusArguments: string[], output: CliOutput, runGh: RunGh): number => {
+  const [number, extraArgument] = statusArguments;
 
   if (extraArgument !== undefined) {
     return rejectPrArguments(`unexpected argument '${extraArgument}' for pr status`, output);
@@ -150,27 +177,121 @@ const runPrCommand = (prArguments: string[], output: CliOutput, runGh: RunGh): n
     return runPrStatus(undefined, output, runGh);
   }
 
-  if (!pullRequestNumberPattern.test(number)) {
-    return rejectPrArguments(`'${number}' is not a pull request number`, output);
+  const parsed = parsePullRequestNumber(number);
+
+  if ('problem' in parsed) {
+    return rejectPrArguments(parsed.problem, output);
   }
 
-  const parsedNumber = Number(number);
+  return runPrStatus(parsed.number, output, runGh);
+};
 
-  if (parsedNumber > largestPullRequestNumber) {
-    return rejectPrArguments(
-      `'${number}' is above the largest pull request number, ${String(largestPullRequestNumber)}`,
-      output,
-    );
+const parseWaitArguments = (waitArguments: string[]): WaitRequest => {
+  const untilIndex = waitArguments.indexOf('--until');
+  const hasUntil = untilIndex !== -1;
+  const conditionName = hasUntil ? waitArguments[untilIndex + 1] : 'ready';
+  const others = hasUntil ? waitArguments.toSpliced(untilIndex, 2) : waitArguments;
+  const [number, extraArgument] = others;
+  const unknownOption = others.find((argument) => argument.startsWith('-'));
+
+  if (conditionName === undefined) {
+    return { problem: '--until needs a condition: ready, green or any-change' };
   }
 
-  return runPrStatus(parsedNumber, output, runGh);
+  if (others.includes('--until')) {
+    return { problem: '--until was given twice' };
+  }
+
+  const condition = waitConditions.get(conditionName);
+
+  if (condition === undefined) {
+    return { problem: `'${conditionName}' is not a condition; use ready, green or any-change` };
+  }
+
+  if (unknownOption !== undefined) {
+    return { problem: `unknown option '${unknownOption}' for pr wait` };
+  }
+
+  if (extraArgument !== undefined) {
+    return { problem: `unexpected argument '${extraArgument}' for pr wait` };
+  }
+
+  return { number, condition };
+};
+
+const runPrWait = (
+  givenNumber: number | undefined,
+  condition: WaitCondition,
+  output: CliOutput,
+  effects: WaitEffects,
+): number => {
+  try {
+    const number = givenNumber ?? findBranchPullRequest(effects.runGh);
+
+    const outcome = waitForPullRequest(number, condition, effects, {
+      event: (line) => {
+        output.stdout(`${line}\n`);
+      },
+      notice: (text) => {
+        output.stderr(`fyr: ${text}\n`);
+      },
+    });
+
+    return waitExitCodes[outcome];
+  } catch (error) {
+    output.stderr(`fyr: pr wait stopped: ${describeError(error)}\n`);
+
+    return 2;
+  }
+};
+
+const runPrWaitCommand = (
+  waitArguments: string[],
+  output: CliOutput,
+  effects: WaitEffects,
+): number => {
+  const request = parseWaitArguments(waitArguments);
+
+  if ('problem' in request) {
+    return rejectPrArguments(request.problem, output);
+  }
+
+  if (request.number === undefined) {
+    return runPrWait(undefined, request.condition, output, effects);
+  }
+
+  const parsed = parsePullRequestNumber(request.number);
+
+  if ('problem' in parsed) {
+    return rejectPrArguments(parsed.problem, output);
+  }
+
+  return runPrWait(parsed.number, request.condition, output, effects);
+};
+
+const runPrCommand = (prArguments: string[], output: CliOutput, effects: WaitEffects): number => {
+  const [command, ...commandArguments] = prArguments;
+
+  if (command === undefined) {
+    return rejectPrArguments('pr needs a command', output);
+  }
+
+  if (command === 'status') {
+    return runPrStatusCommand(commandArguments, output, effects.runGh);
+  }
+
+  if (command === 'wait') {
+    return runPrWaitCommand(commandArguments, output, effects);
+  }
+
+  return rejectPrArguments(`unknown pr command '${command}'`, output);
 };
 
 export const runCli = (
   cliArguments: string[],
   output: CliOutput,
   paths: InstallPaths,
-  runGh: RunGh,
+  effects: WaitEffects,
 ): number => {
   const [command, ...options] = cliArguments;
 
@@ -185,7 +306,7 @@ export const runCli = (
   }
 
   if (command === 'pr') {
-    return runPrCommand(options, output, runGh);
+    return runPrCommand(options, output, effects);
   }
 
   output.stderr(`fyr: unknown command '${command}'\n${usage}`);

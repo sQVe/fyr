@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
 import { makeGhExecutable } from './ghExecutable.ts';
-import { head, makePullRequestResponse } from './pullRequestResponse.ts';
+import { head, makePullRequestResponse, pullRequestUrl } from './pullRequestResponse.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 const entryPoint = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
@@ -15,11 +15,28 @@ const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
   '       fyr pr status [<pr>]',
+  '       fyr pr wait [<pr>] [--until ready|green|any-change]',
   '',
 ].join('\n');
 
 // The harness that runs the tests may set these, and they would point the command at its real folders.
 const { CLAUDE_CONFIG_DIR: _claudeHome, CODEX_HOME: _codexHome, ...childEnv } = process.env;
+
+// Git sets `GIT_` variables while a hook runs, and they would point the command at the repository
+// of the hook.
+const withoutGitVariables = Object.entries(childEnv).filter(([name]) => !name.startsWith('GIT_'));
+const waitEnv = Object.fromEntries(withoutGitVariables);
+
+const makeRepository = (): string => {
+  const repository = makeTemporaryFolder('fyr-cli-repository-');
+  const result = spawnSync('git', ['init', '--quiet'], { cwd: repository, env: waitEnv });
+
+  if (result.status !== 0) {
+    throw new Error('git init failed');
+  }
+
+  return repository;
+};
 
 test('runs fyr through a link to the original executable path', () => {
   const binDirectory = makeTemporaryFolder('fyr-bin-');
@@ -159,6 +176,63 @@ describe('the fyr command', () => {
       stdout: '',
       stderr: 'fyr: pr status stopped: gh: Not Found (HTTP 404)\n',
     });
+  });
+
+  test('waits for a pull request through gh, and keeps its state in the git folder', () => {
+    const repository = makeRepository();
+    const responses = makeTemporaryFolder('fyr-cli-responses-');
+    const pending = makePullRequestResponse({ mergeStateStatus: 'UNKNOWN' });
+    const merged = makePullRequestResponse({ state: 'MERGED' });
+    writeFileSync(join(responses, 'pending.json'), pending);
+    writeFileSync(join(responses, 'merged.json'), merged);
+
+    // The first read finds an open pull request, gh then listens for the whole timeout, and the
+    // second read finds the pull request merged.
+    const ghFolder = makeGhExecutable(
+      [
+        `cd '${responses}'`,
+        'if [ "$1" = event ]; then echo "$*" > listened; exit 8; fi',
+        'if [ -e listened ]; then cat merged.json; else cat pending.json; fi',
+      ].join('\n'),
+    );
+
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'wait', '30'], {
+      cwd: repository,
+      encoding: 'utf8',
+      env: { ...waitEnv, PATH: `${ghFolder}:${process.env.PATH}`, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 0,
+      stdout: 'State: merged\n',
+      stderr: '',
+    });
+
+    expect(readdirSync(join(repository, '.git/fyr/pr-wait'))).toEqual([
+      `${encodeURIComponent(pullRequestUrl)}.json`,
+    ]);
+  });
+
+  test('exits 2 with the message of git when pr wait runs outside a repository', () => {
+    const folder = makeTemporaryFolder('fyr-cli-no-repository-');
+    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`);
+
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'wait', '30'], {
+      cwd: folder,
+      encoding: 'utf8',
+      env: {
+        ...waitEnv,
+        PATH: `${ghFolder}:${process.env.PATH}`,
+        GIT_CEILING_DIRECTORIES: folder,
+        NODE_NO_WARNINGS: '1',
+      },
+    });
+
+    expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
+
+    expect(result.stderr).toMatch(
+      /^fyr: pr wait stopped: git could not find the repository: fatal: not a git repository/u,
+    );
   });
 
   test('imports without running when argv[1] names a path that does not exist', () => {

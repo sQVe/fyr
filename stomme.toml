@@ -9,12 +9,12 @@ core = "src/core"
 [modules.cli]
 entry = "src/cli/cli.ts"
 public = []
-imports = ["install", "pr/gh", "pr/status"]
+imports = ["install", "pr/gh", "pr/status", "pr/wait"]
 
 [modules.cliLauncher]
 entry = "src/cli.ts"
 public = []
-imports = ["cli", "pr/gh"]
+imports = ["cli", "pr/gh", "pr/wait"]
 
 [modules."check/copy"]
 entry = "src/core/check/copy.ts"
@@ -55,3 +55,8 @@ imports = []
 entry = "src/core/pr/status.ts"
 public = []
 imports = ["pr/gh"]
+
+[modules."pr/wait"]
+entry = "src/core/pr/wait/wait.ts"
+public = []
+imports = ["pr/events", "pr/gh", "pr/status"]

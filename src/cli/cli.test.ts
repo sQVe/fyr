@@ -4,13 +4,17 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 import {
+  comment,
   head,
   makeBranchResponse,
   makePullRequestResponse,
+  pullRequestUrl,
 } from '../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import type { InstallPaths } from '../core/install/install.ts';
+import { GhExitError } from '../core/pr/gh.ts';
 import type { RunGh } from '../core/pr/gh.ts';
+import type { WaitEffects } from '../core/pr/wait/wait.ts';
 import { runCli } from './cli.ts';
 
 interface CliResult {
@@ -30,7 +34,16 @@ const refuseGh: RunGh = () => {
   throw new Error('this command must not run gh');
 };
 
-const run = (cliArguments: string[], paths = unusedPaths, runGh = refuseGh): CliResult => {
+const refuseWait: Omit<WaitEffects, 'runGh'> = {
+  sleep: () => {
+    throw new Error('this command must not sleep');
+  },
+  findStateFolder: () => {
+    throw new Error('this command must not look for the state folder');
+  },
+};
+
+const runWith = (cliArguments: string[], paths: InstallPaths, effects: WaitEffects): CliResult => {
   let stdout = '';
   let stderr = '';
 
@@ -45,11 +58,14 @@ const run = (cliArguments: string[], paths = unusedPaths, runGh = refuseGh): Cli
       },
     },
     paths,
-    runGh,
+    effects,
   );
 
   return { exitCode, stdout, stderr };
 };
+
+const run = (cliArguments: string[], paths = unusedPaths, runGh = refuseGh): CliResult =>
+  runWith(cliArguments, paths, { ...refuseWait, runGh });
 
 const isRoot = process.getuid?.() === 0;
 
@@ -57,6 +73,7 @@ const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
   '       fyr pr status [<pr>]',
+  '       fyr pr wait [<pr>] [--until ready|green|any-change]',
   '',
 ].join('\n');
 
@@ -403,5 +420,230 @@ describe('fyr pr status', () => {
       stdout: '',
       stderr: `fyr: unknown pr command 'merge'\n${usage}`,
     });
+  });
+});
+
+// Runs `fyr pr wait` with a gh that answers each read with the next of `reads`, and that listens
+// for the whole timeout each time.
+const runWait = (waitArguments: string[], reads: string[], folder: string): CliResult => {
+  const remainingReads = [...reads];
+
+  const runGh: RunGh = (ghArguments) => {
+    if (ghArguments[0] === 'event') {
+      throw new GhExitError('Timed out waiting for events.', 8);
+    }
+
+    const answer = remainingReads.shift();
+
+    if (answer === undefined) {
+      throw new Error('gh: Bad credentials (HTTP 401)');
+    }
+
+    return answer;
+  };
+
+  return runWith(['pr', 'wait', ...waitArguments], unusedPaths, {
+    ...refuseWait,
+    runGh,
+    findStateFolder: () => folder,
+  });
+};
+
+const pendingPullRequest = makePullRequestResponse({ mergeStateStatus: 'UNKNOWN' });
+const draftPullRequest = makePullRequestResponse({ isDraft: true });
+const closedPullRequest = makePullRequestResponse({ state: 'CLOSED' });
+
+describe('fyr pr wait', () => {
+  test('waits until the pull request is ready, prints nothing new and exits 0', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+
+    const result = runWait(['30'], [pendingPullRequest, makePullRequestResponse()], folder);
+
+    expect(result).toEqual({ exitCode: 0, stdout: '', stderr: '' });
+  });
+
+  test('prints one line per event and exits 0 when the pull request merges', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+    const moved = makePullRequestResponse({ state: 'MERGED', headRefOid: 'a'.repeat(40) });
+
+    const result = runWait(['30'], [pendingPullRequest, moved], folder);
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: [
+        `Head: ${'a'.repeat(40)}`,
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Checks: finished',
+        'State: merged',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test('exits 1 when the pull request closes without a merge', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+    const result = runWait(['30'], [pendingPullRequest, closedPullRequest], folder);
+
+    expect(result).toEqual({ exitCode: 1, stdout: 'State: closed\n', stderr: '' });
+  });
+
+  test('exits 1 when an event needs action', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+    const commented = makePullRequestResponse({ comments: { nodes: [comment('c-1', 'alice')] } });
+
+    const result = runWait(['30'], [pendingPullRequest, commented], folder);
+
+    expect(result).toEqual({ exitCode: 1, stdout: 'Comment: alice\n', stderr: '' });
+  });
+
+  test('waits for ready when --until is not given', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+
+    const result = runWait(['30'], [draftPullRequest, closedPullRequest], folder);
+
+    expect(result).toEqual({ exitCode: 1, stdout: 'State: closed\n', stderr: '' });
+  });
+
+  test.each([
+    { name: 'after the number', waitArguments: ['30', '--until', 'green'] },
+    { name: 'before the number', waitArguments: ['--until', 'green', '30'] },
+  ])('waits for the condition that --until names $name', ({ waitArguments }) => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+
+    const result = runWait(waitArguments, [draftPullRequest], folder);
+
+    expect(result).toEqual({ exitCode: 0, stdout: '', stderr: '' });
+  });
+
+  test('waits for the first event with --until any-change', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+    const behind = makePullRequestResponse({ mergeStateStatus: 'BEHIND' });
+
+    const result = runWait(
+      ['30', '--until', 'any-change'],
+      [makePullRequestResponse(), behind],
+      folder,
+    );
+
+    expect(result).toEqual({ exitCode: 0, stdout: 'Merge state: BEHIND\n', stderr: '' });
+  });
+
+  test('waits for ready with --until ready', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+
+    const result = runWait(
+      ['30', '--until', 'ready'],
+      [draftPullRequest, closedPullRequest],
+      folder,
+    );
+
+    expect(result).toEqual({ exitCode: 1, stdout: 'State: closed\n', stderr: '' });
+  });
+
+  test('waits for the pull request of the current branch when no number is given', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+    const ghCalls: string[][] = [];
+
+    const result = runWith(['pr', 'wait'], unusedPaths, {
+      ...refuseWait,
+      runGh: (ghArguments) => {
+        ghCalls.push(ghArguments);
+
+        return ghCalls.length === 1 ? makeBranchResponse([31]) : makePullRequestResponse();
+      },
+      findStateFolder: () => folder,
+    });
+
+    expect(result).toEqual({ exitCode: 0, stdout: '', stderr: '' });
+    expect(ghCalls.map((ghArguments) => ghArguments[7])).toEqual(['branch={branch}', 'number=31']);
+  });
+
+  test('reads on an interval and says why on stderr when gh cannot listen', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+    const reads = [pendingPullRequest, makePullRequestResponse()];
+    const sleeps: number[] = [];
+
+    const result = runWith(['pr', 'wait', '30'], unusedPaths, {
+      runGh: (ghArguments) => {
+        if (ghArguments[0] === 'event') {
+          throw new GhExitError('unknown command "event" for "gh"', 1);
+        }
+
+        return reads.shift() ?? '';
+      },
+      sleep: (milliseconds) => {
+        sleeps.push(milliseconds);
+      },
+      findStateFolder: () => folder,
+    });
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: '',
+      stderr:
+        'fyr: gh event listen failed, so pr wait reads the pull request every 30 seconds: ' +
+        'unknown command "event" for "gh"\n',
+    });
+
+    expect(sleeps).toEqual([30_000]);
+  });
+
+  test('exits 2 when another watcher holds the lock of the pull request', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+    const lockFile = join(folder, `${encodeURIComponent(pullRequestUrl)}.lock`);
+    writeFileSync(lockFile, String(process.pid));
+
+    const result = runWait(['30'], [makePullRequestResponse()], folder);
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: pr wait stopped: process ${process.pid} already waits for ${pullRequestUrl}\n`,
+    });
+  });
+
+  test('reports a failure that is not an error as text and exits 2', () => {
+    const result = run(['pr', 'wait', '30'], unusedPaths, () => {
+      // Throws its reason as it is, which here is not an error.
+      AbortSignal.abort('stopped').throwIfAborted();
+
+      return '';
+    });
+
+    expect(result).toEqual({ exitCode: 2, stdout: '', stderr: 'fyr: pr wait stopped: stopped\n' });
+  });
+
+  test.each([
+    { waitArguments: ['abc'], problem: "'abc' is not a pull request number" },
+    { waitArguments: ['0'], problem: "'0' is not a pull request number" },
+    {
+      waitArguments: ['2147483648'],
+      problem: "'2147483648' is above the largest pull request number, 2147483647",
+    },
+    { waitArguments: ['30', '31'], problem: "unexpected argument '31' for pr wait" },
+    {
+      waitArguments: ['30', '--until'],
+      problem: '--until needs a condition: ready, green or any-change',
+    },
+    {
+      waitArguments: ['30', '--until', 'merged'],
+      problem: "'merged' is not a condition; use ready, green or any-change",
+    },
+    {
+      waitArguments: ['--until', '30'],
+      problem: "'30' is not a condition; use ready, green or any-change",
+    },
+    {
+      waitArguments: ['--until', 'green', '30', '--until', 'ready'],
+      problem: '--until was given twice',
+    },
+    { waitArguments: ['30', '--watch'], problem: "unknown option '--watch' for pr wait" },
+    { waitArguments: ['--help'], problem: "unknown option '--help' for pr wait" },
+  ])('rejects $waitArguments without running gh', ({ waitArguments, problem }) => {
+    const result = run(['pr', 'wait', ...waitArguments]);
+
+    expect(result).toEqual({ exitCode: 2, stdout: '', stderr: `fyr: ${problem}\n${usage}` });
   });
 });

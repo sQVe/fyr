@@ -1,0 +1,488 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, test } from 'vitest';
+
+import {
+  checkRun,
+  comment,
+  connection,
+  earlierHead,
+  head,
+  makePullRequestResponse,
+  pullRequestUrl,
+} from '../../../../tests/pullRequestResponse.ts';
+import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
+import { takeSnapshot } from '../events.ts';
+import { GhExitError, readPullRequest } from '../gh.ts';
+import { findStateFolder, sleepProcess, waitForPullRequest } from './wait.ts';
+import type { WaitCondition, WaitOutcome } from './wait.ts';
+import { loadSnapshot, saveSnapshot } from './waitStore.ts';
+
+type Listen = 'event' | 'timeout' | Error;
+
+interface WaitRun {
+  outcome: WaitOutcome;
+  events: string[];
+  notices: string[];
+  sleeps: number[];
+  ghCalls: string[][];
+}
+
+const lockName = 'https%3A%2F%2Fgithub.com%2FsQVe%2Ffyr%2Fpull%2F30.lock';
+const stateName = 'https%3A%2F%2Fgithub.com%2FsQVe%2Ffyr%2Fpull%2F30.json';
+
+// A required check run in `state`, which is `pending` or a conclusion of GitHub.
+const requiredRun = (name: string, state: string): Record<string, unknown> => {
+  const changes = { isRequired: true };
+
+  return state === 'pending'
+    ? checkRun(name, 'IN_PROGRESS', null, changes)
+    : checkRun(name, 'COMPLETED', state, changes);
+};
+
+const checks = (checkState: string, reviewState: string): Record<string, unknown> => ({
+  statusCheckRollup: {
+    contexts: connection([
+      requiredRun('Check', checkState),
+      requiredRun('review / OCR review', reviewState),
+    ]),
+  },
+});
+
+const ready = makePullRequestResponse();
+const pending = makePullRequestResponse(checks('pending', 'pending'));
+const halfDone = makePullRequestResponse(checks('SUCCESS', 'pending'));
+const failed = makePullRequestResponse(checks('FAILURE', 'pending'));
+
+const withComment = makePullRequestResponse({
+  comments: { nodes: [comment('comment-1', 'alice')] },
+});
+
+// Waits with a gh that answers each read with the next of `reads` and each `gh event listen` with
+// the next of `listens`. A read or a listen past the end fails, so no test waits forever.
+const wait = (
+  folder: string,
+  condition: WaitCondition,
+  reads: string[],
+  listens: Listen[] = [],
+): WaitRun => {
+  const run: Omit<WaitRun, 'outcome'> = { events: [], notices: [], sleeps: [], ghCalls: [] };
+  const remainingReads = [...reads];
+  const remainingListens = [...listens];
+
+  const runGh = (ghArguments: string[]): string => {
+    run.ghCalls.push(ghArguments);
+
+    const isListen = ghArguments[0] === 'event';
+    const answer = isListen ? remainingListens.shift() : remainingReads.shift();
+
+    if (answer === undefined) {
+      const command = isListen ? 'gh event listen' : 'gh api graphql';
+
+      throw new Error(`the test has no answer for ${command}`);
+    }
+
+    if (answer === 'timeout') {
+      throw new GhExitError('Timed out waiting for events.', 8);
+    }
+
+    if (answer instanceof Error) {
+      throw answer;
+    }
+
+    return answer;
+  };
+
+  const outcome = waitForPullRequest(
+    30,
+    condition,
+    {
+      runGh,
+      sleep: (milliseconds) => {
+        run.sleeps.push(milliseconds);
+      },
+      findStateFolder: () => folder,
+    },
+    {
+      event: (line) => {
+        run.events.push(line);
+      },
+      notice: (text) => {
+        run.notices.push(text);
+      },
+    },
+  );
+
+  return { outcome, ...run };
+};
+
+const listenCalls = (run: WaitRun): string[][] =>
+  run.ghCalls.filter((ghArguments) => ghArguments[0] === 'event');
+
+const readCount = (run: WaitRun): number =>
+  run.ghCalls.filter((ghArguments) => ghArguments[0] === 'api').length;
+
+describe('waitForPullRequest', () => {
+  test('returns at once when the pull request is ready, and reports nothing', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = wait(folder, 'ready', [ready]);
+
+    expect(run).toEqual({
+      outcome: 'met',
+      events: [],
+      notices: [],
+      sleeps: [],
+      ghCalls: [expect.arrayContaining(['number=30'])],
+    });
+  });
+
+  test('listens for an event of the pull request, then reads it again', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = wait(folder, 'ready', [pending, ready], ['event']);
+
+    expect({ outcome: run.outcome, events: run.events, sleeps: run.sleeps }).toEqual({
+      outcome: 'met',
+      events: ['Check: passed Check', 'Check: passed review / OCR review', 'Checks: finished'],
+      sleeps: [],
+    });
+
+    expect(run.ghCalls.map((ghArguments) => ghArguments[0])).toEqual(['api', 'event', 'api']);
+
+    expect(listenCalls(run)).toEqual([
+      expect.arrayContaining(['listen', '--resource', pullRequestUrl, '--timeout', '60s']),
+    ]);
+  });
+
+  test('reads the pull request again after gh listened for the whole timeout', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = wait(folder, 'ready', [pending, pending, ready], ['timeout', 'timeout']);
+
+    expect({ outcome: run.outcome, reads: readCount(run), sleeps: run.sleeps }).toEqual({
+      outcome: 'met',
+      reads: 3,
+      sleeps: [],
+    });
+  });
+
+  test('reports an event that needs nothing and keeps waiting', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = wait(
+      folder,
+      'ready',
+      [pending, halfDone, halfDone, ready],
+      ['event', 'event', 'event'],
+    );
+
+    expect({ outcome: run.outcome, events: run.events, reads: readCount(run) }).toEqual({
+      outcome: 'met',
+      events: ['Check: passed Check', 'Check: passed review / OCR review', 'Checks: finished'],
+      reads: 4,
+    });
+  });
+
+  test('stops with needs action when a required check fails', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = wait(folder, 'ready', [pending, failed], ['event']);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'needs-action',
+      events: ['Check: failed Check'],
+    });
+  });
+
+  test('stops with needs action for a new comment, also when the pull request is ready', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = wait(folder, 'any-change', [pending, withComment], ['event']);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'needs-action',
+      events: [
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Checks: finished',
+        'Comment: alice',
+      ],
+    });
+  });
+
+  test('stops when the pull request merges, before it looks at what needs action', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const merged = makePullRequestResponse({
+      state: 'MERGED',
+      comments: { nodes: [comment('comment-1', 'alice')] },
+    });
+
+    const run = wait(folder, 'ready', [pending, merged], ['event']);
+
+    expect(run.outcome).toBe('merged');
+    expect(run.events).toContain('State: merged');
+  });
+
+  test('reports a pull request that was merged before the first watcher started', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = wait(folder, 'any-change', [makePullRequestResponse({ state: 'MERGED' })]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'merged',
+      events: ['State: merged'],
+    });
+  });
+
+  test('stops when the pull request closes without a merge', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const closed = makePullRequestResponse({ state: 'CLOSED' });
+
+    const run = wait(folder, 'ready', [pending, closed], ['event']);
+
+    expect(run.outcome).toBe('closed');
+    expect(run.events).toContain('State: closed');
+  });
+
+  test('stops for a closed pull request that an earlier watcher reported, and repeats nothing', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const closed = makePullRequestResponse({ state: 'CLOSED' });
+    wait(folder, 'ready', [closed]);
+
+    const run = wait(folder, 'ready', [closed]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({ outcome: 'closed', events: [] });
+  });
+
+  test('waits for green checks only, whatever else keeps the pull request from ready', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const draft = makePullRequestResponse({ isDraft: true, mergeStateStatus: 'BLOCKED' });
+
+    expect(wait(folder, 'green', [draft]).outcome).toBe('met');
+  });
+
+  test('does not count a draft as ready', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const draft = makePullRequestResponse({ isDraft: true });
+
+    const run = wait(folder, 'ready', [draft, ready], ['timeout']);
+
+    expect({ outcome: run.outcome, reads: readCount(run) }).toEqual({ outcome: 'met', reads: 2 });
+  });
+
+  test('waits for the first event of any kind, also when the pull request is ready', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const moved = makePullRequestResponse({ headRefOid: earlierHead });
+
+    const run = wait(folder, 'any-change', [ready, ready, moved], ['timeout', 'event']);
+
+    expect({ outcome: run.outcome, events: run.events, reads: readCount(run) }).toEqual({
+      outcome: 'met',
+      events: [
+        `Head: ${earlierHead}`,
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Checks: finished',
+      ],
+      reads: 3,
+    });
+  });
+
+  test('saves what each read found, so the next watcher repeats nothing', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    wait(folder, 'ready', [pending, failed], ['event']);
+
+    const facts = readPullRequest(30, () => failed);
+
+    expect(loadSnapshot(folder, pullRequestUrl)).toEqual(takeSnapshot(facts));
+
+    const run = wait(folder, 'ready', [failed, ready], ['event']);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'met',
+      events: ['Check: passed Check', 'Check: passed review / OCR review', 'Checks: finished'],
+    });
+  });
+
+  test('reports at the start what arrived while no watcher ran', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const earlier = readPullRequest(30, () => makePullRequestResponse({ headRefOid: earlierHead }));
+    saveSnapshot(folder, pullRequestUrl, takeSnapshot(earlier));
+
+    const run = wait(folder, 'ready', [withComment]);
+
+    expect(run).toMatchObject({
+      outcome: 'needs-action',
+      events: [
+        `Head: ${head}`,
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Checks: finished',
+        'Bot review: this-head copilot-pull-request-reviewer',
+        'Comment: alice',
+      ],
+      ghCalls: [expect.arrayContaining(['number=30'])],
+    });
+  });
+
+  test('refuses while another watcher holds the lock of the pull request, and changes nothing', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    writeFileSync(join(folder, lockName), String(process.pid));
+
+    const calls: string[][] = [];
+    const lines: string[] = [];
+
+    const waitAgain = (): WaitOutcome =>
+      waitForPullRequest(
+        30,
+        'ready',
+        {
+          runGh: (ghArguments) => {
+            calls.push(ghArguments);
+
+            return makePullRequestResponse({ state: 'MERGED' });
+          },
+          sleep: () => {
+            lines.push('sleep');
+          },
+          findStateFolder: () => folder,
+        },
+        { event: (line) => lines.push(line), notice: (text) => lines.push(text) },
+      );
+
+    expect(waitAgain).toThrow(
+      new Error(`process ${process.pid} already waits for ${pullRequestUrl}`),
+    );
+
+    expect({ reads: calls.length, lines, files: readdirSync(folder) }).toEqual({
+      reads: 1,
+      lines: [],
+      files: [lockName],
+    });
+  });
+
+  test('gives the lock back when it stops', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    wait(folder, 'ready', [ready]);
+
+    expect(readdirSync(folder)).toEqual([stateName]);
+  });
+
+  test('passes on a failure of gh and gives the lock back', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const failure = new Error('gh: Bad credentials (HTTP 401)');
+
+    expect(() => wait(folder, 'ready', [pending], ['event'])).toThrow(
+      new Error('the test has no answer for gh api graphql'),
+    );
+
+    expect(existsSync(join(folder, lockName))).toBe(false);
+
+    expect(() =>
+      waitForPullRequest(
+        30,
+        'ready',
+        {
+          runGh: () => {
+            throw failure;
+          },
+          sleep: () => {},
+          findStateFolder: () => folder,
+        },
+        { event: () => {}, notice: () => {} },
+      ),
+    ).toThrow(failure);
+  });
+
+  test('reads on an interval once gh cannot listen, and says so once', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const failure = new GhExitError('unknown command "event" for "gh"', 1);
+
+    const run = wait(folder, 'ready', [pending, pending, pending, ready], [failure]);
+
+    expect({ outcome: run.outcome, sleeps: run.sleeps, notices: run.notices }).toEqual({
+      outcome: 'met',
+      sleeps: [30_000, 30_000, 30_000],
+      notices: [
+        'gh event listen failed, so pr wait reads the pull request every 30 seconds: ' +
+          'unknown command "event" for "gh"',
+      ],
+    });
+
+    expect(listenCalls(run)).toHaveLength(1);
+  });
+});
+
+// Git sets these while a hook runs, and they would point git at the repository of the hook.
+const otherVariables = Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'));
+const gitEnvironment = Object.fromEntries(otherVariables);
+
+const runGit = (folder: string, gitArguments: string[]): void => {
+  const identity = ['-c', 'user.name=fyr', '-c', 'user.email=fyr@example.com'];
+
+  const result = spawnSync('git', [...identity, ...gitArguments], {
+    cwd: folder,
+    encoding: 'utf8',
+    env: gitEnvironment,
+  });
+
+  if (result.status !== 0) {
+    throw new Error(`git ${gitArguments.join(' ')} failed: ${result.stderr}`);
+  }
+};
+
+describe('findStateFolder', () => {
+  test('names a folder inside the git folder of the repository', () => {
+    const repository = makeTemporaryFolder('fyr-wait-repository-');
+    runGit(repository, ['init', '--quiet']);
+    mkdirSync(join(repository, 'src'));
+
+    const folder = findStateFolder(join(repository, 'src'), gitEnvironment);
+
+    expect(folder).toBe(join(repository, '.git/fyr/pr-wait'));
+  });
+
+  test('names the same folder from a second worktree of the repository', () => {
+    const repository = makeTemporaryFolder('fyr-wait-repository-');
+    const worktree = join(makeTemporaryFolder('fyr-wait-worktree-'), 'feature');
+    runGit(repository, ['init', '--quiet']);
+    runGit(repository, ['commit', '--quiet', '--allow-empty', '--no-verify', '-m', 'Start']);
+    runGit(repository, ['worktree', 'add', '--quiet', worktree]);
+
+    const folder = findStateFolder(worktree, gitEnvironment);
+
+    expect(folder).toBe(join(repository, '.git/fyr/pr-wait'));
+  });
+
+  test('fails with the message of git outside a repository', () => {
+    const folder = makeTemporaryFolder('fyr-wait-no-repository-');
+    const environment = { ...gitEnvironment, GIT_CEILING_DIRECTORIES: folder };
+
+    expect(() => findStateFolder(folder, environment)).toThrow(
+      /^git could not find the repository: fatal: not a git repository/u,
+    );
+  });
+
+  test('fails with the spawn error when git is not installed', () => {
+    const folder = makeTemporaryFolder('fyr-wait-no-git-');
+
+    expect(() => findStateFolder(folder, { PATH: folder })).toThrow(
+      new Error('git could not start: spawnSync git ENOENT'),
+    );
+  });
+});
+
+describe('sleepProcess', () => {
+  test('returns after the given time', () => {
+    const start = performance.now();
+
+    sleepProcess(25);
+
+    expect(performance.now() - start).toBeGreaterThanOrEqual(24);
+  });
+});

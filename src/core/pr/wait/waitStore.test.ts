@@ -1,0 +1,209 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, test } from 'vitest';
+
+import { head, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
+import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
+import type { Snapshot } from '../events.ts';
+import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
+
+const otherUrl = 'https://github.com/sQVe/fyr/pull/31';
+const lockName = 'https%3A%2F%2Fgithub.com%2FsQVe%2Ffyr%2Fpull%2F30.lock';
+const stateName = 'https%3A%2F%2Fgithub.com%2FsQVe%2Ffyr%2Fpull%2F30.json';
+
+const snapshot: Snapshot = {
+  head,
+  state: 'open',
+  mergeState: 'BLOCKED',
+  checks: [
+    { name: 'Check', state: 'passed' },
+    { name: 'Changeset required', state: 'missing' },
+  ],
+  botsOnHead: ['copilot-pull-request-reviewer'],
+  activityIds: ['comment-1', 'review-1'],
+};
+
+// The process ID of a process that has ended.
+const findEndedProcess = (): number => {
+  const result = spawnSync(process.execPath, ['--version']);
+
+  return result.pid;
+};
+
+describe('takeLock', () => {
+  test('takes the lock, in a folder it makes, and names this process in it', () => {
+    const folder = join(makeTemporaryFolder('fyr-wait-'), 'fyr/pr-wait');
+
+    const lock = takeLock(folder, pullRequestUrl);
+
+    expect(lock.outcome).toBe('taken');
+    expect(readdirSync(folder)).toEqual([lockName]);
+    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+  });
+
+  test('refuses while the process that holds the lock runs, and leaves the lock', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    takeLock(folder, pullRequestUrl);
+
+    const second = takeLock(folder, pullRequestUrl);
+
+    expect(second).toEqual({ outcome: 'held', pid: process.pid });
+    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+  });
+
+  test('refuses while a process of another user holds the lock', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    writeFileSync(join(folder, lockName), '1');
+
+    expect(takeLock(folder, pullRequestUrl)).toEqual({ outcome: 'held', pid: 1 });
+  });
+
+  test('takes over the lock of a process that has ended', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    writeFileSync(join(folder, lockName), String(findEndedProcess()));
+
+    const lock = takeLock(folder, pullRequestUrl);
+
+    expect(lock.outcome).toBe('taken');
+    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+  });
+
+  test.each(['', 'watcher', '0', '-1', '12 34', '1.5'])(
+    "takes over a lock that holds '%s' in place of a process ID",
+    (content) => {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      writeFileSync(join(folder, lockName), content);
+
+      const lock = takeLock(folder, pullRequestUrl);
+
+      expect(lock.outcome).toBe('taken');
+      expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+    },
+  );
+
+  test('gives the lock back when it is released', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const first = takeLock(folder, pullRequestUrl);
+
+    if (first.outcome !== 'taken') {
+      throw new Error('the first lock was not taken');
+    }
+
+    first.release();
+
+    expect(readdirSync(folder)).toEqual([]);
+    expect(takeLock(folder, pullRequestUrl).outcome).toBe('taken');
+  });
+
+  test('locks each pull request on its own', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    takeLock(folder, pullRequestUrl);
+
+    expect(takeLock(folder, otherUrl).outcome).toBe('taken');
+  });
+});
+
+describe('saveSnapshot and loadSnapshot', () => {
+  test('loads nothing when no snapshot was saved', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    expect(loadSnapshot(folder, pullRequestUrl)).toBeUndefined();
+  });
+
+  test('loads the snapshot that was saved for the pull request', () => {
+    const folder = join(makeTemporaryFolder('fyr-wait-'), 'fyr/pr-wait');
+
+    saveSnapshot(folder, pullRequestUrl, snapshot);
+    saveSnapshot(folder, otherUrl, { ...snapshot, state: 'merged' });
+
+    expect(loadSnapshot(folder, pullRequestUrl)).toEqual(snapshot);
+    expect(readdirSync(folder)).toHaveLength(2);
+    expect(existsSync(join(folder, stateName))).toBe(true);
+  });
+
+  test('replaces the snapshot that was saved before', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const later: Snapshot = { ...snapshot, state: 'closed', checks: [], activityIds: [] };
+
+    saveSnapshot(folder, pullRequestUrl, snapshot);
+    saveSnapshot(folder, pullRequestUrl, later);
+
+    expect(loadSnapshot(folder, pullRequestUrl)).toEqual(later);
+    expect(readdirSync(folder)).toEqual([stateName]);
+  });
+
+  test('refuses a file that is not JSON and names it', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    writeFileSync(join(folder, stateName), '{"head":');
+
+    expect(() => loadSnapshot(folder, pullRequestUrl)).toThrow(
+      new Error(
+        `the saved state in ${join(folder, stateName)} is not JSON; delete the file to start again`,
+      ),
+    );
+  });
+
+  test.each([
+    { name: 'a value that is not an object', saved: [snapshot] },
+    { name: 'nothing', saved: null },
+    { name: 'a head that is not a string', saved: { ...snapshot, head: 42 } },
+    { name: 'a state it does not know', saved: { ...snapshot, state: 'draft' } },
+    {
+      name: 'a state that is the name of an object method',
+      saved: { ...snapshot, state: 'toString' },
+    },
+    { name: 'a merge state that is not a string', saved: { ...snapshot, mergeState: null } },
+    { name: 'checks that are not a list', saved: { ...snapshot, checks: {} } },
+    { name: 'a check that is not an object', saved: { ...snapshot, checks: ['Check'] } },
+    { name: 'a check that is nothing', saved: { ...snapshot, checks: [null] } },
+    { name: 'a check that is a list', saved: { ...snapshot, checks: [[]] } },
+    {
+      name: 'a check without a name',
+      saved: { ...snapshot, checks: [{ state: 'passed' }] },
+    },
+    {
+      name: 'a check in a state it does not know',
+      saved: { ...snapshot, checks: [{ name: 'Check', state: 'green' }] },
+    },
+    {
+      name: 'a check whose state is not a string',
+      saved: { ...snapshot, checks: [{ name: 'Check', state: 1 }] },
+    },
+    { name: 'bots that are not a list', saved: { ...snapshot, botsOnHead: 'copilot' } },
+    { name: 'a bot that is not a string', saved: { ...snapshot, botsOnHead: [7] } },
+    { name: 'activity that is not a list', saved: { ...snapshot, activityIds: null } },
+    { name: 'activity that is not a string', saved: { ...snapshot, activityIds: [{}] } },
+  ])('refuses a file that holds $name', ({ saved }) => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    writeFileSync(join(folder, stateName), JSON.stringify(saved));
+
+    expect(() => loadSnapshot(folder, pullRequestUrl)).toThrow(
+      new Error(
+        `the saved state in ${join(folder, stateName)} is not a snapshot of a pull request; ` +
+          'delete the file to start again',
+      ),
+    );
+  });
+
+  test.each(['passed', 'failed', 'pending', 'skipped', 'neutral', 'missing'] as const)(
+    'loads a check that is %s',
+    (state) => {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const saved: Snapshot = { ...snapshot, checks: [{ name: 'Check', state }] };
+
+      saveSnapshot(folder, pullRequestUrl, saved);
+
+      expect(loadSnapshot(folder, pullRequestUrl)).toEqual(saved);
+    },
+  );
+
+  test.each(['open', 'merged', 'closed'] as const)('loads a pull request that is %s', (state) => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    saveSnapshot(folder, pullRequestUrl, { ...snapshot, state });
+
+    expect(loadSnapshot(folder, pullRequestUrl)).toEqual({ ...snapshot, state });
+  });
+});
