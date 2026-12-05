@@ -1,9 +1,9 @@
 ---
 name: review
 description: >-
-  Find defects in a change and report confirmed findings, without edits. Use it before a PR, on a
-  teammate's PR, or for "is this ready". To act on findings, use `triage`. For comments on your open
-  PR, use `pr-feedback`.
+  Report confirmed defects in a change, without edits. Use it before a PR, on a teammate's PR, or
+  for "is this ready". To act on findings about your own change, use `triage`. For comments on your
+  open PR, use `pr-feedback`.
 ---
 
 # Review
