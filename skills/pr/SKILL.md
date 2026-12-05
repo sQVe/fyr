@@ -40,11 +40,13 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 3. Make sure a review covers every commit from the merge base to the head. When no `review` skill is
    installed, count the whole range as not reviewed in step 5.
    - Before the first round, run the `structure` skill once on the range from the merge base to the
-     head. Skip it when `fyr/reviews/` holds a `structure` or `review` report from this merge base,
-     when the range has fewer than 100 changed lines outside tests, lockfiles and generated files,
-     or when the change is mechanical, such as a rename. Say whether it ran, or the skip reason. Act
-     with the `triage` skill on its findings before the first round, which then covers the fixes.
-     Never run `structure` on the range again, also after fixes.
+     head. Skip it when a `review` report or a complete `structure` report in `fyr/reviews/` names
+     this branch, when the range has fewer than 100 changed lines outside tests, lockfiles and
+     generated files, or when the change is mechanical, such as a rename. Say whether it ran, or the
+     skip reason. Never run `structure` again for this branch, also after fixes or a rebase.
+   - While no `review` report names this branch, act with the `triage` skill on each finding of the
+     branch's latest `structure` report that its Triage section does not hold. The first round then
+     covers the fixes.
    - Look in `fyr/reviews/` under `git rev-parse --git-common-dir` for a `review` report named
      `<merge base>..<commit>.md`, or with a number before `.md`, with full commit IDs, no `-dirty`
      and the status complete.

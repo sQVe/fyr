@@ -27,13 +27,15 @@ description: >-
    constraints. Wait for its findings. If it returns no usable result, retry once. If no reviewer
    can run or the retry yields no usable result, report the review as incomplete and say why.
 
-3. Write the report: the scope, the findings in impact order under a Findings heading, and any
-   unread part of the scope. Record the reviewer's model and effort as the model rules require, and
-   the status: incomplete when the reviewer failed or left part of the scope unread, else complete.
-   If the reviewer found nothing, say that no structural issues were found in the code it read.
-   - For a range, save it in `fyr/reviews/` in the folder that `git rev-parse --git-common-dir`
-     prints. Name it `structure-<base>..<head>.md` with full commit IDs, and add `-dirty` before
-     `.md` when the scope includes uncommitted changes. When a report of that name exists, add `-2`,
-     `-3` and so on before `.md`.
+3. Write the report: the scope, the branch, the findings in impact order under a Findings heading,
+   and any unread part of the scope. Record the reviewer's model and effort as the model rules
+   require, and the status: incomplete when the reviewer failed or left part of the scope unread,
+   else complete. If the reviewer found nothing, say that no structural issues were found in the
+   code it read.
+   - Save it in `fyr/reviews/` in the folder that `git rev-parse --git-common-dir` prints. Name it
+     `structure-<base>..<head>.md` with full commit IDs, and add `-dirty` before `.md` when the
+     scope includes uncommitted changes. For named files or a directory, name it
+     `structure-files-<head>.md`. When a report of that name exists, add `-2`, `-3` and so on before
+     `.md`.
    - Reply with the findings and the report's path. For the owner's change, offer the `triage` skill
      to act on the findings.
