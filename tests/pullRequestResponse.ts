@@ -41,6 +41,7 @@ export const review = (
 ): JsonRecord => ({
   id: `review-${login}-${state}-${String(commit)}`,
   state,
+  body: '',
   author: { __typename: typeName, login },
   commit: commit === null ? null : { oid: commit },
 });

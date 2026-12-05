@@ -209,11 +209,11 @@ with the same query, so both commands count checks and bot reviews by the same r
   of the pull request and the signed-in user. A check that starts again, a draft that becomes ready
   and a thread that is resolved are not events. GitHub makes a review for each reply that is written
   on its own. That review is no event, so such a reply prints one `Reply` line. A review that gives
-  a verdict or starts a thread is an event beside its replies. A bot finished its review when it is
-  asked no longer and shows a review of the head that the read before did not show. So a bot that
-  reviews one head twice is reported twice, and a request that is taken back reports nothing. A
-  check is told apart by its name and its app, so each of two apps that report a check of one name
-  gets its own event.
+  a verdict, has a summary or starts a thread is an event beside its replies. A bot finished its
+  review when it is asked no longer and shows a review of the head that the read before did not
+  show. So a bot that reviews one head twice is reported twice, and a request that is taken back
+  reports nothing. A check is told apart by its name and its app, so each of two apps that report a
+  check of one name gets its own event.
 - **Heads:** checks and bot reviews belong to one head. After the head moved, each finished check
   and each finished bot review of the new head is an event, also when it ended as on the head
   before.

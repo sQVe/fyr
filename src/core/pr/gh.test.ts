@@ -105,6 +105,7 @@ describe('readPullRequest', () => {
           '        nodes {',
           '          id',
           '          state',
+          '          body',
           '          author { __typename login }',
           '          commit { oid }',
           '        }',
@@ -548,7 +549,7 @@ describe('readPullRequest', () => {
     const facts = read({
       reviews: connection([
         review('Bot', 'github-actions', 'PENDING', head),
-        { id: 'review-ghost', state: 'COMMENTED', author: null, commit: { oid: head } },
+        { id: 'review-ghost', state: 'COMMENTED', body: '', author: null, commit: { oid: head } },
       ]),
     });
 
@@ -677,7 +678,7 @@ describe('readPullRequest', () => {
         review('User', 'alice', 'CHANGES_REQUESTED', head),
         review('Bot', 'github-actions', 'COMMENTED', earlierHead),
         review('User', 'bob', 'PENDING', head),
-        { id: 'review-ghost', state: 'APPROVED', author: null, commit: null },
+        { id: 'review-ghost', state: 'APPROVED', body: '', author: null, commit: null },
       ]),
       reviewThreads: connection([
         thread(false, [
@@ -713,7 +714,7 @@ describe('readPullRequest', () => {
     const facts = read({
       reviews: connection([
         { ...review('User', 'alice', 'COMMENTED', head), id: 'review-of-reply' },
-        { ...review('User', 'bob', 'COMMENTED', head), id: 'review-of-replies' },
+        { ...review('User', 'bob', 'COMMENTED', head), id: 'review-of-replies', body: ' \n' },
       ]),
       reviewThreads: connection([
         thread(false, [
@@ -751,9 +752,17 @@ describe('readPullRequest', () => {
       state: 'CHANGES_REQUESTED',
       comments: [threadComment('reply-1', 'alice', 'thread-1', 'review-1')],
     },
-  ])('lists a review that holds a reply and $name beside the reply', ({ state, comments }) => {
+    {
+      name: 'has a summary',
+      state: 'COMMENTED',
+      body: 'See my replies.',
+      comments: [threadComment('reply-1', 'alice', 'thread-1', 'review-1')],
+    },
+  ])('lists a review that holds a reply and $name beside the reply', (row) => {
+    const { state, comments, body = '' } = row;
+
     const facts = read({
-      reviews: connection([{ ...review('User', 'alice', state, head), id: 'review-1' }]),
+      reviews: connection([{ ...review('User', 'alice', state, head), id: 'review-1', body }]),
       reviewThreads: connection(comments.map((entry) => thread(false, [entry]))),
     });
 
@@ -972,7 +981,12 @@ describe('readPullRequest', () => {
       name: 'a review without an ID',
       changes: {
         reviews: connection([
-          { state: 'COMMENTED', author: { __typename: 'User', login: 'alice' }, commit: null },
+          {
+            state: 'COMMENTED',
+            body: '',
+            author: { __typename: 'User', login: 'alice' },
+            commit: null,
+          },
         ]),
       },
       message: "gh returned an unexpected response: 'id' is not a string",
@@ -990,6 +1004,13 @@ describe('readPullRequest', () => {
         ]),
       },
       message: "gh returned an unexpected response: 'replyTo' is not an object or null",
+    },
+    {
+      name: 'a review whose summary is not a string',
+      changes: {
+        reviews: connection([{ ...review('User', 'alice', 'APPROVED', head), body: null }]),
+      },
+      message: "gh returned an unexpected response: 'body' is not a string",
     },
     {
       name: 'a thread comment whose review is not an object',

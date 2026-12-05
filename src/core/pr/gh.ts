@@ -156,6 +156,7 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
         nodes {
           id
           state
+          body
           author { __typename login }
           commit { oid }
         }
@@ -642,16 +643,20 @@ const listReplyReviewIds = (pullRequest: JsonRecord): Set<string | undefined> =>
   return new Set(reviewIds.filter((id) => !starterReviewIds.has(id)));
 };
 
-// Only its author sees a review that is not submitted yet. A review that only holds replies and
-// gives no verdict is listed as its replies.
+// Only its author sees a review that is not submitted yet. A review that only holds replies, and
+// gives no verdict and no summary, is listed as its replies.
 const readSubmittedReviews = (pullRequest: JsonRecord): Activity[] => {
   const replyReviewIds = listReplyReviewIds(pullRequest);
 
-  const isListedAsReplies = (review: JsonRecord): boolean =>
-    readString(review, 'state') === 'COMMENTED' && replyReviewIds.has(readString(review, 'id'));
+  const holdsOnlyReplies = (review: JsonRecord): boolean => {
+    const hasNoSummary = readString(review, 'body').trim() === '';
+    const isComment = readString(review, 'state') === 'COMMENTED';
+
+    return hasNoSummary && isComment && replyReviewIds.has(readString(review, 'id'));
+  };
 
   return readNodes(pullRequest, 'reviews')
-    .filter((review) => readString(review, 'state') !== 'PENDING' && !isListedAsReplies(review))
+    .filter((review) => readString(review, 'state') !== 'PENDING' && !holdsOnlyReplies(review))
     .map((review) => ({
       kind: 'review',
       id: readString(review, 'id'),
