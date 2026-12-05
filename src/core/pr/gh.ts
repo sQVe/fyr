@@ -73,6 +73,19 @@ interface RequiredCheck {
 
 type Reader = 'verdict' | 'watcher';
 
+interface ReviewAuthor {
+  login: string;
+  isBot: boolean;
+}
+
+interface Review {
+  id: string;
+  state: string;
+  body: string;
+  author: ReviewAuthor | undefined;
+  commit: string | undefined;
+}
+
 interface BaseBranch {
   head: string | undefined;
   requiredChecks: RequiredCheck[];
@@ -575,7 +588,7 @@ const nameApp = (check: ReportedCheck): { appId?: number } => {
   return appId === undefined ? {} : { appId };
 };
 
-const readAuthor = (review: JsonRecord): { login: string; isBot: boolean } | undefined => {
+const readAuthor = (review: JsonRecord): ReviewAuthor | undefined => {
   const author = readOptionalRecord(review, 'author');
 
   if (author === undefined) {
@@ -583,6 +596,18 @@ const readAuthor = (review: JsonRecord): { login: string; isBot: boolean } | und
   }
 
   return { login: readString(author, 'login'), isBot: readString(author, '__typename') === 'Bot' };
+};
+
+const readReview = (review: JsonRecord): Review => {
+  const commit = readOptionalRecord(review, 'commit');
+
+  return {
+    id: readString(review, 'id'),
+    state: readString(review, 'state'),
+    body: readString(review, 'body'),
+    author: readAuthor(review),
+    commit: commit === undefined ? undefined : readString(commit, 'oid'),
+  };
 };
 
 const readRequestedBots = (pullRequest: JsonRecord): string[] => {
@@ -625,19 +650,18 @@ const listReplyReviewIds = (pullRequest: JsonRecord): Set<string | undefined> =>
 
 // Only its author sees a review that is not submitted yet. A review that only holds replies, and
 // gives no verdict and no summary, is no review of its own: its replies stand for it.
-const listSubmittedReviews = (pullRequest: JsonRecord): JsonRecord[] => {
+const listSubmittedReviews = (pullRequest: JsonRecord): Review[] => {
   const replyReviewIds = listReplyReviewIds(pullRequest);
+  const reviews = readNodes(pullRequest, 'reviews').map(readReview);
 
-  const holdsOnlyReplies = (review: JsonRecord): boolean => {
-    const hasNoSummary = readString(review, 'body').trim() === '';
-    const isComment = readString(review, 'state') === 'COMMENTED';
+  const holdsOnlyReplies = (review: Review): boolean => {
+    const hasNoSummary = review.body.trim() === '';
+    const isComment = review.state === 'COMMENTED';
 
-    return hasNoSummary && isComment && replyReviewIds.has(readString(review, 'id'));
+    return hasNoSummary && isComment && replyReviewIds.has(review.id);
   };
 
-  return readNodes(pullRequest, 'reviews').filter(
-    (review) => readString(review, 'state') !== 'PENDING' && !holdsOnlyReplies(review),
-  );
+  return reviews.filter((review) => review.state !== 'PENDING' && !holdsOnlyReplies(review));
 };
 
 // A bot that is a requested reviewer has not reviewed the head yet, whatever it reviewed before.
@@ -645,14 +669,10 @@ const readBotReviews = (pullRequest: JsonRecord, head: string): BotReview[] => {
   const reviewIdsByLogin = new Map<string, string[]>();
   const requestedBots = readRequestedBots(pullRequest);
 
-  for (const review of listSubmittedReviews(pullRequest)) {
-    const author = readAuthor(review);
-    const commit = readOptionalRecord(review, 'commit');
-    const isOnHead = commit !== undefined && readString(commit, 'oid') === head;
-
+  for (const { id, author, commit } of listSubmittedReviews(pullRequest)) {
     if (author?.isBot === true) {
       const earlierIds = reviewIdsByLogin.get(author.login) ?? [];
-      const newIds = isOnHead ? [readString(review, 'id')] : [];
+      const newIds = commit === head ? [id] : [];
 
       reviewIdsByLogin.set(author.login, [...earlierIds, ...newIds]);
     }
@@ -700,11 +720,11 @@ const readComments = (pullRequest: JsonRecord): Activity[] =>
   }));
 
 const readReviews = (pullRequest: JsonRecord): Activity[] =>
-  listSubmittedReviews(pullRequest).map((review) => ({
+  listSubmittedReviews(pullRequest).map(({ id, author, state }) => ({
     kind: 'review',
-    id: readString(review, 'id'),
-    login: readLogin(review),
-    state: readString(review, 'state'),
+    id,
+    login: author?.login ?? 'ghost',
+    state,
   }));
 
 // The first comment of a thread belongs to a review, which is listed as such.

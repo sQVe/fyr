@@ -1374,6 +1374,34 @@ describe('readPullRequest', () => {
       },
       message: "gh returned an unexpected response: 'commit' is not an object or null",
     },
+    {
+      name: 'a review that is not submitted whose commit is not an object',
+      changes: {
+        reviews: connection([
+          { ...review('Bot', 'github-actions', 'PENDING', head), commit: 'abc' },
+        ]),
+      },
+      message: "gh returned an unexpected response: 'commit' is not an object or null",
+    },
+    {
+      name: 'a review that only holds a reply whose commit is not an object',
+      changes: {
+        reviews: connection([
+          {
+            ...review('Bot', 'github-actions', 'COMMENTED', head),
+            id: 'review-of-reply',
+            commit: 'abc',
+          },
+        ]),
+        reviewThreads: connection([
+          thread(false, [
+            threadComment('thread-1', 'sQVe', null, 'review-of-thread'),
+            threadComment('reply-1', 'github-actions', 'thread-1', 'review-of-reply'),
+          ]),
+        ]),
+      },
+      message: "gh returned an unexpected response: 'commit' is not an object or null",
+    },
   ])('refuses $name', ({ changes, message }) => {
     expect(() => read(changes)).toThrow(new Error(message));
   });
