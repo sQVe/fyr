@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
-import { makeGhExecutable } from '../../../../tests/ghExecutable.ts';
+import { read } from '../../../../tests/pullRequestFacts.ts';
 import {
   actionsAppId,
   appChecksRule,
@@ -27,7 +27,6 @@ import {
   threadComment,
   upToDateRule,
 } from '../../../../tests/pullRequestResponse.ts';
-import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import {
   findBranchPullRequest,
   findBranchPullRequestOf,
@@ -37,12 +36,8 @@ import {
   listenForEvents,
   readPullRequest,
   readWatchedPullRequest,
-  runGhProcess,
 } from './gh.ts';
-import type { BaseChanges, PullRequestFacts } from './gh.ts';
-
-const read = (changes: Record<string, unknown> = {}): PullRequestFacts =>
-  readPullRequest(30, () => makePullRequestResponse(changes));
+import type { BaseChanges } from './gh.ts';
 
 describe('readPullRequest', () => {
   test('asks gh for one pull request of the current repository', () => {
@@ -944,21 +939,6 @@ describe('readPullRequest', () => {
 
   test.each([
     {
-      name: 'output that is not JSON',
-      output: 'not json',
-      message: 'gh returned output that is not JSON',
-    },
-    {
-      name: 'a JSON value that is not an object',
-      output: '[]',
-      message: 'gh returned an unexpected response: the response is not an object',
-    },
-    {
-      name: 'no data',
-      output: '{}',
-      message: "gh returned an unexpected response: 'data' is not an object",
-    },
-    {
       name: 'no pull request',
       output: JSON.stringify({ data: { repository: { pullRequest: null } } }),
       message: "gh returned an unexpected response: 'pullRequest' is not an object",
@@ -1170,26 +1150,6 @@ describe('readPullRequest', () => {
         ]),
       },
       message: "gh returned an unexpected response: 'id' is not a string",
-    },
-    {
-      name: 'threads without a page marker',
-      changes: { reviewThreads: { nodes: [] } },
-      message: "gh returned an unexpected response: 'pageInfo' is not an object",
-    },
-    {
-      name: 'a page marker that is not a boolean',
-      changes: { reviewThreads: { pageInfo: { hasNextPage: 'no' }, nodes: [] } },
-      message: "gh returned an unexpected response: 'hasNextPage' is not a boolean",
-    },
-    {
-      name: 'threads that are not a list',
-      changes: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: {} } },
-      message: "gh returned an unexpected response: 'nodes' is not a list of objects",
-    },
-    {
-      name: 'a thread that is not an object',
-      changes: { reviewThreads: connection([thread(true), 'thread']) },
-      message: "gh returned an unexpected response: 'nodes' is not a list of objects",
     },
     {
       name: 'a thread without its resolved flag',
@@ -1619,61 +1579,6 @@ describe('listenForEvents', () => {
     });
 
     expect(result).toEqual({ outcome: 'failed', message: 'stopped' });
-  });
-});
-
-describe('GhExitError', () => {
-  test('carries its own name, the message and the exit status of gh', () => {
-    const failure = new GhExitError('gh: Not Found (HTTP 404)', 1);
-
-    expect(String(failure)).toBe('GhExitError: gh: Not Found (HTTP 404)');
-    expect(failure.exitStatus).toBe(1);
-  });
-});
-
-describe('runGhProcess', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  test('runs gh with each argument as given and returns what it prints', () => {
-    vi.stubEnv('PATH', makeGhExecutable(String.raw`printf '<%s>\n' "$@"`));
-
-    const output = runGhProcess(['api', 'query=a b; echo $HOME', '{owner}']);
-
-    expect(output).toBe('<api>\n<query=a b; echo $HOME>\n<{owner}>\n');
-  });
-
-  test('returns output larger than the default buffer of a child process', () => {
-    vi.stubEnv(
-      'PATH',
-      makeGhExecutable('/usr/bin/head -c 2000000 /dev/zero | /usr/bin/tr "\\0" "x"'),
-    );
-
-    expect(runGhProcess([])).toHaveLength(2_000_000);
-  });
-
-  test('throws with what gh wrote to stderr when gh fails', () => {
-    vi.stubEnv(
-      'PATH',
-      makeGhExecutable('echo "partial"; echo "gh: Not Found (HTTP 404)" >&2; exit 1'),
-    );
-
-    expect(() => runGhProcess(['api'])).toThrow(new GhExitError('gh: Not Found (HTTP 404)', 1));
-  });
-
-  test('throws with the exit status when gh fails without writing to stderr', () => {
-    vi.stubEnv('PATH', makeGhExecutable('exit 4'));
-
-    expect(() => runGhProcess(['api'])).toThrow(new GhExitError('gh exited with status 4', 4));
-  });
-
-  test('throws with the spawn error when gh is not installed', () => {
-    vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-gh-'));
-
-    expect(() => runGhProcess(['api'])).toThrow(
-      new Error('gh could not start: spawnSync gh ENOENT'),
-    );
   });
 });
 

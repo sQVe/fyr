@@ -100,6 +100,12 @@ export const readNodes = (owner: JsonRecord, key: string): JsonRecord[] => {
   return readRecordList(list, 'nodes');
 };
 
+export const readLatestNodes = (owner: JsonRecord, key: string): JsonRecord[] => {
+  const list = readRecord(owner, key);
+
+  return readRecordList(list, 'nodes');
+};
+
 const parseJson = (output: string): unknown => {
   try {
     return JSON.parse(output);

@@ -1,8 +1,7 @@
-import { spawnSync } from 'node:child_process';
-
 import {
   readBoolean,
   readData,
+  readLatestNodes,
   readNodes,
   readNumber,
   readOptionalNumber,
@@ -14,8 +13,11 @@ import {
   unexpected,
 } from './ghJson.ts';
 import type { JsonRecord } from './ghJson.ts';
+import { GhExitError } from './ghProcess.ts';
+import type { RunGh } from './ghProcess.ts';
 
-export type RunGh = (ghArguments: string[]) => string;
+export { GhExitError, runGhProcess } from './ghProcess.ts';
+export type { RunGh } from './ghProcess.ts';
 
 export type CheckState = 'passed' | 'failed' | 'pending' | 'skipped' | 'neutral';
 
@@ -122,40 +124,12 @@ export type ListenResult =
   | { outcome: 'timeout' }
   | { outcome: 'failed'; message: string };
 
-export class GhExitError extends Error {
-  readonly exitStatus: number | null;
-
-  constructor(message: string, exitStatus: number | null) {
-    super(message);
-    this.name = 'GhExitError';
-    this.exitStatus = exitStatus;
-  }
-}
-
-const maxOutputBytes = 1_073_741_824;
-
 const lostCommitsByStatus = new Map<string, boolean>([
   ['ahead', false],
   ['identical', false],
   ['behind', true],
   ['diverged', true],
 ]);
-
-export const runGhProcess: RunGh = (ghArguments) => {
-  const result = spawnSync('gh', ghArguments, { encoding: 'utf8', maxBuffer: maxOutputBytes });
-
-  if (result.error !== undefined) {
-    throw new Error(`gh could not start: ${result.error.message}`);
-  }
-
-  if (result.status !== 0) {
-    const detail = result.stderr.trim() || `gh exited with status ${result.status}`;
-
-    throw new GhExitError(detail, result.status);
-  }
-
-  return result.stdout;
-};
 
 // A list that asks for its first page is read with `readNodes`, which refuses a second page. A list
 // that asks for its last page holds the newest entries, and older ones are not needed. The list of
@@ -281,12 +255,6 @@ const commitStatusStates = new Map<string, CheckState>([
   ['PENDING', 'pending'],
   ['EXPECTED', 'pending'],
 ]);
-
-const readLatestNodes = (owner: JsonRecord, key: string): JsonRecord[] => {
-  const list = readRecord(owner, key);
-
-  return readRecordList(list, 'nodes');
-};
 
 const readState = (pullRequest: JsonRecord): PullRequestState => {
   const reported = readString(pullRequest, 'state');
