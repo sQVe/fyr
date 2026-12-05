@@ -23,6 +23,7 @@ import {
   reviewRequest,
   upToDateRule,
 } from '../../../../tests/pullRequestResponse.ts';
+import { storeFiles } from '../../../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import { takeSnapshot } from '../events.ts';
 import { GhExitError, readPullRequest } from '../gh.ts';
@@ -239,6 +240,7 @@ const waitWith = (folder: string, wanted: Wanted, run: Recorder, runGh: RunGh): 
       },
       now: () => run.elapsed,
       findStateFolder: () => folder,
+      files: storeFiles,
     },
     {
       line: (line) => {
@@ -486,7 +488,7 @@ describe('waitForPullRequest', () => {
 
     const facts = readPullRequest(30, () => withComment);
 
-    expect(loadSnapshot(folder, pullRequestId)).toEqual(takeSnapshot(facts));
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(takeSnapshot(facts));
 
     const run = wait(folder, 'ready', [withComment]);
 
@@ -629,7 +631,7 @@ describe('waitForPullRequest', () => {
       events: ['Base: moved'],
     });
 
-    expect(loadSnapshot(folder, pullRequestId)?.baseHead).toBe(movedBaseHead);
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)?.baseHead).toBe(movedBaseHead);
   });
 
   test('reports a move without a count and compares nothing when GitHub has no list of the files of the pull request', () => {
@@ -710,7 +712,7 @@ describe('waitForPullRequest', () => {
     });
 
     expect(run.ghCalls.filter(isCompare)).toHaveLength(1);
-    expect(loadSnapshot(folder, pullRequestId)?.baseHead).toBe(movedBaseHead);
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)?.baseHead).toBe(movedBaseHead);
   });
 
   test('reports a move without a count when gh fails the compare, and saves the new base head', () => {
@@ -732,7 +734,7 @@ describe('waitForPullRequest', () => {
     });
 
     expect(run.ghCalls.filter(isCompare)).toHaveLength(1);
-    expect(loadSnapshot(folder, pullRequestId)?.baseHead).toBe(movedBaseHead);
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)?.baseHead).toBe(movedBaseHead);
   });
 
   test('ends a wait for any change with a move whose compare gh fails', () => {
@@ -753,7 +755,7 @@ describe('waitForPullRequest', () => {
     const reads = [pending, onMovedBase(checks('pending', 'pending'))];
 
     expect(() => waitOnBase(folder, 'ready', reads, [failure])).toThrow(failure);
-    expect(loadSnapshot(folder, pullRequestId)?.baseHead).toBe(baseHead);
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)?.baseHead).toBe(baseHead);
     expect(readdirSync(folder)).toEqual([stateName]);
   });
 
@@ -834,7 +836,7 @@ describe('waitForPullRequest', () => {
 
     const facts = readPullRequest(30, () => halfDone);
 
-    expect(loadSnapshot(folder, pullRequestId)).toEqual(takeSnapshot(facts));
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(takeSnapshot(facts));
   });
 
   test.each([
@@ -885,7 +887,7 @@ describe('waitForPullRequest', () => {
   test('reports at the start what arrived while no watcher ran', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     const earlier = readPullRequest(30, () => makePullRequestResponse({ headRefOid: earlierHead }));
-    saveSnapshot(folder, pullRequestId, takeSnapshot(earlier));
+    saveSnapshot(folder, pullRequestId, takeSnapshot(earlier), storeFiles);
 
     const run = wait(folder, 'ready', [withComment]);
 
@@ -940,7 +942,7 @@ describe('waitForPullRequest', () => {
       if (isFirstCall) {
         const reported = readPullRequest(30, () => pendingWithComment);
 
-        saveSnapshot(folder, pullRequestId, takeSnapshot(reported));
+        saveSnapshot(folder, pullRequestId, takeSnapshot(reported), storeFiles);
       }
 
       return output;
@@ -976,7 +978,7 @@ describe('waitForPullRequest', () => {
 
     expect(run.outcome).toBe('met');
     expect(readdirSync(folder)).toEqual([stateName]);
-    expect(loadSnapshot(folder, pullRequestId)).toEqual(takeSnapshot(lastFacts));
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(takeSnapshot(lastFacts));
   });
 
   test('reports after a rename of the repository what arrived since a watcher from before it', () => {
@@ -1008,7 +1010,7 @@ describe('waitForPullRequest', () => {
 
     expect(run.events).toEqual([]);
     expect(readdirSync(folder)).toEqual([stateName]);
-    expect(loadSnapshot(folder, pullRequestId)).toEqual(takeSnapshot(watchedFacts));
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(takeSnapshot(watchedFacts));
   });
 
   test('stops when the first read after the lock returns another pull request', () => {
@@ -1093,6 +1095,7 @@ describe('waitForPullRequest', () => {
           },
           now: () => 0,
           findStateFolder: () => folder,
+          files: storeFiles,
         },
         { line: (line) => lines.push(line), notice: (text) => lines.push(text) },
       );
@@ -1136,6 +1139,7 @@ describe('waitForPullRequest', () => {
           sleep: () => {},
           now: () => 0,
           findStateFolder: () => folder,
+          files: storeFiles,
         },
         { line: () => {}, notice: () => {} },
       ),

@@ -1,53 +1,56 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 import { baseHead, head, pullRequestId } from '../../../../tests/pullRequestResponse.ts';
+import { storeFiles } from '../../../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import type { Snapshot } from '../events.ts';
 import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
+import type { StoreFiles } from './waitStore.ts';
 
 type Moment = 'beforeFirstChange' | 'beforeLink';
 
-// What another watcher does while `takeLock` runs: once, right before `takeLock` first changes the
-// lock, or right before it makes its own.
-const otherWatcher = vi.hoisted(() => {
-  const actions: Record<Moment, (() => void) | undefined> = {
-    beforeFirstChange: undefined,
-    beforeLink: undefined,
-  };
+// Files on which another watcher acts while `takeLock` runs: once for each moment, right before
+// `takeLock` first changes the lock, or right before it makes its own.
+const watchFiles = (): { files: StoreFiles; actions: Map<Moment, () => void> } => {
+  const actions = new Map<Moment, () => void>();
 
   const act = (moment: Moment): void => {
-    const action = actions[moment];
+    const action = actions.get(moment);
 
-    actions[moment] = undefined;
+    actions.delete(moment);
     action?.();
   };
 
-  return { actions, act };
-});
-
-vi.mock(import('node:fs'), async (importOriginal) => {
-  const original = await importOriginal();
-
-  const removeAfterWatcher: typeof original.rmSync = (path, options) => {
+  const removeAfterWatcher: StoreFiles['rmSync'] = (path, options) => {
     if (String(path).endsWith('.lock')) {
-      otherWatcher.act('beforeFirstChange');
+      act('beforeFirstChange');
     }
 
-    original.rmSync(path, options);
+    rmSync(path, options);
   };
 
-  const linkAfterWatcher: typeof original.linkSync = (existingPath, newPath) => {
-    otherWatcher.act('beforeFirstChange');
-    otherWatcher.act('beforeLink');
-    original.linkSync(existingPath, newPath);
+  const linkAfterWatcher: StoreFiles['linkSync'] = (existingPath, newPath) => {
+    act('beforeFirstChange');
+    act('beforeLink');
+    linkSync(existingPath, newPath);
   };
 
-  return { ...original, rmSync: removeAfterWatcher, linkSync: linkAfterWatcher };
-});
+  const files = { ...storeFiles, rmSync: removeAfterWatcher, linkSync: linkAfterWatcher };
+
+  return { files, actions };
+};
 
 const otherId = 'PR_kwDOWDyK-M6otHer';
 const lockName = `${pullRequestId}.lock`;
@@ -73,15 +76,10 @@ const findEndedProcess = (): number => {
 };
 
 describe('takeLock', () => {
-  afterEach(() => {
-    otherWatcher.actions.beforeFirstChange = undefined;
-    otherWatcher.actions.beforeLink = undefined;
-  });
-
   test('takes the lock, in a folder it makes, and names this process in it', () => {
     const folder = join(makeTemporaryFolder('fyr-wait-'), 'fyr/pr-wait');
 
-    const lock = takeLock(folder, pullRequestId);
+    const lock = takeLock(folder, pullRequestId, storeFiles);
 
     expect(lock.outcome).toBe('taken');
     expect(readdirSync(folder)).toEqual([lockName]);
@@ -90,9 +88,9 @@ describe('takeLock', () => {
 
   test('refuses while the process that holds the lock runs, and leaves the lock', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    takeLock(folder, pullRequestId);
+    takeLock(folder, pullRequestId, storeFiles);
 
-    const second = takeLock(folder, pullRequestId);
+    const second = takeLock(folder, pullRequestId, storeFiles);
 
     expect(second).toEqual({ outcome: 'held', pid: process.pid });
     expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
@@ -102,14 +100,14 @@ describe('takeLock', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     writeFileSync(join(folder, lockName), '1');
 
-    expect(takeLock(folder, pullRequestId)).toEqual({ outcome: 'held', pid: 1 });
+    expect(takeLock(folder, pullRequestId, storeFiles)).toEqual({ outcome: 'held', pid: 1 });
   });
 
   test('takes over the lock of a process that has ended', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     writeFileSync(join(folder, lockName), String(findEndedProcess()));
 
-    const lock = takeLock(folder, pullRequestId);
+    const lock = takeLock(folder, pullRequestId, storeFiles);
 
     expect(lock.outcome).toBe('taken');
     expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
@@ -121,7 +119,7 @@ describe('takeLock', () => {
       const folder = makeTemporaryFolder('fyr-wait-');
       writeFileSync(join(folder, lockName), content);
 
-      const lock = takeLock(folder, pullRequestId);
+      const lock = takeLock(folder, pullRequestId, storeFiles);
 
       expect(lock.outcome).toBe('taken');
       expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
@@ -133,12 +131,13 @@ describe('takeLock', () => {
     { name: 'right before this one makes its lock', moment: 'beforeLink' },
   ] as const)('refuses, and leaves the lock, when another watcher takes it $name', ({ moment }) => {
     const folder = makeTemporaryFolder('fyr-wait-');
+    const { files, actions } = watchFiles();
 
-    otherWatcher.actions[moment] = () => {
+    actions.set(moment, () => {
       writeFileSync(join(folder, lockName), '1');
-    };
+    });
 
-    const lock = takeLock(folder, pullRequestId);
+    const lock = takeLock(folder, pullRequestId, files);
 
     expect(lock).toEqual({ outcome: 'held', pid: 1 });
     expect(readdirSync(folder)).toEqual([lockName]);
@@ -148,12 +147,13 @@ describe('takeLock', () => {
   test('takes the lock that another watcher took first when that watcher has ended', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     const endedProcess = findEndedProcess();
+    const { files, actions } = watchFiles();
 
-    otherWatcher.actions.beforeLink = () => {
+    actions.set('beforeLink', () => {
       writeFileSync(join(folder, lockName), String(endedProcess));
-    };
+    });
 
-    const lock = takeLock(folder, pullRequestId);
+    const lock = takeLock(folder, pullRequestId, files);
 
     expect(lock.outcome).toBe('taken');
     expect(readdirSync(folder)).toEqual([lockName]);
@@ -164,11 +164,13 @@ describe('takeLock', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     writeFileSync(join(folder, lockName), String(findEndedProcess()));
 
-    otherWatcher.actions.beforeFirstChange = () => {
-      rmSync(join(folder, lockName));
-    };
+    const { files, actions } = watchFiles();
 
-    const lock = takeLock(folder, pullRequestId);
+    actions.set('beforeFirstChange', () => {
+      rmSync(join(folder, lockName));
+    });
+
+    const lock = takeLock(folder, pullRequestId, files);
 
     expect(lock.outcome).toBe('taken');
     expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
@@ -178,33 +180,35 @@ describe('takeLock', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     mkdirSync(join(folder, lockName));
 
-    expect(() => takeLock(folder, pullRequestId)).toThrow(/^EISDIR: /u);
+    expect(() => takeLock(folder, pullRequestId, storeFiles)).toThrow(/^EISDIR: /u);
     expect(readdirSync(folder)).toEqual([lockName]);
   });
 
   test('passes on a failure to make the lock, and leaves no file', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     const failure = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    const { files, actions } = watchFiles();
 
-    otherWatcher.actions.beforeLink = () => {
+    actions.set('beforeLink', () => {
       throw failure;
-    };
+    });
 
-    expect(() => takeLock(folder, pullRequestId)).toThrow(failure);
+    expect(() => takeLock(folder, pullRequestId, files)).toThrow(failure);
     expect(readdirSync(folder)).toEqual([]);
   });
 
   test('releases without a failure a lock that goes away while it is released', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const lock = takeLock(folder, pullRequestId);
+    const { files, actions } = watchFiles();
+    const lock = takeLock(folder, pullRequestId, files);
 
     if (lock.outcome !== 'taken') {
       throw new Error('the lock was not taken');
     }
 
-    otherWatcher.actions.beforeFirstChange = () => {
+    actions.set('beforeFirstChange', () => {
       rmSync(join(folder, lockName));
-    };
+    });
 
     lock.release();
 
@@ -213,7 +217,7 @@ describe('takeLock', () => {
 
   test('leaves a lock that another process holds when it is released', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const lock = takeLock(folder, pullRequestId);
+    const lock = takeLock(folder, pullRequestId, storeFiles);
     writeFileSync(join(folder, lockName), '1');
 
     if (lock.outcome !== 'taken') {
@@ -227,7 +231,7 @@ describe('takeLock', () => {
 
   test('gives the lock back when it is released', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const first = takeLock(folder, pullRequestId);
+    const first = takeLock(folder, pullRequestId, storeFiles);
 
     if (first.outcome !== 'taken') {
       throw new Error('the first lock was not taken');
@@ -236,12 +240,12 @@ describe('takeLock', () => {
     first.release();
 
     expect(readdirSync(folder)).toEqual([]);
-    expect(takeLock(folder, pullRequestId).outcome).toBe('taken');
+    expect(takeLock(folder, pullRequestId, storeFiles).outcome).toBe('taken');
   });
 
   test('releases a lock whose file is already gone without a failure', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const lock = takeLock(folder, pullRequestId);
+    const lock = takeLock(folder, pullRequestId, storeFiles);
     rmSync(join(folder, lockName));
 
     if (lock.outcome !== 'taken') {
@@ -256,7 +260,7 @@ describe('takeLock', () => {
   test('names the lock of an ID that holds a slash without a folder of its own', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
 
-    const lock = takeLock(folder, 'MDExOlB1bGxSZXF1ZXN0Mjc/OTk=');
+    const lock = takeLock(folder, 'MDExOlB1bGxSZXF1ZXN0Mjc/OTk=', storeFiles);
 
     expect(lock.outcome).toBe('taken');
     expect(readdirSync(folder)).toEqual(['MDExOlB1bGxSZXF1ZXN0Mjc%2FOTk%3D.lock']);
@@ -264,9 +268,9 @@ describe('takeLock', () => {
 
   test('locks each pull request on its own', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    takeLock(folder, pullRequestId);
+    takeLock(folder, pullRequestId, storeFiles);
 
-    expect(takeLock(folder, otherId).outcome).toBe('taken');
+    expect(takeLock(folder, otherId, storeFiles).outcome).toBe('taken');
   });
 });
 
@@ -274,16 +278,16 @@ describe('saveSnapshot and loadSnapshot', () => {
   test('loads nothing when no snapshot was saved', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
 
-    expect(loadSnapshot(folder, pullRequestId)).toBeUndefined();
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toBeUndefined();
   });
 
   test('loads the snapshot that was saved for the pull request', () => {
     const folder = join(makeTemporaryFolder('fyr-wait-'), 'fyr/pr-wait');
 
-    saveSnapshot(folder, pullRequestId, snapshot);
-    saveSnapshot(folder, otherId, { ...snapshot, state: 'merged' });
+    saveSnapshot(folder, pullRequestId, snapshot, storeFiles);
+    saveSnapshot(folder, otherId, { ...snapshot, state: 'merged' }, storeFiles);
 
-    expect(loadSnapshot(folder, pullRequestId)).toEqual(snapshot);
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(snapshot);
     expect(readdirSync(folder)).toHaveLength(2);
     expect(existsSync(join(folder, stateName))).toBe(true);
   });
@@ -292,10 +296,10 @@ describe('saveSnapshot and loadSnapshot', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     const later: Snapshot = { ...snapshot, state: 'closed', checks: [], activityIds: [] };
 
-    saveSnapshot(folder, pullRequestId, snapshot);
-    saveSnapshot(folder, pullRequestId, later);
+    saveSnapshot(folder, pullRequestId, snapshot, storeFiles);
+    saveSnapshot(folder, pullRequestId, later, storeFiles);
 
-    expect(loadSnapshot(folder, pullRequestId)).toEqual(later);
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(later);
     expect(readdirSync(folder)).toEqual([stateName]);
   });
 
@@ -303,7 +307,7 @@ describe('saveSnapshot and loadSnapshot', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     writeFileSync(join(folder, stateName), '{"head":');
 
-    expect(() => loadSnapshot(folder, pullRequestId)).toThrow(
+    expect(() => loadSnapshot(folder, pullRequestId, storeFiles)).toThrow(
       new Error(
         `the saved state in ${join(folder, stateName)} is not JSON; delete the file to start again`,
       ),
@@ -363,7 +367,7 @@ describe('saveSnapshot and loadSnapshot', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     writeFileSync(join(folder, stateName), JSON.stringify(saved));
 
-    expect(() => loadSnapshot(folder, pullRequestId)).toThrow(
+    expect(() => loadSnapshot(folder, pullRequestId, storeFiles)).toThrow(
       new Error(
         `the saved state in ${join(folder, stateName)} is not a snapshot of a pull request; ` +
           'delete the file to start again',
@@ -377,9 +381,9 @@ describe('saveSnapshot and loadSnapshot', () => {
       const folder = makeTemporaryFolder('fyr-wait-');
       const saved: Snapshot = { ...snapshot, checks: [{ name: 'Check', state }] };
 
-      saveSnapshot(folder, pullRequestId, saved);
+      saveSnapshot(folder, pullRequestId, saved, storeFiles);
 
-      expect(loadSnapshot(folder, pullRequestId)).toEqual(saved);
+      expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(saved);
     },
   );
 
@@ -387,16 +391,16 @@ describe('saveSnapshot and loadSnapshot', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     const saved: Snapshot = { ...snapshot, baseHead: undefined };
 
-    saveSnapshot(folder, pullRequestId, saved);
+    saveSnapshot(folder, pullRequestId, saved, storeFiles);
 
-    expect(loadSnapshot(folder, pullRequestId)).toEqual(saved);
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(saved);
   });
 
   test.each(['open', 'merged', 'closed'] as const)('loads a pull request that is %s', (state) => {
     const folder = makeTemporaryFolder('fyr-wait-');
 
-    saveSnapshot(folder, pullRequestId, { ...snapshot, state });
+    saveSnapshot(folder, pullRequestId, { ...snapshot, state }, storeFiles);
 
-    expect(loadSnapshot(folder, pullRequestId)).toEqual({ ...snapshot, state });
+    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual({ ...snapshot, state });
   });
 });

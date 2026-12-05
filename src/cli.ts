@@ -1,6 +1,15 @@
 #!/usr/bin/env node
 
-import { realpathSync } from 'node:fs';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -51,6 +60,15 @@ if (isEntryPoint(process.argv[1])) {
       sleep: sleepProcess,
       now: () => performance.now(),
       findStateFolder: () => findStateFolder(process.cwd(), process.env),
+      files: {
+        existsSync,
+        linkSync,
+        mkdirSync,
+        readFileSync,
+        renameSync,
+        rmSync,
+        writeFileSync,
+      },
     },
   );
 }

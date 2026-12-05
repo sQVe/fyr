@@ -1,4 +1,4 @@
-import {
+import type {
   existsSync,
   linkSync,
   mkdirSync,
@@ -11,6 +11,17 @@ import { join } from 'node:path';
 
 import { hasErrorCode, processHasExited } from '../../process.ts';
 import type { Snapshot } from '../events.ts';
+
+// The calls of the file system that the store makes, each as `node:fs` has it.
+export interface StoreFiles {
+  existsSync: typeof existsSync;
+  linkSync: typeof linkSync;
+  mkdirSync: typeof mkdirSync;
+  readFileSync: typeof readFileSync;
+  renameSync: typeof renameSync;
+  rmSync: typeof rmSync;
+  writeFileSync: typeof writeFileSync;
+}
 
 export type LockResult =
   | { outcome: 'taken'; release: () => void }
@@ -43,9 +54,9 @@ const largestProcessId = 2_147_483_647;
 const findFile = (folder: string, id: string, extension: string): string =>
   join(folder, `${encodeURIComponent(id)}.${extension}`);
 
-const readLock = (lockFile: string): string | undefined => {
+const readLock = (lockFile: string, files: StoreFiles): string | undefined => {
   try {
-    return readFileSync(lockFile, 'utf8');
+    return files.readFileSync(lockFile, 'utf8');
   } catch (error) {
     if (hasErrorCode(error, 'ENOENT')) {
       return undefined;
@@ -67,13 +78,13 @@ const findHolder = (content: string): number | undefined => {
 // Makes the lock unless one exists, and says whether it did. A link either makes the whole lock or
 // fails, so no reader sees a lock without its process ID, and no watcher replaces the lock of
 // another.
-const makeLock = (lockFile: string): boolean => {
+const makeLock = (lockFile: string, files: StoreFiles): boolean => {
   const ownFile = `${lockFile}.${process.pid}`;
 
-  writeFileSync(ownFile, String(process.pid));
+  files.writeFileSync(ownFile, String(process.pid));
 
   try {
-    linkSync(ownFile, lockFile);
+    files.linkSync(ownFile, lockFile);
 
     return true;
   } catch (error) {
@@ -83,24 +94,24 @@ const makeLock = (lockFile: string): boolean => {
 
     throw error;
   } finally {
-    rmSync(ownFile);
+    files.rmSync(ownFile);
   }
 };
 
-const releaseLock = (lockFile: string): void => {
-  const isOwnLock = readLock(lockFile) === String(process.pid);
+const releaseLock = (lockFile: string, files: StoreFiles): void => {
+  const isOwnLock = readLock(lockFile, files) === String(process.pid);
 
   if (isOwnLock) {
-    rmSync(lockFile, { force: true });
+    files.rmSync(lockFile, { force: true });
   }
 };
 
-export const takeLock = (folder: string, id: string): LockResult => {
+export const takeLock = (folder: string, id: string, files: StoreFiles): LockResult => {
   const lockFile = findFile(folder, id, 'lock');
 
-  mkdirSync(folder, { recursive: true });
+  files.mkdirSync(folder, { recursive: true });
 
-  const content = readLock(lockFile);
+  const content = readLock(lockFile, files);
   const holder = content === undefined ? undefined : findHolder(content);
 
   if (holder !== undefined) {
@@ -110,18 +121,18 @@ export const takeLock = (folder: string, id: string): LockResult => {
   const isLeftBehind = content !== undefined;
 
   if (isLeftBehind) {
-    rmSync(lockFile, { force: true });
+    files.rmSync(lockFile, { force: true });
   }
 
   // Another watcher made the lock since the look above, so the next look finds its holder.
-  if (!makeLock(lockFile)) {
-    return takeLock(folder, id);
+  if (!makeLock(lockFile, files)) {
+    return takeLock(folder, id, files);
   }
 
   return {
     outcome: 'taken',
     release: () => {
-      releaseLock(lockFile);
+      releaseLock(lockFile, files);
     },
   };
 };
@@ -167,14 +178,18 @@ const parseJson = (text: string, stateFile: string): unknown => {
   }
 };
 
-export const loadSnapshot = (folder: string, id: string): Snapshot | undefined => {
+export const loadSnapshot = (
+  folder: string,
+  id: string,
+  files: StoreFiles,
+): Snapshot | undefined => {
   const stateFile = findFile(folder, id, 'json');
 
-  if (!existsSync(stateFile)) {
+  if (!files.existsSync(stateFile)) {
     return undefined;
   }
 
-  const saved = parseJson(readFileSync(stateFile, 'utf8'), stateFile);
+  const saved = parseJson(files.readFileSync(stateFile, 'utf8'), stateFile);
 
   if (!isSnapshot(saved)) {
     throw new Error(
@@ -187,11 +202,16 @@ export const loadSnapshot = (folder: string, id: string): Snapshot | undefined =
 };
 
 // A rename replaces the file in one step, so a watcher that stops here leaves the earlier state.
-export const saveSnapshot = (folder: string, id: string, snapshot: Snapshot): void => {
+export const saveSnapshot = (
+  folder: string,
+  id: string,
+  snapshot: Snapshot,
+  files: StoreFiles,
+): void => {
   const stateFile = findFile(folder, id, 'json');
   const temporaryFile = `${stateFile}.${process.pid}`;
 
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(temporaryFile, JSON.stringify(snapshot));
-  renameSync(temporaryFile, stateFile);
+  files.mkdirSync(folder, { recursive: true });
+  files.writeFileSync(temporaryFile, JSON.stringify(snapshot));
+  files.renameSync(temporaryFile, stateFile);
 };

@@ -13,6 +13,7 @@ import {
 import type { BaseChanges, PullRequestFacts, Repository, RunGh } from '../gh.ts';
 import { describeStatus, isGreen } from '../status.ts';
 import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
+import type { StoreFiles } from './waitStore.ts';
 
 export type WaitCondition = 'ready' | 'green' | 'any-change';
 
@@ -30,6 +31,7 @@ export interface WaitEffects {
   // The milliseconds on a clock that never goes back.
   now: () => number;
   findStateFolder: () => string;
+  files: StoreFiles;
 }
 
 export interface WaitOutput {
@@ -188,8 +190,12 @@ const sleepUntilRead = (deadline: number | undefined, effects: WaitEffects): voi
 
 // A first watcher has no earlier read to compare with, so it starts from what it reads now. It
 // still reports a pull request that is no longer open.
-const findStartSnapshot = (watch: Watch, facts: PullRequestFacts): Snapshot => {
-  const saved = loadSnapshot(watch.folder, watch.id);
+const findStartSnapshot = (
+  watch: Watch,
+  facts: PullRequestFacts,
+  effects: WaitEffects,
+): Snapshot => {
+  const saved = loadSnapshot(watch.folder, watch.id, effects.files);
 
   return saved ?? { ...takeSnapshot(facts), state: 'open' };
 };
@@ -212,7 +218,7 @@ const readWatched = (watch: Watch, effects: WaitEffects): PullRequestFacts => {
 
 const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput): WaitOutcome => {
   let facts = readWatched(watch, effects);
-  let snapshot = findStartSnapshot(watch, facts);
+  let snapshot = findStartSnapshot(watch, facts, effects);
   let canListen = true;
 
   const compareBaseHeads = (earlierHead: string, head: string): BaseChanges =>
@@ -226,7 +232,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
     }
 
     snapshot = takeNextSnapshot(snapshot, facts);
-    saveSnapshot(watch.folder, watch.id, snapshot);
+    saveSnapshot(watch.folder, watch.id, snapshot, effects.files);
 
     const outcome = findOutcome(watch.condition, facts, events);
 
@@ -269,7 +275,7 @@ export const waitForPullRequest = (
   // until the lock is taken, so the watcher compares and saves only reads from after it.
   const { id, url } = readWatchedPullRequest(repository, number, effects.runGh);
   const folder = effects.findStateFolder();
-  const lock = takeLock(folder, id);
+  const lock = takeLock(folder, id, effects.files);
 
   if (lock.outcome === 'held') {
     throw new Error(`process ${lock.pid} already waits for ${url}`);

@@ -13,6 +13,7 @@ import {
   pullRequestId,
   pullRequestUrl,
 } from '../../tests/pullRequestResponse.ts';
+import { storeFiles } from '../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import type { InstallPaths } from '../core/install/install.ts';
 import { GhExitError } from '../core/pr/gh.ts';
@@ -47,6 +48,7 @@ const refuseWait: Omit<WaitEffects, 'runGh'> = {
   findStateFolder: () => {
     throw new Error('this command must not look for the state folder');
   },
+  files: storeFiles,
 };
 
 const runWith = (cliArguments: string[], paths: InstallPaths, effects: WaitEffects): CliResult => {
@@ -477,6 +479,7 @@ const runWait = (waitArguments: string[], reads: string[], folder: string): CliR
     runGh,
     now: () => elapsed,
     findStateFolder: () => folder,
+    files: storeFiles,
   });
 };
 
@@ -598,6 +601,7 @@ describe('fyr pr wait', () => {
         return ghCalls.length === 1 ? makeBranchResponse([31]) : makePullRequestResponse();
       },
       findStateFolder: () => folder,
+      files: storeFiles,
     });
 
     expect(result).toEqual({ exitCode: 0, stdout: '', stderr: '' });
@@ -639,6 +643,7 @@ describe('fyr pr wait', () => {
       },
       now: () => elapsed,
       findStateFolder: () => folder,
+      files: storeFiles,
     });
 
     expect(result).toEqual({ exitCode: 3, stdout: 'Timed out\n', stderr: '' });
@@ -670,6 +675,7 @@ describe('fyr pr wait', () => {
       },
       now: refuseWait.now,
       findStateFolder: () => folder,
+      files: storeFiles,
     });
 
     expect(result).toEqual({
