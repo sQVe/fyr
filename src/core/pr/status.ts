@@ -1,0 +1,120 @@
+import type { BotReview, CheckState, PullRequestFacts } from './gh.ts';
+
+export interface StatusReport {
+  text: string;
+  isReady: boolean;
+}
+
+interface CheckRow {
+  name: string;
+  state: CheckState | 'missing';
+}
+
+const passingStates: ReadonlySet<string> = new Set(['passed', 'skipped', 'neutral']);
+
+const cleanMergeStates: ReadonlySet<string> = new Set(['CLEAN', 'HAS_HOOKS']);
+
+const listRequiredRows = (facts: PullRequestFacts): CheckRow[] => {
+  const reported = facts.checks.filter((check) => check.isRequired);
+  const missing = facts.missingCheckNames.map((name): CheckRow => ({ name, state: 'missing' }));
+
+  return [...reported, ...missing];
+};
+
+const listCheckReasons = (rows: CheckRow[]): string[] => {
+  if (rows.length === 0) {
+    return ['no check reported on this head'];
+  }
+
+  return rows
+    .filter((row) => !passingStates.has(row.state))
+    .map((row) => `check ${row.state}: ${row.name}`);
+};
+
+const listBotLines = (botReviews: BotReview[]): string[] => {
+  if (botReviews.length === 0) {
+    return ['Bot reviews: none'];
+  }
+
+  return botReviews.map((review) => `Bot review: ${review.state} ${review.login}`);
+};
+
+const listChangeRequestLines = (reviewers: string[]): string[] => {
+  if (reviewers.length === 0) {
+    return ['Changes requested: none'];
+  }
+
+  return reviewers.map((reviewer) => `Changes requested by: ${reviewer}`);
+};
+
+const listThreadReasons = (unresolvedThreads: number): string[] => {
+  if (unresolvedThreads === 0) {
+    return [];
+  }
+
+  const noun = unresolvedThreads === 1 ? 'thread' : 'threads';
+
+  return [`${unresolvedThreads} unresolved ${noun}`];
+};
+
+const listMergeReasons = (mergeState: string): string[] =>
+  cleanMergeStates.has(mergeState) ? [] : [`merge state is ${mergeState}`];
+
+// A reader splits the output on line feeds, so a name must not start a line of its own.
+const onOneLine = (line: string): string => line.replaceAll(/[\r\n]+/gu, ' ');
+
+const sortLines = (lines: string[]): string[] => lines.map(onOneLine).toSorted();
+
+const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
+  const draftReasons = facts.isDraft ? ['draft'] : [];
+
+  const pendingBotReasons = facts.botReviews
+    .filter((review) => review.state === 'pending')
+    .map((review) => `bot review pending: ${review.login}`);
+
+  const changeRequestReasons = facts.changesRequestedBy.map(
+    (reviewer) => `changes requested by ${reviewer}`,
+  );
+
+  return [
+    ...draftReasons,
+    ...sortLines(listCheckReasons(rows)),
+    ...sortLines(pendingBotReasons),
+    ...listThreadReasons(facts.unresolvedThreads),
+    ...sortLines(changeRequestReasons),
+    ...listMergeReasons(facts.mergeState),
+  ];
+};
+
+export const describeStatus = (facts: PullRequestFacts): StatusReport => {
+  const requiredRows = listRequiredRows(facts);
+  const countsEveryCheck = requiredRows.length === 0;
+
+  const checksLine = countsEveryCheck
+    ? 'Checks: all, no required check is visible'
+    : 'Checks: required';
+
+  const rows = countsEveryCheck ? facts.checks : requiredRows;
+
+  const checkLines = rows.map((row) => `Check: ${row.state} ${row.name}`);
+  const reasons = listReasons(facts, rows);
+  const isReady = reasons.length === 0;
+  const verdict = isReady ? 'ready' : `not ready: ${reasons.join('; ')}`;
+
+  const lines = [
+    `Head: ${facts.head}`,
+    `Draft: ${facts.isDraft ? 'yes' : 'no'}`,
+    checksLine,
+    ...sortLines(checkLines),
+    ...sortLines(listBotLines(facts.botReviews)),
+    `Threads: ${facts.unresolvedThreads} unresolved`,
+    ...sortLines(listChangeRequestLines(facts.changesRequestedBy)),
+    `Merge state: ${facts.mergeState}`,
+    `Mergeable: ${facts.mergeable}`,
+    `Ready: ${verdict}`,
+  ];
+
+  const text = lines.map(onOneLine).join('\n');
+
+  return { text: `${text}\n`, isReady };
+};

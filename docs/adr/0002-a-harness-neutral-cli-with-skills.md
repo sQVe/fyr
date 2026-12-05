@@ -29,6 +29,7 @@ Code holds only what text cannot guarantee:
 
 - review capture, freshness and coverage;
 - PR read-back;
+- PR status for the ready gate;
 - resumable Linear slice writes.
 
 Everything else is a skill, a rule, or a short brief per role. The brief names its model size and,
@@ -134,6 +135,63 @@ runs the command, so the owner runs it from a checkout that stays on `main`.
 - **Staleness:** the block is a copy, so it goes stale when a rule changes. `fyr install --check`
   fails while any link or block is stale, and `fyr install --dry-run` prints the plan without
   writing.
+
+### PR status
+
+`fyr pr status [<pr>]` reads one pull request once and prints the facts a ready gate needs, for the
+head it read. Without a number it reads the open pull request whose head is the current branch, and
+exits 2 when none or several match, so it never picks one for the caller. It ignores a pull request
+from a fork, because a fork can use the same branch name and that pull request is never the
+caller's. Agents run it before they call a PR ready and before a merge, and they pass the head it
+printed to `gh pr merge --match-head-commit`. A gate that reads silence as success passes on a push
+that no check has seen yet, so a check that has not reported never counts as passed.
+
+- **Draft:** a draft is not ready. GitHub can report the merge state of a draft as `CLEAN`, so the
+  command reads the draft state itself.
+- **Checks:** a check is required when a ruleset or the branch protection of the base branch names
+  it, or when GitHub marks it as required. When a ruleset or the branch protection also names the
+  app a check must come from, only a check run from that app satisfies it. `gh` does not say which
+  app set a commit status, so a status satisfies such a rule only when GitHub marks it as required.
+  A rerun leaves the earlier run on the head, so per check name and app only the run with the
+  highest run ID counts. The start time does not order runs, because a run that never started has
+  none. A commit status has no run ID, and each status on the head counts. A check passes when it
+  succeeded, was skipped or ended neutral, as GitHub counts them, and the command still prints which
+  of the three it was. A required check with no report on the head is `missing` and does not pass.
+  When the command sees no required check, every check on the head counts, and a head without any
+  check is not ready. Its line says that none is visible, not that none exists, because the command
+  cannot tell a rule it may not read from a rule that is absent.
+- **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
+  head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
+  bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
+  review the head would keep each PR with a fix push from ever reading ready.
+- **Verdict:** the PR is ready when it is not a draft, every counted check passed, no bot review is
+  pending, no review thread is unresolved, no human's latest review requests changes, and GitHub
+  reports the merge state `CLEAN` or `HAS_HOOKS`.
+- **Exit codes:** 0 when ready, 1 when not ready, and 2 for bad input, an unknown PR or a failed
+  `gh` call. The command prints the message of `gh` and never reports such a failure as not ready.
+- **Limits:** the command reads one page of 100 checks, reviews, review requests, threads, branch
+  rules and pull requests of a branch. It exits 2 when GitHub holds more, because a partial reading
+  could pass the gate. Without a number it needs the branch of the working directory, so it exits 2
+  when `GH_REPO` names the repository instead. A commit status that GitHub marks as required
+  satisfies every rule of its name, whichever app the rule names.
+
+It prints one fact per line, and a state always comes before a name. Skills and later `fyr pr`
+commands read these lines, so a change to them is a change to this ADR:
+
+```text
+Head: <sha>
+Draft: <yes|no>
+Checks: required | Checks: all, no required check is visible
+Check: <passed|failed|pending|skipped|neutral|missing> <name>
+Bot review: <this-head|earlier-head|pending> <login> | Bot reviews: none
+Threads: <count> unresolved
+Changes requested by: <login> | Changes requested: none
+Merge state: <mergeStateStatus>
+Mergeable: <mergeable>
+Ready: ready | Ready: not ready: <reason>; <reason>
+```
+
+`Check`, `Bot review` and `Changes requested by` repeat, one line per item, sorted as text.
 
 ### Coding defaults
 

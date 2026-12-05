@@ -14,7 +14,7 @@ export const maximumSkillLines = 150;
 
 export const maximumDescriptionWords = 40;
 
-const fyrCommands: ReadonlySet<string> = new Set(['install']);
+const fyrCommands: ReadonlySet<string> = new Set(['install', 'pr status']);
 
 // Names that only ever mean a harness tool, so any mention is a mistake.
 const distinctiveToolNames = [
@@ -134,11 +134,14 @@ const findToolNameProblems = (text: string): string[] => {
   return problems;
 };
 
+// `pr` only groups commands, so the word after it is part of the command name.
 const findFyrCommandProblems = (text: string): string[] => {
-  const commandNames = [...text.matchAll(/`fyr ([a-z-]+)/g)].map((match) => match[1]);
+  const commandNames = [...text.matchAll(/`fyr\s+(?:pr\s+)?[\w-]+/g)].map((match) =>
+    match[0].slice('`fyr'.length).trim().replaceAll(/\s+/g, ' '),
+  );
 
   return commandNames
-    .filter((commandName) => commandName !== undefined && !fyrCommands.has(commandName))
+    .filter((commandName) => !fyrCommands.has(commandName))
     .map((commandName) => `names the fyr command "${commandName}", which does not exist`);
 };
 

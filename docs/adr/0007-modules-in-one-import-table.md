@@ -21,18 +21,24 @@ checkout links keep working. That file connects the process to the CLI module.
 Fyr lists its modules in `stomme.toml`, with one row per module and one edge per allowed import.
 Keep the table below in sync with that file.
 
-| Module           | Entry                         | Public files | May import  |
-| ---------------- | ----------------------------- | ------------ | ----------- |
-| `cli`            | `src/cli/cli.ts`              | none         | `install`   |
-| `cliLauncher`    | `src/cli.ts`                  | none         | `cli`       |
-| `check/copy`     | `src/core/check/copy.ts`      | none         | `check/git` |
-| `check/git`      | `src/core/check/git.ts`       | none         | none        |
-| `check/snapshot` | `src/core/check/snapshot.ts`  | none         | `check/git` |
-| `install`        | `src/core/install/install.ts` | none         | none        |
-| `main`           | `src/main.ts`                 | none         | none        |
+| Module           | Entry                         | Public files | May import                      |
+| ---------------- | ----------------------------- | ------------ | ------------------------------- |
+| `cli`            | `src/cli/cli.ts`              | none         | `install`, `pr/gh`, `pr/status` |
+| `cliLauncher`    | `src/cli.ts`                  | none         | `cli`, `pr/gh`                  |
+| `check/copy`     | `src/core/check/copy.ts`      | none         | `check/git`                     |
+| `check/git`      | `src/core/check/git.ts`       | none         | none                            |
+| `check/snapshot` | `src/core/check/snapshot.ts`  | none         | `check/git`                     |
+| `install`        | `src/core/install/install.ts` | none         | none                            |
+| `main`           | `src/main.ts`                 | none         | none                            |
+| `pr/gh`          | `src/core/pr/gh.ts`           | none         | none                            |
+| `pr/status`      | `src/core/pr/status.ts`       | none         | `pr/gh`                         |
 
 `src/core/check/` groups the snapshot, copy, and Git modules that no command uses. Move a helper out
 of its capability when a second capability needs it.
+
+`src/core/pr/` groups the modules that read a pull request. Every `gh` call goes through `pr/gh`,
+which also parses what `gh` prints, so the other modules get trusted values and tests pass a fake in
+place of `gh`. The launcher imports `pr/gh` to hand the CLI the function that runs the real `gh`.
 
 ### Repository tooling
 

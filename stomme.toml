@@ -9,12 +9,12 @@ core = "src/core"
 [modules.cli]
 entry = "src/cli/cli.ts"
 public = []
-imports = ["install"]
+imports = ["install", "pr/gh", "pr/status"]
 
 [modules.cliLauncher]
 entry = "src/cli.ts"
 public = []
-imports = ["cli"]
+imports = ["cli", "pr/gh"]
 
 [modules."check/copy"]
 entry = "src/core/check/copy.ts"
@@ -40,3 +40,13 @@ imports = []
 entry = "src/main.ts"
 public = []
 imports = []
+
+[modules."pr/gh"]
+entry = "src/core/pr/gh.ts"
+public = []
+imports = []
+
+[modules."pr/status"]
+entry = "src/core/pr/status.ts"
+public = []
+imports = ["pr/gh"]

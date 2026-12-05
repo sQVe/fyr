@@ -149,6 +149,56 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual([]);
   });
 
+  test('accepts the fyr pr status command', () => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr status 30`.')),
+    ).toEqual([]);
+  });
+
+  test('rejects a fyr pr subcommand that does not exist', () => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr stats 30`.')),
+    ).toEqual(['names the fyr command "pr stats", which does not exist']);
+  });
+
+  test.each([
+    { use: 'fyr pr status2 30', name: 'pr status2' },
+    { use: 'fyr install2', name: 'install2' },
+    { use: 'fyr pr status_all', name: 'pr status_all' },
+  ])('rejects `$use`, which only starts with a command name', ({ use, name }) => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument(`Run \`${use}\`.`)),
+    ).toEqual([`names the fyr command "${name}", which does not exist`]);
+  });
+
+  test('accepts a fyr command followed by a shell operator', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr status>status.txt`.'),
+      ),
+    ).toEqual([]);
+  });
+
+  test('rejects an unknown fyr pr subcommand after extra spaces', () => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr  pr  stats`.')),
+    ).toEqual(['names the fyr command "pr stats", which does not exist']);
+  });
+
+  test('rejects fyr pr without a subcommand', () => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr`.')),
+    ).toEqual(['names the fyr command "pr", which does not exist']);
+  });
+
+  test('names only the first word of an unknown command that has no subcommands', () => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr launch status`.')),
+    ).toEqual(['names the fyr command "launch", which does not exist']);
+  });
+
   test('rejects a fyr command that does not exist', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr launch`.')),
