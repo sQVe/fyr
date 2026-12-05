@@ -155,6 +155,16 @@ describe('findSkillDocumentProblems', () => {
     ]);
   });
 
+  test.each([
+    { use: 'fyr pr status2 30', name: 'pr status2' },
+    { use: 'fyr install2', name: 'install2' },
+    { use: 'fyr pr status_all', name: 'pr status_all' },
+  ])('rejects `$use`, which only starts with a command name', ({ use, name }) => {
+    expect(findSkillDocumentProblems(roleNames, skillDocument(`Run \`${use}\`.`))).toEqual([
+      `names the fyr command "${name}", which does not exist`,
+    ]);
+  });
+
   test('rejects fyr pr without a subcommand', () => {
     expect(findSkillDocumentProblems(roleNames, skillDocument('Run `fyr pr`.'))).toEqual([
       'names the fyr command "pr", which does not exist',
