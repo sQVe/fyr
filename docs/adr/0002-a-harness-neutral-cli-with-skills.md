@@ -146,10 +146,14 @@ check has seen yet, so a check that has not reported never counts as passed.
 - **Draft:** a draft is not ready. GitHub can report the merge state of a draft as `CLEAN`, so the
   command reads the draft state itself.
 - **Checks:** a check is required when a ruleset or the branch protection of the base branch names
-  it, or when GitHub marks it as required. A check passes when it succeeded, was skipped or ended
-  neutral, as GitHub counts them, and the command still prints which of the three it was. A required
-  check with no report on the head is `missing` and does not pass. When the base branch requires no
-  checks, every check on the head counts, and a head without any check is not ready.
+  it, or when GitHub marks it as required. When a ruleset also names the app a check must come from,
+  only a check run from that app satisfies it. `gh` does not say which app set a commit status, so a
+  status satisfies such a rule only when GitHub marks it as required. A rerun leaves the earlier run
+  on the head, so per check name and app only the run that started last counts. A check passes when
+  it succeeded, was skipped or ended neutral, as GitHub counts them, and the command still prints
+  which of the three it was. A required check with no report on the head is `missing` and does not
+  pass. When the base branch requires no checks, every check on the head counts, and a head without
+  any check is not ready.
 - **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
   head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
   bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
