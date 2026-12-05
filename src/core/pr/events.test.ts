@@ -961,7 +961,7 @@ describe('reportRead', () => {
     ]);
   });
 
-  test('counts every check on the first read of a watcher when no required check is visible', () => {
+  test('counts every check when no required check is visible', () => {
     const lines = listFirstLines({
       checks: [{ name: 'Lint', state: 'failed', isRequired: false }],
     });
