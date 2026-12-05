@@ -80,8 +80,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 8. Publish exactly what was approved.
    - First compare the head, the working tree and the open PR with the preview. If anything changed,
      preview again.
-   - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, or
-     update it with `gh pr edit`. Write the body to a file in a scratch folder first.
+   - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, with
+     `--draft` for a draft, or update it with `gh pr edit`. Change an open PR's draft status with
+     `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a file in a scratch folder
+     first.
    - Pass `--attach <path>` for each image or video. `gh` uploads it and rewrites the body's local
      path to the uploaded file. It needs `gh` 2.99 or later and push access.
 

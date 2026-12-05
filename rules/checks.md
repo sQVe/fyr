@@ -15,7 +15,8 @@ the project's runner, such as the `package.json` scripts.
 - **Static check:** whole-repository lint, format, rules and typecheck, with no tests. When no
   single command does it, the read-only steps the repository names together are the static check,
   even when they leave out a part, such as a typecheck that also builds and writes files.
-- **Full check:** the repository's check command.
+- **Full check:** the repository's check command. When it leaves out the test suite, the suite's
+  command is part of the full check.
 
 ## Follow the repository first
 

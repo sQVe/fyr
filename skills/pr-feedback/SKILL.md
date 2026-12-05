@@ -75,8 +75,8 @@ someone else's PR, and it does not wait for checks to finish.
    - the PR body changes, as the `pr` skill says for an update.
 
 7. Publish exactly what was approved.
-   - First read the PR, the touched threads and the reruns' attempts again. If the head, the body, a
-     thread or an attempt changed since the preview, go back to step 1.
+   - First read the PR, the touched threads and the reruns' attempts again. If the head, the draft
+     status, the body, a thread or an attempt changed since the preview, go back to step 1.
    - Push, edit the body, start each rerun, then post each reply and resolve its thread.
    - A fixed thread: "Fixed in `<sha>`.", with a commit on the pushed head, plus a clause only for a
      side effect the reviewer would not expect.
