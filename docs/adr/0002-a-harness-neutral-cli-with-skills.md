@@ -31,19 +31,21 @@ Code holds only what text cannot guarantee:
 - PR read-back;
 - resumable Linear slice writes.
 
-Everything else is a skill, a rule, or a short brief per role. The brief names the role's model size
-and, where it needs one, a role key, plus its tools, skills and required evidence. The lead puts the
-brief's full text in the helper's prompt, so each brief carries the worker rules its role needs.
+Everything else is a skill, a rule, or a short brief per role. The brief names its model size and,
+where needed, the role keys it can run under, plus its tools, skills and required evidence. The lead
+puts the brief's full text in the helper's prompt, so each brief carries the worker rules its role
+needs.
 
 ### Model sizes
 
-A brief names a size, `S`, `M` or `L`, and may name a role, such as `review-finder`. It never names
-a model or an effort. The global rule `rules/models.md` maps each role and size to a model, an
-effort and a fallback, so a model change touches one file. A role row wins over a size row, and the
-full check fails when a brief names a role that file does not list. A harness routes a whole skill
-or brief to a model, not a paragraph inside one, so a skill does one job that one size can do
-reliably. A cheap job and a judgment-heavy job go in separate skills or briefs. A brief for size `S`
-asks for a closed answer, such as `keep` or `delete` for each item.
+A brief names a size, `S`, `M` or `L`, and may list roles, such as `review-finder`. The council
+member brief lists a role for each model family. A brief never names a model or an effort. The
+global rule `rules/models.md` maps each role and size to a model, an effort and a fallback, so a
+model change touches one file. A role row wins over a size row, and the full check fails when a
+brief names a role that file does not list. A harness routes a whole skill or brief to a model, not
+a paragraph inside one, so a skill does one job that one size can do reliably. A cheap job and a
+judgment-heavy job go in separate skills or briefs. A brief for size `S` asks for a closed answer,
+such as `keep` or `delete` for each item.
 
 - **Names:** the user's short names, such as Sol or Opus, mean the newest model of that name. The
   agent pins the exact ID before it starts the helper, so it never guesses.

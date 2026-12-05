@@ -1,7 +1,8 @@
 # Model rules
 
-Apply these rules whenever you start a helper agent. A brief names a size and may name a role. These
-rules turn them into a model and an effort.
+Apply these rules whenever you start a helper agent. A brief names a size and may list roles. Use
+the role the skill selects for that helper. These rules turn the size or role into a model and an
+effort.
 
 The models and efforts below are settings the user asked for. The fallbacks and switches below are
 the user's standing request. They override a harness default that forbids switching models or that
@@ -19,13 +20,15 @@ short list. Pin the exact ID before you start the helper. `gpt-*` models are one
 
 A role row wins over a size row.
 
-| Key              | Model | Effort | Fallback     |
-| ---------------- | ----- | ------ | ------------ |
-| `review-finder`  | Sol   | high   | Opus, high   |
-| `review-checker` | Opus  | high   | Sol, high    |
-| size `L`         | Fable | high   | Astra, high  |
-| size `M`         | Sol   | high   | Sonnet, high |
-| size `S`         | Luna  | low    | Sonnet, low  |
+| Key                     | Model | Effort | Fallback     |
+| ----------------------- | ----- | ------ | ------------ |
+| `review-finder`         | Sol   | high   | Opus, high   |
+| `review-checker`        | Opus  | high   | Sol, high    |
+| `council-member-claude` | Fable | high   | Opus, high   |
+| `council-member-openai` | Astra | high   | Sol, high    |
+| size `L`                | Fable | high   | Astra, high  |
+| size `M`                | Sol   | high   | Sonnet, high |
+| size `S`                | Luna  | low    | Sonnet, low  |
 
 ## Choose
 

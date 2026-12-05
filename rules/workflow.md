@@ -9,22 +9,24 @@ Before you act on a request, find the first row that matches it. Load that skill
 not work from memory of a skill, because skills change. When the user names a skill, use that one.
 When no row matches, work without a skill.
 
-| Request                                                                     | Skill         |
-| --------------------------------------------------------------------------- | ------------- |
-| Review comments or failing checks on an open pull request                   | `pr-feedback` |
-| Plan delivery outcomes and ticket dependencies from an agreed design        | `slice`       |
-| Resume a previewed slice plan, including "Add to Linear"                    | `slice`       |
-| File or update a ticket, including "file a bug"                             | `tickets`     |
-| Act on review findings about your own change                                | `triage`      |
-| An unclear request, a design question, "how should we build X"              | `brainstorm`  |
-| Fix a defect: broken behavior, a regression, a test that fails unexpectedly | `fix-bug`     |
-| Any other code change that adds or changes behavior                         | `tdd`         |
-| Review a change or a teammate's pull request, "is this ready"               | `review`      |
-| Open, update or mark ready a pull request                                   | `pr`          |
+| Request                                                                                                      | Skill         |
+| ------------------------------------------------------------------------------------------------------------ | ------------- |
+| "Council", "discuss this with Fable & Astra", or a second opinion on a design, plan or question, not on code | `council`     |
+| Review comments or failing checks on an open pull request                                                    | `pr-feedback` |
+| Plan delivery outcomes and ticket dependencies from an agreed design                                         | `slice`       |
+| Resume a previewed slice plan, including "Add to Linear"                                                     | `slice`       |
+| File or update a ticket, including "file a bug"                                                              | `tickets`     |
+| Act on review findings about your own change                                                                 | `triage`      |
+| An unclear request, a design question, "how should we build X"                                               | `brainstorm`  |
+| Fix a defect: broken behavior, a regression, a test that fails unexpectedly                                  | `fix-bug`     |
+| Any other code change that adds or changes behavior                                                          | `tdd`         |
+| Review a change or a teammate's pull request, "is this ready"                                                | `review`      |
+| Open, update or mark ready a pull request                                                                    | `pr`          |
 
-A change runs in this order: `brainstorm` when the design is unclear, then `tdd` or `fix-bug`, then
-`pr`, which runs `review` and `triage` when no review covers the branch. A task may start at any
-step its request names. When the owner asks for a ticket plan, use `slice` after design agreement.
+A change starts with `brainstorm`, with optional `council`, when the design is unclear. Then run
+`tdd` or `fix-bug`, then `pr`, which runs `review` and `triage` when no review covers the branch. A
+task may start at any step its request names. When the owner asks for a ticket plan, use `slice`
+after design agreement.
 
 ## Hand over to a helper agent
 
