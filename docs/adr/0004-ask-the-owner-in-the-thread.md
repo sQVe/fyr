@@ -31,6 +31,15 @@ An approval uses the harness's own question prompt, and the agent waits for the 
 to the exact preview the owner saw, so a write that changes after the preview needs a new approval.
 A repository can opt in to publishing PRs as ready, which removes that one approval there.
 
+On a PR the owner wrote, `pr-feedback` can push validated fixes without approval. Each finding must
+come from a bot or an account with write access to the PR's base repository. Each fix must address a
+finding that `triage` marked Fixed. Fixes that touch workflows, check scripts or their configs,
+dependency manifests or lockfiles still need approval, and so do fixes with a side effect the
+reviewer would not expect. The full check must pass on the head with the fixes, and the push must be
+a fast-forward. The exception also covers the "Fixed in `<sha>`" reply and resolution for each
+thread whose every point those commits fix. Previewing these validated fixes costs the owner time
+and protects nothing. All other `pr-feedback` writes still need approval.
+
 When a PR uploads screenshots or recordings, their links exist only after the upload. The owner
 approves the text, the exact files and where each one goes. PR read-back then checks that the
 published PR matches.
