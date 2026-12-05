@@ -34,7 +34,7 @@ type JsonRecord = Record<string, unknown>;
 interface ReportedRun extends Check {
   kind: 'run';
   appId: number | undefined;
-  startedAt: string | undefined;
+  startedAt: string;
 }
 
 interface ReportedStatus extends Check {
@@ -303,6 +303,10 @@ const readCommitStatusState = (node: JsonRecord): CheckState => {
   return state;
 };
 
+// A run that has not started was queued after every run that has, so this sorts after any start
+// time and makes that run the latest one.
+const notStarted = '9999';
+
 const readRun = (node: JsonRecord): ReportedRun => {
   const checkSuite = readRecord(node, 'checkSuite');
   const app = readOptionalRecord(checkSuite, 'app');
@@ -314,7 +318,7 @@ const readRun = (node: JsonRecord): ReportedRun => {
     state: readCheckRunState(node),
     isRequired: readBoolean(node, 'isRequired'),
     appId,
-    startedAt: readOptionalString(node, 'startedAt'),
+    startedAt: readOptionalString(node, 'startedAt') ?? notStarted,
   };
 };
 
@@ -337,15 +341,6 @@ const readCheck = (node: JsonRecord): ReportedCheck => {
   throw new Error(`gh returned an unknown kind of check: '${kind}'`);
 };
 
-// A run that has not started was queued after every run that has, so it is the latest one.
-const startedLater = (run: ReportedRun, other: ReportedRun): boolean => {
-  if (run.startedAt === undefined) {
-    return true;
-  }
-
-  return other.startedAt !== undefined && run.startedAt > other.startedAt;
-};
-
 // A rerun leaves the earlier run of the check on the head, so only the latest run per name and app
 // says how the check stands.
 const keepLatestRuns = (checks: ReportedCheck[]): ReportedCheck[] => {
@@ -358,7 +353,7 @@ const keepLatestRuns = (checks: ReportedCheck[]): ReportedCheck[] => {
     } else {
       const key = JSON.stringify([check.name, check.appId]);
       const latest = latestRuns.get(key);
-      const isLatest = latest === undefined || startedLater(check, latest);
+      const isLatest = latest === undefined || check.startedAt > latest.startedAt;
 
       if (isLatest) {
         latestRuns.set(key, check);
