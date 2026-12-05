@@ -978,7 +978,7 @@ describe('reportRead', () => {
     { mergeState: 'UNKNOWN', requiresUpToDateBranch: true, problems: [] },
     { mergeState: 'CLEAN', requiresUpToDateBranch: true, problems: [] },
   ])(
-    'lists $problems on the first read of a watcher for $mergeState when an up-to-date branch is required: $requiresUpToDateBranch',
+    'lists $problems for $mergeState when an up-to-date branch is required: $requiresUpToDateBranch',
     ({ mergeState, requiresUpToDateBranch, problems }) => {
       expect(listFirstLines({ mergeState, requiresUpToDateBranch })).toEqual(problems);
     },
