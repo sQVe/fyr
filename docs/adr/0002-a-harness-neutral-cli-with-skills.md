@@ -164,7 +164,9 @@ that no check has seen yet, so a check that has not reported never counts as pas
 - **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
   head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
   bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
-  review the head would keep each PR with a fix push from ever reading ready.
+  review the head would keep each PR with a fix push from ever reading ready. The review that GitHub
+  makes to hold a reply of a bot is no review of that bot, unless it gives a verdict, has a summary
+  or starts a thread.
 - **Verdict:** the PR is ready when it is not a draft, every counted check passed, no bot review is
   pending, no review thread is unresolved, no human's latest review requests changes, and GitHub
   reports the merge state `CLEAN` or `HAS_HOOKS`.
@@ -300,7 +302,7 @@ same rules.
     newest and comes back, after a newer one is deleted, is reported again.
   - The command knows the review that GitHub makes for a reply only by that reply. In a thread with
     more than 100 comments, a reply leaves the 100 newest. Its review then counts as a review of its
-    own and prints one `Review` line.
+    own and prints one `Review` line. Such a review of a bot counts as a bot review too.
   - An event is a difference between two reads. A check that runs again and ends with the same
     result on the same head between two reads is no event.
   - The command knows the first 100 files that the pull request changes, and GitHub lists at most

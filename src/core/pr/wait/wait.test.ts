@@ -21,6 +21,8 @@ import {
   requiredChecksRule,
   review,
   reviewRequest,
+  thread,
+  threadComment,
   upToDateRule,
 } from '../../../../tests/pullRequestResponse.ts';
 import { storeFiles } from '../../../../tests/storeFiles.ts';
@@ -919,6 +921,33 @@ describe('waitForPullRequest', () => {
     expect([firstRun, secondRun]).toMatchObject([
       { outcome: 'needs-action', events: [`Review: COMMENTED ${bot}`] },
       { outcome: 'met', events: [`Bot review: this-head ${bot}`] },
+    ]);
+  });
+
+  test('reports no review of a bot for a reply that the bot wrote while it was asked', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const bot = 'copilot-pull-request-reviewer';
+    const reviewRequests = connection([reviewRequest('Bot', bot)]);
+    const replyReview = { ...review('Bot', bot, 'COMMENTED', head), id: 'review-of-reply' };
+
+    const reviewThreads = connection([
+      thread(true, [
+        threadComment('thread-1', 'sQVe', null, 'review-of-thread'),
+        threadComment('reply-1', bot, 'thread-1', 'review-of-reply'),
+      ]),
+    ]);
+
+    const replied = { reviews: connection([replyReview]), reviewThreads };
+    const asked = makePullRequestResponse({ reviews: connection([]), reviewRequests });
+    const askedAfterReply = makePullRequestResponse({ ...replied, reviewRequests });
+    const cleared = makePullRequestResponse(replied);
+
+    const firstRun = wait(folder, 'ready', [asked, askedAfterReply], ['timeout']);
+    const secondRun = wait(folder, 'ready', [cleared]);
+
+    expect([firstRun, secondRun]).toMatchObject([
+      { outcome: 'needs-action', events: [`Reply: ${bot}`] },
+      { outcome: 'met', events: [] },
     ]);
   });
 

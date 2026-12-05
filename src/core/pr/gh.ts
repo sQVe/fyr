@@ -600,18 +600,57 @@ const readRequestedBots = (pullRequest: JsonRecord): string[] => {
   return logins;
 };
 
+const listThreadComments = (pullRequest: JsonRecord): JsonRecord[] =>
+  readNodes(pullRequest, 'reviewThreads').flatMap((thread) => readLatestNodes(thread, 'comments'));
+
+const isReply = (comment: JsonRecord): boolean =>
+  readOptionalRecord(comment, 'replyTo') !== undefined;
+
+const readReviewId = (comment: JsonRecord): string | undefined => {
+  const review = readOptionalRecord(comment, 'pullRequestReview');
+
+  return review === undefined ? undefined : readString(review, 'id');
+};
+
+// GitHub makes a review for each reply that is written on its own. Such a review holds replies and
+// starts no thread.
+const listReplyReviewIds = (pullRequest: JsonRecord): Set<string | undefined> => {
+  const comments = listThreadComments(pullRequest);
+  const starters = comments.filter((comment) => !isReply(comment));
+  const starterReviewIds = new Set(starters.map(readReviewId));
+  const reviewIds = comments.map(readReviewId);
+
+  return new Set(reviewIds.filter((id) => !starterReviewIds.has(id)));
+};
+
+// Only its author sees a review that is not submitted yet. A review that only holds replies, and
+// gives no verdict and no summary, is no review of its own: its replies stand for it.
+const listSubmittedReviews = (pullRequest: JsonRecord): JsonRecord[] => {
+  const replyReviewIds = listReplyReviewIds(pullRequest);
+
+  const holdsOnlyReplies = (review: JsonRecord): boolean => {
+    const hasNoSummary = readString(review, 'body').trim() === '';
+    const isComment = readString(review, 'state') === 'COMMENTED';
+
+    return hasNoSummary && isComment && replyReviewIds.has(readString(review, 'id'));
+  };
+
+  return readNodes(pullRequest, 'reviews').filter(
+    (review) => readString(review, 'state') !== 'PENDING' && !holdsOnlyReplies(review),
+  );
+};
+
 // A bot that is a requested reviewer has not reviewed the head yet, whatever it reviewed before.
 const readBotReviews = (pullRequest: JsonRecord, head: string): BotReview[] => {
   const reviewIdsByLogin = new Map<string, string[]>();
   const requestedBots = readRequestedBots(pullRequest);
 
-  for (const review of readNodes(pullRequest, 'reviews')) {
+  for (const review of listSubmittedReviews(pullRequest)) {
     const author = readAuthor(review);
     const commit = readOptionalRecord(review, 'commit');
-    const isSubmitted = readString(review, 'state') !== 'PENDING';
     const isOnHead = commit !== undefined && readString(commit, 'oid') === head;
 
-    if (author?.isBot === true && isSubmitted) {
+    if (author?.isBot === true) {
       const earlierIds = reviewIdsByLogin.get(author.login) ?? [];
       const newIds = isOnHead ? [readString(review, 'id')] : [];
 
@@ -660,50 +699,13 @@ const readComments = (pullRequest: JsonRecord): Activity[] =>
     login: readLogin(comment),
   }));
 
-const listThreadComments = (pullRequest: JsonRecord): JsonRecord[] =>
-  readNodes(pullRequest, 'reviewThreads').flatMap((thread) => readLatestNodes(thread, 'comments'));
-
-const isReply = (comment: JsonRecord): boolean =>
-  readOptionalRecord(comment, 'replyTo') !== undefined;
-
-const readReviewId = (comment: JsonRecord): string | undefined => {
-  const review = readOptionalRecord(comment, 'pullRequestReview');
-
-  return review === undefined ? undefined : readString(review, 'id');
-};
-
-// GitHub makes a review for each reply that is written on its own. Such a review holds replies and
-// starts no thread.
-const listReplyReviewIds = (pullRequest: JsonRecord): Set<string | undefined> => {
-  const comments = listThreadComments(pullRequest);
-  const starters = comments.filter((comment) => !isReply(comment));
-  const starterReviewIds = new Set(starters.map(readReviewId));
-  const reviewIds = comments.map(readReviewId);
-
-  return new Set(reviewIds.filter((id) => !starterReviewIds.has(id)));
-};
-
-// Only its author sees a review that is not submitted yet. A review that only holds replies, and
-// gives no verdict and no summary, is listed as its replies.
-const readSubmittedReviews = (pullRequest: JsonRecord): Activity[] => {
-  const replyReviewIds = listReplyReviewIds(pullRequest);
-
-  const holdsOnlyReplies = (review: JsonRecord): boolean => {
-    const hasNoSummary = readString(review, 'body').trim() === '';
-    const isComment = readString(review, 'state') === 'COMMENTED';
-
-    return hasNoSummary && isComment && replyReviewIds.has(readString(review, 'id'));
-  };
-
-  return readNodes(pullRequest, 'reviews')
-    .filter((review) => readString(review, 'state') !== 'PENDING' && !holdsOnlyReplies(review))
-    .map((review) => ({
-      kind: 'review',
-      id: readString(review, 'id'),
-      login: readLogin(review),
-      state: readString(review, 'state'),
-    }));
-};
+const readReviews = (pullRequest: JsonRecord): Activity[] =>
+  listSubmittedReviews(pullRequest).map((review) => ({
+    kind: 'review',
+    id: readString(review, 'id'),
+    login: readLogin(review),
+    state: readString(review, 'state'),
+  }));
 
 // The first comment of a thread belongs to a review, which is listed as such.
 const readReplies = (pullRequest: JsonRecord): Activity[] =>
@@ -720,7 +722,7 @@ const readActivityByOthers = (pullRequest: JsonRecord, viewer: JsonRecord): Acti
 
   const activity = [
     ...readComments(pullRequest),
-    ...readSubmittedReviews(pullRequest),
+    ...readReviews(pullRequest),
     ...readReplies(pullRequest),
   ];
 

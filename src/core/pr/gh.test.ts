@@ -550,6 +550,45 @@ describe('readPullRequest', () => {
     ]);
   });
 
+  test('counts no review that GitHub makes to hold a reply of a bot as a review of that bot', () => {
+    const facts = read({
+      reviews: connection([
+        review('Bot', 'github-actions', 'COMMENTED', earlierHead),
+        { ...review('Bot', 'github-actions', 'COMMENTED', head), id: 'review-of-reply' },
+        { ...review('Bot', 'coderabbitai', 'COMMENTED', head), id: 'review-of-other-reply' },
+      ]),
+      reviewThreads: connection([
+        thread(false, [
+          threadComment('thread-1', 'sQVe', null, 'review-of-thread'),
+          threadComment('reply-1', 'github-actions', 'thread-1', 'review-of-reply'),
+          threadComment('reply-2', 'coderabbitai', 'thread-1', 'review-of-other-reply'),
+        ]),
+      ]),
+    });
+
+    expect(facts.botReviews).toEqual([
+      { login: 'github-actions', state: 'earlier-head', reviewIdsOnHead: [] },
+    ]);
+  });
+
+  test('counts a review of a bot that holds a reply and has a summary', () => {
+    const summary = { id: 'review-1', body: 'See my reply.' };
+
+    const facts = read({
+      reviews: connection([{ ...review('Bot', 'github-actions', 'COMMENTED', head), ...summary }]),
+      reviewThreads: connection([
+        thread(false, [
+          threadComment('thread-1', 'sQVe', null, 'review-of-thread'),
+          threadComment('reply-1', 'github-actions', 'thread-1', 'review-1'),
+        ]),
+      ]),
+    });
+
+    expect(facts.botReviews).toEqual([
+      { login: 'github-actions', state: 'this-head', reviewIdsOnHead: ['review-1'] },
+    ]);
+  });
+
   test('ignores a requested reviewer that is not a bot', () => {
     const facts = read({
       reviews: connection([]),
@@ -1330,11 +1369,7 @@ describe('readPullRequest', () => {
       changes: {
         reviews: connection([
           review('Bot', 'github-actions', 'COMMENTED', head),
-          {
-            state: 'COMMENTED',
-            author: { __typename: 'Bot', login: 'github-actions' },
-            commit: 'abc',
-          },
+          { ...review('Bot', 'github-actions', 'COMMENTED', head), commit: 'abc' },
         ]),
       },
       message: "gh returned an unexpected response: 'commit' is not an object or null",
