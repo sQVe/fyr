@@ -28,6 +28,7 @@ import {
   GhExitError,
   listenForEvents,
   readPullRequest,
+  readWatchedPullRequest,
   runGhProcess,
 } from './gh.ts';
 import type { PullRequestFacts } from './gh.ts';
@@ -569,9 +570,10 @@ describe('readPullRequest', () => {
     { reported: 'MERGED', state: 'merged' },
     { reported: 'CLOSED', state: 'closed' },
   ])(
-    'reads a pull request that is $state and whose base branch no longer exists, with no rule',
+    'reads for a watcher a pull request that is $state and whose base branch is gone, with no rule',
     ({ reported, state }) => {
-      const facts = read({ state: reported, baseRef: null });
+      const output = makePullRequestResponse({ state: reported, baseRef: null });
+      const facts = readWatchedPullRequest(30, () => output);
 
       expect(facts.state).toBe(state);
       expect(facts.requiresUpToDateBranch).toBe(false);
@@ -584,6 +586,20 @@ describe('readPullRequest', () => {
       ]);
     },
   );
+
+  test('refuses for a watcher an open pull request whose base branch is gone', () => {
+    const output = makePullRequestResponse({ baseRef: null });
+
+    expect(() => readWatchedPullRequest(30, () => output)).toThrow(
+      new Error('the base branch no longer exists, so its required checks are unknown'),
+    );
+  });
+
+  test('reads for a watcher what it reads otherwise', () => {
+    const output = makePullRequestResponse({ mergeStateStatus: 'BEHIND' });
+
+    expect(readWatchedPullRequest(30, () => output)).toEqual(readPullRequest(30, () => output));
+  });
 
   test('reads the address of the pull request', () => {
     const url = 'https://github.com/sQVe/fyr/pull/31';
@@ -859,6 +875,16 @@ describe('readPullRequest', () => {
     {
       name: 'an open pull request whose base branch no longer exists',
       changes: { baseRef: null },
+      message: 'the base branch no longer exists, so its required checks are unknown',
+    },
+    {
+      name: 'a merged pull request whose base branch no longer exists',
+      changes: { state: 'MERGED', baseRef: null },
+      message: 'the base branch no longer exists, so its required checks are unknown',
+    },
+    {
+      name: 'a closed pull request whose base branch no longer exists',
+      changes: { state: 'CLOSED', baseRef: null },
       message: 'the base branch no longer exists, so its required checks are unknown',
     },
     {

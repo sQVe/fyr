@@ -60,6 +60,8 @@ interface RequiredCheck {
   appId: number | undefined;
 }
 
+type Reader = 'verdict' | 'watcher';
+
 interface BaseRules {
   requiredChecks: RequiredCheck[];
   requiresUpToDateBranch: boolean;
@@ -487,8 +489,7 @@ const readRequiredChecks = (baseRef: JsonRecord): RequiredCheck[] => [
   ...readProtectionChecks(baseRef),
 ];
 
-// A pull request that merged or closed can outlive its base branch. No rule applies to it then.
-const readBaseRules = (pullRequest: JsonRecord, state: PullRequestState): BaseRules => {
+const readBaseRules = (pullRequest: JsonRecord, mayLackBase: boolean): BaseRules => {
   const baseRef = readOptionalRecord(pullRequest, 'baseRef');
 
   if (baseRef !== undefined) {
@@ -498,7 +499,7 @@ const readBaseRules = (pullRequest: JsonRecord, state: PullRequestState): BaseRu
     };
   }
 
-  if (state === 'open') {
+  if (!mayLackBase) {
     throw new Error('the base branch no longer exists, so its required checks are unknown');
   }
 
@@ -684,14 +685,15 @@ const readData = (output: string): JsonRecord => {
   return readRecord(response, 'data');
 };
 
-const parsePullRequest = (output: string): PullRequestFacts => {
+const parsePullRequest = (output: string, reader: Reader): PullRequestFacts => {
   const data = readData(output);
   const repository = readRecord(data, 'repository');
   const pullRequest = readRecord(repository, 'pullRequest');
   const viewer = readRecord(data, 'viewer');
   const head = readString(pullRequest, 'headRefOid');
   const state = readState(pullRequest);
-  const { requiredChecks, requiresUpToDateBranch } = readBaseRules(pullRequest, state);
+  const mayLackBase = reader === 'watcher' && state !== 'open';
+  const { requiredChecks, requiresUpToDateBranch } = readBaseRules(pullRequest, mayLackBase);
   const reportedChecks = readChecks(pullRequest);
 
   const checks = reportedChecks.map((check) => ({
@@ -726,8 +728,8 @@ const parsePullRequest = (output: string): PullRequestFacts => {
 };
 
 // gh fills `{owner}` and `{repo}` from the repository of the working directory, or from `GH_REPO`.
-export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts => {
-  const output = runGh([
+const fetchPullRequest = (number: number, runGh: RunGh): string =>
+  runGh([
     'api',
     'graphql',
     '-F',
@@ -740,8 +742,14 @@ export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts 
     `query=${pullRequestQuery}`,
   ]);
 
-  return parsePullRequest(output);
-};
+// Reads a pull request for a verdict on it, which needs the rules of its base branch.
+export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts =>
+  parsePullRequest(fetchPullRequest(number, runGh), 'verdict');
+
+// Reads a pull request for a watcher. A pull request that merged or closed can outlive its base
+// branch, and a watcher still reports how it ended. No rule of the base applies to it then.
+export const readWatchedPullRequest = (number: number, runGh: RunGh): PullRequestFacts =>
+  parsePullRequest(fetchPullRequest(number, runGh), 'watcher');
 
 const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {

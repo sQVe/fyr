@@ -327,6 +327,20 @@ describe('fyr pr status', () => {
     });
   });
 
+  test('exits 2 for a merged pull request whose base branch is gone', () => {
+    const result = run(['pr', 'status', '30'], unusedPaths, () =>
+      makePullRequestResponse({ state: 'MERGED', baseRef: null }),
+    );
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr:
+        'fyr: pr status stopped: the base branch no longer exists, so its required checks are ' +
+        'unknown\n',
+    });
+  });
+
   test('reports a response it cannot read and exits 2', () => {
     const result = run(['pr', 'status', '30'], unusedPaths, () => 'Not Found');
 
@@ -488,6 +502,15 @@ describe('fyr pr wait', () => {
     const result = runWait(['30'], [pendingPullRequest, closedPullRequest], folder);
 
     expect(result).toEqual({ exitCode: 1, stdout: 'State: closed\n', stderr: '' });
+  });
+
+  test('reports that a pull request merged, also when its base branch is gone', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+    const merged = makePullRequestResponse({ state: 'MERGED', baseRef: null });
+
+    const result = runWait(['30'], [merged], folder);
+
+    expect(result).toEqual({ exitCode: 0, stdout: 'State: merged\n', stderr: '' });
   });
 
   test('exits 1 when an event needs action', () => {

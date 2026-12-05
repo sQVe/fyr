@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { listEvents, listProblems, takeSnapshot } from '../events.ts';
 import type { PullRequestEvent, Snapshot } from '../events.ts';
-import { listenForEvents, readPullRequest } from '../gh.ts';
+import { listenForEvents, readWatchedPullRequest } from '../gh.ts';
 import type { PullRequestFacts, RunGh } from '../gh.ts';
 import { describeStatus, isGreen } from '../status.ts';
 import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
@@ -141,7 +141,7 @@ const findStartSnapshot = (watch: Watch, facts: PullRequestFacts): Snapshot => {
 };
 
 const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput): WaitOutcome => {
-  let facts = readPullRequest(watch.number, effects.runGh);
+  let facts = readWatchedPullRequest(watch.number, effects.runGh);
   let snapshot = findStartSnapshot(watch, facts);
   let canListen = true;
 
@@ -162,7 +162,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
     }
 
     canListen = pause(facts.url, canListen, effects, output);
-    facts = readPullRequest(watch.number, effects.runGh);
+    facts = readWatchedPullRequest(watch.number, effects.runGh);
   }
 };
 
@@ -176,7 +176,7 @@ export const waitForPullRequest = (
 ): WaitOutcome => {
   // The address names the lock, so this read comes before the lock. Another watcher may report and
   // save until the lock is taken, so the watcher compares and saves only reads from after it.
-  const { url } = readPullRequest(number, effects.runGh);
+  const { url } = readWatchedPullRequest(number, effects.runGh);
   const folder = effects.findStateFolder();
   const lock = takeLock(folder, url);
 
