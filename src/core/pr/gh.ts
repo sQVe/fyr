@@ -17,7 +17,15 @@ export interface BotReview {
   state: BotReviewState;
 }
 
+export type PullRequestState = 'open' | 'merged' | 'closed';
+
+export type Activity =
+  | { kind: 'comment' | 'reply'; id: string; login: string }
+  | { kind: 'review'; id: string; login: string; state: string };
+
 export interface PullRequestFacts {
+  url: string;
+  state: PullRequestState;
   head: string;
   isDraft: boolean;
   checks: Check[];
@@ -27,6 +35,8 @@ export interface PullRequestFacts {
   changesRequestedBy: string[];
   mergeState: string;
   mergeable: string;
+  requiresUpToDateBranch: boolean;
+  activityByOthers: Activity[];
 }
 
 type JsonRecord = Record<string, unknown>;
@@ -48,6 +58,21 @@ interface RequiredCheck {
   appId: number | undefined;
 }
 
+export type ListenResult =
+  | { outcome: 'event' }
+  | { outcome: 'timeout' }
+  | { outcome: 'failed'; message: string };
+
+export class GhExitError extends Error {
+  readonly exitStatus: number | null;
+
+  constructor(message: string, exitStatus: number | null) {
+    super(message);
+    this.name = 'GhExitError';
+    this.exitStatus = exitStatus;
+  }
+}
+
 const maxOutputBytes = 1_073_741_824;
 
 export const runGhProcess: RunGh = (ghArguments) => {
@@ -60,40 +85,58 @@ export const runGhProcess: RunGh = (ghArguments) => {
   if (result.status !== 0) {
     const detail = result.stderr.trim() || `gh exited with status ${result.status}`;
 
-    throw new Error(detail);
+    throw new GhExitError(detail, result.status);
   }
 
   return result.stdout;
 };
 
-// Every list asks for one page. `readNodes` refuses a list that has a second page.
+// A list that asks for its first page is read with `readNodes`, which refuses a second page. A list
+// that asks for its last page holds the newest entries, and older ones are not needed.
 const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) {
+  viewer { login }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
+      url
+      state
+      author { login }
       headRefOid
       isDraft
       mergeable
       mergeStateStatus
       baseRef {
-        branchProtectionRule { requiredStatusChecks { context app { databaseId } } }
+        branchProtectionRule {
+          requiresStrictStatusChecks
+          requiredStatusChecks { context app { databaseId } }
+        }
         rules(first: 100) {
           pageInfo { hasNextPage }
           nodes {
             parameters {
               ... on RequiredStatusChecksParameters {
+                strictRequiredStatusChecksPolicy
                 requiredStatusChecks { context integrationId }
               }
             }
           }
         }
       }
+      comments(last: 100) {
+        nodes { id author { login } }
+      }
       reviewThreads(first: 100) {
         pageInfo { hasNextPage }
-        nodes { isResolved }
+        nodes {
+          isResolved
+          comments(last: 100) {
+            nodes { id author { login } replyTo { id } }
+          }
+        }
       }
       reviews(first: 100) {
         pageInfo { hasNextPage }
         nodes {
+          id
           state
           author { __typename login }
           commit { oid }
@@ -150,6 +193,12 @@ const checkRunStates = new Map<string, CheckState>([
   ['STALE', 'failed'],
   ['NEUTRAL', 'neutral'],
   ['SKIPPED', 'skipped'],
+]);
+
+const pullRequestStates = new Map<string, PullRequestState>([
+  ['OPEN', 'open'],
+  ['MERGED', 'merged'],
+  ['CLOSED', 'closed'],
 ]);
 
 const commitStatusStates = new Map<string, CheckState>([
@@ -260,6 +309,23 @@ const readNodes = (owner: JsonRecord, key: string): JsonRecord[] => {
   return readRecordList(list, 'nodes');
 };
 
+const readLatestNodes = (owner: JsonRecord, key: string): JsonRecord[] => {
+  const list = readRecord(owner, key);
+
+  return readRecordList(list, 'nodes');
+};
+
+const readState = (pullRequest: JsonRecord): PullRequestState => {
+  const reported = readString(pullRequest, 'state');
+  const state = pullRequestStates.get(reported);
+
+  if (state === undefined) {
+    throw new Error(`gh returned an unknown pull request state: '${reported}'`);
+  }
+
+  return state;
+};
+
 const readCheckRunState = (node: JsonRecord): CheckState => {
   if (readString(node, 'status') !== 'COMPLETED') {
     return 'pending';
@@ -363,6 +429,24 @@ const readRulesetChecks = (rule: JsonRecord): RequiredCheck[] => {
   }));
 };
 
+const isUpToDateRule = (rule: JsonRecord): boolean => {
+  const parameters = readOptionalRecord(rule, 'parameters');
+
+  const isOtherRule =
+    parameters === undefined || !('strictRequiredStatusChecksPolicy' in parameters);
+
+  return !isOtherRule && readBoolean(parameters, 'strictRequiredStatusChecksPolicy');
+};
+
+const readRequiresUpToDateBranch = (baseRef: JsonRecord): boolean => {
+  const protection = readOptionalRecord(baseRef, 'branchProtectionRule');
+
+  const protectionRequiresIt =
+    protection !== undefined && readBoolean(protection, 'requiresStrictStatusChecks');
+
+  return protectionRequiresIt || readNodes(baseRef, 'rules').some(isUpToDateRule);
+};
+
 const readProtectionChecks = (baseRef: JsonRecord): RequiredCheck[] => {
   const protection = readOptionalRecord(baseRef, 'branchProtectionRule');
 
@@ -380,18 +464,20 @@ const readProtectionChecks = (baseRef: JsonRecord): RequiredCheck[] => {
   });
 };
 
-const readRequiredChecks = (pullRequest: JsonRecord): RequiredCheck[] => {
+const readBaseRef = (pullRequest: JsonRecord): JsonRecord => {
   const baseRef = readOptionalRecord(pullRequest, 'baseRef');
 
   if (baseRef === undefined) {
     throw new Error('the base branch no longer exists, so its required checks are unknown');
   }
 
-  return [
-    ...readNodes(baseRef, 'rules').flatMap(readRulesetChecks),
-    ...readProtectionChecks(baseRef),
-  ];
+  return baseRef;
 };
+
+const readRequiredChecks = (baseRef: JsonRecord): RequiredCheck[] => [
+  ...readNodes(baseRef, 'rules').flatMap(readRulesetChecks),
+  ...readProtectionChecks(baseRef),
+];
 
 // gh does not say which app set a commit status, so GitHub's own required mark stands in for it.
 const satisfies = (check: ReportedCheck, required: RequiredCheck): boolean => {
@@ -471,6 +557,54 @@ const readChangeRequesters = (pullRequest: JsonRecord): string[] => {
   return requesters;
 };
 
+// GitHub shows the writing of a deleted account under the name `ghost`.
+const readLogin = (owner: JsonRecord): string => {
+  const author = readOptionalRecord(owner, 'author');
+
+  return author === undefined ? 'ghost' : readString(author, 'login');
+};
+
+const readComments = (pullRequest: JsonRecord): Activity[] =>
+  readLatestNodes(pullRequest, 'comments').map((comment) => ({
+    kind: 'comment',
+    id: readString(comment, 'id'),
+    login: readLogin(comment),
+  }));
+
+// Only its author sees a review that is not submitted yet.
+const readSubmittedReviews = (pullRequest: JsonRecord): Activity[] =>
+  readNodes(pullRequest, 'reviews')
+    .filter((review) => readString(review, 'state') !== 'PENDING')
+    .map((review) => ({
+      kind: 'review',
+      id: readString(review, 'id'),
+      login: readLogin(review),
+      state: readString(review, 'state'),
+    }));
+
+// The first comment of a thread belongs to a review, which is listed as such.
+const readReplies = (pullRequest: JsonRecord): Activity[] =>
+  readNodes(pullRequest, 'reviewThreads')
+    .flatMap((thread) => readLatestNodes(thread, 'comments'))
+    .filter((comment) => readOptionalRecord(comment, 'replyTo') !== undefined)
+    .map((comment) => ({
+      kind: 'reply',
+      id: readString(comment, 'id'),
+      login: readLogin(comment),
+    }));
+
+const readActivityByOthers = (pullRequest: JsonRecord, viewer: JsonRecord): Activity[] => {
+  const ownLogins = new Set([readLogin(pullRequest), readString(viewer, 'login')]);
+
+  const activity = [
+    ...readComments(pullRequest),
+    ...readSubmittedReviews(pullRequest),
+    ...readReplies(pullRequest),
+  ];
+
+  return activity.filter((entry) => !ownLogins.has(entry.login));
+};
+
 const parseJson = (output: string): unknown => {
   try {
     return JSON.parse(output);
@@ -479,24 +613,25 @@ const parseJson = (output: string): unknown => {
   }
 };
 
-const readRepository = (output: string): JsonRecord => {
+const readData = (output: string): JsonRecord => {
   const response = parseJson(output);
 
   if (!isRecord(response)) {
     throw new Error('gh returned an unexpected response: the response is not an object');
   }
 
-  const data = readRecord(response, 'data');
-
-  return readRecord(data, 'repository');
+  return readRecord(response, 'data');
 };
 
 const parsePullRequest = (output: string): PullRequestFacts => {
-  const repository = readRepository(output);
+  const data = readData(output);
+  const repository = readRecord(data, 'repository');
   const pullRequest = readRecord(repository, 'pullRequest');
+  const viewer = readRecord(data, 'viewer');
   const head = readString(pullRequest, 'headRefOid');
+  const baseRef = readBaseRef(pullRequest);
   const reportedChecks = readChecks(pullRequest);
-  const requiredChecks = readRequiredChecks(pullRequest);
+  const requiredChecks = readRequiredChecks(baseRef);
 
   const checks = reportedChecks.map((check) => ({
     name: check.name,
@@ -513,6 +648,8 @@ const parsePullRequest = (output: string): PullRequestFacts => {
   );
 
   return {
+    url: readString(pullRequest, 'url'),
+    state: readState(pullRequest),
     head,
     isDraft: readBoolean(pullRequest, 'isDraft'),
     checks,
@@ -522,6 +659,8 @@ const parsePullRequest = (output: string): PullRequestFacts => {
     changesRequestedBy: readChangeRequesters(pullRequest),
     mergeState: readString(pullRequest, 'mergeStateStatus'),
     mergeable: readString(pullRequest, 'mergeable'),
+    requiresUpToDateBranch: readRequiresUpToDateBranch(baseRef),
+    activityByOthers: readActivityByOthers(pullRequest, viewer),
   };
 };
 
@@ -568,7 +707,8 @@ export const findBranchPullRequest = (runGh: RunGh): number => {
     `query=${branchQuery}`,
   ]);
 
-  const repository = readRepository(output);
+  const data = readData(output);
+  const repository = readRecord(data, 'repository');
 
   const [first, second] = readNodes(repository, 'pullRequests')
     .filter((node) => !readBoolean(node, 'isCrossRepository'))
@@ -589,4 +729,51 @@ export const findBranchPullRequest = (runGh: RunGh): number => {
   }
 
   return first;
+};
+
+// The event types `gh event listen` offers for a pull request. None of them reports a comment or a
+// reply in a thread.
+const eventTypes = [
+  'com.github.pull_request.review.submitted.v1',
+  'com.github.pull_request.state.changed.v1',
+  'com.github.pull_request.head.changed.v1',
+  'com.github.pull_request.merge_conflict.v1',
+  'com.github.pull_request.check_suite.status.changed.v1',
+];
+
+const timeoutExitStatus = 8;
+
+// Returns when gh prints the first event. The event only says that something changed, so the
+// caller reads the pull request again.
+export const listenForEvents = (
+  url: string,
+  timeoutSeconds: number,
+  runGh: RunGh,
+): ListenResult => {
+  const ghArguments = [
+    'event',
+    'listen',
+    '--resource',
+    url,
+    '--event',
+    eventTypes.join(','),
+    '--timeout',
+    `${timeoutSeconds}s`,
+  ];
+
+  try {
+    runGh(ghArguments);
+
+    return { outcome: 'event' };
+  } catch (error) {
+    const timedOut = error instanceof GhExitError && error.exitStatus === timeoutExitStatus;
+
+    if (timedOut) {
+      return { outcome: 'timeout' };
+    }
+
+    const message = error instanceof Error ? error.message : String(error);
+
+    return { outcome: 'failed', message };
+  }
 };

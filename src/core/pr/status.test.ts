@@ -1,24 +1,9 @@
 import { describe, expect, test } from 'vitest';
 
+import { readyFacts } from '../../../tests/pullRequestFacts.ts';
+import { head } from '../../../tests/pullRequestResponse.ts';
 import type { PullRequestFacts } from './gh.ts';
-import { describeStatus } from './status.ts';
-
-const head = '89a7a5dc001ed267bfef89bd12ad53a0875d3ae0';
-
-const readyFacts: PullRequestFacts = {
-  head,
-  isDraft: false,
-  missingCheckNames: [],
-  checks: [
-    { name: 'Check', state: 'passed', isRequired: true },
-    { name: 'Changeset required', state: 'passed', isRequired: true },
-  ],
-  botReviews: [{ login: 'copilot-pull-request-reviewer', state: 'this-head' }],
-  unresolvedThreads: 0,
-  changesRequestedBy: [],
-  mergeState: 'CLEAN',
-  mergeable: 'MERGEABLE',
-};
+import { describeStatus, isGreen, listCountedChecks } from './status.ts';
 
 const linesOf = (changes: Partial<PullRequestFacts>): string[] => {
   const report = describeStatus({ ...readyFacts, ...changes });
@@ -422,5 +407,96 @@ describe('describeStatus', () => {
       'Ready: not ready: merge state is DIRTY Ready: ready',
       '',
     ]);
+  });
+});
+
+describe('listCountedChecks', () => {
+  test('lists the required checks, with a missing one, and leaves out the others', () => {
+    const rows = listCountedChecks({
+      ...readyFacts,
+      checks: [
+        { name: 'Check', state: 'pending', isRequired: true },
+        { name: 'Dependency review', state: 'failed', isRequired: false },
+      ],
+      missingCheckNames: ['Changeset required'],
+    });
+
+    expect(rows).toEqual([
+      { name: 'Check', state: 'pending' },
+      { name: 'Changeset required', state: 'missing' },
+    ]);
+  });
+
+  test('lists every check when no required check is visible', () => {
+    const rows = listCountedChecks({
+      ...readyFacts,
+      checks: [
+        { name: 'Lint', state: 'failed', isRequired: false },
+        { name: 'Build', state: 'passed', isRequired: false },
+      ],
+    });
+
+    expect(rows).toEqual([
+      { name: 'Lint', state: 'failed' },
+      { name: 'Build', state: 'passed' },
+    ]);
+  });
+});
+
+const greenCases: { name: string; changes: Partial<PullRequestFacts>; isGreen: boolean }[] = [
+  { name: 'every required check passed', changes: {}, isGreen: true },
+  {
+    name: 'required checks passed, were skipped or ended neutral, and another check failed',
+    changes: {
+      checks: [
+        { name: 'Check', state: 'passed', isRequired: true },
+        { name: 'Docs', state: 'skipped', isRequired: true },
+        { name: 'Lint', state: 'neutral', isRequired: true },
+        { name: 'Dependency review', state: 'failed', isRequired: false },
+      ],
+    },
+    isGreen: true,
+  },
+  {
+    name: 'a required check still runs',
+    changes: { checks: [{ name: 'Check', state: 'pending', isRequired: true }] },
+    isGreen: false,
+  },
+  {
+    name: 'a required check failed',
+    changes: { checks: [{ name: 'Check', state: 'failed', isRequired: true }] },
+    isGreen: false,
+  },
+  {
+    name: 'a required check has no report on this head',
+    changes: { missingCheckNames: ['Docs'] },
+    isGreen: false,
+  },
+  {
+    name: 'no required check is visible and every check passed',
+    changes: { checks: [{ name: 'Lint', state: 'passed', isRequired: false }] },
+    isGreen: true,
+  },
+  {
+    name: 'no required check is visible and one check failed',
+    changes: {
+      checks: [
+        { name: 'Lint', state: 'passed', isRequired: false },
+        { name: 'Build', state: 'failed', isRequired: false },
+      ],
+    },
+    isGreen: false,
+  },
+  { name: 'no check reported on this head', changes: { checks: [] }, isGreen: false },
+  {
+    name: 'the checks passed and the pull request is not ready for other reasons',
+    changes: { isDraft: true, unresolvedThreads: 2, mergeState: 'BLOCKED' },
+    isGreen: true,
+  },
+];
+
+describe('isGreen', () => {
+  test.each(greenCases)('is $isGreen when $name', ({ changes, isGreen: expected }) => {
+    expect(isGreen({ ...readyFacts, ...changes })).toBe(expected);
   });
 });

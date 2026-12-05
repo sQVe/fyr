@@ -39,9 +39,29 @@ export const review = (
   state: string,
   commit: string | null,
 ): JsonRecord => ({
+  id: `review-${login}-${state}-${String(commit)}`,
   state,
   author: { __typename: typeName, login },
   commit: commit === null ? null : { oid: commit },
+});
+
+export const comment = (id: string, login: string | null): JsonRecord => ({
+  id,
+  author: login === null ? null : { login },
+});
+
+export const threadComment = (
+  id: string,
+  login: string | null,
+  replyTo: string | null,
+): JsonRecord => ({
+  ...comment(id, login),
+  replyTo: replyTo === null ? null : { id: replyTo },
+});
+
+export const thread = (isResolved: boolean, comments: JsonRecord[] = []): JsonRecord => ({
+  isResolved,
+  comments: { nodes: comments },
 });
 
 export const reviewRequest = (typeName: string, login: string): JsonRecord => ({
@@ -50,22 +70,38 @@ export const reviewRequest = (typeName: string, login: string): JsonRecord => ({
 
 export const requiredChecksRule = (...contexts: string[]): JsonRecord => ({
   parameters: {
+    strictRequiredStatusChecksPolicy: false,
     requiredStatusChecks: contexts.map((context) => ({ context, integrationId: null })),
   },
 });
+
+export const upToDateRule: JsonRecord = {
+  parameters: { strictRequiredStatusChecksPolicy: true, requiredStatusChecks: [] },
+};
 
 export const protectedCheck = (context: string, appId: number | null = null): JsonRecord => ({
   context,
   app: appId === null ? null : { databaseId: appId },
 });
 
+export const protection = (requiredStatusChecks: unknown, isStrict = false): JsonRecord => ({
+  requiresStrictStatusChecks: isStrict,
+  requiredStatusChecks,
+});
+
 export const appChecksRule = (integrationId: number, ...contexts: string[]): JsonRecord => ({
   parameters: {
+    strictRequiredStatusChecksPolicy: false,
     requiredStatusChecks: contexts.map((context) => ({ context, integrationId })),
   },
 });
 
+export const pullRequestUrl = 'https://github.com/sQVe/fyr/pull/30';
+
 const readyPullRequest = {
+  url: pullRequestUrl,
+  state: 'OPEN',
+  author: { login: 'sQVe' },
   headRefOid: head,
   isDraft: false,
   mergeable: 'MERGEABLE',
@@ -78,7 +114,8 @@ const readyPullRequest = {
       { parameters: null },
     ]),
   },
-  reviewThreads: connection([{ isResolved: true }]),
+  comments: { nodes: [] },
+  reviewThreads: connection([thread(true)]),
   reviews: connection([
     review('Bot', 'copilot-pull-request-reviewer', 'COMMENTED', head),
     review('User', 'sQVe', 'COMMENTED', head),
@@ -105,6 +142,12 @@ export const makeBranchResponse = (ownNumbers: number[], forkNumbers: number[] =
   return JSON.stringify({ data: { repository: { pullRequests: connection(nodes) } } });
 };
 
-// What `gh api graphql` prints for a pull request that is ready, with `changes` laid over it.
-export const makePullRequestResponse = (changes: JsonRecord = {}): string =>
-  JSON.stringify({ data: { repository: { pullRequest: { ...readyPullRequest, ...changes } } } });
+// What `gh api graphql` prints for a pull request that is ready, with `changes` laid over it. The
+// signed-in user is `viewer`, who is also the author unless `changes` names another.
+export const makePullRequestResponse = (changes: JsonRecord = {}, viewer = 'sQVe'): string =>
+  JSON.stringify({
+    data: {
+      viewer: { login: viewer },
+      repository: { pullRequest: { ...readyPullRequest, ...changes } },
+    },
+  });

@@ -30,6 +30,7 @@ Keep the table below in sync with that file.
 | `check/snapshot` | `src/core/check/snapshot.ts`  | none         | `check/git`                     |
 | `install`        | `src/core/install/install.ts` | none         | none                            |
 | `main`           | `src/main.ts`                 | none         | none                            |
+| `pr/events`      | `src/core/pr/events.ts`       | none         | `pr/gh`, `pr/status`            |
 | `pr/gh`          | `src/core/pr/gh.ts`           | none         | none                            |
 | `pr/status`      | `src/core/pr/status.ts`       | none         | `pr/gh`                         |
 

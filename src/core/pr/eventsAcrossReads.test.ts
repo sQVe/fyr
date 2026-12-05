@@ -1,0 +1,233 @@
+import { describe, expect, test } from 'vitest';
+
+import { readyFacts } from '../../../tests/pullRequestFacts.ts';
+import { listEvents, takeSnapshot } from './events.ts';
+import type { PullRequestEvent } from './events.ts';
+import type { Activity, BotReview, CheckState, PullRequestFacts } from './gh.ts';
+import { listCountedChecks } from './status.ts';
+
+type Random = () => number;
+
+// Each seed makes one run of reads, so a failure names the seed that repeats it.
+const seeds = Array.from({ length: 300 }, (_, index) => index + 1);
+
+const heads = ['head-a', 'head-b', 'head-c'];
+const checkNames = ['Build', 'Lint', 'Docs'];
+const checkStates: CheckState[] = ['passed', 'failed', 'pending', 'skipped', 'neutral'];
+const botLogins = ['copilot-pull-request-reviewer', 'github-actions'];
+const botStates: BotReview['state'][] = ['this-head', 'earlier-head', 'pending'];
+const mergeStates = ['CLEAN', 'BEHIND', 'DIRTY', 'BLOCKED', 'UNKNOWN'];
+const states: PullRequestFacts['state'][] = ['open', 'open', 'open', 'merged', 'closed'];
+const activityKinds: Activity['kind'][] = ['comment', 'review', 'reply'];
+const finishedStates = new Set(['passed', 'failed', 'skipped', 'neutral']);
+
+// The mulberry32 generator: the same seed gives the same numbers on every run.
+const makeRandom = (seed: number): Random => {
+  let state = seed;
+
+  return () => {
+    state = (state + 0x6d_2b_79_f5) | 0;
+
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+};
+
+const pick = <Item>(random: Random, items: readonly Item[]): Item => {
+  const item = items[Math.floor(random() * items.length)];
+
+  if (item === undefined) {
+    throw new Error('pick needs at least one item');
+  }
+
+  return item;
+};
+
+const makeActivity = (random: Random, id: string): Activity => {
+  const kind = pick(random, activityKinds);
+  const login = pick(random, ['alice', 'bob']);
+
+  return kind === 'review' ? { kind, id, login, state: 'COMMENTED' } : { kind, id, login };
+};
+
+// Makes the facts of the next read. Everything may change at once, but a comment, review or reply
+// stays once it exists, as on GitHub.
+const makeNextFacts = (random: Random, earlier: PullRequestFacts): PullRequestFacts => {
+  const newCount = Math.floor(random() * 3);
+  const firstNewIndex = earlier.activityByOthers.length;
+
+  const newActivity = Array.from({ length: newCount }, (_, index) =>
+    makeActivity(random, `entry-${firstNewIndex + index}`),
+  );
+
+  return {
+    ...readyFacts,
+    head: random() < 0.6 ? earlier.head : pick(random, heads),
+    state: pick(random, states),
+    mergeState: pick(random, mergeStates),
+    requiresUpToDateBranch: random() < 0.5,
+    checks: checkNames
+      .filter(() => random() < 0.8)
+      .map((name) => ({ name, state: pick(random, checkStates), isRequired: random() < 0.5 })),
+    missingCheckNames: random() < 0.2 ? ['Audit'] : [],
+    botReviews: botLogins
+      .filter(() => random() < 0.7)
+      .map((login) => ({ login, state: pick(random, botStates) })),
+    activityByOthers: [...earlier.activityByOthers, ...newActivity],
+  };
+};
+
+const makeReads = (seed: number): PullRequestFacts[] => {
+  const random = makeRandom(seed);
+  const reads = [makeNextFacts(random, { ...readyFacts, head: pick(random, heads) })];
+  const count = 2 + Math.floor(random() * 6);
+
+  while (reads.length < count) {
+    reads.push(makeNextFacts(random, reads.at(-1) ?? readyFacts));
+  }
+
+  return reads;
+};
+
+const isActivityLine = (line: string): boolean => /^(?:Comment|Review|Reply): /u.test(line);
+
+const listFinishedCheckLines = (facts: PullRequestFacts): string[] =>
+  listCountedChecks(facts)
+    .filter((row) => finishedStates.has(row.state))
+    .map((row) => `Check: ${row.state} ${row.name}`);
+
+// What a watcher prints when it reads each of `reads` in turn, after a first read of `reads[0]`.
+const watch = (reads: PullRequestFacts[]): PullRequestEvent[][] =>
+  reads.slice(1).map((facts, index) => {
+    const earlier = reads[index] ?? facts;
+
+    return listEvents(takeSnapshot(earlier), facts);
+  });
+
+// Says whether `event` describes `facts`, the read it was listed for.
+const isTrueOf = (event: PullRequestEvent, earlierHead: string, facts: PullRequestFacts) => {
+  const { line } = event;
+  const botsOnHead = facts.botReviews.filter((review) => review.state === 'this-head');
+  const rows = listCountedChecks(facts);
+
+  if (line.startsWith('Head: ')) {
+    return line === `Head: ${facts.head}` && earlierHead !== facts.head;
+  }
+
+  if (line === 'Checks: finished') {
+    return rows.length > 0 && rows.every((row) => finishedStates.has(row.state));
+  }
+
+  if (line.startsWith('Check: ')) {
+    return listFinishedCheckLines(facts).includes(line);
+  }
+
+  if (line.startsWith('Bot review: ')) {
+    return botsOnHead.some((review) => line === `Bot review: this-head ${review.login}`);
+  }
+
+  if (line.startsWith('Merge state: ')) {
+    return line === `Merge state: ${facts.mergeState}`;
+  }
+
+  if (line.startsWith('State: ')) {
+    return line === `State: ${facts.state}`;
+  }
+
+  return isActivityLine(line) && facts.activityByOthers.some((entry) => line.endsWith(entry.login));
+};
+
+describe('listEvents across reads', () => {
+  test('reports nothing when a read finds what the read before it found', () => {
+    for (const seed of seeds) {
+      for (const facts of makeReads(seed)) {
+        expect(listEvents(takeSnapshot(facts), facts), `seed ${seed}`).toEqual([]);
+      }
+    }
+  });
+
+  test('reports only what is true of the read', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+
+      for (const [index, events] of watch(reads).entries()) {
+        const earlier = reads[index] ?? readyFacts;
+        const facts = reads[index + 1] ?? readyFacts;
+        const untrue = events.filter((event) => !isTrueOf(event, earlier.head, facts));
+
+        expect(untrue, `seed ${seed}, read ${index + 1}`).toEqual([]);
+      }
+    }
+  });
+
+  test('reports each comment, review and reply once, however the reads fall', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+      const first = reads[0] ?? readyFacts;
+      const last = reads.at(-1) ?? readyFacts;
+      const newCount = last.activityByOthers.length - first.activityByOthers.length;
+
+      const stepLines = watch(reads)
+        .flat()
+        .map((event) => event.line)
+        .filter(isActivityLine);
+
+      const restartLines = listEvents(takeSnapshot(first), last)
+        .map((event) => event.line)
+        .filter(isActivityLine);
+
+      expect(stepLines, `seed ${seed}`).toHaveLength(newCount);
+      expect(restartLines, `seed ${seed}`).toEqual(stepLines);
+    }
+  });
+
+  test('reports every finished check of the head it reads, in any order of heads and results', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+      const reported = new Set(listFinishedCheckLines(reads[0] ?? readyFacts));
+
+      for (const [index, events] of watch(reads).entries()) {
+        const earlier = reads[index] ?? readyFacts;
+        const facts = reads[index + 1] ?? readyFacts;
+
+        if (earlier.head !== facts.head) {
+          reported.clear();
+        }
+
+        for (const event of events) {
+          reported.add(event.line);
+        }
+
+        const unreported = listFinishedCheckLines(facts).filter((line) => !reported.has(line));
+
+        expect(unreported, `seed ${seed}, read ${index + 1}`).toEqual([]);
+      }
+    }
+  });
+
+  test('marks a failed check, a new comment, review or reply and a conflict as needing action', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+
+      for (const [index, events] of watch(reads).entries()) {
+        const facts = reads[index + 1] ?? readyFacts;
+
+        const expected = events.map((event) => {
+          const isBehind = event.line === 'Merge state: BEHIND';
+          const needsUpdate = isBehind && facts.requiresUpToDateBranch;
+          const isProblem = /^(?:Check: failed |Merge state: DIRTY$)/u.test(event.line);
+
+          return isProblem || needsUpdate || isActivityLine(event.line);
+        });
+
+        expect(
+          events.map((event) => event.needsAction),
+          `seed ${seed}, read ${index + 1}`,
+        ).toEqual(expected);
+      }
+    }
+  });
+});

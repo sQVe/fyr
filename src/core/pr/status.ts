@@ -5,7 +5,7 @@ export interface StatusReport {
   isReady: boolean;
 }
 
-interface CheckRow {
+export interface CheckRow {
   name: string;
   state: CheckState | 'missing';
 }
@@ -21,6 +21,14 @@ const listRequiredRows = (facts: PullRequestFacts): CheckRow[] => {
   return [...reported, ...missing];
 };
 
+// The checks a verdict counts: the required ones, or every check when no required one is visible.
+export const listCountedChecks = (facts: PullRequestFacts): CheckRow[] => {
+  const requiredRows = listRequiredRows(facts);
+  const rows = requiredRows.length === 0 ? facts.checks : requiredRows;
+
+  return rows.map((row) => ({ name: row.name, state: row.state }));
+};
+
 const listCheckReasons = (rows: CheckRow[]): string[] => {
   if (rows.length === 0) {
     return ['no check reported on this head'];
@@ -29,6 +37,12 @@ const listCheckReasons = (rows: CheckRow[]): string[] => {
   return rows
     .filter((row) => !passingStates.has(row.state))
     .map((row) => `check ${row.state}: ${row.name}`);
+};
+
+export const isGreen = (facts: PullRequestFacts): boolean => {
+  const reasons = listCheckReasons(listCountedChecks(facts));
+
+  return reasons.length === 0;
 };
 
 const listBotLines = (botReviews: BotReview[]): string[] => {
@@ -61,7 +75,7 @@ const listMergeReasons = (mergeState: string): string[] =>
   cleanMergeStates.has(mergeState) ? [] : [`merge state is ${mergeState}`];
 
 // A reader splits the output on line feeds, so a name must not start a line of its own.
-const onOneLine = (line: string): string => line.replaceAll(/[\r\n]+/gu, ' ');
+export const onOneLine = (line: string): string => line.replaceAll(/[\r\n]+/gu, ' ');
 
 const sortLines = (lines: string[]): string[] => lines.map(onOneLine).toSorted();
 
@@ -87,14 +101,13 @@ const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
 };
 
 export const describeStatus = (facts: PullRequestFacts): StatusReport => {
-  const requiredRows = listRequiredRows(facts);
-  const countsEveryCheck = requiredRows.length === 0;
+  const countsEveryCheck = listRequiredRows(facts).length === 0;
 
   const checksLine = countsEveryCheck
     ? 'Checks: all, no required check is visible'
     : 'Checks: required';
 
-  const rows = countsEveryCheck ? facts.checks : requiredRows;
+  const rows = listCountedChecks(facts);
 
   const checkLines = rows.map((row) => `Check: ${row.state} ${row.name}`);
   const reasons = listReasons(facts, rows);

@@ -41,6 +41,11 @@ entry = "src/main.ts"
 public = []
 imports = []
 
+[modules."pr/events"]
+entry = "src/core/pr/events.ts"
+public = []
+imports = ["pr/gh", "pr/status"]
+
 [modules."pr/gh"]
 entry = "src/core/pr/gh.ts"
 public = []

@@ -5,19 +5,31 @@ import {
   actionsAppId,
   appChecksRule,
   checkRun,
+  comment,
   connection,
   earlierHead,
   head,
   makeBranchResponse,
   makePullRequestResponse,
   protectedCheck,
+  protection,
+  pullRequestUrl,
   requiredChecksRule,
   review,
   reviewRequest,
   statusContext,
+  thread,
+  threadComment,
+  upToDateRule,
 } from '../../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
-import { findBranchPullRequest, readPullRequest, runGhProcess } from './gh.ts';
+import {
+  findBranchPullRequest,
+  GhExitError,
+  listenForEvents,
+  readPullRequest,
+  runGhProcess,
+} from './gh.ts';
 import type { PullRequestFacts } from './gh.ts';
 
 const read = (changes: Record<string, unknown> = {}): PullRequestFacts =>
@@ -46,32 +58,49 @@ describe('readPullRequest', () => {
         '-f',
         [
           'query=query($owner: String!, $name: String!, $number: Int!) {',
+          '  viewer { login }',
           '  repository(owner: $owner, name: $name) {',
           '    pullRequest(number: $number) {',
+          '      url',
+          '      state',
+          '      author { login }',
           '      headRefOid',
           '      isDraft',
           '      mergeable',
           '      mergeStateStatus',
           '      baseRef {',
-          '        branchProtectionRule { requiredStatusChecks { context app { databaseId } } }',
+          '        branchProtectionRule {',
+          '          requiresStrictStatusChecks',
+          '          requiredStatusChecks { context app { databaseId } }',
+          '        }',
           '        rules(first: 100) {',
           '          pageInfo { hasNextPage }',
           '          nodes {',
           '            parameters {',
           '              ... on RequiredStatusChecksParameters {',
+          '                strictRequiredStatusChecksPolicy',
           '                requiredStatusChecks { context integrationId }',
           '              }',
           '            }',
           '          }',
           '        }',
           '      }',
+          '      comments(last: 100) {',
+          '        nodes { id author { login } }',
+          '      }',
           '      reviewThreads(first: 100) {',
           '        pageInfo { hasNextPage }',
-          '        nodes { isResolved }',
+          '        nodes {',
+          '          isResolved',
+          '          comments(last: 100) {',
+          '            nodes { id author { login } replyTo { id } }',
+          '          }',
+          '        }',
           '      }',
           '      reviews(first: 100) {',
           '        pageInfo { hasNextPage }',
           '        nodes {',
+          '          id',
           '          state',
           '          author { __typename login }',
           '          commit { oid }',
@@ -124,14 +153,12 @@ describe('readPullRequest', () => {
 
   test('returns the facts of the head that gh reports', () => {
     const facts = read({
-      reviewThreads: connection([
-        { isResolved: true },
-        { isResolved: false },
-        { isResolved: false },
-      ]),
+      reviewThreads: connection([thread(true), thread(false), thread(false)]),
     });
 
     expect(facts).toEqual({
+      url: pullRequestUrl,
+      state: 'open',
       head,
       isDraft: false,
       checks: [
@@ -145,6 +172,15 @@ describe('readPullRequest', () => {
       changesRequestedBy: [],
       mergeState: 'CLEAN',
       mergeable: 'MERGEABLE',
+      requiresUpToDateBranch: false,
+      activityByOthers: [
+        {
+          kind: 'review',
+          id: `review-copilot-pull-request-reviewer-COMMENTED-${head}`,
+          login: 'copilot-pull-request-reviewer',
+          state: 'COMMENTED',
+        },
+      ],
     });
   });
 
@@ -262,9 +298,7 @@ describe('readPullRequest', () => {
   test('marks a check as required when a ruleset, branch protection or GitHub says so', () => {
     const facts = read({
       baseRef: {
-        branchProtectionRule: {
-          requiredStatusChecks: [protectedCheck('Lint'), protectedCheck('Docs')],
-        },
+        branchProtectionRule: protection([protectedCheck('Lint'), protectedCheck('Docs')]),
         rules: connection([requiredChecksRule('Build'), requiredChecksRule('Check', 'Deploy')]),
       },
       statusCheckRollup: {
@@ -295,7 +329,7 @@ describe('readPullRequest', () => {
   test('lists a required check once when two rules name it and none reported', () => {
     const facts = read({
       baseRef: {
-        branchProtectionRule: { requiredStatusChecks: [protectedCheck('Check')] },
+        branchProtectionRule: protection([protectedCheck('Check')]),
         rules: connection([requiredChecksRule('Check'), appChecksRule(actionsAppId, 'Check')]),
       },
       statusCheckRollup: null,
@@ -339,13 +373,11 @@ describe('readPullRequest', () => {
 
     const facts = read({
       baseRef: {
-        branchProtectionRule: {
-          requiredStatusChecks: [
-            protectedCheck('Check', actionsAppId),
-            protectedCheck('Build', actionsAppId),
-            protectedCheck('Lint'),
-          ],
-        },
+        branchProtectionRule: protection([
+          protectedCheck('Check', actionsAppId),
+          protectedCheck('Build', actionsAppId),
+          protectedCheck('Lint'),
+        ]),
         rules: connection([]),
       },
       statusCheckRollup: {
@@ -464,7 +496,7 @@ describe('readPullRequest', () => {
     const facts = read({
       reviews: connection([
         review('Bot', 'github-actions', 'PENDING', head),
-        { state: 'COMMENTED', author: null, commit: { oid: head } },
+        { id: 'review-ghost', state: 'COMMENTED', author: null, commit: { oid: head } },
       ]),
     });
 
@@ -483,6 +515,122 @@ describe('readPullRequest', () => {
     });
 
     expect(facts.changesRequestedBy).toEqual(['alice', 'ghost']);
+  });
+
+  test.each([
+    { reported: 'OPEN', state: 'open' },
+    { reported: 'MERGED', state: 'merged' },
+    { reported: 'CLOSED', state: 'closed' },
+  ])('reads a pull request that GitHub reports as $reported as $state', ({ reported, state }) => {
+    expect(read({ state: reported }).state).toBe(state);
+  });
+
+  test('reads the address of the pull request', () => {
+    const url = 'https://github.com/sQVe/fyr/pull/31';
+
+    expect(read({ url }).url).toBe(url);
+  });
+
+  test.each([
+    {
+      name: 'a ruleset says so',
+      baseRef: { branchProtectionRule: null, rules: connection([upToDateRule]) },
+    },
+    {
+      name: 'the branch protection says so',
+      baseRef: { branchProtectionRule: protection([], true), rules: connection([]) },
+    },
+  ])('requires an up-to-date branch when $name', ({ baseRef }) => {
+    expect(read({ baseRef }).requiresUpToDateBranch).toBe(true);
+  });
+
+  test('requires no up-to-date branch when neither a ruleset nor the branch protection does', () => {
+    const facts = read({
+      baseRef: {
+        branchProtectionRule: protection([]),
+        rules: connection([{ parameters: {} }, { parameters: null }, requiredChecksRule('Check')]),
+      },
+    });
+
+    expect(facts.requiresUpToDateBranch).toBe(false);
+  });
+
+  test('lists the comments, submitted reviews and thread replies of others, in that order', () => {
+    const facts = read({
+      comments: { nodes: [comment('comment-1', 'alice'), comment('comment-2', null)] },
+      reviews: connection([
+        review('User', 'alice', 'CHANGES_REQUESTED', head),
+        review('Bot', 'github-actions', 'COMMENTED', earlierHead),
+        review('User', 'bob', 'PENDING', head),
+        { id: 'review-ghost', state: 'APPROVED', author: null, commit: null },
+      ]),
+      reviewThreads: connection([
+        thread(false, [
+          threadComment('thread-1', 'alice', null),
+          threadComment('reply-1', 'bob', 'thread-1'),
+        ]),
+        thread(true, [threadComment('reply-2', null, 'thread-2')]),
+      ]),
+    });
+
+    expect(facts.activityByOthers).toEqual([
+      { kind: 'comment', id: 'comment-1', login: 'alice' },
+      { kind: 'comment', id: 'comment-2', login: 'ghost' },
+      {
+        kind: 'review',
+        id: `review-alice-CHANGES_REQUESTED-${head}`,
+        login: 'alice',
+        state: 'CHANGES_REQUESTED',
+      },
+      {
+        kind: 'review',
+        id: `review-github-actions-COMMENTED-${earlierHead}`,
+        login: 'github-actions',
+        state: 'COMMENTED',
+      },
+      { kind: 'review', id: 'review-ghost', login: 'ghost', state: 'APPROVED' },
+      { kind: 'reply', id: 'reply-1', login: 'bob' },
+      { kind: 'reply', id: 'reply-2', login: 'ghost' },
+    ]);
+  });
+
+  test('leaves out what the author and the signed-in user wrote', () => {
+    const output = makePullRequestResponse(
+      {
+        author: { login: 'author' },
+        comments: {
+          nodes: [
+            comment('comment-1', 'author'),
+            comment('comment-2', 'viewer'),
+            comment('comment-3', 'alice'),
+          ],
+        },
+        reviews: connection([
+          review('User', 'author', 'COMMENTED', head),
+          review('User', 'viewer', 'COMMENTED', head),
+        ]),
+        reviewThreads: connection([
+          thread(false, [
+            threadComment('reply-1', 'author', 'thread-1'),
+            threadComment('reply-2', 'viewer', 'thread-1'),
+          ]),
+        ]),
+      },
+      'viewer',
+    );
+
+    const facts = readPullRequest(30, () => output);
+
+    expect(facts.activityByOthers).toEqual([{ kind: 'comment', id: 'comment-3', login: 'alice' }]);
+  });
+
+  test('counts the writing of a deleted account as that of another when the author exists', () => {
+    const facts = read({
+      comments: { nodes: [comment('comment-1', null)] },
+      reviews: connection([]),
+    });
+
+    expect(facts.activityByOthers).toEqual([{ kind: 'comment', id: 'comment-1', login: 'ghost' }]);
   });
 
   test('reads the merge facts as gh reports them', () => {
@@ -577,6 +725,89 @@ describe('readPullRequest', () => {
       message: "gh returned an unexpected response: 'baseRef' is not an object or null",
     },
     {
+      name: 'an address that is not a string',
+      changes: { url: null },
+      message: "gh returned an unexpected response: 'url' is not a string",
+    },
+    {
+      name: 'a state that is not a string',
+      changes: { state: null },
+      message: "gh returned an unexpected response: 'state' is not a string",
+    },
+    {
+      name: 'a state it does not know',
+      changes: { state: 'LOCKED' },
+      message: "gh returned an unknown pull request state: 'LOCKED'",
+    },
+    {
+      name: 'an author that is not an object',
+      changes: { author: 'sQVe' },
+      message: "gh returned an unexpected response: 'author' is not an object or null",
+    },
+    {
+      name: 'a branch protection without its up-to-date flag',
+      changes: {
+        baseRef: { branchProtectionRule: { requiredStatusChecks: [] }, rules: connection([]) },
+      },
+      message: "gh returned an unexpected response: 'requiresStrictStatusChecks' is not a boolean",
+    },
+    {
+      name: 'a ruleset whose up-to-date flag is not a boolean',
+      changes: {
+        baseRef: {
+          branchProtectionRule: null,
+          rules: connection([
+            { parameters: { strictRequiredStatusChecksPolicy: 'yes', requiredStatusChecks: [] } },
+          ]),
+        },
+      },
+      message:
+        "gh returned an unexpected response: 'strictRequiredStatusChecksPolicy' is not a boolean",
+    },
+    {
+      name: 'comments that are not an object',
+      changes: { comments: [] },
+      message: "gh returned an unexpected response: 'comments' is not an object",
+    },
+    {
+      name: 'comments that are not a list',
+      changes: { comments: { nodes: null } },
+      message: "gh returned an unexpected response: 'nodes' is not a list of objects",
+    },
+    {
+      name: 'a comment without an ID',
+      changes: { comments: { nodes: [{ author: { login: 'alice' } }] } },
+      message: "gh returned an unexpected response: 'id' is not a string",
+    },
+    {
+      name: 'a comment whose author has no login',
+      changes: { comments: { nodes: [{ id: 'comment-1', author: {} }] } },
+      message: "gh returned an unexpected response: 'login' is not a string",
+    },
+    {
+      name: 'a review without an ID',
+      changes: {
+        reviews: connection([
+          { state: 'COMMENTED', author: { __typename: 'User', login: 'alice' }, commit: null },
+        ]),
+      },
+      message: "gh returned an unexpected response: 'id' is not a string",
+    },
+    {
+      name: 'a thread without comments',
+      changes: { reviewThreads: connection([{ isResolved: true }]) },
+      message: "gh returned an unexpected response: 'comments' is not an object",
+    },
+    {
+      name: 'a thread comment whose earlier comment is not an object',
+      changes: {
+        reviewThreads: connection([
+          thread(true, [{ id: 'reply-1', author: null, replyTo: 'thread-1' }]),
+        ]),
+      },
+      message: "gh returned an unexpected response: 'replyTo' is not an object or null",
+    },
+    {
       name: 'threads without a page marker',
       changes: { reviewThreads: { nodes: [] } },
       message: "gh returned an unexpected response: 'pageInfo' is not an object",
@@ -593,17 +824,17 @@ describe('readPullRequest', () => {
     },
     {
       name: 'a thread that is not an object',
-      changes: { reviewThreads: connection([{ isResolved: true }, 'thread']) },
+      changes: { reviewThreads: connection([thread(true), 'thread']) },
       message: "gh returned an unexpected response: 'nodes' is not a list of objects",
     },
     {
       name: 'a thread without its resolved flag',
-      changes: { reviewThreads: connection([{}]) },
+      changes: { reviewThreads: connection([{ comments: { nodes: [] } }]) },
       message: "gh returned an unexpected response: 'isResolved' is not a boolean",
     },
     {
       name: 'more threads than one page holds',
-      changes: { reviewThreads: connection([{ isResolved: true }], true) },
+      changes: { reviewThreads: connection([thread(true)], true) },
       message:
         "gh returned more than 100 entries in 'reviewThreads', and fyr reads only the first 100",
     },
@@ -735,7 +966,7 @@ describe('readPullRequest', () => {
       name: 'branch protection checks that are not a list',
       changes: {
         baseRef: {
-          branchProtectionRule: { requiredStatusChecks: null },
+          branchProtectionRule: protection(null),
           rules: connection([]),
         },
       },
@@ -746,7 +977,7 @@ describe('readPullRequest', () => {
       name: 'a branch protection check without a name',
       changes: {
         baseRef: {
-          branchProtectionRule: { requiredStatusChecks: [{ app: null }] },
+          branchProtectionRule: protection([{ app: null }]),
           rules: connection([]),
         },
       },
@@ -756,7 +987,7 @@ describe('readPullRequest', () => {
       name: 'a branch protection check whose app is not an object',
       changes: {
         baseRef: {
-          branchProtectionRule: { requiredStatusChecks: [{ context: 'Check', app: 15_368 }] },
+          branchProtectionRule: protection([{ context: 'Check', app: 15_368 }]),
           rules: connection([]),
         },
       },
@@ -778,6 +1009,14 @@ describe('readPullRequest', () => {
     },
   ])('refuses $name', ({ changes, message }) => {
     expect(() => read(changes)).toThrow(new Error(message));
+  });
+
+  test('refuses a response that does not name the signed-in user', () => {
+    const output = makePullRequestResponse().replace('"viewer":{"login":"sQVe"}', '"viewer":null');
+
+    expect(() => readPullRequest(30, () => output)).toThrow(
+      new Error("gh returned an unexpected response: 'viewer' is not an object"),
+    );
   });
 });
 
@@ -892,6 +1131,73 @@ describe('findBranchPullRequest', () => {
   });
 });
 
+describe('listenForEvents', () => {
+  test('asks gh to wait for the next event of the pull request, up to the timeout', () => {
+    const calls: string[][] = [];
+
+    const result = listenForEvents(pullRequestUrl, 60, (ghArguments) => {
+      calls.push(ghArguments);
+
+      return '{"type":"com.github.pull_request.head.changed.v1"}\n';
+    });
+
+    expect(result).toEqual({ outcome: 'event' });
+
+    expect(calls).toEqual([
+      [
+        'event',
+        'listen',
+        '--resource',
+        pullRequestUrl,
+        '--event',
+        [
+          'com.github.pull_request.review.submitted.v1',
+          'com.github.pull_request.state.changed.v1',
+          'com.github.pull_request.head.changed.v1',
+          'com.github.pull_request.merge_conflict.v1',
+          'com.github.pull_request.check_suite.status.changed.v1',
+        ].join(','),
+        '--timeout',
+        '60s',
+      ],
+    ]);
+  });
+
+  test('reports a timeout when gh exits with status 8', () => {
+    const result = listenForEvents(pullRequestUrl, 60, () => {
+      throw new GhExitError('Timed out waiting for events.', 8);
+    });
+
+    expect(result).toEqual({ outcome: 'timeout' });
+  });
+
+  test.each([
+    {
+      name: 'gh exits with another status',
+      failure: new GhExitError('unknown command "event"', 1),
+    },
+    { name: 'a signal ends gh', failure: new GhExitError('gh exited with status null', null) },
+    { name: 'gh does not start', failure: new Error('gh could not start: spawnSync gh ENOENT') },
+  ])('reports a failure with its message when $name', ({ failure }) => {
+    const result = listenForEvents(pullRequestUrl, 60, () => {
+      throw failure;
+    });
+
+    expect(result).toEqual({ outcome: 'failed', message: failure.message });
+  });
+
+  test('reports a failure that is not an error as text', () => {
+    const result = listenForEvents(pullRequestUrl, 60, () => {
+      // Throws its reason as it is, which here is not an error.
+      AbortSignal.abort('stopped').throwIfAborted();
+
+      return '';
+    });
+
+    expect(result).toEqual({ outcome: 'failed', message: 'stopped' });
+  });
+});
+
 describe('runGhProcess', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -920,13 +1226,13 @@ describe('runGhProcess', () => {
       makeGhExecutable('echo "partial"; echo "gh: Not Found (HTTP 404)" >&2; exit 1'),
     );
 
-    expect(() => runGhProcess(['api'])).toThrow(new Error('gh: Not Found (HTTP 404)'));
+    expect(() => runGhProcess(['api'])).toThrow(new GhExitError('gh: Not Found (HTTP 404)', 1));
   });
 
   test('throws with the exit status when gh fails without writing to stderr', () => {
     vi.stubEnv('PATH', makeGhExecutable('exit 4'));
 
-    expect(() => runGhProcess(['api'])).toThrow(new Error('gh exited with status 4'));
+    expect(() => runGhProcess(['api'])).toThrow(new GhExitError('gh exited with status 4', 4));
   });
 
   test('throws with the spawn error when gh is not installed', () => {

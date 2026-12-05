@@ -1,0 +1,116 @@
+import type { Activity, PullRequestFacts, PullRequestState } from './gh.ts';
+import { listCountedChecks, onOneLine } from './status.ts';
+import type { CheckRow } from './status.ts';
+
+// What one read of a pull request leaves for the next read to be compared with.
+export interface Snapshot {
+  head: string;
+  state: PullRequestState;
+  mergeState: string;
+  checks: CheckRow[];
+  botsOnHead: string[];
+  activityIds: string[];
+}
+
+export interface PullRequestEvent {
+  line: string;
+  needsAction: boolean;
+}
+
+const unfinishedStates: ReadonlySet<string> = new Set(['pending', 'missing']);
+
+const reportedMergeStates: ReadonlySet<string> = new Set(['BEHIND', 'DIRTY']);
+
+const listBotsOnHead = (facts: PullRequestFacts): string[] =>
+  facts.botReviews.filter((review) => review.state === 'this-head').map((review) => review.login);
+
+export const takeSnapshot = (facts: PullRequestFacts): Snapshot => ({
+  head: facts.head,
+  state: facts.state,
+  mergeState: facts.mergeState,
+  checks: listCountedChecks(facts),
+  botsOnHead: listBotsOnHead(facts),
+  activityIds: facts.activityByOthers.map((entry) => entry.id),
+});
+
+const isFinished = (row: CheckRow): boolean => !unfinishedStates.has(row.state);
+
+const allFinished = (rows: CheckRow[]): boolean => rows.length > 0 && rows.every(isFinished);
+
+const listHeadEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] =>
+  previous.head === facts.head ? [] : [{ line: `Head: ${facts.head}`, needsAction: false }];
+
+const describeCheck = (row: CheckRow): string => onOneLine(`Check: ${row.state} ${row.name}`);
+
+const listCheckEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequestEvent[] => {
+  const earlierLines = new Set(earlierRows.map(describeCheck));
+  const finishedLines = rows.filter(isFinished).map(describeCheck);
+  const newLines = new Set(finishedLines.filter((line) => !earlierLines.has(line)));
+
+  return [...newLines]
+    .toSorted()
+    .map((line) => ({ line, needsAction: line.startsWith('Check: failed ') }));
+};
+
+const listFinishedEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequestEvent[] => {
+  const finishedNow = allFinished(rows) && !allFinished(earlierRows);
+
+  return finishedNow ? [{ line: 'Checks: finished', needsAction: false }] : [];
+};
+
+const listBotEvents = (earlierBots: string[], bots: string[]): PullRequestEvent[] =>
+  bots
+    .filter((login) => !earlierBots.includes(login))
+    .toSorted()
+    .map((login) => ({ line: `Bot review: this-head ${login}`, needsAction: false }));
+
+const describeActivity = (entry: Activity): string => {
+  if (entry.kind === 'review') {
+    return `Review: ${entry.state} ${entry.login}`;
+  }
+
+  return entry.kind === 'comment' ? `Comment: ${entry.login}` : `Reply: ${entry.login}`;
+};
+
+const listActivityEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] =>
+  facts.activityByOthers
+    .filter((entry) => !previous.activityIds.includes(entry.id))
+    .map((entry) => ({ line: describeActivity(entry), needsAction: true }));
+
+// A branch that is behind its base needs an update only when a rule asks for one.
+const listMergeEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] => {
+  const changed = previous.mergeState !== facts.mergeState;
+
+  if (!changed || !reportedMergeStates.has(facts.mergeState)) {
+    return [];
+  }
+
+  const needsAction = facts.mergeState === 'DIRTY' || facts.requiresUpToDateBranch;
+
+  return [{ line: `Merge state: ${facts.mergeState}`, needsAction }];
+};
+
+const listStateEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] => {
+  const ended = facts.state !== 'open' && previous.state !== facts.state;
+
+  return ended ? [{ line: `State: ${facts.state}`, needsAction: false }] : [];
+};
+
+// Lists what changed since the read that left `previous`. Checks and bot reviews belong to one
+// head, so on a new head each of them counts as new.
+export const listEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] => {
+  const isSameHead = previous.head === facts.head;
+  const earlierRows = isSameHead ? previous.checks : [];
+  const earlierBots = isSameHead ? previous.botsOnHead : [];
+  const rows = listCountedChecks(facts);
+
+  return [
+    ...listHeadEvents(previous, facts),
+    ...listCheckEvents(earlierRows, rows),
+    ...listFinishedEvents(earlierRows, rows),
+    ...listBotEvents(earlierBots, listBotsOnHead(facts)),
+    ...listActivityEvents(previous, facts),
+    ...listMergeEvents(previous, facts),
+    ...listStateEvents(previous, facts),
+  ];
+};

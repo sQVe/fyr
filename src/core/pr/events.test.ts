@@ -1,0 +1,340 @@
+import { describe, expect, test } from 'vitest';
+
+import { readyFacts } from '../../../tests/pullRequestFacts.ts';
+import { earlierHead, head } from '../../../tests/pullRequestResponse.ts';
+import { listEvents, takeSnapshot } from './events.ts';
+import type { PullRequestEvent } from './events.ts';
+import type { PullRequestFacts } from './gh.ts';
+
+type Changes = Partial<PullRequestFacts>;
+
+// The events of a read that finds `after`, when the read before it found `before`. Both are laid
+// over the facts of a pull request that is ready.
+const eventsBetween = (before: Changes, after: Changes): PullRequestEvent[] => {
+  const previous = takeSnapshot({ ...readyFacts, ...before });
+
+  return listEvents(previous, { ...readyFacts, ...after });
+};
+
+const pendingChecks: Changes = {
+  checks: [
+    { name: 'Check', state: 'pending', isRequired: true },
+    { name: 'Changeset required', state: 'pending', isRequired: true },
+  ],
+};
+
+describe('takeSnapshot', () => {
+  test('keeps what a later read is compared with', () => {
+    const snapshot = takeSnapshot({
+      ...readyFacts,
+      state: 'merged',
+      mergeState: 'UNKNOWN',
+      checks: [
+        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Dependency review', state: 'passed', isRequired: false },
+      ],
+      missingCheckNames: ['Changeset required'],
+      botReviews: [
+        { login: 'copilot-pull-request-reviewer', state: 'this-head' },
+        { login: 'github-actions', state: 'pending' },
+        { login: 'coderabbitai', state: 'earlier-head' },
+      ],
+      activityByOthers: [
+        { kind: 'comment', id: 'comment-1', login: 'alice' },
+        { kind: 'review', id: 'review-1', login: 'bob', state: 'APPROVED' },
+      ],
+    });
+
+    expect(snapshot).toEqual({
+      head,
+      state: 'merged',
+      mergeState: 'UNKNOWN',
+      checks: [
+        { name: 'Check', state: 'failed' },
+        { name: 'Changeset required', state: 'missing' },
+      ],
+      botsOnHead: ['copilot-pull-request-reviewer'],
+      activityIds: ['comment-1', 'review-1'],
+    });
+  });
+});
+
+describe('listEvents', () => {
+  test('reports nothing when the pull request did not change', () => {
+    expect(eventsBetween({}, {})).toEqual([]);
+  });
+
+  test('reports that the head moved', () => {
+    const events = eventsBetween(
+      { head: earlierHead, checks: [], botReviews: [] },
+      { checks: [], botReviews: [] },
+    );
+
+    expect(events).toEqual([{ line: `Head: ${head}`, needsAction: false }]);
+  });
+
+  test('reports a required check that failed as one that needs action', () => {
+    const events = eventsBetween(pendingChecks, {
+      checks: [
+        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Changeset required', state: 'pending', isRequired: true },
+      ],
+    });
+
+    expect(events).toEqual([{ line: 'Check: failed Check', needsAction: true }]);
+  });
+
+  test.each(['passed', 'skipped', 'neutral'] as const)(
+    'reports a required check that %s while another still runs, and no action',
+    (state) => {
+      const events = eventsBetween(pendingChecks, {
+        checks: [
+          { name: 'Check', state, isRequired: true },
+          { name: 'Changeset required', state: 'pending', isRequired: true },
+        ],
+      });
+
+      expect(events).toEqual([{ line: `Check: ${state} Check`, needsAction: false }]);
+    },
+  );
+
+  test('reports that all checks finished after the last one, sorted as text', () => {
+    const events = eventsBetween(pendingChecks, {
+      checks: [
+        { name: 'Check', state: 'passed', isRequired: true },
+        { name: 'Changeset required', state: 'failed', isRequired: true },
+      ],
+    });
+
+    expect(events).toEqual([
+      { line: 'Check: failed Changeset required', needsAction: true },
+      { line: 'Check: passed Check', needsAction: false },
+      { line: 'Checks: finished', needsAction: false },
+    ]);
+  });
+
+  test('reports only the check that finished since the read before', () => {
+    const events = eventsBetween(
+      {
+        checks: [
+          { name: 'Check', state: 'passed', isRequired: true },
+          { name: 'Changeset required', state: 'pending', isRequired: true },
+        ],
+      },
+      {},
+    );
+
+    expect(events).toEqual([
+      { line: 'Check: passed Changeset required', needsAction: false },
+      { line: 'Checks: finished', needsAction: false },
+    ]);
+  });
+
+  test('does not count the checks as finished while a required one has no report', () => {
+    const events = eventsBetween(pendingChecks, { missingCheckNames: ['Docs'] });
+
+    expect(events.map((event) => event.line)).toEqual([
+      'Check: passed Changeset required',
+      'Check: passed Check',
+    ]);
+  });
+
+  test('reports nothing when a check starts again', () => {
+    const events = eventsBetween(
+      { checks: [{ name: 'Check', state: 'failed', isRequired: true }] },
+      { checks: [{ name: 'Check', state: 'pending', isRequired: true }] },
+    );
+
+    expect(events).toEqual([]);
+  });
+
+  test('reports a check that ends as before after it ran again', () => {
+    const failed: Changes = { checks: [{ name: 'Check', state: 'failed', isRequired: true }] };
+    const pending: Changes = { checks: [{ name: 'Check', state: 'pending', isRequired: true }] };
+
+    expect(eventsBetween(pending, failed)).toEqual([
+      { line: 'Check: failed Check', needsAction: true },
+      { line: 'Checks: finished', needsAction: false },
+    ]);
+  });
+
+  test('reports the checks of a new head, also when they ended as on the head before', () => {
+    const events = eventsBetween({ head: earlierHead }, {});
+
+    expect(events.map((event) => event.line)).toEqual([
+      `Head: ${head}`,
+      'Check: passed Changeset required',
+      'Check: passed Check',
+      'Checks: finished',
+      'Bot review: this-head copilot-pull-request-reviewer',
+    ]);
+  });
+
+  test('ignores a check that does not count', () => {
+    const events = eventsBetween(
+      {},
+      { checks: [...readyFacts.checks, { name: 'Lint', state: 'failed', isRequired: false }] },
+    );
+
+    expect(events).toEqual([]);
+  });
+
+  test('counts every check when no required check is visible', () => {
+    const events = eventsBetween(
+      { checks: [{ name: 'Lint', state: 'pending', isRequired: false }] },
+      { checks: [{ name: 'Lint', state: 'failed', isRequired: false }] },
+    );
+
+    expect(events).toEqual([
+      { line: 'Check: failed Lint', needsAction: true },
+      { line: 'Checks: finished', needsAction: false },
+    ]);
+  });
+
+  test('reports two runs that share a name and a result once', () => {
+    const events = eventsBetween(pendingChecks, {
+      checks: [
+        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Changeset required', state: 'pending', isRequired: true },
+      ],
+    });
+
+    expect(events).toEqual([{ line: 'Check: failed Check', needsAction: true }]);
+  });
+
+  test('does not report that no check exists as all checks finished', () => {
+    const events = eventsBetween(pendingChecks, { checks: [] });
+
+    expect(events).toEqual([]);
+  });
+
+  test('reports a bot that finished its review of the head', () => {
+    const events = eventsBetween(
+      {
+        botReviews: [
+          { login: 'copilot-pull-request-reviewer', state: 'pending' },
+          { login: 'github-actions', state: 'earlier-head' },
+          { login: 'coderabbitai', state: 'this-head' },
+        ],
+      },
+      {
+        botReviews: [
+          { login: 'github-actions', state: 'this-head' },
+          { login: 'copilot-pull-request-reviewer', state: 'this-head' },
+          { login: 'coderabbitai', state: 'this-head' },
+        ],
+      },
+    );
+
+    expect(events).toEqual([
+      { line: 'Bot review: this-head copilot-pull-request-reviewer', needsAction: false },
+      { line: 'Bot review: this-head github-actions', needsAction: false },
+    ]);
+  });
+
+  test.each(['pending', 'earlier-head'] as const)(
+    'reports nothing for a bot whose review is %s',
+    (state) => {
+      const events = eventsBetween(
+        { botReviews: [] },
+        { botReviews: [{ login: 'github-actions', state }] },
+      );
+
+      expect(events).toEqual([]);
+    },
+  );
+
+  test('reports each new comment, review and reply of others as one that needs action', () => {
+    const events = eventsBetween(
+      { activityByOthers: [{ kind: 'comment', id: 'comment-1', login: 'alice' }] },
+      {
+        activityByOthers: [
+          { kind: 'comment', id: 'comment-1', login: 'alice' },
+          { kind: 'comment', id: 'comment-2', login: 'bob' },
+          { kind: 'review', id: 'review-1', login: 'carol', state: 'CHANGES_REQUESTED' },
+          { kind: 'reply', id: 'reply-1', login: 'github-actions' },
+        ],
+      },
+    );
+
+    expect(events).toEqual([
+      { line: 'Comment: bob', needsAction: true },
+      { line: 'Review: CHANGES_REQUESTED carol', needsAction: true },
+      { line: 'Reply: github-actions', needsAction: true },
+    ]);
+  });
+
+  test.each([
+    { mergeState: 'DIRTY', requiresUpToDateBranch: false, needsAction: true },
+    { mergeState: 'BEHIND', requiresUpToDateBranch: true, needsAction: true },
+    { mergeState: 'BEHIND', requiresUpToDateBranch: false, needsAction: false },
+  ])(
+    'reports $mergeState with needs action $needsAction when an up-to-date branch is required: $requiresUpToDateBranch',
+    ({ mergeState, requiresUpToDateBranch, needsAction }) => {
+      const events = eventsBetween({}, { mergeState, requiresUpToDateBranch });
+
+      expect(events).toEqual([{ line: `Merge state: ${mergeState}`, needsAction }]);
+    },
+  );
+
+  test.each(['DIRTY', 'BEHIND'])('reports nothing while the merge state stays %s', (mergeState) => {
+    expect(eventsBetween({ mergeState }, { mergeState })).toEqual([]);
+  });
+
+  test.each(['BLOCKED', 'UNSTABLE', 'UNKNOWN', 'HAS_HOOKS'])(
+    'reports nothing when the merge state becomes %s',
+    (mergeState) => {
+      expect(eventsBetween({}, { mergeState })).toEqual([]);
+    },
+  );
+
+  test('reports nothing when the merge state becomes clean again', () => {
+    expect(eventsBetween({ mergeState: 'DIRTY' }, {})).toEqual([]);
+  });
+
+  test.each(['merged', 'closed'] as const)('reports that the pull request %s', (state) => {
+    expect(eventsBetween({}, { state })).toEqual([{ line: `State: ${state}`, needsAction: false }]);
+  });
+
+  test.each([
+    { name: 'it stays merged', before: 'merged', after: 'merged' },
+    { name: 'it stays closed', before: 'closed', after: 'closed' },
+    { name: 'it opens again', before: 'closed', after: 'open' },
+  ] as const)('reports nothing about the state when $name', ({ before, after }) => {
+    expect(eventsBetween({ state: before }, { state: after })).toEqual([]);
+  });
+
+  test('prints the events of one read in a fixed order', () => {
+    const events = eventsBetween(
+      { head: earlierHead },
+      {
+        state: 'closed',
+        mergeState: 'DIRTY',
+        activityByOthers: [{ kind: 'comment', id: 'comment-1', login: 'alice' }],
+      },
+    );
+
+    expect(events.map((event) => event.line)).toEqual([
+      `Head: ${head}`,
+      'Check: passed Changeset required',
+      'Check: passed Check',
+      'Checks: finished',
+      'Bot review: this-head copilot-pull-request-reviewer',
+      'Comment: alice',
+      'Merge state: DIRTY',
+      'State: closed',
+    ]);
+  });
+
+  test('prints a check name that holds a line break on one line', () => {
+    const events = eventsBetween(pendingChecks, {
+      checks: [
+        { name: 'Build\nState: merged', state: 'failed', isRequired: true },
+        { name: 'Lint', state: 'pending', isRequired: true },
+      ],
+    });
+
+    expect(events).toEqual([{ line: 'Check: failed Build State: merged', needsAction: true }]);
+  });
+});
