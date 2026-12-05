@@ -26,10 +26,11 @@ someone else's PR, and it does not wait for checks to finish.
 
 1. Gather the PRs, then the feedback for each. Run `fyr pr stack --only <pr>...` with the number of
    each PR the owner names, else `fyr pr stack` with this task's PRs from the thread, when the
-   harness has them. Report a named PR from another repository. Handle each `open` line in the
-   printed order, report the other lines, and keep this list for the whole run. On exit 2, also
-   report the problem and say the list may miss PRs. Stop and ask when no PR is open, or when a
-   thread the request names cannot be found.
+   harness has them. Leave out and report a named PR whose repository is not the one
+   `gh repo view --json nameWithOwner` prints. Handle each `open` line in the printed order, report
+   the other lines, and keep this list for the whole run. On exit 2, also report the problem and say
+   the list may miss PRs. Stop and ask when no PR is open, or when a thread the request names cannot
+   be found.
    - The PR, with `gh pr view <pr> --json`
      `number,url,state,isDraft,author,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,mergeable,body`.
      Stop when the state is not `OPEN`.
