@@ -101,7 +101,7 @@ describe('readPullRequest', () => {
           '              name',
           '              status',
           '              conclusion',
-          '              startedAt',
+          '              databaseId',
           '              isRequired(pullRequestNumber: $number)',
           '              checkSuite { app { databaseId } }',
           '            }',
@@ -186,10 +186,10 @@ describe('readPullRequest', () => {
   test.each([
     { name: 'the later run is listed last', order: [0, 1] },
     { name: 'the later run is listed first', order: [1, 0] },
-  ])('keeps only the latest run of a check from one app when $name', ({ order }) => {
+  ])('keeps only the run with the highest ID per check and app when $name', ({ order }) => {
     const runs = [
-      checkRun('Check', 'COMPLETED', 'FAILURE', { startedAt: '2026-12-04T10:25:08Z' }),
-      checkRun('Check', 'COMPLETED', 'SUCCESS', { startedAt: '2026-12-04T10:35:20Z' }),
+      checkRun('Check', 'COMPLETED', 'FAILURE', { databaseId: 99 }),
+      checkRun('Check', 'COMPLETED', 'SUCCESS', { databaseId: 100 }),
     ];
 
     const facts = read({
@@ -200,48 +200,46 @@ describe('readPullRequest', () => {
   });
 
   test.each([
-    { name: 'it is listed last', order: [0, 1] },
-    { name: 'it is listed first', order: [1, 0] },
-  ])('counts a run that has not started as the latest when $name', ({ order }) => {
+    { name: 'the queued run is listed last', order: [0, 1] },
+    { name: 'the queued run is listed first', order: [1, 0] },
+  ])('lets a finished rerun replace an earlier run that never started when $name', ({ order }) => {
     const runs = [
-      checkRun('Check', 'COMPLETED', 'SUCCESS', { startedAt: '2026-12-04T10:25:08Z' }),
-      checkRun('Check', 'QUEUED', null, { startedAt: null }),
+      checkRun('Check', 'COMPLETED', 'SUCCESS', { databaseId: 144_987_578_190 }),
+      checkRun('Check', 'QUEUED', null, { databaseId: 144_982_144_921 }),
     ];
 
     const facts = read({
       statusCheckRollup: { contexts: connection(order.map((index) => runs[index])) },
     });
 
-    expect(facts.checks).toEqual([{ name: 'Check', state: 'pending', isRequired: true }]);
+    expect(facts.checks).toEqual([{ name: 'Check', state: 'passed', isRequired: true }]);
   });
 
-  test('keeps the first listed run when two runs of a check started at the same time', () => {
+  test('counts a rerun that has not finished as the latest run', () => {
     const facts = read({
       statusCheckRollup: {
         contexts: connection([
-          checkRun('Check', 'COMPLETED', 'FAILURE', { startedAt: '2026-12-04T10:25:08Z' }),
-          checkRun('Check', 'COMPLETED', 'SUCCESS', { startedAt: '2026-12-04T10:25:08Z' }),
+          checkRun('Check', 'QUEUED', null, { databaseId: 144_987_578_190 }),
+          checkRun('Check', 'COMPLETED', 'SUCCESS', { databaseId: 144_982_144_921 }),
         ]),
       },
     });
 
-    expect(facts.checks).toEqual([{ name: 'Check', state: 'failed', isRequired: true }]);
+    expect(facts.checks).toEqual([{ name: 'Check', state: 'pending', isRequired: true }]);
   });
 
   test('keeps runs that share a name but come from different apps or have no app', () => {
     const facts = read({
       statusCheckRollup: {
         contexts: connection([
-          checkRun('CodeQL', 'COMPLETED', 'FAILURE', { startedAt: '2026-12-04T10:25:08Z' }),
+          checkRun('CodeQL', 'COMPLETED', 'FAILURE'),
           checkRun('CodeQL', 'COMPLETED', 'SUCCESS', {
-            startedAt: '2026-12-04T10:35:20Z',
             checkSuite: { app: { databaseId: 57_789 } },
           }),
           checkRun('CodeQL', 'COMPLETED', 'NEUTRAL', {
-            startedAt: '2026-12-04T10:45:00Z',
             checkSuite: { app: null },
           }),
-          checkRun('Lint', 'COMPLETED', 'SKIPPED', { startedAt: '2026-12-04T10:50:00Z' }),
+          checkRun('Lint', 'COMPLETED', 'SKIPPED'),
           statusContext('CodeQL', 'PENDING'),
         ]),
       },
@@ -624,13 +622,13 @@ describe('readPullRequest', () => {
       message: "gh returned an unknown kind of check: 'Deployment'",
     },
     {
-      name: 'a check run whose start time is not a string',
+      name: 'a check run without its ID',
       changes: {
         statusCheckRollup: {
-          contexts: connection([checkRun('Check', 'QUEUED', null, { startedAt: 1 })]),
+          contexts: connection([checkRun('Check', 'QUEUED', null, { databaseId: null })]),
         },
       },
-      message: "gh returned an unexpected response: 'startedAt' is not a string or null",
+      message: "gh returned an unexpected response: 'databaseId' is not a number",
     },
     {
       name: 'a check run without its check suite',

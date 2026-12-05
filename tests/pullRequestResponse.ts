@@ -21,7 +21,7 @@ export const checkRun = (
   status,
   conclusion,
   isRequired: false,
-  startedAt: '2026-12-04T10:00:00Z',
+  databaseId: 144_982_139_985,
   checkSuite: { app: { databaseId: actionsAppId } },
   ...changes,
 });

@@ -34,7 +34,7 @@ type JsonRecord = Record<string, unknown>;
 interface ReportedRun extends Check {
   kind: 'run';
   appId: number | undefined;
-  startedAt: string;
+  runId: number;
 }
 
 interface ReportedStatus extends Check {
@@ -124,7 +124,7 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
               name
               status
               conclusion
-              startedAt
+              databaseId
               isRequired(pullRequestNumber: $number)
               checkSuite { app { databaseId } }
             }
@@ -187,20 +187,6 @@ const readBoolean = (owner: JsonRecord, key: string): boolean => {
 
   if (typeof value !== 'boolean') {
     throw unexpected(key, 'a boolean');
-  }
-
-  return value;
-};
-
-const readOptionalString = (owner: JsonRecord, key: string): string | undefined => {
-  const value = owner[key];
-
-  if (value === null) {
-    return undefined;
-  }
-
-  if (typeof value !== 'string') {
-    throw unexpected(key, 'a string or null');
   }
 
   return value;
@@ -303,10 +289,6 @@ const readCommitStatusState = (node: JsonRecord): CheckState => {
   return state;
 };
 
-// A run that has not started was queued after every run that has, so this sorts after any start
-// time and makes that run the latest one.
-const notStarted = '9999';
-
 const readRun = (node: JsonRecord): ReportedRun => {
   const checkSuite = readRecord(node, 'checkSuite');
   const app = readOptionalRecord(checkSuite, 'app');
@@ -318,7 +300,7 @@ const readRun = (node: JsonRecord): ReportedRun => {
     state: readCheckRunState(node),
     isRequired: readBoolean(node, 'isRequired'),
     appId,
-    startedAt: readOptionalString(node, 'startedAt') ?? notStarted,
+    runId: readNumber(node, 'databaseId'),
   };
 };
 
@@ -341,24 +323,18 @@ const readCheck = (node: JsonRecord): ReportedCheck => {
   throw new Error(`gh returned an unknown kind of check: '${kind}'`);
 };
 
-// A rerun leaves the earlier run of the check on the head, so only the latest run per name and app
-// says how the check stands.
+// A rerun leaves the earlier run of the check on the head, and the later run has the higher ID. So
+// the run with the highest ID per name and app says how the check stands. A commit status has no
+// run ID, and each one is kept.
 const keepLatestRuns = (checks: ReportedCheck[]): ReportedCheck[] => {
+  const runs = checks.filter((check) => check.kind === 'run');
+  const statuses = checks.filter((check) => check.kind === 'status');
   const latestRuns = new Map<string, ReportedRun>();
-  const statuses: ReportedStatus[] = [];
 
-  for (const check of checks) {
-    if (check.kind === 'status') {
-      statuses.push(check);
-    } else {
-      const key = JSON.stringify([check.name, check.appId]);
-      const latest = latestRuns.get(key);
-      const isLatest = latest === undefined || check.startedAt > latest.startedAt;
+  for (const run of runs.toSorted((left, right) => left.runId - right.runId)) {
+    const key = JSON.stringify([run.name, run.appId]);
 
-      if (isLatest) {
-        latestRuns.set(key, check);
-      }
-    }
+    latestRuns.set(key, run);
   }
 
   return [...latestRuns.values(), ...statuses];

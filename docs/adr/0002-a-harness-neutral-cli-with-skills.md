@@ -150,12 +150,14 @@ that no check has seen yet, so a check that has not reported never counts as pas
   it, or when GitHub marks it as required. When a ruleset also names the app a check must come from,
   only a check run from that app satisfies it. `gh` does not say which app set a commit status, so a
   status satisfies such a rule only when GitHub marks it as required. A rerun leaves the earlier run
-  on the head, so per check name and app only the run that started last counts. A check passes when
-  it succeeded, was skipped or ended neutral, as GitHub counts them, and the command still prints
-  which of the three it was. A required check with no report on the head is `missing` and does not
-  pass. When the command sees no required check, every check on the head counts, and a head without
-  any check is not ready. Its line says that none is visible, not that none exists, because the
-  command cannot tell a rule it may not read from a rule that is absent.
+  on the head, so per check name and app only the run with the highest run ID counts. The start time
+  does not order runs, because a run that never started has none. A commit status has no run ID, and
+  each status on the head counts. A check passes when it succeeded, was skipped or ended neutral, as
+  GitHub counts them, and the command still prints which of the three it was. A required check with
+  no report on the head is `missing` and does not pass. When the command sees no required check,
+  every check on the head counts, and a head without any check is not ready. Its line says that none
+  is visible, not that none exists, because the command cannot tell a rule it may not read from a
+  rule that is absent.
 - **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
   head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
   bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
