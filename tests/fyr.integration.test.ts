@@ -76,6 +76,30 @@ describe('the fyr command', () => {
     expect(result.stdout).toContain(`link ~/.claude/skills/tdd to ${packageRoot}/skills/tdd`);
   });
 
+  test('runs the fyr command that install links into ~/.local/bin', () => {
+    const home = makeTemporaryFolder('fyr-cli-home-');
+    const installEnv = { ...childEnv, HOME: home, NODE_NO_WARNINGS: '1' };
+
+    const install = spawnSync(process.execPath, [entryPoint, 'install'], {
+      encoding: 'utf8',
+      env: installEnv,
+    });
+
+    expect({ status: install.status, stderr: install.stderr }).toEqual({ status: 0, stderr: '' });
+
+    // The real home, because a `node` shim on `PATH` may need it.
+    const result = spawnSync(join(home, '.local/bin/fyr'), ['--help'], {
+      encoding: 'utf8',
+      env: { ...childEnv, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ error: result.error?.message, status: result.status, stdout: result.stdout }).toEqual({
+      error: undefined,
+      status: 0,
+      stdout: usage,
+    });
+  });
+
   test('installs Codex rules into the folder that CODEX_HOME names', () => {
     const home = makeTemporaryFolder('fyr-cli-home-');
     const codexHome = join(home, 'profiles/codex');

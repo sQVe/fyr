@@ -63,6 +63,12 @@ const pathsFor = (home: string, source: string): InstallPaths => {
   return { home, source, claudeHome: join(home, '.claude'), codexHome: join(home, '.codex') };
 };
 
+const commandLinkFor = (home: string, source: string) => ({
+  kind: 'link',
+  path: join(home, '.local/bin/fyr'),
+  target: join(source, 'src/cli.ts'),
+});
+
 const isRoot = process.getuid?.() === 0;
 
 const allHarnesses = ['.claude', '.codex', '.pi/agent'];
@@ -98,6 +104,7 @@ describe('planInstall', () => {
           path: join(home, '.claude/rules/writing.md'),
           target: join(source, 'rules/writing.md'),
         },
+        commandLinkFor(home, source),
       ],
       conflicts: [],
       skipped: [
@@ -138,6 +145,7 @@ describe('planInstall', () => {
         previousLineCount: undefined,
         lineCount: 5,
       },
+      commandLinkFor(home, source),
     ]);
   });
 
@@ -173,6 +181,53 @@ describe('planInstall', () => {
       conflicts: [],
       skipped: [],
     });
+  });
+
+  test('links the fyr command into ~/.local/bin even when no harness exists', () => {
+    const source = makeSource();
+    const home = makeHome([]);
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.actions).toEqual([
+      { kind: 'link', path: join(home, '.local/bin/fyr'), target: join(source, 'src/cli.ts') },
+    ]);
+  });
+
+  test('reports a fyr command in ~/.local/bin that fyr does not own as a conflict', () => {
+    const source = makeSource();
+    const home = makeHome(['.local/bin']);
+    writeFileSync(join(home, '.local/bin/fyr'), '#!/bin/sh\n');
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.conflicts).toEqual([
+      { path: join(home, '.local/bin/fyr'), reason: 'a file that fyr does not own' },
+    ]);
+  });
+
+  test('reports a fyr command that links outside the source src folder as a conflict', () => {
+    const source = makeSource();
+    const home = makeHome(['.local/bin']);
+    symlinkSync(join(source, 'skills/tdd'), join(home, '.local/bin/fyr'));
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.conflicts).toEqual([
+      { path: join(home, '.local/bin/fyr'), reason: `a link to ${join(source, 'skills/tdd')}` },
+    ]);
+  });
+
+  test('reports ~/.local/bin as a conflict when it is a file', () => {
+    const source = makeSource();
+    const home = makeHome(['.local']);
+    writeFileSync(join(home, '.local/bin'), '');
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.conflicts).toEqual([
+      { path: join(home, '.local/bin'), reason: 'a file where fyr needs a folder' },
+    ]);
   });
 
   test('relinks a link into the source that points at the wrong skill', () => {
@@ -267,6 +322,7 @@ describe('planInstall', () => {
         target: join(source, 'skills/brainstorm'),
       },
       { kind: 'link', path: join(home, '.agents/skills/tdd'), target: join(source, 'skills/tdd') },
+      commandLinkFor(home, source),
     ]);
   });
 });
@@ -294,7 +350,7 @@ describe('planInstall for Codex', () => {
     const plan = planInstall({ home, source, claudeHome: join(home, '.claude'), codexHome });
 
     expect(plan.skipped).toContainEqual({ harness: 'Codex', folder: codexHome });
-    expect(plan.actions).toEqual([]);
+    expect(plan.actions).toEqual([commandLinkFor(home, source)]);
   });
 
   test('writes the block into a non-empty AGENTS.override.md, which Codex reads first', () => {
@@ -347,6 +403,7 @@ describe('planInstall for more than one account', () => {
       join(home, '.agents/skills/tdd'),
       join(home, '.codex/AGENTS.md'),
       join(home, '.codex_work/AGENTS.md'),
+      join(home, '.local/bin/fyr'),
     ]);
 
     expect(plan.conflicts).toEqual([]);
@@ -387,6 +444,7 @@ describe('planInstall for more than one account', () => {
       join(home, '.claude_work/skills/tdd'),
       join(home, '.claude_work/rules/coding.md'),
       join(home, '.claude_work/rules/writing.md'),
+      join(home, '.local/bin/fyr'),
     ]);
 
     expect(plan.conflicts).toEqual([]);
@@ -400,7 +458,7 @@ describe('planInstall for more than one account, edge cases', () => {
 
     const plan = planInstall(pathsFor(home, source));
 
-    expect(plan.actions).toEqual([]);
+    expect(plan.actions).toEqual([commandLinkFor(home, source)]);
   });
 
   test('writes the block into a non-empty AGENTS.override.md in a found Codex account', () => {
@@ -646,7 +704,7 @@ describe('planInstall with links and folders that mislead', () => {
       { path: join(home, 'codex-home'), reason: 'a file where fyr needs a folder' },
     ]);
 
-    expect(plan.actions).toEqual([]);
+    expect(plan.actions).toEqual([commandLinkFor(home, source)]);
   });
 
   test('reports a conflict when a parent of the shared skills folder is a file', () => {
