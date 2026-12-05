@@ -368,4 +368,30 @@ describe('describeStatus', () => {
 
     expect(lines.slice(2, 4)).toEqual(['Checks: required', 'Check: missing Check']);
   });
+
+  test.each([
+    { name: 'a line feed', lineBreak: '\n' },
+    { name: 'a carriage return and a line feed', lineBreak: '\r\n' },
+    { name: 'a carriage return', lineBreak: '\r' },
+  ])('prints a name that holds $name on one line', ({ lineBreak }) => {
+    const report = describeStatus({
+      ...readyFacts,
+      checks: [{ name: `Build${lineBreak}Ready: ready`, state: 'failed', isRequired: true }],
+      missingCheckNames: [`Lint${lineBreak}Ready: ready`],
+    });
+
+    const lines = report.text.split('\n').slice(3);
+
+    expect(lines).toEqual([
+      'Check: failed Build Ready: ready',
+      'Check: missing Lint Ready: ready',
+      'Bot review: this-head copilot-pull-request-reviewer',
+      'Threads: 0 unresolved',
+      'Changes requested: none',
+      'Merge state: CLEAN',
+      'Mergeable: MERGEABLE',
+      'Ready: not ready: check failed: Build Ready: ready; check missing: Lint Ready: ready',
+      '',
+    ]);
+  });
 });

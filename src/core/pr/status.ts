@@ -60,6 +60,9 @@ const listThreadReasons = (unresolvedThreads: number): string[] => {
 const listMergeReasons = (mergeState: string): string[] =>
   cleanMergeStates.has(mergeState) ? [] : [`merge state is ${mergeState}`];
 
+// A reader splits the output on line feeds, so a name must not start a line of its own.
+const onOneLine = (line: string): string => line.replaceAll(/[\r\n]+/gu, ' ');
+
 const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
   const draftReasons = facts.isDraft ? ['draft'] : [];
 
@@ -109,5 +112,7 @@ export const describeStatus = (facts: PullRequestFacts): StatusReport => {
     `Ready: ${verdict}`,
   ];
 
-  return { text: `${lines.join('\n')}\n`, isReady };
+  const text = lines.map(onOneLine).join('\n');
+
+  return { text: `${text}\n`, isReady };
 };
