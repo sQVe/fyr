@@ -257,6 +257,18 @@ describe('fyr pr status', () => {
     expect(ghCalls.map((ghArguments) => ghArguments[7])).toEqual(['number=30']);
   });
 
+  test('accepts the largest number GraphQL can hold', () => {
+    const ghCalls: string[][] = [];
+
+    run(['pr', 'status', '2147483647'], unusedPaths, (ghArguments) => {
+      ghCalls.push(ghArguments);
+
+      return makePullRequestResponse();
+    });
+
+    expect(ghCalls.map((ghArguments) => ghArguments[7])).toEqual(['number=2147483647']);
+  });
+
   test('prints the status and exits 1 when the pull request is not ready', () => {
     const result = run(['pr', 'status', '30'], unusedPaths, () =>
       makePullRequestResponse({ mergeStateStatus: 'BEHIND' }),
