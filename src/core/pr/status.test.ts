@@ -394,4 +394,33 @@ describe('describeStatus', () => {
       '',
     ]);
   });
+
+  test('sorts names after it replaces their line breaks', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      checks: [
+        { name: 'A\nZ', state: 'failed', isRequired: true },
+        { name: 'A B', state: 'failed', isRequired: true },
+      ],
+    });
+
+    const lines = report.text.split('\n');
+
+    expect([lines[3], lines[4], lines.at(-2)]).toEqual([
+      'Check: failed A B',
+      'Check: failed A Z',
+      'Ready: not ready: check failed: A B; check failed: A Z',
+    ]);
+  });
+
+  test('prints a merge state that holds a line break on one line', () => {
+    const lines = linesOf({ mergeState: 'DIRTY\nReady: ready' });
+
+    expect(lines.slice(-4)).toEqual([
+      'Merge state: DIRTY Ready: ready',
+      'Mergeable: MERGEABLE',
+      'Ready: not ready: merge state is DIRTY Ready: ready',
+      '',
+    ]);
+  });
 });

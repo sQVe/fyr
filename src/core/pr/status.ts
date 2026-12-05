@@ -63,6 +63,8 @@ const listMergeReasons = (mergeState: string): string[] =>
 // A reader splits the output on line feeds, so a name must not start a line of its own.
 const onOneLine = (line: string): string => line.replaceAll(/[\r\n]+/gu, ' ');
 
+const sortLines = (lines: string[]): string[] => lines.map(onOneLine).toSorted();
+
 const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
   const draftReasons = facts.isDraft ? ['draft'] : [];
 
@@ -76,10 +78,10 @@ const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
 
   return [
     ...draftReasons,
-    ...listCheckReasons(rows).toSorted(),
-    ...pendingBotReasons.toSorted(),
+    ...sortLines(listCheckReasons(rows)),
+    ...sortLines(pendingBotReasons),
     ...listThreadReasons(facts.unresolvedThreads),
-    ...changeRequestReasons.toSorted(),
+    ...sortLines(changeRequestReasons),
     ...listMergeReasons(facts.mergeState),
   ];
 };
@@ -103,10 +105,10 @@ export const describeStatus = (facts: PullRequestFacts): StatusReport => {
     `Head: ${facts.head}`,
     `Draft: ${facts.isDraft ? 'yes' : 'no'}`,
     checksLine,
-    ...checkLines.toSorted(),
-    ...listBotLines(facts.botReviews).toSorted(),
+    ...sortLines(checkLines),
+    ...sortLines(listBotLines(facts.botReviews)),
     `Threads: ${facts.unresolvedThreads} unresolved`,
-    ...listChangeRequestLines(facts.changesRequestedBy).toSorted(),
+    ...sortLines(listChangeRequestLines(facts.changesRequestedBy)),
     `Merge state: ${facts.mergeState}`,
     `Mergeable: ${facts.mergeable}`,
     `Ready: ${verdict}`,
