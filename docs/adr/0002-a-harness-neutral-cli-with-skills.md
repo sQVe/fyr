@@ -73,6 +73,17 @@ fyr does not orchestrate. It never starts agents, manages panes or delivers mess
 The harness does that, and fyr's core never calls a harness's tools directly. Routing to T3 lives in
 skill and brief text that a different harness can replace.
 
+A skill's command, such as `gh`, `git`, `linear` or `fyr`, is the default route for every read and
+write of an outside service, so the previewed command is the exact write. A harness tool never makes
+a write that the command could make. It serves only what the command cannot give: a fact only the
+harness holds, such as which pull requests belong to a thread, or an action only the harness can
+take, such as linking a pull request to the thread or waking it on a pull request event. The harness
+rule names the tools that skills rely on for these. For an action only the harness can take that no
+rule names yet, the harness's own prompt decides. A harness's prompt may also ask for its tools in
+place of a command, and the harness rule settles that for the command, as it settles how helpers
+start. Where a harness requires its tool anyway, a fact the skill needs that the tool does not
+return counts as missing evidence.
+
 ### Packaging
 
 Skills use the `SKILL.md` format that Claude Code, Codex, Pi and Antigravity all load. Harness-only
@@ -252,6 +263,13 @@ Add role defaults to T3 Code's project settings, or a `fyr route <role>` command
 target. Rejected because T3 settings reach no harness outside T3, a fork change needs maintenance,
 and the table is text that agents can apply without code. A per-project config was rejected too: the
 user's Codex instances differ only in usage, not in which projects they serve.
+
+### Prefer a harness's tools when it has them
+
+Use T3's pull request, CI and issue tools whenever they exist. Rejected because they make in one
+call what fyr previews as a command: T3's pull request create pushes the branch, its rerun is not
+the previewed `gh run rerun` and selects every failing check when no check is named, its review
+always submits, and its issue tools write to the tracker outside the previewed tracker command.
 
 ### Trim Tau in place
 
