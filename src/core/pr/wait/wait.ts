@@ -27,9 +27,8 @@ interface Watch {
   number: number;
   condition: WaitCondition;
   folder: string;
-  // The address the pull request had when the watcher started. It names the lock and the saved
-  // state for the whole run, because a later read gives a new address after a repository is renamed.
-  url: string;
+  // The node ID of the pull request, which names its lock and its saved state.
+  id: string;
 }
 
 // An event wakes the watcher at once. The timeout only bounds how late it sees what gh reports no
@@ -135,7 +134,7 @@ const pause = (
 // A first watcher has no earlier read to compare with, so it starts from what it reads now. It
 // still reports a pull request that is no longer open.
 const findStartSnapshot = (watch: Watch, facts: PullRequestFacts): Snapshot => {
-  const saved = loadSnapshot(watch.folder, watch.url);
+  const saved = loadSnapshot(watch.folder, watch.id);
 
   return saved ?? { ...takeSnapshot(facts), state: 'open' };
 };
@@ -153,7 +152,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
     }
 
     snapshot = takeSnapshot(facts);
-    saveSnapshot(watch.folder, watch.url, snapshot);
+    saveSnapshot(watch.folder, watch.id, snapshot);
 
     const outcome = findOutcome(watch.condition, facts, events);
 
@@ -174,18 +173,18 @@ export const waitForPullRequest = (
   effects: WaitEffects,
   output: WaitOutput,
 ): WaitOutcome => {
-  // The address names the lock, so this read comes before the lock. Another watcher may report and
-  // save until the lock is taken, so the watcher compares and saves only reads from after it.
-  const { url } = readWatchedPullRequest(number, effects.runGh);
+  // The ID names the lock, so this read comes before the lock. Another watcher may report and save
+  // until the lock is taken, so the watcher compares and saves only reads from after it.
+  const { id, url } = readWatchedPullRequest(number, effects.runGh);
   const folder = effects.findStateFolder();
-  const lock = takeLock(folder, url);
+  const lock = takeLock(folder, id);
 
   if (lock.outcome === 'held') {
     throw new Error(`process ${lock.pid} already waits for ${url}`);
   }
 
   try {
-    return watchPullRequest({ number, condition, folder, url }, effects, output);
+    return watchPullRequest({ number, condition, folder, id }, effects, output);
   } finally {
     lock.release();
   }

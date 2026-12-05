@@ -8,6 +8,7 @@ import {
   head,
   makeBranchResponse,
   makePullRequestResponse,
+  pullRequestId,
   pullRequestUrl,
 } from '../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
@@ -621,7 +622,7 @@ describe('fyr pr wait', () => {
 
   test('exits 2 when another watcher holds the lock of the pull request', () => {
     const folder = makeTemporaryFolder('fyr-cli-wait-');
-    const lockFile = join(folder, `${encodeURIComponent(pullRequestUrl)}.lock`);
+    const lockFile = join(folder, `${pullRequestId}.lock`);
     writeFileSync(lockFile, String(process.pid));
 
     const result = runWait(['30'], [makePullRequestResponse()], folder);

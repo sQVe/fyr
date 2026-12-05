@@ -13,6 +13,7 @@ import {
   makePullRequestResponse,
   protectedCheck,
   protection,
+  pullRequestId,
   pullRequestUrl,
   requiredChecksRule,
   review,
@@ -62,6 +63,7 @@ describe('readPullRequest', () => {
           '  viewer { login }',
           '  repository(owner: $owner, name: $name) {',
           '    pullRequest(number: $number) {',
+          '      id',
           '      url',
           '      state',
           '      author { login }',
@@ -158,6 +160,7 @@ describe('readPullRequest', () => {
     });
 
     expect(facts).toEqual({
+      id: pullRequestId,
       url: pullRequestUrl,
       state: 'open',
       head,
@@ -891,6 +894,11 @@ describe('readPullRequest', () => {
       name: 'a base branch that is not an object',
       changes: { baseRef: 'main' },
       message: "gh returned an unexpected response: 'baseRef' is not an object or null",
+    },
+    {
+      name: 'an ID that is not a string',
+      changes: { id: 30 },
+      message: "gh returned an unexpected response: 'id' is not a string",
     },
     {
       name: 'an address that is not a string',

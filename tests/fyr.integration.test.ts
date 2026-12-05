@@ -12,7 +12,7 @@ import {
   connection,
   head,
   makePullRequestResponse,
-  pullRequestUrl,
+  pullRequestId,
 } from './pullRequestResponse.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
@@ -215,9 +215,7 @@ describe('the fyr command', () => {
       stderr: '',
     });
 
-    expect(readdirSync(join(repository, '.git/fyr/pr-wait'))).toEqual([
-      `${encodeURIComponent(pullRequestUrl)}.json`,
-    ]);
+    expect(readdirSync(join(repository, '.git/fyr/pr-wait'))).toEqual([`${pullRequestId}.json`]);
   });
 
   test('prints a line of pr wait before it waits again, also one that no pipe holds at once', async () => {

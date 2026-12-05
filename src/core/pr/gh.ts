@@ -26,6 +26,8 @@ export type Activity =
   | { kind: 'review'; id: string; login: string; state: string };
 
 export interface PullRequestFacts {
+  // The node ID, which stays when the repository is renamed or moved. The address does not.
+  id: string;
   url: string;
   state: PullRequestState;
   head: string;
@@ -106,6 +108,7 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
   viewer { login }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
+      id
       url
       state
       author { login }
@@ -711,6 +714,7 @@ const parsePullRequest = (output: string, reader: Reader): PullRequestFacts => {
   );
 
   return {
+    id: readString(pullRequest, 'id'),
     url: readString(pullRequest, 'url'),
     state,
     head,

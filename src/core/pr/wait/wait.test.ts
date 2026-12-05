@@ -11,6 +11,7 @@ import {
   earlierHead,
   head,
   makePullRequestResponse,
+  pullRequestId,
   pullRequestUrl,
   requiredChecksRule,
   upToDateRule,
@@ -35,8 +36,9 @@ interface WaitRun {
 
 type Recorder = Omit<WaitRun, 'outcome'>;
 
-const lockName = 'https%3A%2F%2Fgithub.com%2FsQVe%2Ffyr%2Fpull%2F30.lock';
-const stateName = 'https%3A%2F%2Fgithub.com%2FsQVe%2Ffyr%2Fpull%2F30.json';
+const lockName = `${pullRequestId}.lock`;
+const stateName = `${pullRequestId}.json`;
+const renamedUrl = 'https://github.com/sQVe/eld/pull/30';
 
 // A required check run in `state`, which is `pending` or a conclusion of GitHub.
 const requiredRun = (name: string, state: string): Record<string, unknown> => {
@@ -330,7 +332,7 @@ describe('waitForPullRequest', () => {
 
     const facts = readPullRequest(30, () => withComment);
 
-    expect(loadSnapshot(folder, pullRequestUrl)).toEqual(takeSnapshot(facts));
+    expect(loadSnapshot(folder, pullRequestId)).toEqual(takeSnapshot(facts));
 
     const run = wait(folder, 'ready', [withComment]);
 
@@ -423,7 +425,7 @@ describe('waitForPullRequest', () => {
   test('reports at the start what arrived while no watcher ran', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     const earlier = readPullRequest(30, () => makePullRequestResponse({ headRefOid: earlierHead }));
-    saveSnapshot(folder, pullRequestUrl, takeSnapshot(earlier));
+    saveSnapshot(folder, pullRequestId, takeSnapshot(earlier));
 
     const run = wait(folder, 'ready', [withComment]);
 
@@ -461,7 +463,7 @@ describe('waitForPullRequest', () => {
       if (isFirstCall) {
         const reported = readPullRequest(30, () => pendingWithComment);
 
-        saveSnapshot(folder, pullRequestUrl, takeSnapshot(reported));
+        saveSnapshot(folder, pullRequestId, takeSnapshot(reported));
       }
 
       return output;
@@ -475,9 +477,8 @@ describe('waitForPullRequest', () => {
     });
   });
 
-  test('keeps its state under the address it started with when the repository is renamed', () => {
+  test('keeps its state under the ID of the pull request when the repository is renamed', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const renamedUrl = 'https://github.com/sQVe/eld/pull/30';
 
     const renamedPending = makePullRequestResponse({
       ...checks('pending', 'pending'),
@@ -497,7 +498,34 @@ describe('waitForPullRequest', () => {
 
     expect(run.outcome).toBe('met');
     expect(readdirSync(folder)).toEqual([stateName]);
-    expect(loadSnapshot(folder, pullRequestUrl)).toEqual(takeSnapshot(lastFacts));
+    expect(loadSnapshot(folder, pullRequestId)).toEqual(takeSnapshot(lastFacts));
+  });
+
+  test('reports after a rename of the repository what arrived since a watcher from before it', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    wait(folder, 'ready', [ready]);
+
+    const renamed = makePullRequestResponse({
+      url: renamedUrl,
+      comments: { nodes: [comment('comment-1', 'alice')] },
+    });
+
+    const run = wait(folder, 'ready', [renamed]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'needs-action',
+      events: ['Comment: alice'],
+    });
+  });
+
+  test('refuses after a rename of the repository while a watcher from before it holds the lock', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const renamed = makePullRequestResponse({ url: renamedUrl });
+    writeFileSync(join(folder, lockName), String(process.pid));
+
+    expect(() => wait(folder, 'ready', [renamed])).toThrow(
+      new Error(`process ${process.pid} already waits for ${renamedUrl}`),
+    );
   });
 
   test('refuses while another watcher holds the lock of the pull request, and changes nothing', () => {

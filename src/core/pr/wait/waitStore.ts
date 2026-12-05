@@ -38,9 +38,10 @@ const processIdPattern = /^[1-9]\d*$/u;
 // Node refuses to ask about a process ID past this one, so no process has a higher one.
 const largestProcessId = 2_147_483_647;
 
-// The address of a pull request names it across repositories, and encoded it holds no slash.
-const findFile = (folder: string, url: string, extension: string): string =>
-  join(folder, `${encodeURIComponent(url)}.${extension}`);
+// The node ID of a pull request names it across repositories and renames. An ID of the older
+// format can hold a slash, and encoded it holds none.
+const findFile = (folder: string, id: string, extension: string): string =>
+  join(folder, `${encodeURIComponent(id)}.${extension}`);
 
 const readLock = (lockFile: string): string | undefined => {
   try {
@@ -95,8 +96,8 @@ const releaseLock = (lockFile: string): void => {
 };
 
 // Takes the lock of one pull request, or says which process holds it.
-export const takeLock = (folder: string, url: string): LockResult => {
-  const lockFile = findFile(folder, url, 'lock');
+export const takeLock = (folder: string, id: string): LockResult => {
+  const lockFile = findFile(folder, id, 'lock');
 
   mkdirSync(folder, { recursive: true });
 
@@ -115,7 +116,7 @@ export const takeLock = (folder: string, url: string): LockResult => {
 
   // Another watcher made the lock since the look above, so the next look finds its holder.
   if (!makeLock(lockFile)) {
-    return takeLock(folder, url);
+    return takeLock(folder, id);
   }
 
   return {
@@ -165,8 +166,8 @@ const parseJson = (text: string, stateFile: string): unknown => {
   }
 };
 
-export const loadSnapshot = (folder: string, url: string): Snapshot | undefined => {
-  const stateFile = findFile(folder, url, 'json');
+export const loadSnapshot = (folder: string, id: string): Snapshot | undefined => {
+  const stateFile = findFile(folder, id, 'json');
 
   if (!existsSync(stateFile)) {
     return undefined;
@@ -185,8 +186,8 @@ export const loadSnapshot = (folder: string, url: string): Snapshot | undefined 
 };
 
 // A rename replaces the file in one step, so a watcher that stops here leaves the earlier state.
-export const saveSnapshot = (folder: string, url: string, snapshot: Snapshot): void => {
-  const stateFile = findFile(folder, url, 'json');
+export const saveSnapshot = (folder: string, id: string, snapshot: Snapshot): void => {
+  const stateFile = findFile(folder, id, 'json');
   const temporaryFile = `${stateFile}.${process.pid}`;
 
   mkdirSync(folder, { recursive: true });

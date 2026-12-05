@@ -105,7 +105,11 @@ export const appChecksRule = (integrationId: number, ...contexts: string[]): Jso
 
 export const pullRequestUrl = 'https://github.com/sQVe/fyr/pull/30';
 
+// The node ID of the pull request, which a rename of its repository does not change.
+export const pullRequestId = 'PR_kwDOWDyK-M6exAmple';
+
 const readyPullRequest = {
+  id: pullRequestId,
   url: pullRequestUrl,
   state: 'OPEN',
   author: { login: 'sQVe' },
