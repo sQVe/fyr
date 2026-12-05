@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { makeGhExecutable } from '../../../tests/ghExecutable.ts';
 import {
+  actionsAppId,
+  appChecksRule,
   checkRun,
   connection,
   earlierHead,
@@ -57,12 +59,12 @@ describe('readPullRequest', () => {
     expect(facts).toEqual({
       head,
       isDraft: false,
-      requiredCheckNames: ['Check', 'review / OCR review'],
       checks: [
-        { name: 'Check', state: 'passed' },
-        { name: 'review / OCR review', state: 'passed' },
-        { name: 'Dependency review', state: 'failed' },
+        { name: 'Check', state: 'passed', isRequired: true },
+        { name: 'review / OCR review', state: 'passed', isRequired: true },
+        { name: 'Dependency review', state: 'failed', isRequired: false },
       ],
+      missingCheckNames: [],
       botReviews: [{ login: 'copilot-pull-request-reviewer', state: 'this-head' }],
       unresolvedThreads: 2,
       changesRequestedBy: [],
@@ -90,7 +92,7 @@ describe('readPullRequest', () => {
       },
     });
 
-    expect(facts.checks).toEqual([{ name: 'Check', state: row.state }]);
+    expect(facts.checks).toEqual([{ name: 'Check', state: row.state, isRequired: true }]);
   });
 
   test.each([
@@ -104,7 +106,7 @@ describe('readPullRequest', () => {
       statusCheckRollup: { contexts: connection([statusContext('ci/build', row.reported)]) },
     });
 
-    expect(facts.checks).toEqual([{ name: 'ci/build', state: row.state }]);
+    expect(facts.checks).toEqual([{ name: 'ci/build', state: row.state, isRequired: false }]);
   });
 
   test.each([
@@ -120,7 +122,7 @@ describe('readPullRequest', () => {
       statusCheckRollup: { contexts: connection(order.map((index) => runs[index])) },
     });
 
-    expect(facts.checks).toEqual([{ name: 'Check', state: 'passed' }]);
+    expect(facts.checks).toEqual([{ name: 'Check', state: 'passed', isRequired: true }]);
   });
 
   test.each([
@@ -136,7 +138,7 @@ describe('readPullRequest', () => {
       statusCheckRollup: { contexts: connection(order.map((index) => runs[index])) },
     });
 
-    expect(facts.checks).toEqual([{ name: 'Check', state: 'pending' }]);
+    expect(facts.checks).toEqual([{ name: 'Check', state: 'pending', isRequired: true }]);
   });
 
   test('keeps the first listed run when two runs of a check started at the same time', () => {
@@ -149,7 +151,7 @@ describe('readPullRequest', () => {
       },
     });
 
-    expect(facts.checks).toEqual([{ name: 'Check', state: 'failed' }]);
+    expect(facts.checks).toEqual([{ name: 'Check', state: 'failed', isRequired: true }]);
   });
 
   test('keeps runs that share a name but come from different apps or have no app', () => {
@@ -172,11 +174,11 @@ describe('readPullRequest', () => {
     });
 
     expect(facts.checks).toEqual([
-      { name: 'CodeQL', state: 'failed' },
-      { name: 'CodeQL', state: 'passed' },
-      { name: 'CodeQL', state: 'neutral' },
-      { name: 'Lint', state: 'skipped' },
-      { name: 'CodeQL', state: 'pending' },
+      { name: 'CodeQL', state: 'failed', isRequired: false },
+      { name: 'CodeQL', state: 'passed', isRequired: false },
+      { name: 'CodeQL', state: 'neutral', isRequired: false },
+      { name: 'Lint', state: 'skipped', isRequired: false },
+      { name: 'CodeQL', state: 'pending', isRequired: false },
     ]);
   });
 
@@ -184,30 +186,100 @@ describe('readPullRequest', () => {
     expect(read({ statusCheckRollup: null }).checks).toEqual([]);
   });
 
-  test('joins the required checks of rulesets, branch protection and the checks themselves', () => {
+  test('marks a check as required when a ruleset, branch protection or GitHub says so', () => {
     const facts = read({
       baseRef: {
-        branchProtectionRule: { requiredStatusCheckContexts: ['Check', 'Lint'] },
+        branchProtectionRule: { requiredStatusCheckContexts: ['Lint', 'Docs'] },
         rules: connection([requiredChecksRule('Build'), requiredChecksRule('Check', 'Deploy')]),
       },
       statusCheckRollup: {
         contexts: connection([
-          checkRun('Check', 'COMPLETED', 'SUCCESS', { isRequired: true }),
+          checkRun('Check', 'COMPLETED', 'SUCCESS'),
+          checkRun('Lint', 'COMPLETED', 'SUCCESS'),
           checkRun('Scan', 'COMPLETED', 'SUCCESS', { isRequired: true }),
+          checkRun('Unit', 'COMPLETED', 'SUCCESS'),
           statusContext('ci/build', 'SUCCESS', true),
           statusContext('ci/docs', 'SUCCESS'),
         ]),
       },
     });
 
-    expect(facts.requiredCheckNames).toEqual([
-      'Build',
-      'Check',
-      'Deploy',
-      'Lint',
-      'Scan',
-      'ci/build',
-    ]);
+    expect({ checks: facts.checks, missingCheckNames: facts.missingCheckNames }).toEqual({
+      checks: [
+        { name: 'Check', state: 'passed', isRequired: true },
+        { name: 'Lint', state: 'passed', isRequired: true },
+        { name: 'Scan', state: 'passed', isRequired: true },
+        { name: 'Unit', state: 'passed', isRequired: false },
+        { name: 'ci/build', state: 'passed', isRequired: true },
+        { name: 'ci/docs', state: 'passed', isRequired: false },
+      ],
+      missingCheckNames: ['Build', 'Deploy', 'Docs'],
+    });
+  });
+
+  test('lists a required check once when two rules name it and none reported', () => {
+    const facts = read({
+      baseRef: {
+        branchProtectionRule: { requiredStatusCheckContexts: ['Check'] },
+        rules: connection([requiredChecksRule('Check'), appChecksRule(actionsAppId, 'Check')]),
+      },
+      statusCheckRollup: null,
+    });
+
+    expect(facts.missingCheckNames).toEqual(['Check']);
+  });
+
+  test('lets only a run from the app a ruleset names satisfy its required check', () => {
+    const otherApp = { checkSuite: { app: { databaseId: 57_789 } } };
+    const noApp = { checkSuite: { app: null } };
+
+    const facts = read({
+      baseRef: {
+        branchProtectionRule: null,
+        rules: connection([appChecksRule(actionsAppId, 'Check', 'Build', 'Deploy')]),
+      },
+      statusCheckRollup: {
+        contexts: connection([
+          checkRun('Check', 'COMPLETED', 'SUCCESS', otherApp),
+          checkRun('Build', 'COMPLETED', 'FAILURE'),
+          checkRun('Build', 'COMPLETED', 'SUCCESS', otherApp),
+          checkRun('Deploy', 'COMPLETED', 'SUCCESS', noApp),
+        ]),
+      },
+    });
+
+    expect({ checks: facts.checks, missingCheckNames: facts.missingCheckNames }).toEqual({
+      checks: [
+        { name: 'Check', state: 'passed', isRequired: false },
+        { name: 'Build', state: 'failed', isRequired: true },
+        { name: 'Build', state: 'passed', isRequired: false },
+        { name: 'Deploy', state: 'passed', isRequired: false },
+      ],
+      missingCheckNames: ['Check', 'Deploy'],
+    });
+  });
+
+  test('lets a commit status satisfy a check with a named app only when GitHub marks it required', () => {
+    const facts = read({
+      baseRef: {
+        branchProtectionRule: null,
+        rules: connection([appChecksRule(actionsAppId, 'ci/build', 'ci/docs')]),
+      },
+      statusCheckRollup: {
+        contexts: connection([
+          statusContext('ci/build', 'SUCCESS', true),
+          statusContext('ci/docs', 'SUCCESS'),
+        ]),
+      },
+    });
+
+    expect({ checks: facts.checks, missingCheckNames: facts.missingCheckNames }).toEqual({
+      checks: [
+        { name: 'ci/build', state: 'passed', isRequired: true },
+        { name: 'ci/docs', state: 'passed', isRequired: false },
+      ],
+      missingCheckNames: ['ci/docs'],
+    });
   });
 
   test('reads no required checks when the base branch has no rule for them', () => {
@@ -216,7 +288,10 @@ describe('readPullRequest', () => {
       statusCheckRollup: { contexts: connection([checkRun('Check', 'COMPLETED', 'SUCCESS')]) },
     });
 
-    expect(facts.requiredCheckNames).toEqual([]);
+    expect({ checks: facts.checks, missingCheckNames: facts.missingCheckNames }).toEqual({
+      checks: [{ name: 'Check', state: 'passed', isRequired: false }],
+      missingCheckNames: [],
+    });
   });
 
   test('says per bot whether one of its reviews is on the head', () => {
@@ -521,6 +596,20 @@ describe('readPullRequest', () => {
       },
       message:
         "gh returned an unexpected response: 'requiredStatusChecks' is not a list of objects",
+    },
+    {
+      name: 'a required check whose app is not a number',
+      changes: {
+        baseRef: {
+          branchProtectionRule: null,
+          rules: connection([
+            {
+              parameters: { requiredStatusChecks: [{ context: 'Check', integrationId: '15368' }] },
+            },
+          ]),
+        },
+      },
+      message: "gh returned an unexpected response: 'integrationId' is not a number or null",
     },
     {
       name: 'branch protection contexts that are not strings',

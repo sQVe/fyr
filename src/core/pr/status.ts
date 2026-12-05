@@ -1,4 +1,4 @@
-import type { BotReview, Check, CheckState, PullRequestFacts } from './gh.ts';
+import type { BotReview, CheckState, PullRequestFacts } from './gh.ts';
 
 export interface StatusReport {
   text: string;
@@ -14,13 +14,9 @@ const passingStates: ReadonlySet<string> = new Set(['passed', 'skipped', 'neutra
 
 const cleanMergeStates: ReadonlySet<string> = new Set(['CLEAN', 'HAS_HOOKS']);
 
-const listRequiredRows = (requiredNames: string[], checks: Check[]): CheckRow[] => {
-  const reported = checks.filter((check) => requiredNames.includes(check.name));
-  const reportedNames = new Set(reported.map((check) => check.name));
-
-  const missing = requiredNames
-    .filter((name) => !reportedNames.has(name))
-    .map((name): CheckRow => ({ name, state: 'missing' }));
+const listRequiredRows = (facts: PullRequestFacts): CheckRow[] => {
+  const reported = facts.checks.filter((check) => check.isRequired);
+  const missing = facts.missingCheckNames.map((name): CheckRow => ({ name, state: 'missing' }));
 
   return [...reported, ...missing];
 };
@@ -86,15 +82,14 @@ const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
 };
 
 export const describeStatus = (facts: PullRequestFacts): StatusReport => {
-  const countsEveryCheck = facts.requiredCheckNames.length === 0;
+  const requiredRows = listRequiredRows(facts);
+  const countsEveryCheck = requiredRows.length === 0;
 
   const checksLine = countsEveryCheck
     ? 'Checks: all, the base branch requires none'
     : 'Checks: required';
 
-  const rows = countsEveryCheck
-    ? facts.checks
-    : listRequiredRows(facts.requiredCheckNames, facts.checks);
+  const rows = countsEveryCheck ? facts.checks : requiredRows;
 
   const checkLines = rows.map((row) => `Check: ${row.state} ${row.name}`);
   const reasons = listReasons(facts, rows);

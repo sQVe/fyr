@@ -8,7 +8,7 @@ export const connection = (nodes: unknown[], hasNextPage = false): JsonRecord =>
   nodes,
 });
 
-const actionsAppId = 15_368;
+export const actionsAppId = 15_368;
 
 export const checkRun = (
   name: string,
@@ -49,7 +49,15 @@ export const reviewRequest = (typeName: string, login: string): JsonRecord => ({
 });
 
 export const requiredChecksRule = (...contexts: string[]): JsonRecord => ({
-  parameters: { requiredStatusChecks: contexts.map((context) => ({ context })) },
+  parameters: {
+    requiredStatusChecks: contexts.map((context) => ({ context, integrationId: null })),
+  },
+});
+
+export const appChecksRule = (integrationId: number, ...contexts: string[]): JsonRecord => ({
+  parameters: {
+    requiredStatusChecks: contexts.map((context) => ({ context, integrationId })),
+  },
 });
 
 const readyPullRequest = {

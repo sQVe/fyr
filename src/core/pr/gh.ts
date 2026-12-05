@@ -4,9 +4,10 @@ export type RunGh = (ghArguments: string[]) => string;
 
 export type CheckState = 'passed' | 'failed' | 'pending' | 'skipped' | 'neutral';
 
-export interface Check {
+interface Check {
   name: string;
   state: CheckState;
+  isRequired: boolean;
 }
 
 type BotReviewState = 'this-head' | 'earlier-head' | 'pending';
@@ -19,8 +20,8 @@ export interface BotReview {
 export interface PullRequestFacts {
   head: string;
   isDraft: boolean;
-  requiredCheckNames: string[];
   checks: Check[];
+  missingCheckNames: string[];
   botReviews: BotReview[];
   unresolvedThreads: number;
   changesRequestedBy: string[];
@@ -32,17 +33,20 @@ type JsonRecord = Record<string, unknown>;
 
 interface ReportedRun extends Check {
   kind: 'run';
-  isRequired: boolean;
   appId: number | undefined;
   startedAt: string | undefined;
 }
 
 interface ReportedStatus extends Check {
   kind: 'status';
-  isRequired: boolean;
 }
 
 type ReportedCheck = ReportedRun | ReportedStatus;
+
+interface RequiredCheck {
+  name: string;
+  appId: number | undefined;
+}
 
 const maxOutputBytes = 1_073_741_824;
 
@@ -76,7 +80,9 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
           pageInfo { hasNextPage }
           nodes {
             parameters {
-              ... on RequiredStatusChecksParameters { requiredStatusChecks { context } }
+              ... on RequiredStatusChecksParameters {
+                requiredStatusChecks { context integrationId }
+              }
             }
           }
         }
@@ -365,7 +371,7 @@ const readChecks = (pullRequest: JsonRecord): ReportedCheck[] => {
   return keepLatestRuns(checks);
 };
 
-const readRulesetCheckNames = (rule: JsonRecord): string[] => {
+const readRulesetChecks = (rule: JsonRecord): RequiredCheck[] => {
   const parameters = readOptionalRecord(rule, 'parameters');
   const isOtherRule = parameters === undefined || !('requiredStatusChecks' in parameters);
 
@@ -373,12 +379,13 @@ const readRulesetCheckNames = (rule: JsonRecord): string[] => {
     return [];
   }
 
-  return readRecordList(parameters, 'requiredStatusChecks').map((check) =>
-    readString(check, 'context'),
-  );
+  return readRecordList(parameters, 'requiredStatusChecks').map((check) => ({
+    name: readString(check, 'context'),
+    appId: readOptionalNumber(check, 'integrationId'),
+  }));
 };
 
-const readProtectionCheckNames = (baseRef: JsonRecord): string[] => {
+const readProtectionChecks = (baseRef: JsonRecord): RequiredCheck[] => {
   const protection = readOptionalRecord(baseRef, 'branchProtectionRule');
 
   if (protection === undefined) {
@@ -391,23 +398,33 @@ const readProtectionCheckNames = (baseRef: JsonRecord): string[] => {
     throw unexpected('requiredStatusCheckContexts', 'a list of strings');
   }
 
-  return contexts;
+  return contexts.map((name) => ({ name, appId: undefined }));
 };
 
-const readRequiredCheckNames = (pullRequest: JsonRecord, checks: ReportedCheck[]): string[] => {
+const readRequiredChecks = (pullRequest: JsonRecord): RequiredCheck[] => {
   const baseRef = readOptionalRecord(pullRequest, 'baseRef');
 
   if (baseRef === undefined) {
     throw new Error('the base branch no longer exists, so its required checks are unknown');
   }
 
-  const names = [
-    ...readNodes(baseRef, 'rules').flatMap(readRulesetCheckNames),
-    ...readProtectionCheckNames(baseRef),
-    ...checks.filter((check) => check.isRequired).map((check) => check.name),
+  return [
+    ...readNodes(baseRef, 'rules').flatMap(readRulesetChecks),
+    ...readProtectionChecks(baseRef),
   ];
+};
 
-  return [...new Set(names)].toSorted();
+// gh does not say which app set a commit status, so GitHub's own required mark stands in for it.
+const satisfies = (check: ReportedCheck, required: RequiredCheck): boolean => {
+  if (check.name !== required.name) {
+    return false;
+  }
+
+  if (required.appId === undefined) {
+    return true;
+  }
+
+  return check.kind === 'run' ? check.appId === required.appId : check.isRequired;
 };
 
 const readAuthor = (review: JsonRecord): { login: string; isBot: boolean } | undefined => {
@@ -494,7 +511,18 @@ const parsePullRequest = (output: string): PullRequestFacts => {
   const repository = readRecord(data, 'repository');
   const pullRequest = readRecord(repository, 'pullRequest');
   const head = readString(pullRequest, 'headRefOid');
-  const checks = readChecks(pullRequest);
+  const reportedChecks = readChecks(pullRequest);
+  const requiredChecks = readRequiredChecks(pullRequest);
+
+  const checks = reportedChecks.map((check) => ({
+    name: check.name,
+    state: check.state,
+    isRequired: check.isRequired || requiredChecks.some((required) => satisfies(check, required)),
+  }));
+
+  const missingCheckNames = requiredChecks
+    .filter((required) => !reportedChecks.some((check) => satisfies(check, required)))
+    .map((required) => required.name);
 
   const unresolvedThreads = readNodes(pullRequest, 'reviewThreads').filter(
     (thread) => !readBoolean(thread, 'isResolved'),
@@ -503,8 +531,8 @@ const parsePullRequest = (output: string): PullRequestFacts => {
   return {
     head,
     isDraft: readBoolean(pullRequest, 'isDraft'),
-    requiredCheckNames: readRequiredCheckNames(pullRequest, checks),
-    checks: checks.map(({ name, state }) => ({ name, state })),
+    checks,
+    missingCheckNames: [...new Set(missingCheckNames)].toSorted(),
     botReviews: readBotReviews(pullRequest, head),
     unresolvedThreads: unresolvedThreads.length,
     changesRequestedBy: readChangeRequesters(pullRequest),

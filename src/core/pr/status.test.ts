@@ -8,10 +8,10 @@ const head = '89a7a5dc001ed267bfef89bd12ad53a0875d3ae0';
 const readyFacts: PullRequestFacts = {
   head,
   isDraft: false,
-  requiredCheckNames: ['Check', 'Changeset required'],
+  missingCheckNames: [],
   checks: [
-    { name: 'Check', state: 'passed' },
-    { name: 'Changeset required', state: 'passed' },
+    { name: 'Check', state: 'passed', isRequired: true },
+    { name: 'Changeset required', state: 'passed', isRequired: true },
   ],
   botReviews: [{ login: 'copilot-pull-request-reviewer', state: 'this-head' }],
   unresolvedThreads: 0,
@@ -34,8 +34,8 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
     name: 'a required check failed',
     changes: {
       checks: [
-        { name: 'Check', state: 'failed' },
-        { name: 'Changeset required', state: 'passed' },
+        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Changeset required', state: 'passed', isRequired: true },
       ],
     },
     verdict: 'Ready: not ready: check failed: Check',
@@ -44,24 +44,27 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
     name: 'a required check still runs',
     changes: {
       checks: [
-        { name: 'Check', state: 'passed' },
-        { name: 'Changeset required', state: 'pending' },
+        { name: 'Check', state: 'passed', isRequired: true },
+        { name: 'Changeset required', state: 'pending', isRequired: true },
       ],
     },
     verdict: 'Ready: not ready: check pending: Changeset required',
   },
   {
     name: 'a required check has no report on this head',
-    changes: { checks: [{ name: 'Check', state: 'passed' }] },
+    changes: {
+      checks: [{ name: 'Check', state: 'passed', isRequired: true }],
+      missingCheckNames: ['Changeset required'],
+    },
     verdict: 'Ready: not ready: check missing: Changeset required',
   },
   {
     name: 'one run of a required check failed and another passed',
     changes: {
       checks: [
-        { name: 'Check', state: 'passed' },
-        { name: 'Check', state: 'failed' },
-        { name: 'Changeset required', state: 'passed' },
+        { name: 'Check', state: 'passed', isRequired: true },
+        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Changeset required', state: 'passed', isRequired: true },
       ],
     },
     verdict: 'Ready: not ready: check failed: Check',
@@ -114,7 +117,8 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
   {
     name: 'several conditions fail',
     changes: {
-      checks: [{ name: 'Check', state: 'failed' }],
+      checks: [{ name: 'Check', state: 'failed', isRequired: true }],
+      missingCheckNames: ['Changeset required'],
       isDraft: true,
       botReviews: [
         { login: 'github-actions', state: 'pending' },
@@ -164,7 +168,13 @@ describe('describeStatus', () => {
   });
 
   test('prints a required check without a report on this head as missing', () => {
-    const checkLines = linesWithPrefix({ checks: [{ name: 'Check', state: 'passed' }] }, 'Check: ');
+    const checkLines = linesWithPrefix(
+      {
+        checks: [{ name: 'Check', state: 'passed', isRequired: true }],
+        missingCheckNames: ['Changeset required'],
+      },
+      'Check: ',
+    );
 
     expect(checkLines).toEqual(['Check: missing Changeset required', 'Check: passed Check']);
   });
@@ -173,10 +183,10 @@ describe('describeStatus', () => {
     const checkLines = linesWithPrefix(
       {
         checks: [
-          { name: 'Check', state: 'passed' },
-          { name: 'Dependency review', state: 'failed' },
-          { name: 'Check', state: 'failed' },
-          { name: 'Changeset required', state: 'passed' },
+          { name: 'Check', state: 'passed', isRequired: true },
+          { name: 'Dependency review', state: 'failed', isRequired: false },
+          { name: 'Check', state: 'failed', isRequired: true },
+          { name: 'Changeset required', state: 'passed', isRequired: true },
         ],
       },
       'Check: ',
@@ -192,7 +202,10 @@ describe('describeStatus', () => {
   test('stays ready when a check that is not required fails', () => {
     const report = describeStatus({
       ...readyFacts,
-      checks: [...readyFacts.checks, { name: 'Dependency review', state: 'failed' }],
+      checks: [
+        ...readyFacts.checks,
+        { name: 'Dependency review', state: 'failed', isRequired: false },
+      ],
     });
 
     expect(report.isReady).toBe(true);
@@ -201,10 +214,9 @@ describe('describeStatus', () => {
   test('counts every check and says so when the base branch requires none', () => {
     const report = describeStatus({
       ...readyFacts,
-      requiredCheckNames: [],
       checks: [
-        { name: 'Lint', state: 'passed' },
-        { name: 'Build', state: 'passed' },
+        { name: 'Lint', state: 'passed', isRequired: false },
+        { name: 'Build', state: 'passed', isRequired: false },
       ],
     });
 
@@ -229,10 +241,9 @@ describe('describeStatus', () => {
 
   test('is not ready when the base branch requires no checks and one check fails', () => {
     const lines = linesOf({
-      requiredCheckNames: [],
       checks: [
-        { name: 'Lint', state: 'failed' },
-        { name: 'Build', state: 'passed' },
+        { name: 'Lint', state: 'failed', isRequired: false },
+        { name: 'Build', state: 'passed', isRequired: false },
       ],
     });
 
@@ -240,7 +251,7 @@ describe('describeStatus', () => {
   });
 
   test('is not ready when the base branch requires no checks and none reported on this head', () => {
-    const report = describeStatus({ ...readyFacts, requiredCheckNames: [], checks: [] });
+    const report = describeStatus({ ...readyFacts, checks: [] });
     const lines = report.text.split('\n').slice(2, 4);
 
     expect({ isReady: report.isReady, lines }).toEqual({
@@ -307,8 +318,8 @@ describe('describeStatus', () => {
       const report = describeStatus({
         ...readyFacts,
         checks: [
-          { name: 'Check', state },
-          { name: 'Changeset required', state: 'passed' },
+          { name: 'Check', state, isRequired: true },
+          { name: 'Changeset required', state: 'passed', isRequired: true },
         ],
       });
 
@@ -347,5 +358,14 @@ describe('describeStatus', () => {
 
     expect(report.isReady).toBe(true);
     expect(report.text).toContain('\nMerge state: HAS_HOOKS\n');
+  });
+
+  test('stays in required mode when no required check reported on this head', () => {
+    const lines = linesOf({
+      checks: [{ name: 'Lint', state: 'passed', isRequired: false }],
+      missingCheckNames: ['Check'],
+    });
+
+    expect(lines.slice(2, 4)).toEqual(['Checks: required', 'Check: missing Check']);
   });
 });
