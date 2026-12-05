@@ -39,6 +39,12 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 3. Make sure a review covers every commit from the merge base to the head. When no `review` skill is
    installed, count the whole range as not reviewed in step 5.
+   - Before the first round, run the `structure` skill once on the range from the merge base to the
+     head. Skip it when `fyr/reviews/` holds a `structure` or `review` report from this merge base,
+     when the range has fewer than 100 changed lines outside tests, lockfiles and generated files,
+     or when the change is mechanical, such as a rename. Say whether it ran, or the skip reason. Act
+     with the `triage` skill on its findings before the first round, which then covers the fixes.
+     Never run `structure` on the range again, also after fixes.
    - Look in `fyr/reviews/` under `git rev-parse --git-common-dir` for a `review` report named
      `<merge base>..<commit>.md`, or with a number before `.md`, with full commit IDs, no `-dirty`
      and the status complete.
@@ -81,9 +87,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      lists it.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
-   ran on the head, and which are unverified and why. In the proof, name the number of review rounds
-   and the head the last round saw. Save images and videos in a scratch folder, never in the branch.
-   Put each in the body as `![<what it shows>](<local path>)`.
+   ran on the head, and which are unverified and why. In the proof, say whether `structure` ran or
+   why it was skipped, and name the number of review rounds and the head the last round saw. Save
+   images and videos in a scratch folder, never in the branch. Put each in the body as
+   `![<what it shows>](<local path>)`.
 
 7. Preview and ask for approval. Lead with the effects: the PR that opens or changes, its status,
    any force-push, and the number of confirmed findings it publishes unfixed. Then show the title,

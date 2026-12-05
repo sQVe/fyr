@@ -10,9 +10,9 @@ description: >-
 
 ## When to use
 
-Use this skill on findings about a change you own: a `review` report, a pasted list, or the findings
-`pr-feedback` hands over. Read the report or list in full first. When it holds no findings, report
-that and stop.
+Use this skill on findings about a change you own: a `review` or `structure` report, a pasted list,
+or the findings `pr-feedback` hands over. Read the report or list in full first. When it holds no
+findings, report that and stop.
 
 ## Hard rules
 
@@ -27,8 +27,8 @@ that and stop.
 ## Procedure
 
 1. List the findings. From a `review` report, take the Findings, Existing problems and Unsure
-   sections. Split a finding that holds several points. Note each one's `file:line` and the wrong
-   result it claims.
+   sections. From a `structure` report, take the Findings section. Split a finding that holds
+   several points. Note each one's `file:line` and the wrong result or cost it claims.
 
 2. Check each claim against the current code, its callers and its tests. Run a test when that
    settles it. Do not judge by how sure the finding sounds.
@@ -65,5 +65,5 @@ that and stop.
    findings held by the budget apart, as open risks, with no choice. End the report with each other
    Blocked finding that needs a design choice as a choice: the options and your recommendation. When
    a skill started triage, hand this report back to that skill instead, which puts the choices to
-   the owner. When the findings came from a `review` report, also add each verdict, with its
-   evidence and its commit, to that report's Triage section, so the next round reads them.
+   the owner. When the findings came from a `review` or `structure` report, also add each verdict,
+   with its evidence and its commit, to that report's Triage section, so the next round reads them.
