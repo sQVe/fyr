@@ -39,7 +39,8 @@ finding that `triage` marked Fixed. Fixes that touch workflows, check scripts or
 dependency manifests or lockfiles still need approval, and so do fixes with a side effect the
 reviewer would not expect. The full check must pass on the head with the fixes, and the push must be
 a fast-forward. The exception also covers the "Fixed in `<sha>`" reply and resolution for each
-thread whose every point those commits fix. Previewing these validated fixes costs the owner time
+thread whose every point those commits fix, and one rerun of a check that failed for a cause outside
+the PR, on an unchanged head of the same PR. Previewing these validated fixes costs the owner time
 and protects nothing. All other `pr-feedback` writes still need approval.
 
 When a PR uploads screenshots or recordings, their links exist only after the upload. The owner

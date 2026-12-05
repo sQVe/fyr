@@ -101,8 +101,9 @@ someone else's PR, and it does not wait for checks to finish.
      the pushed head. Name a commit on that head with all its fixes.
    - Resolve only when the PR is still open on the pushed head and your reply is the thread's only
      change. Otherwise leave it open and return to step 1.
-   - Start a rerun that step 4 planned when this run pushes no new head and the head still equals
-     the one step 4 judged. Read its attempt again first.
+   - Start a rerun that step 4 planned when the PR is still open, this run pushes no new head, and
+     the head still equals the one step 4 judged. First check with
+     `gh run view <run> --json attempt,headSha` that the run is for that head and was not rerun.
 
 7. Preview only the remaining writes and ask for approval. Dismissals, answers to questions, the
    summary comment, PR body edits, force-pushes and writes that miss step 6 all need approval. Drop
