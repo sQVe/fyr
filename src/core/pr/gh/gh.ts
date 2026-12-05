@@ -1,3 +1,5 @@
+import { nameApp, readBaseBranch, readChecks, satisfies } from './ghChecks.ts';
+import type { Check } from './ghChecks.ts';
 import { GhExitError } from './ghProcess.ts';
 import type { RunGh } from './ghProcess.ts';
 import { nameRepository, repositoryOfGh } from './ghRepository.ts';
@@ -7,7 +9,6 @@ import {
   readData,
   readNodes,
   readNumber,
-  readOptionalNumber,
   readOptionalRecord,
   readRecord,
   readRecordList,
@@ -19,25 +20,12 @@ import type { Activity, BotReview } from './ghReviews.ts';
 
 export { listBaseChanges } from './ghBaseChanges.ts';
 export type { BaseChanges } from './ghBaseChanges.ts';
+export type { CheckState } from './ghChecks.ts';
 export { GhExitError, runGhProcess } from './ghProcess.ts';
 export type { RunGh } from './ghProcess.ts';
 export { findRepository } from './ghRepository.ts';
 export type { Repository } from './ghRepository.ts';
 export type { Activity, BotReview } from './ghReviews.ts';
-
-export type CheckState = 'passed' | 'failed' | 'pending' | 'skipped' | 'neutral';
-
-interface CheckResult {
-  name: string;
-  state: CheckState;
-  isRequired: boolean;
-}
-
-interface Check extends CheckResult {
-  // The app whose check run this is. Two apps can each report a check of one name. A commit status
-  // names no app, and neither does a check run without one.
-  appId?: number;
-}
 
 export type PullRequestState = 'open' | 'merged' | 'closed';
 
@@ -62,30 +50,7 @@ export interface PullRequestFacts {
   activityByOthers: Activity[];
 }
 
-interface ReportedRun extends CheckResult {
-  kind: 'run';
-  appId: number | undefined;
-  runId: number;
-}
-
-interface ReportedStatus extends CheckResult {
-  kind: 'status';
-}
-
-type ReportedCheck = ReportedRun | ReportedStatus;
-
-interface RequiredCheck {
-  name: string;
-  appId: number | undefined;
-}
-
 type Reader = 'verdict' | 'watcher';
-
-interface BaseBranch {
-  head: string | undefined;
-  requiredChecks: RequiredCheck[];
-  requiresUpToDateBranch: boolean;
-}
 
 export type ListenResult =
   | { outcome: 'event' }
@@ -191,30 +156,10 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
   }
 }`;
 
-const checkRunStates = new Map<string, CheckState>([
-  ['SUCCESS', 'passed'],
-  ['FAILURE', 'failed'],
-  ['TIMED_OUT', 'failed'],
-  ['CANCELLED', 'failed'],
-  ['ACTION_REQUIRED', 'failed'],
-  ['STARTUP_FAILURE', 'failed'],
-  ['STALE', 'failed'],
-  ['NEUTRAL', 'neutral'],
-  ['SKIPPED', 'skipped'],
-]);
-
 const pullRequestStates = new Map<string, PullRequestState>([
   ['OPEN', 'open'],
   ['MERGED', 'merged'],
   ['CLOSED', 'closed'],
-]);
-
-const commitStatusStates = new Map<string, CheckState>([
-  ['SUCCESS', 'passed'],
-  ['FAILURE', 'failed'],
-  ['ERROR', 'failed'],
-  ['PENDING', 'pending'],
-  ['EXPECTED', 'pending'],
 ]);
 
 const readState = (pullRequest: JsonRecord): PullRequestState => {
@@ -228,178 +173,6 @@ const readState = (pullRequest: JsonRecord): PullRequestState => {
   return state;
 };
 
-const readCheckRunState = (node: JsonRecord): CheckState => {
-  if (readString(node, 'status') !== 'COMPLETED') {
-    return 'pending';
-  }
-
-  const conclusion = readString(node, 'conclusion');
-  const state = checkRunStates.get(conclusion);
-
-  if (state === undefined) {
-    throw new Error(`gh returned an unknown check conclusion: '${conclusion}'`);
-  }
-
-  return state;
-};
-
-const readCommitStatusState = (node: JsonRecord): CheckState => {
-  const reported = readString(node, 'state');
-  const state = commitStatusStates.get(reported);
-
-  if (state === undefined) {
-    throw new Error(`gh returned an unknown commit status state: '${reported}'`);
-  }
-
-  return state;
-};
-
-const readRun = (node: JsonRecord): ReportedRun => {
-  const checkSuite = readRecord(node, 'checkSuite');
-  const app = readOptionalRecord(checkSuite, 'app');
-  const appId = app === undefined ? undefined : readOptionalNumber(app, 'databaseId');
-
-  return {
-    kind: 'run',
-    name: readString(node, 'name'),
-    state: readCheckRunState(node),
-    isRequired: readBoolean(node, 'isRequired'),
-    appId,
-    runId: readNumber(node, 'databaseId'),
-  };
-};
-
-const readCheck = (node: JsonRecord): ReportedCheck => {
-  const kind = readString(node, '__typename');
-
-  if (kind === 'CheckRun') {
-    return readRun(node);
-  }
-
-  if (kind === 'StatusContext') {
-    return {
-      kind: 'status',
-      name: readString(node, 'context'),
-      state: readCommitStatusState(node),
-      isRequired: readBoolean(node, 'isRequired'),
-    };
-  }
-
-  throw new Error(`gh returned an unknown kind of check: '${kind}'`);
-};
-
-// A rerun leaves the earlier run of the check on the head, and the later run has the higher ID. So
-// the run with the highest ID per name and app says how the check stands. A commit status has no
-// run ID, and each one is kept.
-const keepLatestRuns = (checks: ReportedCheck[]): ReportedCheck[] => {
-  const runs = checks.filter((check) => check.kind === 'run');
-  const statuses = checks.filter((check) => check.kind === 'status');
-  const latestRuns = new Map<string, ReportedRun>();
-
-  for (const run of runs.toSorted((left, right) => left.runId - right.runId)) {
-    const key = JSON.stringify([run.name, run.appId]);
-
-    latestRuns.set(key, run);
-  }
-
-  return [...latestRuns.values(), ...statuses];
-};
-
-const readChecks = (pullRequest: JsonRecord): ReportedCheck[] => {
-  const rollup = readOptionalRecord(pullRequest, 'statusCheckRollup');
-
-  if (rollup === undefined) {
-    return [];
-  }
-
-  const checks = readNodes(rollup, 'contexts').map(readCheck);
-
-  return keepLatestRuns(checks);
-};
-
-const readRulesetChecks = (rule: JsonRecord): RequiredCheck[] => {
-  const parameters = readOptionalRecord(rule, 'parameters');
-  const isOtherRule = parameters === undefined || !('requiredStatusChecks' in parameters);
-
-  if (isOtherRule) {
-    return [];
-  }
-
-  return readRecordList(parameters, 'requiredStatusChecks').map((check) => ({
-    name: readString(check, 'context'),
-    appId: readOptionalNumber(check, 'integrationId'),
-  }));
-};
-
-// GitHub applies the up-to-date flag of a rule only when the rule names at least one check.
-const isUpToDateRule = (rule: JsonRecord): boolean => {
-  const parameters = readOptionalRecord(rule, 'parameters');
-
-  const isOtherRule =
-    parameters === undefined || !('strictRequiredStatusChecksPolicy' in parameters);
-
-  if (isOtherRule) {
-    return false;
-  }
-
-  const namesCheck = readRecordList(parameters, 'requiredStatusChecks').length > 0;
-
-  return readBoolean(parameters, 'strictRequiredStatusChecksPolicy') && namesCheck;
-};
-
-const isUpToDateProtection = (protection: JsonRecord): boolean => {
-  const namesCheck = readRecordList(protection, 'requiredStatusChecks').length > 0;
-
-  return readBoolean(protection, 'requiresStrictStatusChecks') && namesCheck;
-};
-
-const readRequiresUpToDateBranch = (baseRef: JsonRecord): boolean => {
-  const protection = readOptionalRecord(baseRef, 'branchProtectionRule');
-  const protectionRequiresIt = protection !== undefined && isUpToDateProtection(protection);
-
-  return protectionRequiresIt || readNodes(baseRef, 'rules').some(isUpToDateRule);
-};
-
-const readProtectionChecks = (baseRef: JsonRecord): RequiredCheck[] => {
-  const protection = readOptionalRecord(baseRef, 'branchProtectionRule');
-
-  if (protection === undefined) {
-    return [];
-  }
-
-  return readRecordList(protection, 'requiredStatusChecks').map((check) => {
-    const app = readOptionalRecord(check, 'app');
-
-    return {
-      name: readString(check, 'context'),
-      appId: app === undefined ? undefined : readOptionalNumber(app, 'databaseId'),
-    };
-  });
-};
-
-const readRequiredChecks = (baseRef: JsonRecord): RequiredCheck[] => [
-  ...readNodes(baseRef, 'rules').flatMap(readRulesetChecks),
-  ...readProtectionChecks(baseRef),
-];
-
-const readBaseBranch = (pullRequest: JsonRecord, mayLackBase: boolean): BaseBranch => {
-  const baseRef = readOptionalRecord(pullRequest, 'baseRef');
-
-  if (baseRef !== undefined) {
-    return {
-      head: readString(readRecord(baseRef, 'target'), 'oid'),
-      requiredChecks: readRequiredChecks(baseRef),
-      requiresUpToDateBranch: readRequiresUpToDateBranch(baseRef),
-    };
-  }
-
-  if (!mayLackBase) {
-    throw new Error('the base branch no longer exists, so its required checks are unknown');
-  }
-
-  return { head: undefined, requiredChecks: [], requiresUpToDateBranch: false };
-};
-
 // GitHub has no list of the files when it cannot make the diff of the pull request.
 const readChangedFiles = (pullRequest: JsonRecord): string[] | undefined => {
   const files = readOptionalRecord(pullRequest, 'files');
@@ -409,25 +182,6 @@ const readChangedFiles = (pullRequest: JsonRecord): string[] | undefined => {
   }
 
   return readRecordList(files, 'nodes').map((file) => readString(file, 'path'));
-};
-
-// gh does not say which app set a commit status, so GitHub's own required mark stands in for it.
-const satisfies = (check: ReportedCheck, required: RequiredCheck): boolean => {
-  if (check.name !== required.name) {
-    return false;
-  }
-
-  if (required.appId === undefined) {
-    return true;
-  }
-
-  return check.kind === 'run' ? check.appId === required.appId : check.isRequired;
-};
-
-const nameApp = (check: ReportedCheck): { appId?: number } => {
-  const appId = check.kind === 'run' ? check.appId : undefined;
-
-  return appId === undefined ? {} : { appId };
 };
 
 const parsePullRequest = (output: string, reader: Reader): PullRequestFacts => {
