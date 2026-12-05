@@ -272,7 +272,9 @@ test('every skill in the repository follows the skill rules', () => {
   const repositoryRoles = readRoleNames(readFileSync(modelsRulePath, 'utf8'));
 
   const documents = readSkillDocuments(skillsDirectory);
-  const repositorySkills = new Set(documents.map((document) => document.skillName));
+  const skillFiles = documents.filter((document) => document.kind === 'skill');
+
+  const repositorySkills = new Set(skillFiles.map((document) => document.skillName));
 
   const problems = documents.flatMap((document) =>
     findSkillDocumentProblems(repositoryRoles, repositorySkills, document).map(
