@@ -222,10 +222,12 @@ same rules.
   asked no longer and shows a new review of the head. A review is new when the read before did not
   show it. A review that arrives while the bot is asked stays new until a read finds the bot asked
   no longer, and that read reports it. Each such review prints its own line. So a bot that reviews
-  one head twice is reported twice, also when both reviews arrive between two reads, and a request
-  that is taken back reports nothing. A check is told apart by its name and its app, so each of two
-  apps that report a check of one name gets its own event and its own line, also when both finish
-  between two reads. Runs that share a name, an app and a result print one line.
+  one head twice is reported twice, also when both reviews arrive between two reads. A request that
+  is taken back reports nothing when no review of the head arrived while the bot was asked. The
+  command cannot tell a request that is taken back from one that a review ended, so it reports a
+  review that arrived in between. A check is told apart by its name and its app, so each of two apps
+  that report a check of one name gets its own event and its own line, also when both finish between
+  two reads. Runs that share a name, an app and a result print one line.
 - **Heads:** checks and bot reviews belong to one head. After the head moved, each finished check
   and each finished bot review of the new head is an event, also when it ended as on the head
   before.
