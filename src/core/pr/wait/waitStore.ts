@@ -35,6 +35,9 @@ const checkStates: Record<Snapshot['checks'][number]['state'], true> = {
 
 const processIdPattern = /^[1-9]\d*$/u;
 
+// Node refuses to ask about a process ID past this one, so no process has a higher one.
+const largestProcessId = 2_147_483_647;
+
 // The address of a pull request names it across repositories, and encoded it holds no slash.
 const findFile = (folder: string, url: string, extension: string): string =>
   join(folder, `${encodeURIComponent(url)}.${extension}`);
@@ -55,7 +58,7 @@ const readLock = (lockFile: string): string | undefined => {
 // or that names no process, has no holder.
 const findHolder = (content: string): number | undefined => {
   const pid = Number(content);
-  const namesProcess = processIdPattern.test(content);
+  const namesProcess = processIdPattern.test(content) && pid <= largestProcessId;
 
   return namesProcess && !processHasExited(pid) ? pid : undefined;
 };

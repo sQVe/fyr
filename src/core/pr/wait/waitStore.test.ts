@@ -115,7 +115,7 @@ describe('takeLock', () => {
     expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
   });
 
-  test.each(['', 'watcher', '0', '-1', '12 34', '1.5'])(
+  test.each(['', 'watcher', '0', '-1', '12 34', '1.5', '2147483648', '99999999999999999999'])(
     "takes over a lock that holds '%s' in place of a process ID",
     (content) => {
       const folder = makeTemporaryFolder('fyr-wait-');
