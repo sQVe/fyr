@@ -2,7 +2,7 @@
 name: pr
 description:
   Create or update the GitHub pull request for the current branch. Commits the work, makes sure a
-  review and the full check cover the head, writes a body that explains the change and its proof,
+  review and the checks cover the head, writes a body that explains the change and its proof,
   previews the exact publication and waits for approval. Use it for "open a PR", "create a pull
   request", "update the PR", "mark the PR ready", or as the last step of a coding task. For review
   comments on an open PR, use `pr-feedback`.
@@ -48,29 +48,42 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    report's findings with the `triage` skill. When no `review` skill is installed, count the whole
    range as not reviewed in step 5.
 
-4. Run the repository's full check on the committed head. Note the head commit it ran on and its
-   result. After any later commit, run it again.
+4. Pick and run the checks on the committed head, by the check rules.
+   - First settle the status the PR will get: the status the owner picked in step 7, else the PR's
+     current status when `pr-feedback` started this step, else draft while step 5 lists anything
+     besides the checks, else ready.
+   - Run the static check and the affected tests.
+   - Also run the full check when CI will not run the test suite on this head, or when the change
+     touches the lockfile, tool versions, or config that changes the build or tests of more than one
+     package. CI will not run it when the repository has no CI, or when the test job's triggers and
+     conditions skip this head, such as a draft, a skip label or a path filter.
+   - Note the head commit and each result. After any later commit that changes the tree, run the
+     checks again.
 
 5. Suggest a status: draft while anything below is open, else ready.
-   - The full check failed or did not run on the head.
+   - A check from step 4 failed, could not run, or did not run on the head. A check the repository
+     forbids does not count here, because the body reports it as unverified.
    - Commits no review covers.
    - A confirmed finding with no triage verdict, or one that triage marked Blocked.
    - Acceptance items from step 1 that nothing shows are met.
 
-6. Write the title and the body by the [PR writing rules](templates/writing.md). Save images and
-   videos in a scratch folder, never in the branch. Put each in the body as
-   `![<what it shows>](<local path>)`.
+6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
+   ran on the head, and which are unverified and why. Save images and videos in a scratch folder,
+   never in the branch. Put each in the body as `![<what it shows>](<local path>)`.
 
 7. Preview and ask for approval. Show the title, the full body, the base and head branches, the
    draft status, the commits to push, the push command and each artifact file. For an open PR, show
    what changes. Offer to publish as ready, publish as draft, or change something, and mark the
-   status from step 5.
+   status from step 5. When the owner picks a status other than the one step 4 settled, go back to
+   step 4 with the owner's status.
 
 8. Publish exactly what was approved.
    - First compare the head, the working tree and the open PR with the preview. If anything changed,
      preview again.
-   - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, or
-     update it with `gh pr edit`. Write the body to a file in a scratch folder first.
+   - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, with
+     `--draft` for a draft, or update it with `gh pr edit`. Change an open PR's draft status with
+     `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a file in a scratch folder
+     first.
    - Pass `--attach <path>` for each image or video. `gh` uploads it and rewrites the body's local
      path to the uploaded file. It needs `gh` 2.99 or later and push access.
 

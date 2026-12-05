@@ -27,7 +27,7 @@ Every harness loads the same skill text.
   open for it.
 - For an approval, ask with the harness's question prompt and show the exact write. A write that
   changes after the approval needs a new approval.
-- Name the full check as the repository's check command from `AGENTS.md`, not a script name.
+- Name a check by its role in the [check rules](../rules/checks.md), never by a script name.
 
 ## One job, one model size
 

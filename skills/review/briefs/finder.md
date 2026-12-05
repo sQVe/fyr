@@ -20,6 +20,9 @@ that tests each one. Filtering while you read is how defects get missed.
    would catch is a candidate.
 4. Look for wrong results, crashes, lost data, races, security holes, broken contracts with callers,
    and tests that no longer check what they claim.
+5. Look for a weakened check: a changed check script, lint, test or type config, a CI trigger or
+   path filter that skips more, an added `.skip`, `.only` or lint-disable comment, or a deleted
+   test. Each is a candidate unless the intent asks for it.
 
 Skip style, naming and preferences that no repository rule states.
 

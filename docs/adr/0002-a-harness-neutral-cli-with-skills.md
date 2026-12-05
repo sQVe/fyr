@@ -15,8 +15,8 @@ Agents ask the owner their questions in the thread where the work runs.
 fyr must work under every harness the owner uses: Claude Code, Codex and Pi today, Antigravity soon,
 and possibly Rex later, which offers none of T3's orchestration. A study of Tau's 90-day history
 showed that its lasting value was in workflow knowledge and in a few checks, not in orchestration.
-The workflow knowledge covers reviews, PRs, tickets and TDD. The checks are the full-check records
-and review coverage.
+The workflow knowledge covers reviews, PRs, tickets and TDD. The checks are review coverage and the
+read-back of what was published.
 
 ## Decision
 
@@ -27,7 +27,6 @@ the workflow. Each harness gets a thin package that installs them.
 
 Code holds only what text cannot guarantee:
 
-- the full check, with its records and reuse;
 - review capture, freshness and coverage;
 - PR read-back;
 - resumable Linear slice writes.
@@ -63,8 +62,7 @@ The CLI is how agents reach that code, because every harness, helper agent, hook
 a command without setup in each harness, and a skill can name a command exactly. The same holds for
 outside services: skills use their CLIs, such as `linear` and `gh`, rather than MCP servers, so one
 sign-in on the machine serves every harness, and the previewed command is the exact write. A
-read-only `fyr mcp` may come later over the same functions, for status lookups only. A full check
-runs for minutes, which suits a shell call better than a tool call.
+read-only `fyr mcp` may come later over the same functions, for status lookups only.
 
 ### What fyr does not do
 

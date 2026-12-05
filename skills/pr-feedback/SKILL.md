@@ -31,7 +31,7 @@ someone else's PR, and it does not wait for checks to finish.
 1. Gather the feedback for the PR the owner names, or else the current branch's PR. Stop and ask
    when no PR or several match, or when a thread the request names cannot be found.
    - The PR, with `gh pr view <pr> --json`
-     `number,url,state,author,baseRefName,headRefName,headRefOid,headRepository,isCrossRepository,mergeable,body`.
+     `number,url,state,isDraft,author,baseRefName,headRefName,headRefOid,headRepository,isCrossRepository,mergeable,body`.
      Stop when the state is not `OPEN`.
    - With `gh api graphql`, every review thread's node `id`, `isResolved`, `isOutdated`, `path`,
      `line` and comments, and every review's summary body, paged to the end.
@@ -64,8 +64,8 @@ someone else's PR, and it does not wait for checks to finish.
    - When a Blocked finding waits on a decision, end the turn with the options and your
      recommendation. Continue from this step once the owner answers.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
-   - Run the repository's full check on the head you will push, even when nothing changed after a
-     rebase.
+   - Run the checks that step 4 of the [pr skill](../pr/SKILL.md) picks for the PR's current status
+     on the head you will push, even when nothing changed after a rebase.
 
 6. Preview the writes and ask for approval. Show:
    - each finding with its verdict and what you did, with a link to the thread;
@@ -75,8 +75,8 @@ someone else's PR, and it does not wait for checks to finish.
    - the PR body changes, as the `pr` skill says for an update.
 
 7. Publish exactly what was approved.
-   - First read the PR, the touched threads and the reruns' attempts again. If the head, the body, a
-     thread or an attempt changed since the preview, go back to step 1.
+   - First read the PR, the touched threads and the reruns' attempts again. If the head, the draft
+     status, the body, a thread or an attempt changed since the preview, go back to step 1.
    - Push, edit the body, start each rerun, then post each reply and resolve its thread.
    - A fixed thread: "Fixed in `<sha>`.", with a commit on the pushed head, plus a clause only for a
      side effect the reviewer would not expect.

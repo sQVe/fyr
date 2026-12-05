@@ -10,6 +10,7 @@
 - [0005: PRs that explain the change](./0005-prs-that-explain-the-change.md)
 - [0006: Leave findings on others' changes to their author](./0006-leave-findings-on-others-changes-to-their-author.md)
 - [0007: Fyr's modules live in one import table](./0007-modules-in-one-import-table.md)
+- [0008: Run focused checks locally and leave the suite to CI](./0008-focused-checks-locally-suite-in-ci.md)
 
 ### Repository
 
