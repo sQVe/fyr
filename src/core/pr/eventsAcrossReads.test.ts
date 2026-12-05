@@ -54,12 +54,13 @@ const describeBaseMove = (earlier: PullRequestFacts, facts: PullRequestFacts): s
   }
 
   const changes = listBaseChanges(earlierHead, baseHead);
+  const { changedFiles } = facts;
 
-  if (changes.outcome === 'unknown') {
+  if (changedFiles === undefined || changes.outcome === 'unknown') {
     return ['Base: moved'];
   }
 
-  const touchedCount = facts.changedFiles.filter((path) => changes.files.includes(path)).length;
+  const touchedCount = changedFiles.filter((path) => changes.files.includes(path)).length;
 
   return touchedCount > 0 ? [`Base: moved, touches ${touchedCount} files`] : [];
 };
@@ -92,6 +93,10 @@ const pick = <Item>(random: Random, items: readonly Item[]): Item => {
 // A read knows no base head when the base branch is gone.
 const pickBaseHead = (random: Random): string | undefined =>
   random() < 0.2 ? undefined : pick(random, baseHeads);
+
+// A read knows no files when GitHub has no list of them.
+const pickChangedFiles = (random: Random): string[] | undefined =>
+  random() < 0.15 ? undefined : fileNames.filter(() => random() < 0.5);
 
 const makeActivity = (random: Random, id: string): Activity => {
   const kind = pick(random, activityKinds);
@@ -150,7 +155,7 @@ const makeNextFacts = (
     ...readyFacts,
     head,
     baseHead: random() < 0.6 ? earlier.baseHead : pickBaseHead(random),
-    changedFiles: fileNames.filter(() => random() < 0.5),
+    changedFiles: pickChangedFiles(random),
     state: pick(random, states),
     mergeState: pick(random, mergeStates),
     requiresUpToDateBranch: random() < 0.5,

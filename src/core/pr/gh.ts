@@ -39,7 +39,7 @@ export interface PullRequestFacts {
   head: string;
   // The commit that the base branch points at. A pull request that ended can outlive that branch.
   baseHead: string | undefined;
-  changedFiles: string[];
+  changedFiles: string[] | undefined;
   isDraft: boolean;
   checks: Check[];
   missingCheckNames: string[];
@@ -546,11 +546,14 @@ const readBaseBranch = (pullRequest: JsonRecord, mayLackBase: boolean): BaseBran
 };
 
 // GitHub has no list of the files when it cannot make the diff of the pull request.
-const readChangedFiles = (pullRequest: JsonRecord): string[] => {
+const readChangedFiles = (pullRequest: JsonRecord): string[] | undefined => {
   const files = readOptionalRecord(pullRequest, 'files');
-  const nodes = files === undefined ? [] : readRecordList(files, 'nodes');
 
-  return nodes.map((file) => readString(file, 'path'));
+  if (files === undefined) {
+    return undefined;
+  }
+
+  return readRecordList(files, 'nodes').map((file) => readString(file, 'path'));
 };
 
 // gh does not say which app set a commit status, so GitHub's own required mark stands in for it.

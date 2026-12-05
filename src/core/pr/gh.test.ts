@@ -632,8 +632,12 @@ describe('readPullRequest', () => {
     expect(read({ files }).changedFiles).toEqual(['src/core/pr/gh.ts', 'README.md']);
   });
 
-  test('lists no file when GitHub has no list of the files', () => {
-    expect(read({ files: null }).changedFiles).toEqual([]);
+  test('knows no files when GitHub has no list of them', () => {
+    expect(read({ files: null }).changedFiles).toBeUndefined();
+  });
+
+  test('lists no file of a pull request that changes none', () => {
+    expect(read({ files: { nodes: [] } }).changedFiles).toEqual([]);
   });
 
   test('refuses for a watcher an open pull request whose base branch is gone', () => {

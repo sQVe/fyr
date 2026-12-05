@@ -238,8 +238,10 @@ same rules.
   unknown. The command then prints `Base: moved` without a count and saves the new head, because
   GitHub may never know the old head again after a force push, and the next run would fail in the
   same way. A `gh` that cannot start or that ends without an exit status exits 2 as for every other
-  call. A move is an event only and never needs action by itself: it ends `--until any-change` and
-  keeps `ready` and `green` waiting. A branch that must be up to date shows as `BEHIND`, which
+  call. GitHub can also answer a read without a list of the files that the pull request changes.
+  Those files are then unknown, so the command asks for no compare and prints `Base: moved` without
+  a count. A move is an event only and never needs action by itself: it ends `--until any-change`
+  and keeps `ready` and `green` waiting. A branch that must be up to date shows as `BEHIND`, which
   GitHub reports under a rule that requires an up-to-date branch. A pull request that merged or
   closed reports no move, because a merge moves the base branch itself.
 - **Conditions:** `ready`, the default, is the verdict of `fyr pr status`. `green` holds when every

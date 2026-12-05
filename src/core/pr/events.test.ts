@@ -524,6 +524,23 @@ describe('listEvents', () => {
     expect(events).toEqual([{ line: 'Base: moved, touches 2 files', needsAction: false }]);
   });
 
+  test('reports a move of the base branch without a count, and asks for no files of the base branch, when the files of the pull request are unknown', () => {
+    const asked: string[][] = [];
+    const previous = takeSnapshot({ ...readyFacts, ...movedBase });
+    const facts = { ...readyFacts, changedFiles: undefined };
+
+    const events = listEvents(previous, facts, (...heads) => {
+      asked.push(heads);
+
+      return { outcome: 'listed', files: [] };
+    });
+
+    expect({ events, asked }).toEqual({
+      events: [{ line: 'Base: moved', needsAction: false }],
+      asked: [],
+    });
+  });
+
   test('asks for the files between the base head of the read before and the one of this read', () => {
     const asked: string[][] = [];
     const previous = takeSnapshot({ ...readyFacts, ...movedBase });

@@ -113,25 +113,24 @@ const listActivityEvents = (previous: Snapshot, facts: PullRequestFacts): PullRe
     .filter((entry) => !previous.activityIds.includes(entry.id))
     .map((entry) => ({ line: describeActivity(entry), needsAction: true }));
 
-const describeBaseMove = (
-  facts: PullRequestFacts,
-  baseChanges: BaseChanges,
-): string | undefined => {
+const unknownMoveLine = 'Base: moved';
+
+const describeBaseMove = (changedFiles: string[], baseChanges: BaseChanges): string | undefined => {
   if (baseChanges.outcome === 'unknown') {
-    return 'Base: moved';
+    return unknownMoveLine;
   }
 
-  const touchedFiles = facts.changedFiles.filter((path) => baseChanges.files.includes(path));
+  const touchedFiles = changedFiles.filter((path) => baseChanges.files.includes(path));
 
   return touchedFiles.length === 0
     ? undefined
-    : `Base: moved, touches ${touchedFiles.length} files`;
+    : `${unknownMoveLine}, touches ${touchedFiles.length} files`;
 };
 
 // The base branch moved when both reads know its head and the heads differ. A merge moves the
 // base branch too, so a pull request that ended reports no move. A move matters to the pull
-// request when it changes a file that the pull request changes too, or when its files are
-// unknown. It needs no action: a branch that must be up to date shows as `BEHIND`.
+// request when it changes a file that the pull request changes too, or when the files of either
+// are unknown. It needs no action: a branch that must be up to date shows as `BEHIND`.
 const listBaseEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
@@ -148,8 +147,16 @@ const listBaseEvents = (
     return [];
   }
 
+  const { changedFiles } = facts;
+
+  // Without the files of the pull request, the files of the move decide nothing, so none are asked
+  // for.
+  if (changedFiles === undefined) {
+    return [{ line: unknownMoveLine, needsAction: false }];
+  }
+
   const baseChanges = listBaseChanges(earlierHead, head);
-  const line = describeBaseMove(facts, baseChanges);
+  const line = describeBaseMove(changedFiles, baseChanges);
 
   return line === undefined ? [] : [{ line, needsAction: false }];
 };

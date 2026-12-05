@@ -632,6 +632,19 @@ describe('waitForPullRequest', () => {
     expect(loadSnapshot(folder, pullRequestId)?.baseHead).toBe(movedBaseHead);
   });
 
+  test('reports a move without a count and compares nothing when GitHub has no list of the files of the pull request', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const withoutFiles = makePullRequestResponse({ files: null });
+
+    const run = waitOnBase(folder, 'any-change', [withoutFiles, onMovedBase({ files: null })], []);
+
+    expect({
+      outcome: run.outcome,
+      events: run.events,
+      compares: run.ghCalls.filter(isCompare),
+    }).toEqual({ outcome: 'met', events: ['Base: moved'], compares: [] });
+  });
+
   test('ends a wait for any change with a move of the base branch', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
 
