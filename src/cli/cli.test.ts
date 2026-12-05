@@ -257,6 +257,19 @@ describe('fyr pr status', () => {
     expect(ghCalls.map((ghArguments) => ghArguments[7])).toEqual(['number=30']);
   });
 
+  test.each(['2147483648', '99999999999999999999'])(
+    "rejects '%s' as above the largest pull request number without running gh",
+    (argument) => {
+      const result = run(['pr', 'status', argument]);
+
+      expect(result).toEqual({
+        exitCode: 2,
+        stdout: '',
+        stderr: `fyr: '${argument}' is above the largest pull request number, 2147483647\n${usage}`,
+      });
+    },
+  );
+
   test('accepts the largest number GraphQL can hold', () => {
     const ghCalls: string[][] = [];
 
@@ -307,7 +320,7 @@ describe('fyr pr status', () => {
     });
   });
 
-  test.each(['abc', '0', '-1', '1.5', '30abc', '#30', '', '2147483648', '99999999999999999999'])(
+  test.each(['abc', '0', '-1', '1.5', '30abc', '#30', ''])(
     "rejects '%s' as a pull request number without running gh",
     (argument) => {
       const result = run(['pr', 'status', argument]);

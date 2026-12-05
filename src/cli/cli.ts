@@ -131,16 +131,6 @@ const pullRequestNumberPattern = /^[1-9]\d*$/u;
 // GitHub's GraphQL `Int` is a signed 32-bit integer.
 const largestPullRequestNumber = 2_147_483_647;
 
-const parsePullRequestNumber = (text: string): number | undefined => {
-  if (!pullRequestNumberPattern.test(text)) {
-    return undefined;
-  }
-
-  const number = Number(text);
-
-  return number <= largestPullRequestNumber ? number : undefined;
-};
-
 const runPrCommand = (prArguments: string[], output: CliOutput, runGh: RunGh): number => {
   const [command, number, extraArgument] = prArguments;
 
@@ -160,10 +150,17 @@ const runPrCommand = (prArguments: string[], output: CliOutput, runGh: RunGh): n
     return runPrStatus(undefined, output, runGh);
   }
 
-  const parsedNumber = parsePullRequestNumber(number);
-
-  if (parsedNumber === undefined) {
+  if (!pullRequestNumberPattern.test(number)) {
     return rejectPrArguments(`'${number}' is not a pull request number`, output);
+  }
+
+  const parsedNumber = Number(number);
+
+  if (parsedNumber > largestPullRequestNumber) {
+    return rejectPrArguments(
+      `'${number}' is above the largest pull request number, ${String(largestPullRequestNumber)}`,
+      output,
+    );
   }
 
   return runPrStatus(parsedNumber, output, runGh);
