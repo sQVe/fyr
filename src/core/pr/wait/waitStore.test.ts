@@ -2,12 +2,52 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { head, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import type { Snapshot } from '../events.ts';
 import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
+
+type Moment = 'beforeFirstChange' | 'beforeLink';
+
+// What another watcher does while `takeLock` runs: once, right before `takeLock` first changes the
+// lock, or right before it makes its own.
+const otherWatcher = vi.hoisted(() => {
+  const actions: Record<Moment, (() => void) | undefined> = {
+    beforeFirstChange: undefined,
+    beforeLink: undefined,
+  };
+
+  const act = (moment: Moment): void => {
+    const action = actions[moment];
+
+    actions[moment] = undefined;
+    action?.();
+  };
+
+  return { actions, act };
+});
+
+vi.mock(import('node:fs'), async (importOriginal) => {
+  const original = await importOriginal();
+
+  const removeAfterWatcher: typeof original.rmSync = (path, options) => {
+    if (String(path).endsWith('.lock')) {
+      otherWatcher.act('beforeFirstChange');
+    }
+
+    original.rmSync(path, options);
+  };
+
+  const linkAfterWatcher: typeof original.linkSync = (existingPath, newPath) => {
+    otherWatcher.act('beforeFirstChange');
+    otherWatcher.act('beforeLink');
+    original.linkSync(existingPath, newPath);
+  };
+
+  return { ...original, rmSync: removeAfterWatcher, linkSync: linkAfterWatcher };
+});
 
 const otherUrl = 'https://github.com/sQVe/fyr/pull/31';
 const lockName = 'https%3A%2F%2Fgithub.com%2FsQVe%2Ffyr%2Fpull%2F30.lock';
@@ -33,6 +73,11 @@ const findEndedProcess = (): number => {
 };
 
 describe('takeLock', () => {
+  afterEach(() => {
+    otherWatcher.actions.beforeFirstChange = undefined;
+    otherWatcher.actions.beforeLink = undefined;
+  });
+
   test('takes the lock, in a folder it makes, and names this process in it', () => {
     const folder = join(makeTemporaryFolder('fyr-wait-'), 'fyr/pr-wait');
 
@@ -82,6 +127,52 @@ describe('takeLock', () => {
       expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
     },
   );
+
+  test.each([
+    { name: 'right after this one looked for a holder', moment: 'beforeFirstChange' },
+    { name: 'right before this one makes its lock', moment: 'beforeLink' },
+  ] as const)('refuses, and leaves the lock, when another watcher takes it $name', ({ moment }) => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    otherWatcher.actions[moment] = () => {
+      writeFileSync(join(folder, lockName), '1');
+    };
+
+    const lock = takeLock(folder, pullRequestUrl);
+
+    expect(lock).toEqual({ outcome: 'held', pid: 1 });
+    expect(readdirSync(folder)).toEqual([lockName]);
+    expect(readFileSync(join(folder, lockName), 'utf8')).toBe('1');
+  });
+
+  test('takes the lock that another watcher took first when that watcher has ended', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const endedProcess = findEndedProcess();
+
+    otherWatcher.actions.beforeLink = () => {
+      writeFileSync(join(folder, lockName), String(endedProcess));
+    };
+
+    const lock = takeLock(folder, pullRequestUrl);
+
+    expect(lock.outcome).toBe('taken');
+    expect(readdirSync(folder)).toEqual([lockName]);
+    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+  });
+
+  test('leaves a lock that another process holds when it is released', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const lock = takeLock(folder, pullRequestUrl);
+    writeFileSync(join(folder, lockName), '1');
+
+    if (lock.outcome !== 'taken') {
+      throw new Error('the lock was not taken');
+    }
+
+    lock.release();
+
+    expect(readFileSync(join(folder, lockName), 'utf8')).toBe('1');
+  });
 
   test('gives the lock back when it is released', () => {
     const folder = makeTemporaryFolder('fyr-wait-');

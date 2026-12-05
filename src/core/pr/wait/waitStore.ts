@@ -9,12 +9,14 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
-import { processHasExited } from '../../process.ts';
+import { hasErrorCode, processHasExited } from '../../process.ts';
 import type { Snapshot } from '../events.ts';
 
 export type LockResult =
   | { outcome: 'taken'; release: () => void }
   | { outcome: 'held'; pid: number };
+
+type Holder = { kind: 'none' } | { kind: 'ended' } | { kind: 'running'; pid: number };
 
 type JsonRecord = Record<string, unknown>;
 
@@ -39,45 +41,88 @@ const processIdPattern = /^[1-9]\d*$/u;
 const findFile = (folder: string, url: string, extension: string): string =>
   join(folder, `${encodeURIComponent(url)}.${extension}`);
 
-const readHolder = (lockFile: string): number | undefined => {
-  if (!existsSync(lockFile)) {
-    return undefined;
+const readLock = (lockFile: string): string | undefined => {
+  try {
+    return readFileSync(lockFile, 'utf8');
+  } catch (error) {
+    if (hasErrorCode(error, 'ENOENT')) {
+      return undefined;
+    }
+
+    throw error;
   }
-
-  const content = readFileSync(lockFile, 'utf8');
-
-  return processIdPattern.test(content) ? Number(content) : undefined;
 };
 
-// Takes the lock of one pull request, or says which process holds it. A lock whose process has
-// ended, or that names no process, counts as free.
+// A lock whose process has ended, or that names no process, has no running holder.
+const readHolder = (lockFile: string): Holder => {
+  const content = readLock(lockFile);
+
+  if (content === undefined) {
+    return { kind: 'none' };
+  }
+
+  const pid = Number(content);
+  const namesProcess = processIdPattern.test(content);
+
+  return namesProcess && !processHasExited(pid) ? { kind: 'running', pid } : { kind: 'ended' };
+};
+
+// Makes the lock unless one exists, and says whether it did. A link either makes the whole lock or
+// fails, so no reader sees a lock without its process ID, and no watcher replaces the lock of
+// another.
+const makeLock = (lockFile: string): boolean => {
+  const ownFile = `${lockFile}.${process.pid}`;
+
+  writeFileSync(ownFile, String(process.pid));
+
+  try {
+    linkSync(ownFile, lockFile);
+
+    return true;
+  } catch (error) {
+    if (hasErrorCode(error, 'EEXIST')) {
+      return false;
+    }
+
+    throw error;
+  } finally {
+    rmSync(ownFile);
+  }
+};
+
+const releaseLock = (lockFile: string): void => {
+  const isOwnLock = readLock(lockFile) === String(process.pid);
+
+  if (isOwnLock) {
+    rmSync(lockFile, { force: true });
+  }
+};
+
+// Takes the lock of one pull request, or says which process holds it.
 export const takeLock = (folder: string, url: string): LockResult => {
   const lockFile = findFile(folder, url, 'lock');
-  const ownFile = `${lockFile}.${process.pid}`;
 
   mkdirSync(folder, { recursive: true });
 
   const holder = readHolder(lockFile);
-  const isHeld = holder !== undefined && !processHasExited(holder);
 
-  if (isHeld) {
-    return { outcome: 'held', pid: holder };
+  if (holder.kind === 'running') {
+    return { outcome: 'held', pid: holder.pid };
   }
 
-  // A link either makes the whole lock or fails, so no reader sees a lock without its process ID.
-  writeFileSync(ownFile, String(process.pid));
-
-  try {
+  if (holder.kind === 'ended') {
     rmSync(lockFile, { force: true });
-    linkSync(ownFile, lockFile);
-  } finally {
-    rmSync(ownFile);
+  }
+
+  // Another watcher made the lock since the look above, so the next look finds its holder.
+  if (!makeLock(lockFile)) {
+    return takeLock(folder, url);
   }
 
   return {
     outcome: 'taken',
     release: () => {
-      rmSync(lockFile, { force: true });
+      releaseLock(lockFile);
     },
   };
 };
