@@ -6,9 +6,10 @@ Leave out a section with nothing in it, except "Not read".
 # Review of <base>..<head>
 
 Status: <complete, or incomplete with the reason>\
+Branch: <the branch the range is on>\
 Author: <you, or the name of whoever wrote the change>
 
-<One sentence: what the change is for.>
+<One sentence: what the change is for. Then each acceptance item, word for word.>
 
 ## Helpers
 
@@ -36,6 +37,23 @@ Author: <you, or the name of whoever wrote the change>
 ## Refuted
 
 - <Candidate in one sentence>: <the checker's reason, with the line that shows it>.
+
+## Triage
+
+- <The entry's ledger number, or its section and number, such as "Unsure 2">: <the `triage`
+  verdict, its evidence, and the commit of a fix>.
+
+## Rounds
+
+Round <number>. Budget: <3, or 5 with the finding that raises it>, <rounds left> left.\
+Granted: <each round the owner added, and a growth stop they lifted>.\
+Diff size: <changed lines in round 1, uncommitted changes included>, now <changed lines here>.\
+Reviewed: <the whole range, or the previous report's head to this head>.\
+Previous: <a link to the previous report, from round 2 on>.
+
+1. <Earlier finding in one sentence> `<file:line>`, round <number>.
+   - Triage: <the verdict, its evidence and the fix commit, or "not triaged">.
+   - Now: <resolved in round <number>, or still open with the checker's reason>.
 
 ## Not read
 

@@ -37,13 +37,26 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 2. Commit the task's changes in logical groups, with any release note the repository requires, such
    as a `.changeset` file.
 
-3. Make sure a review covers every commit from the merge base to the head. Look in `fyr/reviews/`
-   under `git rev-parse --git-common-dir` for a `review` report named `<merge base>..<commit>.md`,
-   with full commit IDs, no `-dirty` and the status complete. It covers the range when that commit
-   is the head, or when it is an ancestor of the head and every later commit only fixes its findings
-   and changes nothing beyond them. When none does, run the `review` skill on the range. Act on the
-   report's findings with the `triage` skill. When no `review` skill is installed, count the whole
-   range as not reviewed in step 5.
+3. Make sure a review covers every commit from the merge base to the head. When no `review` skill is
+   installed, count the whole range as not reviewed in step 5.
+   - Look in `fyr/reviews/` under `git rev-parse --git-common-dir` for a `review` report named
+     `<merge base>..<commit>.md`, or with a number before `.md`, with full commit IDs, no `-dirty`
+     and the status complete.
+   - It covers the range when that commit is the head. It also covers the range when that commit is
+     an ancestor of the head and every later commit changes only formatter output or code comments
+     that are not tool directives. Any other later commit needs a round. That includes a commit that
+     fixes a finding, and one that changes Markdown, because a skill or a rule is behavior.
+   - When no report covers the range, run the `review` skill on it. It continues from the change's
+     earlier report.
+   - Act with the `triage` skill on each finding of the latest report that its Triage section does
+     not hold. An older verdict in the ledger does not count. When triage commits a fix that needs a
+     round, run `review` again. The loop ends when a report covers the range and its Triage section
+     holds each of its findings.
+   - The loop also ends when `review` stops without a complete report for the head, or `triage`
+     stops without verdicts, such as on someone else's commits. Report the reason. Step 5 then
+     counts what is left as not reviewed or not triaged. When the budget ends, the findings still
+     open stay Blocked, which keeps the PR a draft in step 5. When the owner grants a round, run
+     `triage` again on the findings held for the budget.
 
 4. Pick and run the checks on the committed head, by the check rules.
    - First settle the status the PR will get: the status the owner picked in step 7, else the PR's
@@ -65,8 +78,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Acceptance items from step 1 that nothing shows are met.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
-   ran on the head, and which are unverified and why. Save images and videos in a scratch folder,
-   never in the branch. Put each in the body as `![<what it shows>](<local path>)`.
+   ran on the head, and which are unverified and why. In the proof, name the number of review rounds
+   and the head the last round saw. Save images and videos in a scratch folder, never in the branch.
+   Put each in the body as `![<what it shows>](<local path>)`.
 
 7. Preview and ask for approval. Show the title, the full body, the base and head branches, the
    draft status, the commits to push, the push command and each artifact file. For an open PR, show

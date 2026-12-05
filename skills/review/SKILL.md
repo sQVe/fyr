@@ -11,8 +11,9 @@ description: >-
 ## When to use
 
 Use this skill on a branch, a commit range or named files: your own work before a PR, or a change
-someone else wrote. It needs a harness that can start helper agents. Without one, stop and say so,
-because a review by the agent that wrote the change is not independent.
+someone else wrote. Step 8 reviews only what changed since an earlier report. It needs a harness
+that can start helper agents. Without one, stop and say so, because a review by the agent that wrote
+the change is not independent.
 
 ## Hard rules
 
@@ -32,7 +33,8 @@ because a review by the agent that wrote the change is not independent.
    - The files or range the owner names. Otherwise the merge base with the base branch through the
      working tree, untracked files included. The base branch is the parent branch for a stacked
      branch, else the repository's default branch.
-   - Record the full base and head commit IDs, and whether the scope includes uncommitted changes.
+   - Record the full base and head commit IDs, the branch, and whether the scope includes
+     uncommitted changes.
    - When the scope is empty, report that and stop.
    - Record who wrote the change. When the branch has a PR, compare its author from
      `gh pr view --json author` with `gh api user --jq .login`. Otherwise compare the commit authors
@@ -62,8 +64,8 @@ because a review by the agent that wrote the change is not independent.
 6. Write the report with the [report template](templates/report.md) and save it in `fyr/reviews/` in
    the folder that `git rev-parse --git-common-dir` prints. Name it `<base>..<head>.md` with full
    commit IDs, and add `-dirty` before `.md` when the scope includes uncommitted changes. For named
-   files, name it `files-<head>.md`. When a dirty or named-files report of that name exists, add
-   `-2`, `-3` and so on before `.md`, so no report replaces another.
+   files, name it `files-<head>.md`. When a report of that name exists, add `-2`, `-3` and so on
+   before `.md`, so no report replaces another.
    - The author: the owner, or the name of whoever wrote the change.
    - Confirmed findings, most harmful first by the checker's rating.
    - Findings the change did not add, listed apart as existing problems.
@@ -73,6 +75,7 @@ because a review by the agent that wrote the change is not independent.
    - What each helper did not read, listed per helper, and any helper that failed.
    - The status: incomplete when a helper failed or either helper left a file in the scope unread,
      else complete.
+   - The round, the budget, and the diff size with uncommitted changes, for a follow-up round.
 
 7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
    neither, say that no defects were found in what was read. Never say the change is correct.
@@ -85,3 +88,26 @@ because a review by the agent that wrote the change is not independent.
      `event`. Only the owner sees a pending review, and they finish and submit it. Never submit it.
      Anchor each comment on a line in the diff. When its line is outside the diff, move it to the
      nearest related changed line and say so.
+
+8. When the scope is a range and its branch has an earlier range report, run a follow-up round from
+   the latest one, the previous report: steps 1 to 7 with these changes. When no report names the
+   branch, the previous report is the latest one whose head is a commit in this range.
+   - Whole range: review the whole range when the owner asks for it, when the scope includes
+     uncommitted changes, or when the previous report is incomplete, is `-dirty`, has another base,
+     or has a head that is no ancestor of the new head, as after a rebase.
+   - Scope: otherwise the commits after the previous report's head, with the findings still open.
+     When no commit follows that head, report that nothing changed and stop. Read the authors from
+     the whole range in every round. Name the report after the whole range.
+   - Round budget: a change gets 3 rounds, or 5 while its latest report confirms a finding about
+     security, permissions, data loss or concurrency. Each round, whole range or not, is one more
+     than the previous report's, in any skill or session. A report with no Rounds section is the
+     first round. Only the owner adds rounds or lifts the growth stop. Save each grant in the
+     previous report's Rounds section at once, update its rounds left, and count it in later rounds.
+   - Start no helper, and reply with the reason and the findings still open, when the previous
+     report shows no round left, or when the changed lines, uncommitted changes included, grew by
+     more than half since round 1. Then say what grew it: fixes or new work.
+   - Ledger: the previous report's ledger, then its entries with no ledger number, numbered on, each
+     with its saved triage verdict or "not triaged". A resolved entry is open again when its fix
+     commit is not in the range. Each helper gets the ledger, with that report's intent.
+   - Report: link the previous report, and say which commits this round read. List an entry that is
+     still open again, in the section it came from, with its ledger number.
