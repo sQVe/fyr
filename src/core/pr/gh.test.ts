@@ -593,18 +593,43 @@ describe('readPullRequest', () => {
 
   test.each([
     {
-      name: 'a ruleset says so',
+      name: 'a ruleset that names a check says so',
       baseRef: {
         branchProtectionRule: null,
-        rules: connection([requiredChecksRule('Check'), upToDateRule]),
+        rules: connection([requiredChecksRule('Lint'), upToDateRule]),
       },
     },
     {
-      name: 'the branch protection says so',
-      baseRef: { branchProtectionRule: protection([], true), rules: connection([]) },
+      name: 'a branch protection that names a check says so',
+      baseRef: {
+        branchProtectionRule: protection([protectedCheck('Check')], true),
+        rules: connection([]),
+      },
     },
   ])('requires an up-to-date branch when $name', ({ baseRef }) => {
     expect(read({ baseRef }).requiresUpToDateBranch).toBe(true);
+  });
+
+  test.each([
+    {
+      name: 'a ruleset',
+      baseRef: {
+        branchProtectionRule: null,
+        rules: connection([
+          requiredChecksRule('Check'),
+          { parameters: { strictRequiredStatusChecksPolicy: true, requiredStatusChecks: [] } },
+        ]),
+      },
+    },
+    {
+      name: 'the branch protection',
+      baseRef: {
+        branchProtectionRule: protection([], true),
+        rules: connection([requiredChecksRule('Check')]),
+      },
+    },
+  ])('requires no up-to-date branch when $name says so but names no check', ({ baseRef }) => {
+    expect(read({ baseRef }).requiresUpToDateBranch).toBe(false);
   });
 
   test('requires no up-to-date branch when neither a ruleset nor the branch protection does', () => {

@@ -78,8 +78,12 @@ export const requiredChecksRule = (...contexts: string[]): JsonRecord => ({
   },
 });
 
+// GitHub applies the up-to-date flag of a rule only when the rule names a check.
 export const upToDateRule: JsonRecord = {
-  parameters: { strictRequiredStatusChecksPolicy: true, requiredStatusChecks: [] },
+  parameters: {
+    strictRequiredStatusChecksPolicy: true,
+    requiredStatusChecks: [{ context: 'Check', integrationId: null }],
+  },
 };
 
 export const protectedCheck = (context: string, appId: number | null = null): JsonRecord => ({

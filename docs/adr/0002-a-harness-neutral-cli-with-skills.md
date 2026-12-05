@@ -220,12 +220,13 @@ with the same query, so both commands count checks and bot reviews by the same r
   `any-change` holds at the first event.
 - **Needs action:** the pull request needs action when the `pr-feedback` skill would act on it. A
   problem needs action for as long as it lasts: a counted check that failed, `DIRTY`, and `BEHIND`
-  when a ruleset or the branch protection requires an up-to-date branch. The command looks for
-  problems after every read, also the first one and the first one after a restart. So a watcher
-  never waits on a pull request that cannot move on without work, and a restart without a fix exits
-  1 again. A comment, review or reply of someone else needs action once, as the event of the read
-  that finds it, so a restart does not report an old comment again. Every other event prints its
-  line and the command keeps waiting.
+  when a ruleset or the branch protection requires an up-to-date branch. A rule requires one only
+  when it also names at least one check, as on GitHub. The command looks for problems after every
+  read, also the first one and the first one after a restart. So a watcher never waits on a pull
+  request that cannot move on without work, and a restart without a fix exits 1 again. A comment,
+  review or reply of someone else needs action once, as the event of the read that finds it, so a
+  restart does not report an old comment again. Every other event prints its line and the command
+  keeps waiting.
 - **Exit codes:** 0 when the condition holds or the pull request merged, 1 when the pull request
   needs action or closed without a merge, and 2 for bad input, a failed `gh` or `git` call, a saved
   state it cannot read, or a lock that another watcher holds. After each read the command looks at

@@ -436,20 +436,31 @@ const readRulesetChecks = (rule: JsonRecord): RequiredCheck[] => {
   }));
 };
 
+// GitHub applies the up-to-date flag of a rule only when the rule names at least one check.
 const isUpToDateRule = (rule: JsonRecord): boolean => {
   const parameters = readOptionalRecord(rule, 'parameters');
 
   const isOtherRule =
     parameters === undefined || !('strictRequiredStatusChecksPolicy' in parameters);
 
-  return !isOtherRule && readBoolean(parameters, 'strictRequiredStatusChecksPolicy');
+  if (isOtherRule) {
+    return false;
+  }
+
+  const namesCheck = readRecordList(parameters, 'requiredStatusChecks').length > 0;
+
+  return readBoolean(parameters, 'strictRequiredStatusChecksPolicy') && namesCheck;
+};
+
+const isUpToDateProtection = (protection: JsonRecord): boolean => {
+  const namesCheck = readRecordList(protection, 'requiredStatusChecks').length > 0;
+
+  return readBoolean(protection, 'requiresStrictStatusChecks') && namesCheck;
 };
 
 const readRequiresUpToDateBranch = (baseRef: JsonRecord): boolean => {
   const protection = readOptionalRecord(baseRef, 'branchProtectionRule');
-
-  const protectionRequiresIt =
-    protection !== undefined && readBoolean(protection, 'requiresStrictStatusChecks');
+  const protectionRequiresIt = protection !== undefined && isUpToDateProtection(protection);
 
   return protectionRequiresIt || readNodes(baseRef, 'rules').some(isUpToDateRule);
 };
