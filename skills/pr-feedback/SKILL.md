@@ -28,8 +28,9 @@ someone else's PR, and it does not wait for checks to finish.
    each PR the owner names, else `fyr pr stack` with this task's PRs from the thread, when the
    harness has them. Report a named PR from another repository. Handle each `open` line in the
    printed order, report the other lines, and keep this list for the whole run. On exit 2, also
-   report the problem and say the list may miss PRs. Stop and ask when no PR is open, or when a
-   thread the request names cannot be found.
+   report the problem and say the list may miss PRs. Stop and ask when no PR is open, when a thread
+   the request names cannot be found, or when `GH_REPO` names a repository other than the
+   checkout's.
    - The PR, with `gh pr view <pr> --json`
      `number,url,state,isDraft,author,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,mergeable,body`.
      Stop when the state is not `OPEN`.
@@ -46,12 +47,12 @@ someone else's PR, and it does not wait for checks to finish.
    applies to that PR only, and a PR with source `stack` publishes only through step 7. Work in a
    checkout this run owns: the current worktree when it holds `headRefName`, else a worktree you add
    with `git worktree add --detach` at `headRefOid` after you fetch `pull/<pr>/head` from the PR's
-   base repository, set up as the repository documents. At the end of the run, remove it when it is
-   clean and holds no unpushed commit, else report its path. Name its path in every command. Stop
-   when the working tree has changes that are not part of this task. Fetch, and stop unless the
-   local head equals `headRefOid`, or is `headRefOid` plus this task's unpushed fix commits. When
-   the PR conflicts with its base, rebase onto the base before you fix anything, unless step 5
-   reported it after a lower fix.
+   base repository, set up as the repository documents. At the end of the run, remove a worktree you
+   added when it is clean and holds no unpushed commit, else report its path. Name its path in every
+   command. Stop when the working tree has changes that are not part of this task. Fetch, and stop
+   unless the local head equals `headRefOid`, or is `headRefOid` plus this task's unpushed fix
+   commits. When the PR conflicts with its base, rebase onto the base before you fix anything,
+   unless step 5 reported it after a lower fix.
 
 3. Split a comment that holds several points, and read the code even for an outdated thread. A
    question gets an answer, not a verdict. Every other point is a finding for step 5.
@@ -113,8 +114,8 @@ someone else's PR, and it does not wait for checks to finish.
 
 8. Publish exactly what was approved.
    - First read the PR, the touched threads, the reruns' attempts and the checkout again. If the PR
-     closed, or the head, the draft status, the body, a thread, an attempt or the checkout changed
-     since the preview, go back to step 1.
+     closed, or the head, the base, the draft status, the body, a thread, an attempt or the checkout
+     changed since the preview, go back to step 1.
    - Push, edit the body, start each rerun, then post each reply. Read each thread again before you
      resolve it, and leave it open if anything but your reply changed.
    - A fixed thread: "Fixed in `<sha>`.", with a commit on the pushed head, plus a clause only for a
