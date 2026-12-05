@@ -85,15 +85,17 @@ const describeResults = (rows: CheckRow[]): string[] => {
   return [...linesByResult.values()].toSorted();
 };
 
-const listCheckEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequestEvent[] => {
+const listNewRows = (earlierRows: CheckRow[], rows: CheckRow[]): CheckRow[] => {
   const earlierResults = new Set(earlierRows.map(nameResult));
-  const newRows = rows.filter((row) => isFinished(row) && !earlierResults.has(nameResult(row)));
 
-  return describeResults(newRows).map((line) => ({
+  return rows.filter((row) => isFinished(row) && !earlierResults.has(nameResult(row)));
+};
+
+const listCheckEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequestEvent[] =>
+  describeResults(listNewRows(earlierRows, rows)).map((line) => ({
     line,
     needsAction: line.startsWith('Check: failed '),
   }));
-};
 
 const listFinishedEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequestEvent[] => {
   const finishedNow = allFinished(rows) && !allFinished(earlierRows);
@@ -204,14 +206,19 @@ const listStateEvents = (previous: Snapshot, facts: PullRequestFacts): PullReque
 };
 
 // Checks and bot reviews belong to one head, so on a new head each of them counts as new.
+const listEarlierRows = (previous: Snapshot, facts: PullRequestFacts): CheckRow[] =>
+  previous.head === facts.head ? previous.checks : [];
+
+const listEarlierReviewIds = (previous: Snapshot, facts: PullRequestFacts): string[] =>
+  previous.head === facts.head ? previous.botReviewIds : [];
+
 export const listEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
   listBaseChanges: ListBaseChanges,
 ): PullRequestEvent[] => {
-  const isSameHead = previous.head === facts.head;
-  const earlierRows = isSameHead ? previous.checks : [];
-  const earlierReviewIds = isSameHead ? previous.botReviewIds : [];
+  const earlierRows = listEarlierRows(previous, facts);
+  const earlierReviewIds = listEarlierReviewIds(previous, facts);
   const rows = listCountedChecks(facts);
 
   return [
@@ -239,23 +246,32 @@ export const listProblems = (facts: PullRequestFacts): string[] => {
   return [...describeResults(failedRows), ...mergeLines];
 };
 
-// Two checks can share the text of a line, so an event names one problem of its text and no more.
-const listLines = (problems: string[], events: PullRequestEvent[]): string[] => {
-  const eventLines = events.map((event) => event.line);
-  const unmatchedLines = [...eventLines];
-  const otherProblems: string[] = [];
+const listFailedRows = (facts: PullRequestFacts): CheckRow[] =>
+  listCountedChecks(facts).filter((row) => row.state === 'failed');
 
-  for (const problem of problems) {
-    const index = unmatchedLines.indexOf(problem);
-
-    if (index === -1) {
-      otherProblems.push(problem);
-    } else {
-      unmatchedLines.splice(index, 1);
-    }
+// The problems of an open pull request that no event of the read names: each failed check that
+// did not fail since the read before, and a merge state that did not change.
+const listLastingProblems = (previous: Snapshot, facts: PullRequestFacts): string[] => {
+  if (facts.state !== 'open') {
+    return [];
   }
 
-  return [...eventLines, ...otherProblems];
+  const earlierRows = listEarlierRows(previous, facts);
+  const newRows = listNewRows(earlierRows, listCountedChecks(facts));
+  const newResults = new Set(newRows.map(nameResult));
+  const lastingRows = listFailedRows(facts).filter((row) => !newResults.has(nameResult(row)));
+  const mergeStateLasts = hasMergeProblem(facts) && listMergeEvents(previous, facts).length === 0;
+  const mergeLines = mergeStateLasts ? [describeMergeState(facts)] : [];
+
+  return [...describeResults(lastingRows), ...mergeLines];
+};
+
+const needsAction = (previous: Snapshot, facts: PullRequestFacts): boolean => {
+  const hasProblem = listFailedRows(facts).length > 0 || hasMergeProblem(facts);
+  const hasNewActivity = listActivityEvents(previous, facts).length > 0;
+  const hasCause = hasProblem || hasNewActivity;
+
+  return facts.state === 'open' && hasCause;
 };
 
 export const reportRead = (
@@ -264,12 +280,11 @@ export const reportRead = (
   listBaseChanges: ListBaseChanges,
 ): ReadReport => {
   const events = listEvents(previous, facts, listBaseChanges);
-  const problems = listProblems(facts);
-  const hasCause = problems.length > 0 || events.some((event) => event.needsAction);
+  const eventLines = events.map((event) => event.line);
 
   return {
-    lines: listLines(problems, events),
+    lines: [...eventLines, ...listLastingProblems(previous, facts)],
     hasEvents: events.length > 0,
-    needsAction: facts.state === 'open' && hasCause,
+    needsAction: needsAction(previous, facts),
   };
 };
