@@ -15,6 +15,7 @@ import {
 } from '../../tests/pullRequestResponse.ts';
 import { storeFiles } from '../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
+import type { RunGit } from '../core/git.ts';
 import type { InstallPaths } from '../core/install/install.ts';
 import { GhExitError } from '../core/pr/gh.ts';
 import type { RunGh } from '../core/pr/gh.ts';
@@ -32,6 +33,10 @@ const unusedPaths: InstallPaths = {
   source: '/nonexistent/source',
   claudeHome: '/nonexistent/home/.claude',
   codexHome: '/nonexistent/home/.codex',
+};
+
+const refuseGit: RunGit = () => {
+  throw new Error('this command must not run git');
 };
 
 const refuseGh: RunGh = () => {
@@ -66,7 +71,7 @@ const runWith = (cliArguments: string[], paths: InstallPaths, effects: WaitEffec
       },
     },
     paths,
-    effects,
+    { ...effects, runGit: refuseGit, ghRepository: undefined },
   );
 
   return { exitCode, stdout, stderr };
@@ -81,6 +86,8 @@ const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
   '       fyr pr status [<pr>]',
+  '       fyr pr stack [<pr>...]',
+  '       fyr pr stack --only <pr>...',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
   '         exits 3 when the timeout passes first',
   '',

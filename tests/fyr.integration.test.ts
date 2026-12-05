@@ -15,6 +15,7 @@ import {
   makePullRequestResponse,
   pullRequestId,
 } from './pullRequestResponse.ts';
+import { makeSummaryResponse, pullRequestNode } from './stackResponse.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 const entryPoint = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
@@ -23,6 +24,8 @@ const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
   '       fyr pr status [<pr>]',
+  '       fyr pr stack [<pr>...]',
+  '       fyr pr stack --only <pr>...',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
   '         exits 3 when the timeout passes first',
   '',
@@ -208,6 +211,22 @@ describe('the fyr command', () => {
       status: 2,
       stdout: '',
       stderr: 'fyr: pr status stopped: gh: Not Found (HTTP 404)\n',
+    });
+  });
+
+  test('reads the named pull requests through the gh on PATH for pr stack --only', () => {
+    const response = makeSummaryResponse(pullRequestNode(89, { headRefName: 'tutor' }));
+    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${response}\nJSON`);
+
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'stack', '--only', '89'], {
+      encoding: 'utf8',
+      env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 0,
+      stdout: 'PR: open 89 given base=main head=tutor oid=oid89\n',
+      stderr: '',
     });
   });
 

@@ -30,6 +30,7 @@ Code holds only what text cannot guarantee:
 - review capture, freshness and coverage;
 - PR read-back;
 - PR status for the ready gate;
+- the PRs a task covers, with their stack;
 - PR wait, which reports what changes on a pull request;
 - resumable Linear slice writes.
 
@@ -217,6 +218,40 @@ Ready: ready | Ready: not ready: <reason>; <reason>
 ```
 
 `Check`, `Bot review` and `Changes requested by` repeat, one line per item, sorted as text.
+
+### PR stack
+
+`fyr pr stack [<pr>...]` and `fyr pr stack --only <pr>...` print the open pull requests a skill
+handles, so a skill that gets no number still finds every PR of its task. With `--only` it prints
+exactly the given numbers. Without it, it also prints the current branch's PR and walks that PR's
+stack. It never walks from a given number, because a PR the owner named or a thread linked must not
+pull in neighbours that nobody chose. The current branch's PR prints as `current` even when it is
+also given, because a skill lets only that PR and the PRs the owner named publish without a preview.
+
+- **Layers:** a layer is an open PR from this repository by the author of the current branch's PR,
+  whose head is neither the default branch nor a locked branch. A branch is locked when branch
+  protection covers it, or a ruleset blocks its update, deletion or force-push. Other ruleset rules,
+  such as required status checks, often cover every branch, so they do not lock it. The walk goes
+  down to the layer whose head is the current base, and up to every layer whose base is a head it
+  found going up. It never walks up from a layer it found going down, so a shared base such as
+  `develop` does not pull in its other children. A detached head or a bare repository has no current
+  PR, and then it reads no open list.
+- **Order:** parents come before children for every printed PR, whatever its source, and the PR
+  number orders unrelated PRs. When only cycles and their children are left, the lowest number goes
+  first, so given PRs that form a cycle print in an order that ends, with no problem.
+- **Exit codes:** 0 when it prints an open PR, 1 when it prints none, and 2 for bad input, a failed
+  `gh` or `git` call, a second page, or a walk from the current branch that meets a cycle or two
+  open PRs with the same head. On a broken walk it still prints every PR the walk reached before the
+  problem, and names the PRs that caused it.
+- **Limits:** it reads one page of 100 open pull requests, and of 100 ruleset rules per head.
+  Without `--only` it needs the branch of the working directory, so it exits 2 when `GH_REPO` names
+  the repository instead.
+
+It prints one line per PR, and a state always comes before a name:
+
+```text
+PR: <open|merged|closed> <number> <given|current|stack> base=<branch> head=<branch> oid=<sha>
+```
 
 ### PR wait
 

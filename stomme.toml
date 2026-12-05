@@ -9,12 +9,12 @@ core = "src/core"
 [modules.cli]
 entry = "src/cli/cli.ts"
 public = []
-imports = ["install", "pr/gh", "pr/status", "pr/wait"]
+imports = ["git", "install", "pr/gh", "pr/stack", "pr/status", "pr/wait"]
 
 [modules.cliLauncher]
 entry = "src/cli.ts"
 public = []
-imports = ["cli", "pr/gh", "pr/wait", "process"]
+imports = ["cli", "git", "pr/gh", "pr/wait", "process"]
 
 [modules."check/copy"]
 entry = "src/core/check/copy.ts"
@@ -30,6 +30,11 @@ imports = []
 entry = "src/core/check/snapshot.ts"
 public = []
 imports = ["check/git"]
+
+[modules.git]
+entry = "src/core/git.ts"
+public = []
+imports = ["process"]
 
 [modules.install]
 entry = "src/core/install/install.ts"
@@ -48,8 +53,13 @@ imports = ["pr/gh", "pr/status"]
 
 [modules."pr/gh"]
 entry = "src/core/pr/gh.ts"
-public = []
+public = ["src/core/pr/gh/ghJson.ts"]
 imports = []
+
+[modules."pr/stack"]
+entry = "src/core/pr/stack.ts"
+public = ["src/core/pr/stack/stackReads.ts"]
+imports = ["pr/gh"]
 
 [modules."pr/status"]
 entry = "src/core/pr/status.ts"
