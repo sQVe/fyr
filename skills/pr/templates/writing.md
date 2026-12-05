@@ -13,10 +13,10 @@ Use the imperative mood.
 - Use the repository's PR template when it has one. Otherwise use the shape below.
 - Describe the change as it stands, never the work that led to it. Leave out dead ends and attempts
   that were dropped.
-- Open with a bold lead of one or two sentences that a reader can stop after. Lead with the outcome
-  by PR type. A feature says what the user gets. A fix gives the symptom, then the cause. A refactor
-  says "no behavior change" and why. Tooling names the new developer action. Keep code names out of
-  the lead. With a repository template, put the lead first in its summary section.
+- Open with a bold lead of one or two sentences, on its own line, that a reader can stop after. Lead
+  with the outcome by PR type. A feature says what the user gets. A fix gives the symptom, then the
+  cause. A refactor says "no behavior change" and why. Tooling names the new developer action. Keep
+  code names out of the lead. With a repository template, put the lead first in its summary section.
 - Aim for 100 to 200 words, not counting artifacts.
 - Proof is a list. Each item names the command or scenario and what was observed on the head commit.
   List only checks that ran on the head commit. Put everything else under "Not verified".
@@ -32,8 +32,10 @@ Use the imperative mood.
 Leave out a section with nothing to say, except "Not verified" when something is.
 
 ```markdown
-**<The lead: what changes and for whom, in one or two sentences.>** <Why this is the fix, and the
-cause or constraint the diff cannot show. One short paragraph, no history.>
+**<The lead: what changes and for whom, in one or two sentences.>**
+
+<Why this is the fix, and the cause or constraint the diff cannot show. One short paragraph, no
+history.>
 
 **Proof** on `<head commit>`:
 
