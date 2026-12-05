@@ -87,16 +87,17 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      forbids does not count here, because the body reports it as unverified.
    - Commits no review covers.
    - A confirmed finding with no triage verdict, or one that triage marked Blocked.
+   - A `structure` finding with no triage verdict, or one that triage marked Blocked.
    - Acceptance items from step 1 that nothing shows are met.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket. The body still
      lists it.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
-   ran on the head, and which are unverified and why. Say that `structure` ran, or under "Not
-   verified" why it was skipped. In the proof, name the number of review rounds and the head the
-   last round saw. Save images and videos in a scratch folder, never in the branch. Put each in the
-   body as `![<what it shows>](<local path>)`.
+   ran on the head, and which are unverified and why. Say that `structure` ran and was complete, or
+   under "Not verified" why it was skipped or incomplete. In the proof, name the number of review
+   rounds and the head the last round saw. Save images and videos in a scratch folder, never in the
+   branch. Put each in the body as `![<what it shows>](<local path>)`.
 
 7. Preview and ask for approval. Lead with the effects: the PR that opens or changes, its status,
    any force-push, and the number of confirmed findings it publishes unfixed. Then show the title,
