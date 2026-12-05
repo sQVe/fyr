@@ -2,7 +2,7 @@
 name: tickets
 description: >-
   Create or update Linear tickets: file a ticket or a bug, add a follow-up, or edit one such as
-  ENG-123. To plan tickets from a design, use `slice`.
+  ENG-123. To plan tickets from a design or file a slice preview, use `slice`.
 ---
 
 # Tickets
