@@ -74,14 +74,15 @@ The harness does that, and fyr's core never calls a harness's tools directly. Ro
 skill and brief text that a different harness can replace.
 
 A skill's command, such as `gh`, `git`, `linear` or `fyr`, is the default route for every read and
-write of an outside service, so the previewed command is the exact write. A harness tool is used
-only where the harness rule names it, and only for what the command cannot give: a fact only the
+write of an outside service, so the previewed command is the exact write. A harness tool never makes
+a write that the command could make. It serves only what the command cannot give: a fact only the
 harness holds, such as which pull requests belong to a thread, or an action only the harness can
-take, such as linking a pull request to the thread or waking it on a pull request event. A harness
-tool never makes a write that the command could make. A harness's own prompt may ask for its tools
-instead, and the harness rule settles that, as it settles how helpers start. Where a harness
-requires its tool anyway, a fact the skill needs that the tool does not return counts as missing
-evidence.
+take, such as linking a pull request to the thread or waking it on a pull request event. The harness
+rule names the tools that skills rely on for these. For an action only the harness can take that no
+rule names yet, the harness's own prompt decides. A harness's prompt may also ask for its tools in
+place of a command, and the harness rule settles that for the command, as it settles how helpers
+start. Where a harness requires its tool anyway, a fact the skill needs that the tool does not
+return counts as missing evidence.
 
 ### Packaging
 
