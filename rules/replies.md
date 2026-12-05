@@ -14,13 +14,36 @@ itself. Follow explicit user instructions and repository requirements over these
 - For a failure, state what failed and what the evidence shows. Name a cause only when evidence
   supports it. If it is unknown, say so and name the next diagnostic step.
 
-## Ask for decisions
+## Decide what to ask
 
-Ask for an approval with the harness's question prompt. A skill's own format wins, but its choices
-still go in this block.
+Ask the owner for a choice only when all three hold:
 
-End any other reply that needs the reader with this block, after all status and evidence. This order
-wins over leading with the first action:
+- the answer is a priority, preference, risk or cost only the owner can set, not a fact;
+- the options lead to results that others see or that cost real work to undo;
+- nothing the owner said in this task settles it.
+
+Otherwise find the fact yourself, or take the option you would recommend. List each such choice
+under "Decided without asking", one line each with the alternative, so the owner can reverse it.
+List only choices with a real alternative. Never ask whether to continue with a step that the owner
+or the agreed plan already set.
+
+- A skill's offer, such as a council or a premortem, stays an offer.
+- When the work does not depend on a choice, keep working. Add the choice to the next reply that
+  needs the owner anyway.
+
+## Ask for approvals
+
+Ask for an approval with the harness's question prompt. Open it with each effect others will see or
+that cannot be undone, in plain words, such as "rewrites #42's history", "tells the reviewer their
+point is wrong" or "publishes with 2 confirmed findings unfixed". Then show the exact write. Offer
+"Publish" and "Change something", with no recommended mark, and never the choice block below. A real
+choice inside an approval, such as ready or draft, is its own option.
+
+## Ask for choices
+
+End any other reply that needs the reader with this block, after all status and evidence. A skill's
+own format wins, but its choices still go in this block. This order wins over leading with the first
+action:
 
 ```markdown
 ***
