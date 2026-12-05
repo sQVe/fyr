@@ -4,7 +4,7 @@ import { findBranchPullRequest, readPullRequest } from '../core/pr/gh.ts';
 import type { RunGh } from '../core/pr/gh.ts';
 import { describeStatus } from '../core/pr/status.ts';
 import { waitForPullRequest } from '../core/pr/wait/wait.ts';
-import type { WaitCondition, WaitEffects, WaitOutcome } from '../core/pr/wait/wait.ts';
+import type { WaitCondition, WaitEffects, WaitOutcome, WaitRequest } from '../core/pr/wait/wait.ts';
 
 interface CliOutput {
   stdout: (text: string) => void;
@@ -14,14 +14,6 @@ interface CliOutput {
 type InstallMode = 'write' | 'dryRun' | 'check';
 
 type ParsedNumber = { number: number } | { problem: string };
-
-// What `fyr pr wait` was asked for. Without a number it waits for the pull request of the branch
-// that is checked out.
-interface WaitArguments {
-  number: number | undefined;
-  condition: WaitCondition;
-  timeoutMinutes: number | undefined;
-}
 
 // One use of an option that takes a value. The value is missing when the option comes last or
 // another option follows it.
@@ -288,7 +280,7 @@ const parseTimeout = (given: GivenOption[]): ParsedTimeout => {
   return { timeoutMinutes };
 };
 
-const parseWaitArguments = (waitArguments: string[]): WaitArguments | { problem: string } => {
+const parseWaitArguments = (waitArguments: string[]): WaitRequest | { problem: string } => {
   const untilOptions = findOption(waitArguments, '--until');
   const parsedCondition = parseCondition(untilOptions);
 
@@ -328,11 +320,8 @@ const parseWaitArguments = (waitArguments: string[]): WaitArguments | { problem:
   };
 };
 
-const runPrWait = (wanted: WaitArguments, output: CliOutput, effects: WaitEffects): number => {
+const runPrWait = (request: WaitRequest, output: CliOutput, effects: WaitEffects): number => {
   try {
-    const number = wanted.number ?? findBranchPullRequest(effects.runGh);
-    const request = { ...wanted, number };
-
     const outcome = waitForPullRequest(request, effects, {
       line: (line) => {
         output.stdout(`${line}\n`);
@@ -355,11 +344,11 @@ const runPrWaitCommand = (
   output: CliOutput,
   effects: WaitEffects,
 ): number => {
-  const wanted = parseWaitArguments(waitArguments);
+  const request = parseWaitArguments(waitArguments);
 
-  return 'problem' in wanted
-    ? rejectPrArguments(wanted.problem, output)
-    : runPrWait(wanted, output, effects);
+  return 'problem' in request
+    ? rejectPrArguments(request.problem, output)
+    : runPrWait(request, output, effects);
 };
 
 const runPrCommand = (prArguments: string[], output: CliOutput, effects: WaitEffects): number => {

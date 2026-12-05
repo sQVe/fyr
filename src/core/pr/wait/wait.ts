@@ -3,7 +3,12 @@ import { join } from 'node:path';
 
 import { listEvents, listProblems, takeSnapshot } from '../events.ts';
 import type { PullRequestEvent, Snapshot } from '../events.ts';
-import { listBaseChanges, listenForEvents, readWatchedPullRequest } from '../gh.ts';
+import {
+  findBranchPullRequest,
+  listBaseChanges,
+  listenForEvents,
+  readWatchedPullRequest,
+} from '../gh.ts';
 import type { BaseChanges, PullRequestFacts, RunGh } from '../gh.ts';
 import { describeStatus, isGreen } from '../status.ts';
 import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
@@ -13,7 +18,8 @@ export type WaitCondition = 'ready' | 'green' | 'any-change';
 export type WaitOutcome = 'met' | 'merged' | 'closed' | 'needs-action' | 'timed-out';
 
 export interface WaitRequest {
-  number: number;
+  // Without a number the watcher waits for the pull request of the branch that is checked out.
+  number: number | undefined;
   condition: WaitCondition;
   // The watcher gives up after this many minutes. Without them it waits for as long as it takes.
   timeoutMinutes: number | undefined;
@@ -140,7 +146,7 @@ const listen = (
   return false;
 };
 
-// The time starts when the command starts, before its first read.
+// The time starts when the command starts, before it asks gh for anything.
 const findDeadline = (
   timeoutMinutes: number | undefined,
   effects: WaitEffects,
@@ -229,8 +235,9 @@ export const waitForPullRequest = (
   effects: WaitEffects,
   output: WaitOutput,
 ): WaitOutcome => {
-  const { number, condition, timeoutMinutes } = request;
+  const { condition, timeoutMinutes } = request;
   const deadline = findDeadline(timeoutMinutes, effects);
+  const number = request.number ?? findBranchPullRequest(effects.runGh);
 
   // The ID names the lock, so this read comes before the lock. Another watcher may report and save
   // until the lock is taken, so the watcher compares and saves only reads from after it.

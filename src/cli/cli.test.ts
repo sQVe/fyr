@@ -599,6 +599,41 @@ describe('fyr pr wait', () => {
     ]);
   });
 
+  test('counts the time to find the pull request of the current branch as part of the timeout', () => {
+    const folder = makeTemporaryFolder('fyr-cli-wait-');
+    const ghCalls: string[][] = [];
+    let elapsed = 0;
+
+    const result = runWith(['pr', 'wait', '--timeout', '1'], unusedPaths, {
+      ...refuseWait,
+      runGh: (ghArguments) => {
+        ghCalls.push(ghArguments);
+
+        if (ghArguments[0] === 'event') {
+          elapsed += 10_000;
+
+          throw new GhExitError('Timed out waiting for events.', 8);
+        }
+
+        if (ghCalls.length > 1) {
+          return pendingPullRequest;
+        }
+
+        elapsed += 50_000;
+
+        return makeBranchResponse([31]);
+      },
+      now: () => elapsed,
+      findStateFolder: () => folder,
+    });
+
+    expect(result).toEqual({ exitCode: 3, stdout: 'Timed out\n', stderr: '' });
+
+    expect(ghCalls.filter((ghArguments) => ghArguments[0] === 'event')).toEqual([
+      expect.arrayContaining(['--timeout', '10s']),
+    ]);
+  });
+
   test('reads on an interval and says why on stderr when gh cannot listen', () => {
     const folder = makeTemporaryFolder('fyr-cli-wait-');
     const reads = [pendingPullRequest, pendingPullRequest, makePullRequestResponse()];
