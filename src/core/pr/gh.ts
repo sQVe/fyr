@@ -89,6 +89,12 @@ interface Comparison {
   files: string[];
 }
 
+// A repository that a watcher names in each of its calls of gh.
+export interface Repository {
+  owner: string;
+  name: string;
+}
+
 export type ListenResult =
   | { outcome: 'event' }
   | { outcome: 'timeout' }
@@ -792,14 +798,24 @@ const parsePullRequest = (output: string, reader: Reader): PullRequestFacts => {
 };
 
 // gh fills `{owner}` and `{repo}` from the repository of the working directory, or from `GH_REPO`.
-const fetchPullRequest = (number: number, runGh: RunGh): string =>
+// It does so again for every call, so its answer can change between two calls, as after
+// `gh repo set-default`.
+const repositoryOfGh = ['-F', 'owner={owner}', '-F', 'name={repo}'];
+
+// Names a repository as it is written. `-f` keeps gh from reading a name such as `123` or `true`
+// as anything but text.
+const nameRepository = (repository: Repository): string[] => [
+  '-f',
+  `owner=${repository.owner}`,
+  '-f',
+  `name=${repository.name}`,
+];
+
+const fetchPullRequest = (repositoryFields: string[], number: number, runGh: RunGh): string =>
   runGh([
     'api',
     'graphql',
-    '-F',
-    'owner={owner}',
-    '-F',
-    'name={repo}',
+    ...repositoryFields,
     '-F',
     `number=${number}`,
     '-f',
@@ -807,13 +823,42 @@ const fetchPullRequest = (number: number, runGh: RunGh): string =>
   ]);
 
 // Reads a pull request for a verdict on it, which needs the rules of its base branch.
-export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts =>
-  parsePullRequest(fetchPullRequest(number, runGh), 'verdict');
+export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts => {
+  const output = fetchPullRequest(repositoryOfGh, number, runGh);
+
+  return parsePullRequest(output, 'verdict');
+};
 
 // Reads a pull request for a watcher. A pull request that merged or closed can outlive its base
 // branch, and a watcher still reports how it ended. No rule of the base applies to it then.
-export const readWatchedPullRequest = (number: number, runGh: RunGh): PullRequestFacts =>
-  parsePullRequest(fetchPullRequest(number, runGh), 'watcher');
+export const readWatchedPullRequest = (
+  repository: Repository,
+  number: number,
+  runGh: RunGh,
+): PullRequestFacts => {
+  const repositoryFields = nameRepository(repository);
+  const output = fetchPullRequest(repositoryFields, number, runGh);
+
+  return parsePullRequest(output, 'watcher');
+};
+
+const repositoryQuery = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    owner { login }
+    name
+  }
+}`;
+
+// Asks which repository gh uses. A watcher asks once and names that repository in every later
+// call, so all its calls are about one repository.
+export const findRepository = (runGh: RunGh): Repository => {
+  const output = runGh(['api', 'graphql', ...repositoryOfGh, '-f', `query=${repositoryQuery}`]);
+  const data = readData(output);
+  const repository = readRecord(data, 'repository');
+  const owner = readRecord(repository, 'owner');
+
+  return { owner: readString(owner, 'login'), name: readString(repository, 'name') };
+};
 
 // A file that the base branch renamed counts under both of its names.
 const readFileNames = (file: JsonRecord): string[] => {
@@ -825,9 +870,9 @@ const readFileNames = (file: JsonRecord): string[] => {
 
 // gh exits with a status of its own when GitHub refuses the compare, as it does for a head that
 // it no longer knows after a force push. That head stays unknown, so the failure is an answer.
-const fetchComparison = (base: string, head: string, runGh: RunGh): string | undefined => {
+const fetchComparison = (path: string, runGh: RunGh): string | undefined => {
   try {
-    return runGh(['api', `repos/{owner}/{repo}/compare/${base}...${head}?per_page=1`]);
+    return runGh(['api', path]);
   } catch (error) {
     const hasExitStatus = error instanceof GhExitError && error.exitStatus !== null;
 
@@ -868,8 +913,14 @@ const parseComparison = (output: string): Comparison | undefined => {
 // Asks GitHub for the files that the commits from the merge base of `base` and `head` up to `head`
 // change. GitHub lists at most 300 files, all with the first page of commits, so one commit a
 // page keeps the answer small.
-const compareHeads = (base: string, head: string, runGh: RunGh): Comparison | undefined => {
-  const output = fetchComparison(base, head, runGh);
+const compareHeads = (
+  repository: Repository,
+  heads: { base: string; head: string },
+  runGh: RunGh,
+): Comparison | undefined => {
+  const { owner, name } = repository;
+  const path = `repos/${owner}/${name}/compare/${heads.base}...${heads.head}?per_page=1`;
+  const output = fetchComparison(path, runGh);
 
   return output === undefined ? undefined : parseComparison(output);
 };
@@ -877,8 +928,13 @@ const compareHeads = (base: string, head: string, runGh: RunGh): Comparison | un
 // Lists the files that the base branch changed between two of its heads. After a rollback or a
 // force push the new head lacks commits of the earlier one, and GitHub lists those from the other
 // side only.
-export const listBaseChanges = (earlierHead: string, head: string, runGh: RunGh): BaseChanges => {
-  const gained = compareHeads(earlierHead, head, runGh);
+export const listBaseChanges = (
+  repository: Repository,
+  earlierHead: string,
+  head: string,
+  runGh: RunGh,
+): BaseChanges => {
+  const gained = compareHeads(repository, { base: earlierHead, head }, runGh);
 
   if (gained === undefined) {
     return { outcome: 'unknown' };
@@ -888,7 +944,7 @@ export const listBaseChanges = (earlierHead: string, head: string, runGh: RunGh)
     return { outcome: 'listed', files: gained.files };
   }
 
-  const lost = compareHeads(head, earlierHead, runGh);
+  const lost = compareHeads(repository, { base: head, head: earlierHead }, runGh);
 
   if (lost === undefined) {
     return { outcome: 'unknown' };
@@ -908,14 +964,11 @@ const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
 
 // gh fills `{branch}` from the branch that is checked out in the working directory. A fork can
 // open a pull request from a branch of the same name, and that one is never the caller's.
-export const findBranchPullRequest = (runGh: RunGh): number => {
+const findBranchPullRequestIn = (repositoryFields: string[], runGh: RunGh): number => {
   const output = runGh([
     'api',
     'graphql',
-    '-F',
-    'owner={owner}',
-    '-F',
-    'name={repo}',
+    ...repositoryFields,
     '-F',
     'branch={branch}',
     '-f',
@@ -944,6 +997,17 @@ export const findBranchPullRequest = (runGh: RunGh): number => {
   }
 
   return first;
+};
+
+// Finds the open pull request of the current branch in the repository that gh uses.
+export const findBranchPullRequest = (runGh: RunGh): number =>
+  findBranchPullRequestIn(repositoryOfGh, runGh);
+
+// Finds the open pull request of the current branch in the repository that a watcher names.
+export const findBranchPullRequestOf = (repository: Repository, runGh: RunGh): number => {
+  const repositoryFields = nameRepository(repository);
+
+  return findBranchPullRequestIn(repositoryFields, runGh);
 };
 
 // The event types `gh event listen` offers for a pull request. A review comment and a reply in a

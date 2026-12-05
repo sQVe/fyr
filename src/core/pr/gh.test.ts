@@ -13,10 +13,12 @@ import {
   head,
   makeBranchResponse,
   makePullRequestResponse,
+  makeRepositoryResponse,
   protectedCheck,
   protection,
   pullRequestId,
   pullRequestUrl,
+  repository,
   requiredChecksRule,
   review,
   reviewRequest,
@@ -28,6 +30,8 @@ import {
 import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import {
   findBranchPullRequest,
+  findBranchPullRequestOf,
+  findRepository,
   GhExitError,
   listBaseChanges,
   listenForEvents,
@@ -603,7 +607,7 @@ describe('readPullRequest', () => {
     'reads for a watcher a pull request that is $state and whose base branch is gone, with no rule',
     ({ reported, state }) => {
       const output = makePullRequestResponse({ state: reported, baseRef: null });
-      const facts = readWatchedPullRequest(30, () => output);
+      const facts = readWatchedPullRequest(repository, 30, () => output);
 
       expect(facts.state).toBe(state);
       expect(facts.baseHead).toBeUndefined();
@@ -635,15 +639,42 @@ describe('readPullRequest', () => {
   test('refuses for a watcher an open pull request whose base branch is gone', () => {
     const output = makePullRequestResponse({ baseRef: null });
 
-    expect(() => readWatchedPullRequest(30, () => output)).toThrow(
+    expect(() => readWatchedPullRequest(repository, 30, () => output)).toThrow(
       new Error('the base branch no longer exists, so its required checks are unknown'),
     );
+  });
+
+  test('asks gh for a watcher for the pull request of the repository that the watcher names', () => {
+    const calls: string[][] = [];
+
+    readWatchedPullRequest(repository, 30, (ghArguments) => {
+      calls.push(ghArguments);
+
+      return makePullRequestResponse();
+    });
+
+    expect(calls).toEqual([
+      [
+        'api',
+        'graphql',
+        '-f',
+        'owner=sQVe',
+        '-f',
+        'name=fyr',
+        '-F',
+        'number=30',
+        '-f',
+        expect.stringMatching(/^query=query\(\$owner: String!, \$name: String!, \$number: Int!\)/u),
+      ],
+    ]);
   });
 
   test('reads for a watcher what it reads otherwise', () => {
     const output = makePullRequestResponse({ mergeStateStatus: 'BEHIND' });
 
-    expect(readWatchedPullRequest(30, () => output)).toEqual(readPullRequest(30, () => output));
+    expect(readWatchedPullRequest(repository, 30, () => output)).toEqual(
+      readPullRequest(30, () => output),
+    );
   });
 
   test('reads the address of the pull request', () => {
@@ -1352,6 +1383,35 @@ describe('findBranchPullRequest', () => {
     ]);
   });
 
+  test('asks gh for the open pull requests of the current branch in the repository that it is given', () => {
+    const calls: string[][] = [];
+
+    const number = findBranchPullRequestOf(repository, (ghArguments) => {
+      calls.push(ghArguments);
+
+      return makeBranchResponse([31]);
+    });
+
+    expect(number).toBe(31);
+
+    expect(calls).toEqual([
+      [
+        'api',
+        'graphql',
+        '-f',
+        'owner=sQVe',
+        '-f',
+        'name=fyr',
+        '-F',
+        'branch={branch}',
+        '-f',
+        expect.stringMatching(
+          /^query=query\(\$owner: String!, \$name: String!, \$branch: String!\)/u,
+        ),
+      ],
+    ]);
+  });
+
   test('returns the number of the only open pull request of the branch', () => {
     expect(findBranchPullRequest(() => makeBranchResponse([31]))).toBe(31);
   });
@@ -1552,24 +1612,18 @@ describe('runGhProcess', () => {
 
 // What the base branch changed between two of its heads, when gh prints `comparison` for them.
 const compare = (comparison: unknown): BaseChanges =>
-  listBaseChanges(earlierHead, baseHead, () => JSON.stringify(comparison));
+  listBaseChanges(repository, earlierHead, baseHead, () => JSON.stringify(comparison));
 
-const forwardCompare = [
-  'api',
-  `repos/{owner}/{repo}/compare/${earlierHead}...${baseHead}?per_page=1`,
-];
+const forwardCompare = ['api', `repos/sQVe/fyr/compare/${earlierHead}...${baseHead}?per_page=1`];
 
-const backwardCompare = [
-  'api',
-  `repos/{owner}/{repo}/compare/${baseHead}...${earlierHead}?per_page=1`,
-];
+const backwardCompare = ['api', `repos/sQVe/fyr/compare/${baseHead}...${earlierHead}?per_page=1`];
 
 // Compares with a gh that prints each of `comparisons` in turn, and records what gh was asked.
 const compareInTurn = (comparisons: unknown[]): { changes: BaseChanges; calls: string[][] } => {
   const calls: string[][] = [];
   const remaining = [...comparisons];
 
-  const changes = listBaseChanges(earlierHead, baseHead, (ghArguments) => {
+  const changes = listBaseChanges(repository, earlierHead, baseHead, (ghArguments) => {
     calls.push(ghArguments);
 
     const comparison = remaining.shift();
@@ -1659,7 +1713,7 @@ describe('listBaseChanges', () => {
   });
 
   test('says that the files are unknown when gh prints output that is not JSON', () => {
-    const changes = listBaseChanges(earlierHead, baseHead, () => 'Not Found');
+    const changes = listBaseChanges(repository, earlierHead, baseHead, () => 'Not Found');
 
     expect(changes).toEqual({ outcome: 'unknown' });
   });
@@ -1677,5 +1731,70 @@ describe('listBaseChanges', () => {
     },
   ])('says that the files are unknown when gh prints $name', ({ comparison }) => {
     expect(compare(comparison)).toEqual({ outcome: 'unknown' });
+  });
+});
+
+describe('findRepository', () => {
+  test('asks gh once which repository it uses', () => {
+    const calls: string[][] = [];
+
+    findRepository((ghArguments) => {
+      calls.push(ghArguments);
+
+      return makeRepositoryResponse();
+    });
+
+    expect(calls).toEqual([
+      [
+        'api',
+        'graphql',
+        '-F',
+        'owner={owner}',
+        '-F',
+        'name={repo}',
+        '-f',
+        [
+          'query=query($owner: String!, $name: String!) {',
+          '  repository(owner: $owner, name: $name) {',
+          '    owner { login }',
+          '    name',
+          '  }',
+          '}',
+        ].join('\n'),
+      ],
+    ]);
+  });
+
+  test('returns the owner and the name as GitHub writes them', () => {
+    const output = JSON.stringify({
+      data: { repository: { owner: { login: 'sQVe' }, name: 'Fyr.next' } },
+    });
+
+    expect(findRepository(() => output)).toEqual({ owner: 'sQVe', name: 'Fyr.next' });
+  });
+
+  test.each([
+    {
+      name: 'no repository',
+      data: { repository: null },
+      message: "gh returned an unexpected response: 'repository' is not an object",
+    },
+    {
+      name: 'a repository without an owner',
+      data: { repository: { owner: null, name: 'fyr' } },
+      message: "gh returned an unexpected response: 'owner' is not an object",
+    },
+    {
+      name: 'an owner without a login',
+      data: { repository: { owner: {}, name: 'fyr' } },
+      message: "gh returned an unexpected response: 'login' is not a string",
+    },
+    {
+      name: 'a repository without a name',
+      data: { repository: { owner: { login: 'sQVe' } } },
+      message: "gh returned an unexpected response: 'name' is not a string",
+    },
+  ])('refuses $name', ({ data, message }) => {
+    expect(() => findRepository(() => JSON.stringify({ data }))).toThrow(new Error(message));
   });
 });

@@ -8,6 +8,9 @@ import {
   baseHead,
   baseTarget,
   checkRun,
+  isRepositoryLookup,
+  makeBranchResponse,
+  makeRepositoryResponse,
   comment,
   connection,
   earlierHead,
@@ -35,14 +38,19 @@ interface LateFailure {
 // for its whole timeout, or it fails, at once or late.
 type Listen = 'event' | 'timeout' | Error | number | LateFailure;
 
-type Wanted = Omit<WaitRequest, 'number'>;
+// What a test waits for. A test that leaves out the number waits for the one of the fixture.
+interface Wanted extends Omit<WaitRequest, 'number'> {
+  number?: number | undefined;
+}
 
 interface WaitRun {
   outcome: WaitOutcome;
   events: string[];
   notices: string[];
   sleeps: number[];
+  // Each call of gh but the ones that ask which repository gh uses, which `lookups` holds.
   ghCalls: string[][];
+  lookups: string[][];
   // The milliseconds that passed on the clock of the test, which moves only while gh listens and
   // while the watcher sleeps.
   elapsed: number;
@@ -64,7 +72,8 @@ const otherPullRequest = makePullRequestResponse({
 });
 
 const otherPullRequestProblem = new Error(
-  `gh now reads ${otherUrl} in place of ${pullRequestUrl}, so the repository that gh uses changed`,
+  `gh now reads ${otherUrl} in place of ${pullRequestUrl}, so the name of the repository ` +
+    'went to another one',
 );
 
 // A required check run in `state`, which is `pending` or a conclusion of GitHub.
@@ -143,6 +152,7 @@ const makeRecorder = (): Recorder => ({
   notices: [],
   sleeps: [],
   ghCalls: [],
+  lookups: [],
   elapsed: 0,
 });
 
@@ -178,6 +188,12 @@ const scriptGh = (
   };
 
   return (ghArguments) => {
+    if (isRepositoryLookup(ghArguments)) {
+      run.lookups.push(ghArguments);
+
+      return makeRepositoryResponse();
+    }
+
     run.ghCalls.push(ghArguments);
 
     const answer = takeAnswer(ghArguments);
@@ -306,6 +322,7 @@ describe('waitForPullRequest', () => {
       notices: [],
       sleeps: [],
       ghCalls: [expect.arrayContaining(['number=30']), expect.arrayContaining(['number=30'])],
+      lookups: [expect.arrayContaining(['owner={owner}', 'name={repo}'])],
       elapsed: 0,
     });
   });
@@ -585,7 +602,7 @@ describe('waitForPullRequest', () => {
     });
 
     expect(run.ghCalls.filter(isCompare)).toEqual([
-      ['api', `repos/{owner}/{repo}/compare/${baseHead}...${movedBaseHead}?per_page=1`],
+      ['api', `repos/sQVe/fyr/compare/${baseHead}...${movedBaseHead}?per_page=1`],
     ]);
   });
 
@@ -601,8 +618,8 @@ describe('waitForPullRequest', () => {
     });
 
     expect(run.ghCalls.filter(isCompare)).toEqual([
-      ['api', `repos/{owner}/{repo}/compare/${baseHead}...${movedBaseHead}?per_page=1`],
-      ['api', `repos/{owner}/{repo}/compare/${movedBaseHead}...${baseHead}?per_page=1`],
+      ['api', `repos/sQVe/fyr/compare/${baseHead}...${movedBaseHead}?per_page=1`],
+      ['api', `repos/sQVe/fyr/compare/${movedBaseHead}...${baseHead}?per_page=1`],
     ]);
   });
 
@@ -980,6 +997,42 @@ describe('waitForPullRequest', () => {
     expect(readdirSync(folder)).toEqual([]);
   });
 
+  test('asks gh once which repository it uses, before every other call, and names that one in each of them', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const run = makeRecorder();
+    const allCalls: string[][] = [];
+    const reads = [makeBranchResponse([30]), pending, pending, onMovedBase()];
+    const answer = scriptGh(run, reads, ['timeout'], [comparison('src/cli.ts')]);
+
+    const runGh: RunGh = (ghArguments) => {
+      allCalls.push(ghArguments);
+
+      return answer(ghArguments);
+    };
+
+    const wanted: Wanted = { number: undefined, condition: 'ready', timeoutMinutes: undefined };
+    const { outcome } = waitWith(folder, wanted, run, runGh);
+    const laterCalls = allCalls.slice(1);
+    const queries = laterCalls.filter((ghArguments) => ghArguments[1] === 'graphql');
+    const namedRepositories = queries.map((ghArguments) => ghArguments.slice(2, 6));
+    const leftToGh = laterCalls.flat().filter((argument) => /\{(?:owner|repo)\}/u.test(argument));
+
+    expect(outcome).toBe('met');
+    expect(run.lookups).toEqual([allCalls[0]]);
+    expect(leftToGh).toEqual([]);
+
+    expect(namedRepositories).toEqual([
+      ['-f', 'owner=sQVe', '-f', 'name=fyr'],
+      ['-f', 'owner=sQVe', '-f', 'name=fyr'],
+      ['-f', 'owner=sQVe', '-f', 'name=fyr'],
+      ['-f', 'owner=sQVe', '-f', 'name=fyr'],
+    ]);
+
+    expect(laterCalls.filter(isCompare)).toEqual([
+      ['api', `repos/sQVe/fyr/compare/${baseHead}...${movedBaseHead}?per_page=1`],
+    ]);
+  });
+
   test('refuses after a rename of the repository while a watcher from before it holds the lock', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     const renamed = makePullRequestResponse({ url: renamedUrl });
@@ -1002,6 +1055,10 @@ describe('waitForPullRequest', () => {
         { number: 30, condition: 'ready', timeoutMinutes: undefined },
         {
           runGh: (ghArguments) => {
+            if (isRepositoryLookup(ghArguments)) {
+              return makeRepositoryResponse();
+            }
+
             calls.push(ghArguments);
 
             return makePullRequestResponse({ state: 'MERGED' });

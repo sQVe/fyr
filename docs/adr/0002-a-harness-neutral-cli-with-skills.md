@@ -199,10 +199,15 @@ Ready: ready | Ready: not ready: <reason>; <reason>
 `fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]` waits for one pull
 request to change. It prints one line per event, and it exits when its condition holds, when the
 pull request ends, when the pull request needs action, or when its timeout passes. A skill uses it
-to wait in any harness, because a harness may offer no way to watch a pull request. It finds the
-pull request as `fyr pr status` does and reads it with the same query, so both commands count checks
-and bot reviews by the same rules.
+to wait in any harness, because a harness may offer no way to watch a pull request. It reads the
+pull request with the query of `fyr pr status`, so both commands count checks and bot reviews by the
+same rules.
 
+- **Repository:** the command asks `gh` once, when it starts, which repository it uses. Every later
+  call of the run names that owner and that name: the search for the pull request of the branch,
+  each read, and each compare. The listener gets the address that a read returned. So a run keeps
+  its repository when the one that `gh` uses changes, as after `gh repo set-default`. The question
+  costs 1 GraphQL point per run.
 - **Events:** an event is a difference between two reads of the pull request. The events are: the
   head moved, a counted check finished, all counted checks finished, a bot finished its review of
   the head, someone else wrote a comment, a review or a reply in a thread, the merge state became
@@ -262,13 +267,13 @@ and bot reviews by the same rules.
 - **Saved state:** the command keeps what each read found in `fyr/pr-wait/`, inside the folder that
   `git rev-parse --git-common-dir` prints, which all worktrees of a repository share. A file is
   named after the node ID of its pull request, which stays when the repository is renamed or moved.
-  `gh` finds the repository again for every read, so a read can return the pull request of the same
-  number in another repository, for example after `gh repo set-default`. The command tells that by
-  the node ID. It then saves nothing, names both addresses and exits 2. A watcher that starts
-  compares the saved state with the pull request, so it reports what arrived while no watcher ran.
-  The state holds the head of the base branch, so this includes a move of the base branch. A first
-  watcher has no saved state. It starts from what it reads, so it reports problems, later changes
-  and a pull request that is no longer open.
+  A name can go to another repository during a run, as when the watched repository is renamed and a
+  new one takes its name. A read then returns the pull request of the same number there. The command
+  tells that by the node ID. It then saves nothing, names both addresses and exits 2. A watcher that
+  starts compares the saved state with the pull request, so it reports what arrived while no watcher
+  ran. The state holds the head of the base branch, so this includes a move of the base branch. A
+  first watcher has no saved state. It starts from what it reads, so it reports problems, later
+  changes and a pull request that is no longer open.
 - **Lock:** one watcher at a time may wait for a pull request, because two would both report each
   event, and two agents would act on it. The lock is a file beside the saved state that holds the
   process ID of its watcher. A lock whose process has ended, or that names no process, is free. The

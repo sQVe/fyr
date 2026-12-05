@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 
-import { makeGhExecutable } from './ghExecutable.ts';
+import { answerRepositoryLookup, makeGhExecutable } from './ghExecutable.ts';
 import {
   baseTarget,
   checkRun,
@@ -199,6 +199,7 @@ describe('the fyr command', () => {
     // second read finds the pull request merged.
     const ghFolder = makeGhExecutable(
       [
+        answerRepositoryLookup,
         `cd '${responses}'`,
         'if [ "$1" = event ]; then echo "$*" > listened; exit 8; fi',
         'if [ -e listened ]; then cat merged.json; else cat pending.json; fi',
@@ -249,6 +250,7 @@ describe('the fyr command', () => {
     // go, or until the folder of the test is gone.
     const ghFolder = makeGhExecutable(
       [
+        answerRepositoryLookup,
         `cd '${responses}'`,
         'if [ "$1" = event ]; then',
         '  if [ -e listened ]; then while [ -e listened ] && [ ! -e go ]; do sleep 0.05; done; fi',
@@ -297,7 +299,8 @@ describe('the fyr command', () => {
 
   test('exits 2 with the message of git when pr wait runs outside a repository', () => {
     const folder = makeTemporaryFolder('fyr-cli-no-repository-');
-    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`);
+    const readPullRequest = `/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`;
+    const ghFolder = makeGhExecutable(`${answerRepositoryLookup}\n${readPullRequest}`);
 
     const result = spawnSync(process.execPath, [entryPoint, 'pr', 'wait', '30'], {
       cwd: folder,

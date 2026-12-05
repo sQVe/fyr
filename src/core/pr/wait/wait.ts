@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { listEvents, listProblems, takeSnapshot } from '../events.ts';
 import type { PullRequestEvent, Snapshot } from '../events.ts';
 import {
-  findBranchPullRequest,
+  findBranchPullRequestOf,
+  findRepository,
   listBaseChanges,
   listenForEvents,
   readWatchedPullRequest,
 } from '../gh.ts';
-import type { BaseChanges, PullRequestFacts, RunGh } from '../gh.ts';
+import type { BaseChanges, PullRequestFacts, Repository, RunGh } from '../gh.ts';
 import { describeStatus, isGreen } from '../status.ts';
 import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
 
@@ -39,6 +40,8 @@ export interface WaitOutput {
 }
 
 interface Watch {
+  // The repository that gh used when the watcher started. Every call of the run names it.
+  repository: Repository;
   number: number;
   condition: WaitCondition;
   folder: string;
@@ -198,14 +201,16 @@ const findStartSnapshot = (watch: Watch, facts: PullRequestFacts): Snapshot => {
   return saved ?? { ...takeSnapshot(facts), state: 'open' };
 };
 
-// gh finds the repository again for every read, so a read can return the pull request that has
-// the same number in another repository. The node ID tells the two apart.
+// A name can go to another repository during a run, as when the watched one is renamed and a new
+// one takes its name. A read then returns the pull request that has the same number there. The
+// node ID tells the two apart.
 const readWatched = (watch: Watch, effects: WaitEffects): PullRequestFacts => {
-  const facts = readWatchedPullRequest(watch.number, effects.runGh);
+  const facts = readWatchedPullRequest(watch.repository, watch.number, effects.runGh);
 
   if (facts.id !== watch.id) {
     throw new Error(
-      `gh now reads ${facts.url} in place of ${watch.url}, so the repository that gh uses changed`,
+      `gh now reads ${facts.url} in place of ${watch.url}, so the name of the repository ` +
+        'went to another one',
     );
   }
 
@@ -218,7 +223,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
   let canListen = true;
 
   const compareBaseHeads = (earlierHead: string, head: string): BaseChanges =>
-    listBaseChanges(earlierHead, head, effects.runGh);
+    listBaseChanges(watch.repository, earlierHead, head, effects.runGh);
 
   for (;;) {
     const events = listEvents(snapshot, facts, compareBaseHeads);
@@ -265,11 +270,12 @@ export const waitForPullRequest = (
 ): WaitOutcome => {
   const { condition, timeoutMinutes } = request;
   const deadline = findDeadline(timeoutMinutes, effects);
-  const number = request.number ?? findBranchPullRequest(effects.runGh);
+  const repository = findRepository(effects.runGh);
+  const number = request.number ?? findBranchPullRequestOf(repository, effects.runGh);
 
   // The ID names the lock, so this read comes before the lock. Another watcher may report and save
   // until the lock is taken, so the watcher compares and saves only reads from after it.
-  const { id, url } = readWatchedPullRequest(number, effects.runGh);
+  const { id, url } = readWatchedPullRequest(repository, number, effects.runGh);
   const folder = effects.findStateFolder();
   const lock = takeLock(folder, id);
 
@@ -278,7 +284,9 @@ export const waitForPullRequest = (
   }
 
   try {
-    return watchPullRequest({ number, condition, folder, id, url, deadline }, effects, output);
+    const watch = { repository, number, condition, folder, id, url, deadline };
+
+    return watchPullRequest(watch, effects, output);
   } finally {
     lock.release();
   }

@@ -6,8 +6,10 @@ import { describe, expect, test } from 'vitest';
 import {
   comment,
   head,
+  isRepositoryLookup,
   makeBranchResponse,
   makePullRequestResponse,
+  makeRepositoryResponse,
   pullRequestId,
   pullRequestUrl,
 } from '../../tests/pullRequestResponse.ts';
@@ -442,10 +444,10 @@ describe('fyr pr status', () => {
   });
 });
 
-// Runs `fyr pr wait` with a gh that listens for the whole timeout each time. The watcher reads once
-// for the address of the pull request before it takes the lock. That read gets the first of
-// `reads`, and the reads after it get all of `reads`. The clock moves one minute each time gh
-// listens.
+// Runs `fyr pr wait` with a gh that names the repository and listens for the whole timeout each
+// time. The watcher reads once for the address of the pull request before it takes the lock. That
+// read gets the first of `reads`, and the reads after it get all of `reads`. The clock moves one
+// minute each time gh listens.
 const runWait = (waitArguments: string[], reads: string[], folder: string): CliResult => {
   const remainingReads = [...reads.slice(0, 1), ...reads];
   let elapsed = 0;
@@ -455,6 +457,10 @@ const runWait = (waitArguments: string[], reads: string[], folder: string): CliR
       elapsed += 60_000;
 
       throw new GhExitError('Timed out waiting for events.', 8);
+    }
+
+    if (isRepositoryLookup(ghArguments)) {
+      return makeRepositoryResponse();
     }
 
     const answer = remainingReads.shift();
@@ -583,6 +589,10 @@ describe('fyr pr wait', () => {
     const result = runWith(['pr', 'wait'], unusedPaths, {
       ...refuseWait,
       runGh: (ghArguments) => {
+        if (isRepositoryLookup(ghArguments)) {
+          return makeRepositoryResponse();
+        }
+
         ghCalls.push(ghArguments);
 
         return ghCalls.length === 1 ? makeBranchResponse([31]) : makePullRequestResponse();
@@ -607,6 +617,10 @@ describe('fyr pr wait', () => {
     const result = runWith(['pr', 'wait', '--timeout', '1'], unusedPaths, {
       ...refuseWait,
       runGh: (ghArguments) => {
+        if (isRepositoryLookup(ghArguments)) {
+          return makeRepositoryResponse();
+        }
+
         ghCalls.push(ghArguments);
 
         if (ghArguments[0] === 'event') {
@@ -643,6 +657,10 @@ describe('fyr pr wait', () => {
       runGh: (ghArguments) => {
         if (ghArguments[0] === 'event') {
           throw new GhExitError('unknown command "event" for "gh"', 1);
+        }
+
+        if (isRepositoryLookup(ghArguments)) {
+          return makeRepositoryResponse();
         }
 
         return reads.shift() ?? '';

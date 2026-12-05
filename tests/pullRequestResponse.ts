@@ -110,6 +110,24 @@ export const appChecksRule = (integrationId: number, ...contexts: string[]): Jso
 
 export const pullRequestUrl = 'https://github.com/sQVe/fyr/pull/30';
 
+// The repository of the pull request, as gh finds it once for a watcher.
+export const repository = { owner: 'sQVe', name: 'fyr' };
+
+// What `gh api graphql` prints when it is asked which repository gh uses.
+export const makeRepositoryResponse = (): string =>
+  JSON.stringify({
+    data: { repository: { owner: { login: repository.owner }, name: repository.name } },
+  });
+
+// Says whether gh is asked which repository it uses: the one call that names neither a pull
+// request nor a branch and leaves the repository to gh.
+export const isRepositoryLookup = (ghArguments: string[]): boolean => {
+  const leavesRepositoryToGh = ghArguments.includes('owner={owner}');
+  const namesTarget = ghArguments.some((argument) => /^(?:number|branch)=/u.test(argument));
+
+  return leavesRepositoryToGh && !namesTarget;
+};
+
 // The node ID of the pull request, which a rename of its repository does not change.
 export const pullRequestId = 'PR_kwDOWDyK-M6exAmple';
 
