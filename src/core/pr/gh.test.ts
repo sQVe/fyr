@@ -167,7 +167,13 @@ describe('readPullRequest', () => {
         { name: 'Dependency review', state: 'failed', isRequired: false },
       ],
       missingCheckNames: [],
-      botReviews: [{ login: 'copilot-pull-request-reviewer', state: 'this-head' }],
+      botReviews: [
+        {
+          login: 'copilot-pull-request-reviewer',
+          state: 'this-head',
+          reviewIdsOnHead: [`review-copilot-pull-request-reviewer-COMMENTED-${head}`],
+        },
+      ],
       unresolvedThreads: 2,
       changesRequestedBy: [],
       mergeState: 'CLEAN',
@@ -447,9 +453,13 @@ describe('readPullRequest', () => {
     });
 
     expect(facts.botReviews).toEqual([
-      { login: 'copilot-pull-request-reviewer', state: 'earlier-head' },
-      { login: 'github-actions', state: 'this-head' },
-      { login: 'coderabbitai', state: 'earlier-head' },
+      { login: 'copilot-pull-request-reviewer', state: 'earlier-head', reviewIdsOnHead: [] },
+      {
+        login: 'github-actions',
+        state: 'this-head',
+        reviewIdsOnHead: [`review-github-actions-CHANGES_REQUESTED-${head}`],
+      },
+      { login: 'coderabbitai', state: 'earlier-head', reviewIdsOnHead: [] },
     ]);
   });
 
@@ -468,10 +478,40 @@ describe('readPullRequest', () => {
     });
 
     expect(facts.botReviews).toEqual([
-      { login: 'copilot-pull-request-reviewer', state: 'pending' },
-      { login: 'github-actions', state: 'pending' },
-      { login: 'coderabbitai', state: 'this-head' },
-      { login: 'new-bot', state: 'pending' },
+      { login: 'copilot-pull-request-reviewer', state: 'pending', reviewIdsOnHead: [] },
+      {
+        login: 'github-actions',
+        state: 'pending',
+        reviewIdsOnHead: [`review-github-actions-COMMENTED-${head}`],
+      },
+      {
+        login: 'coderabbitai',
+        state: 'this-head',
+        reviewIdsOnHead: [`review-coderabbitai-COMMENTED-${head}`],
+      },
+      { login: 'new-bot', state: 'pending', reviewIdsOnHead: [] },
+    ]);
+  });
+
+  test('names each review of the head that a bot submitted, in the order of GitHub', () => {
+    const facts = read({
+      reviews: connection([
+        review('Bot', 'github-actions', 'COMMENTED', head),
+        review('Bot', 'github-actions', 'COMMENTED', earlierHead),
+        review('Bot', 'github-actions', 'PENDING', head),
+        review('Bot', 'github-actions', 'APPROVED', head),
+      ]),
+    });
+
+    expect(facts.botReviews).toEqual([
+      {
+        login: 'github-actions',
+        state: 'this-head',
+        reviewIdsOnHead: [
+          `review-github-actions-COMMENTED-${head}`,
+          `review-github-actions-APPROVED-${head}`,
+        ],
+      },
     ]);
   });
 

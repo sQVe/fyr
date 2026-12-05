@@ -1,4 +1,4 @@
-import type { Activity, PullRequestFacts, PullRequestState } from './gh.ts';
+import type { Activity, BotReview, PullRequestFacts, PullRequestState } from './gh.ts';
 import { listCountedChecks, onOneLine } from './status.ts';
 import type { CheckRow } from './status.ts';
 
@@ -8,7 +8,7 @@ export interface Snapshot {
   state: PullRequestState;
   mergeState: string;
   checks: CheckRow[];
-  botsOnHead: string[];
+  botReviewIds: string[];
   activityIds: string[];
 }
 
@@ -21,15 +21,12 @@ const unfinishedStates: ReadonlySet<string> = new Set(['pending', 'missing']);
 
 const reportedMergeStates: ReadonlySet<string> = new Set(['BEHIND', 'DIRTY']);
 
-const listBotsOnHead = (facts: PullRequestFacts): string[] =>
-  facts.botReviews.filter((review) => review.state === 'this-head').map((review) => review.login);
-
 export const takeSnapshot = (facts: PullRequestFacts): Snapshot => ({
   head: facts.head,
   state: facts.state,
   mergeState: facts.mergeState,
   checks: listCountedChecks(facts),
-  botsOnHead: listBotsOnHead(facts),
+  botReviewIds: facts.botReviews.flatMap((review) => review.reviewIdsOnHead),
   activityIds: facts.activityByOthers.map((entry) => entry.id),
 });
 
@@ -58,9 +55,13 @@ const listFinishedEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequ
   return finishedNow ? [{ line: 'Checks: finished', needsAction: false }] : [];
 };
 
-const listBotEvents = (earlierBots: string[], bots: string[]): PullRequestEvent[] =>
-  bots
-    .filter((login) => !earlierBots.includes(login))
+// A bot that is asked again keeps its earlier review of the head, and only a review that the read
+// before did not show says that it finished again.
+const listBotEvents = (earlierReviewIds: string[], botReviews: BotReview[]): PullRequestEvent[] =>
+  botReviews
+    .filter((review) => review.state === 'this-head')
+    .filter((review) => review.reviewIdsOnHead.some((id) => !earlierReviewIds.includes(id)))
+    .map((review) => review.login)
     .toSorted()
     .map((login) => ({ line: `Bot review: this-head ${login}`, needsAction: false }));
 
@@ -107,14 +108,14 @@ const listStateEvents = (previous: Snapshot, facts: PullRequestFacts): PullReque
 export const listEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] => {
   const isSameHead = previous.head === facts.head;
   const earlierRows = isSameHead ? previous.checks : [];
-  const earlierBots = isSameHead ? previous.botsOnHead : [];
+  const earlierReviewIds = isSameHead ? previous.botReviewIds : [];
   const rows = listCountedChecks(facts);
 
   return [
     ...listHeadEvents(previous, facts),
     ...listCheckEvents(earlierRows, rows),
     ...listFinishedEvents(earlierRows, rows),
-    ...listBotEvents(earlierBots, listBotsOnHead(facts)),
+    ...listBotEvents(earlierReviewIds, facts.botReviews),
     ...listActivityEvents(previous, facts),
     ...listMergeEvents(previous, facts),
     ...listStateEvents(previous, facts),

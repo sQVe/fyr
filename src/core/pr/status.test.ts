@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { readyFacts } from '../../../tests/pullRequestFacts.ts';
+import { botReview, readyFacts } from '../../../tests/pullRequestFacts.ts';
 import { head } from '../../../tests/pullRequestResponse.ts';
 import type { PullRequestFacts } from './gh.ts';
 import { describeStatus, isGreen, listCountedChecks } from './status.ts';
@@ -56,7 +56,7 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
   },
   {
     name: 'a requested bot has not reviewed this head yet',
-    changes: { botReviews: [{ login: 'copilot-pull-request-reviewer', state: 'pending' }] },
+    changes: { botReviews: [botReview('copilot-pull-request-reviewer', 'pending')] },
     verdict: 'Ready: not ready: bot review pending: copilot-pull-request-reviewer',
   },
   {
@@ -106,9 +106,9 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
       missingCheckNames: ['Changeset required'],
       isDraft: true,
       botReviews: [
-        { login: 'github-actions', state: 'pending' },
-        { login: 'copilot-pull-request-reviewer', state: 'pending' },
-        { login: 'coderabbitai', state: 'earlier-head' },
+        botReview('github-actions', 'pending'),
+        botReview('copilot-pull-request-reviewer', 'pending'),
+        botReview('coderabbitai', 'earlier-head'),
       ],
       unresolvedThreads: 2,
       changesRequestedBy: ['bob', 'alice'],
@@ -254,10 +254,10 @@ describe('describeStatus', () => {
     const botLines = linesWithPrefix(
       {
         botReviews: [
-          { login: 'github-actions', state: 'this-head' },
-          { login: 'copilot-pull-request-reviewer', state: 'earlier-head' },
-          { login: 'coderabbitai', state: 'this-head' },
-          { login: 'another-bot', state: 'pending' },
+          botReview('github-actions', 'this-head'),
+          botReview('copilot-pull-request-reviewer', 'earlier-head'),
+          botReview('coderabbitai', 'this-head'),
+          botReview('another-bot', 'pending'),
         ],
       },
       'Bot review',
@@ -322,7 +322,7 @@ describe('describeStatus', () => {
   test('stays ready when a bot reviewed an earlier head only, and prints that state', () => {
     const report = describeStatus({
       ...readyFacts,
-      botReviews: [{ login: 'copilot-pull-request-reviewer', state: 'earlier-head' }],
+      botReviews: [botReview('copilot-pull-request-reviewer', 'earlier-head')],
     });
 
     const lines = report.text.split('\n');

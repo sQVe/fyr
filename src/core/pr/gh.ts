@@ -15,6 +15,8 @@ type BotReviewState = 'this-head' | 'earlier-head' | 'pending';
 export interface BotReview {
   login: string;
   state: BotReviewState;
+  // The reviews of the head that the bot submitted, which stay while the bot is asked again.
+  reviewIdsOnHead: string[];
 }
 
 export type PullRequestState = 'open' | 'merged' | 'closed';
@@ -532,7 +534,8 @@ const readRequestedBots = (pullRequest: JsonRecord): string[] => {
 
 // A bot that is a requested reviewer has not reviewed the head yet, whatever it reviewed before.
 const readBotReviews = (pullRequest: JsonRecord, head: string): BotReview[] => {
-  const stateByLogin = new Map<string, BotReviewState>();
+  const reviewIdsByLogin = new Map<string, string[]>();
+  const requestedBots = readRequestedBots(pullRequest);
 
   for (const review of readNodes(pullRequest, 'reviews')) {
     const author = readAuthor(review);
@@ -541,18 +544,23 @@ const readBotReviews = (pullRequest: JsonRecord, head: string): BotReview[] => {
     const isOnHead = commit !== undefined && readString(commit, 'oid') === head;
 
     if (author?.isBot === true && isSubmitted) {
-      const reviewedHead = stateByLogin.get(author.login) === 'this-head' || isOnHead;
-      const state = reviewedHead ? 'this-head' : 'earlier-head';
+      const earlierIds = reviewIdsByLogin.get(author.login) ?? [];
+      const newIds = isOnHead ? [readString(review, 'id')] : [];
 
-      stateByLogin.set(author.login, state);
+      reviewIdsByLogin.set(author.login, [...earlierIds, ...newIds]);
     }
   }
 
-  for (const login of readRequestedBots(pullRequest)) {
-    stateByLogin.set(login, 'pending');
+  for (const login of requestedBots) {
+    reviewIdsByLogin.set(login, reviewIdsByLogin.get(login) ?? []);
   }
 
-  return [...stateByLogin].map(([login, state]) => ({ login, state }));
+  return [...reviewIdsByLogin].map(([login, reviewIdsOnHead]) => {
+    const reviewedState = reviewIdsOnHead.length > 0 ? 'this-head' : 'earlier-head';
+    const state = requestedBots.includes(login) ? 'pending' : reviewedState;
+
+    return { login, state, reviewIdsOnHead };
+  });
 };
 
 const readChangeRequesters = (pullRequest: JsonRecord): string[] => {

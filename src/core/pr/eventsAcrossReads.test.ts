@@ -8,6 +8,12 @@ import { listCountedChecks } from './status.ts';
 
 type Random = () => number;
 
+interface SubmittedBotReview {
+  id: string;
+  login: string;
+  head: string;
+}
+
 // Each seed makes one run of reads, so a failure names the seed that repeats it.
 const seeds = Array.from({ length: 300 }, (_, index) => index + 1);
 
@@ -15,7 +21,6 @@ const heads = ['head-a', 'head-b', 'head-c'];
 const checkNames = ['Build', 'Lint', 'Docs'];
 const checkStates: CheckState[] = ['passed', 'failed', 'pending', 'skipped', 'neutral'];
 const botLogins = ['copilot-pull-request-reviewer', 'github-actions'];
-const botStates: BotReview['state'][] = ['this-head', 'earlier-head', 'pending'];
 const mergeStates = ['CLEAN', 'BEHIND', 'DIRTY', 'BLOCKED', 'UNKNOWN'];
 const states: PullRequestFacts['state'][] = ['open', 'open', 'open', 'merged', 'closed'];
 const activityKinds: Activity['kind'][] = ['comment', 'review', 'reply'];
@@ -53,19 +58,55 @@ const makeActivity = (random: Random, id: string): Activity => {
   return kind === 'review' ? { kind, id, login, state: 'COMMENTED' } : { kind, id, login };
 };
 
+// What a read finds of one bot: nothing before its first review, `pending` while it is asked, and
+// otherwise whether one of its reviews is of the head.
+const describeBot = (
+  random: Random,
+  login: string,
+  head: string,
+  submitted: SubmittedBotReview[],
+): BotReview[] => {
+  const ownReviews = submitted.filter((review) => review.login === login);
+  const reviewsOfHead = ownReviews.filter((review) => review.head === head);
+  const reviewIdsOnHead = reviewsOfHead.map((review) => review.id);
+
+  if (random() < 0.3) {
+    return [{ login, state: 'pending', reviewIdsOnHead }];
+  }
+
+  if (ownReviews.length === 0) {
+    return [];
+  }
+
+  return [
+    { login, state: reviewsOfHead.length > 0 ? 'this-head' : 'earlier-head', reviewIdsOnHead },
+  ];
+};
+
 // Makes the facts of the next read. Everything may change at once, but a comment, review or reply
-// stays once it exists, as on GitHub.
-const makeNextFacts = (random: Random, earlier: PullRequestFacts): PullRequestFacts => {
+// stays once it exists, as on GitHub. So does a bot review, which `submitted` collects.
+const makeNextFacts = (
+  random: Random,
+  earlier: PullRequestFacts,
+  submitted: SubmittedBotReview[],
+): PullRequestFacts => {
   const newCount = Math.floor(random() * 3);
   const firstNewIndex = earlier.activityByOthers.length;
+  const head = random() < 0.6 ? earlier.head : pick(random, heads);
 
   const newActivity = Array.from({ length: newCount }, (_, index) =>
     makeActivity(random, `entry-${firstNewIndex + index}`),
   );
 
+  for (const login of botLogins) {
+    if (random() < 0.3) {
+      submitted.push({ id: `bot-review-${submitted.length}`, login, head });
+    }
+  }
+
   return {
     ...readyFacts,
-    head: random() < 0.6 ? earlier.head : pick(random, heads),
+    head,
     state: pick(random, states),
     mergeState: pick(random, mergeStates),
     requiresUpToDateBranch: random() < 0.5,
@@ -73,20 +114,19 @@ const makeNextFacts = (random: Random, earlier: PullRequestFacts): PullRequestFa
       .filter(() => random() < 0.8)
       .map((name) => ({ name, state: pick(random, checkStates), isRequired: random() < 0.5 })),
     missingCheckNames: random() < 0.2 ? ['Audit'] : [],
-    botReviews: botLogins
-      .filter(() => random() < 0.7)
-      .map((login) => ({ login, state: pick(random, botStates) })),
+    botReviews: botLogins.flatMap((login) => describeBot(random, login, head, submitted)),
     activityByOthers: [...earlier.activityByOthers, ...newActivity],
   };
 };
 
 const makeReads = (seed: number): PullRequestFacts[] => {
   const random = makeRandom(seed);
-  const reads = [makeNextFacts(random, { ...readyFacts, head: pick(random, heads) })];
+  const submitted: SubmittedBotReview[] = [];
+  const reads = [makeNextFacts(random, { ...readyFacts, head: pick(random, heads) }, submitted)];
   const count = 2 + Math.floor(random() * 6);
 
   while (reads.length < count) {
-    reads.push(makeNextFacts(random, reads.at(-1) ?? readyFacts));
+    reads.push(makeNextFacts(random, reads.at(-1) ?? readyFacts, submitted));
   }
 
   return reads;
@@ -181,6 +221,31 @@ describe('listEvents across reads', () => {
 
       expect(stepLines, `seed ${seed}`).toHaveLength(newCount);
       expect(restartLines, `seed ${seed}`).toEqual(stepLines);
+    }
+  });
+
+  test('reports a bot exactly when it is asked no longer and shows a review of the head that the read before did not show', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+
+      for (const [index, events] of watch(reads).entries()) {
+        const earlier = reads[index] ?? readyFacts;
+        const facts = reads[index + 1] ?? readyFacts;
+        const shownBefore = earlier.botReviews.flatMap((review) => review.reviewIdsOnHead);
+        const knownIds = earlier.head === facts.head ? shownBefore : [];
+
+        const expected = facts.botReviews
+          .filter((review) => review.state === 'this-head')
+          .filter((review) => review.reviewIdsOnHead.some((id) => !knownIds.includes(id)))
+          .map((review) => `Bot review: this-head ${review.login}`)
+          .toSorted();
+
+        const botLines = events
+          .map((event) => event.line)
+          .filter((line) => line.startsWith('Bot review: '));
+
+        expect(botLines, `seed ${seed}, read ${index + 1}`).toEqual(expected);
+      }
     }
   });
 

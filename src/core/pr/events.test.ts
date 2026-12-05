@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { readyFacts } from '../../../tests/pullRequestFacts.ts';
+import { botReview, readyFacts } from '../../../tests/pullRequestFacts.ts';
 import { earlierHead, head } from '../../../tests/pullRequestResponse.ts';
 import { listEvents, listProblems, takeSnapshot } from './events.ts';
 import type { PullRequestEvent } from './events.ts';
@@ -35,9 +35,9 @@ describe('takeSnapshot', () => {
       ],
       missingCheckNames: ['Changeset required'],
       botReviews: [
-        { login: 'copilot-pull-request-reviewer', state: 'this-head' },
-        { login: 'github-actions', state: 'pending' },
-        { login: 'coderabbitai', state: 'earlier-head' },
+        botReview('copilot-pull-request-reviewer', 'this-head', ['review-2', 'review-3']),
+        botReview('github-actions', 'pending', ['review-1']),
+        botReview('coderabbitai', 'earlier-head'),
       ],
       activityByOthers: [
         { kind: 'comment', id: 'comment-1', login: 'alice' },
@@ -53,7 +53,7 @@ describe('takeSnapshot', () => {
         { name: 'Check', state: 'failed' },
         { name: 'Changeset required', state: 'missing' },
       ],
-      botsOnHead: ['copilot-pull-request-reviewer'],
+      botReviewIds: ['review-2', 'review-3', 'review-1'],
       activityIds: ['comment-1', 'review-1'],
     });
   });
@@ -213,16 +213,16 @@ describe('listEvents', () => {
     const events = eventsBetween(
       {
         botReviews: [
-          { login: 'copilot-pull-request-reviewer', state: 'pending' },
-          { login: 'github-actions', state: 'earlier-head' },
-          { login: 'coderabbitai', state: 'this-head' },
+          botReview('copilot-pull-request-reviewer', 'pending'),
+          botReview('github-actions', 'earlier-head'),
+          botReview('coderabbitai', 'this-head'),
         ],
       },
       {
         botReviews: [
-          { login: 'github-actions', state: 'this-head' },
-          { login: 'copilot-pull-request-reviewer', state: 'this-head' },
-          { login: 'coderabbitai', state: 'this-head' },
+          botReview('github-actions', 'this-head'),
+          botReview('copilot-pull-request-reviewer', 'this-head'),
+          botReview('coderabbitai', 'this-head'),
         ],
       },
     );
@@ -233,12 +233,43 @@ describe('listEvents', () => {
     ]);
   });
 
+  test('reports a bot that reviewed the head again since the read before', () => {
+    const events = eventsBetween(
+      { botReviews: [botReview('github-actions', 'this-head', ['review-1'])] },
+      { botReviews: [botReview('github-actions', 'this-head', ['review-1', 'review-2'])] },
+    );
+
+    expect(events).toEqual([{ line: 'Bot review: this-head github-actions', needsAction: false }]);
+  });
+
+  test('reports nothing when a bot that was asked again is asked no longer', () => {
+    const reviewed: Changes = {
+      botReviews: [botReview('github-actions', 'this-head', ['review-1'])],
+    };
+
+    const askedAgain: Changes = {
+      botReviews: [botReview('github-actions', 'pending', ['review-1'])],
+    };
+
+    expect(eventsBetween(reviewed, askedAgain)).toEqual([]);
+    expect(eventsBetween(askedAgain, reviewed)).toEqual([]);
+  });
+
+  test('reports a bot review of the head once, also when the bot has two new reviews of it', () => {
+    const events = eventsBetween(
+      { botReviews: [botReview('github-actions', 'pending')] },
+      { botReviews: [botReview('github-actions', 'this-head', ['review-1', 'review-2'])] },
+    );
+
+    expect(events).toEqual([{ line: 'Bot review: this-head github-actions', needsAction: false }]);
+  });
+
   test.each(['pending', 'earlier-head'] as const)(
     'reports nothing for a bot whose review is %s',
     (state) => {
       const events = eventsBetween(
         { botReviews: [] },
-        { botReviews: [{ login: 'github-actions', state }] },
+        { botReviews: [botReview('github-actions', state)] },
       );
 
       expect(events).toEqual([]);

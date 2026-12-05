@@ -153,7 +153,7 @@ const isSnapshot = (value: unknown): value is Snapshot => {
 
   const hasHead = typeof value.head === 'string' && typeof value.mergeState === 'string';
   const hasChecks = Array.isArray(value.checks) && value.checks.every(isCheckRow);
-  const hasLists = isStringList(value.botsOnHead) && isStringList(value.activityIds);
+  const hasLists = isStringList(value.botReviewIds) && isStringList(value.activityIds);
 
   return [hasKnownState, hasHead, hasChecks, hasLists].every(Boolean);
 };

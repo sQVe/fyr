@@ -61,7 +61,7 @@ const snapshot: Snapshot = {
     { name: 'Check', state: 'passed' },
     { name: 'Changeset required', state: 'missing' },
   ],
-  botsOnHead: ['copilot-pull-request-reviewer'],
+  botReviewIds: ['review-2', 'review-1'],
   activityIds: ['comment-1', 'review-1'],
 };
 
@@ -281,8 +281,12 @@ describe('saveSnapshot and loadSnapshot', () => {
       saved: { ...snapshot, checks: [{ name: 'Check', state: ['passed'] }] },
     },
     { name: 'a state that is a list that names a state', saved: { ...snapshot, state: ['open'] } },
-    { name: 'bots that are not a list', saved: { ...snapshot, botsOnHead: 'copilot' } },
-    { name: 'a bot that is not a string', saved: { ...snapshot, botsOnHead: [7] } },
+    { name: 'bot reviews that are not a list', saved: { ...snapshot, botReviewIds: 'review-1' } },
+    { name: 'a bot review that is not a string', saved: { ...snapshot, botReviewIds: [7] } },
+    {
+      name: 'the bots of an earlier format in place of their reviews',
+      saved: { ...snapshot, botReviewIds: undefined, botsOnHead: ['github-actions'] },
+    },
     { name: 'activity that is not a list', saved: { ...snapshot, activityIds: null } },
     { name: 'activity that is not a string', saved: { ...snapshot, activityIds: [{}] } },
   ])('refuses a file that holds $name', ({ saved }) => {
