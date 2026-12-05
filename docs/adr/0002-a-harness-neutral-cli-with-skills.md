@@ -267,9 +267,9 @@ user's Codex instances differ only in usage, not in which projects they serve.
 ### Prefer a harness's tools when it has them
 
 Use T3's pull request, CI and issue tools whenever they exist. Rejected because they make in one
-call what fyr previews as a command: T3's pull request create pushes the branch, its rerun reruns
-every failing check, its review always submits, and its issue tools write to Linear outside the
-previewed `linear` command.
+call what fyr previews as a command: T3's pull request create pushes the branch, its rerun is not
+the previewed `gh run rerun` and is not limited to GitHub Actions jobs, its review always submits,
+and its issue tools write to the tracker outside the previewed tracker command.
 
 ### Trim Tau in place
 
