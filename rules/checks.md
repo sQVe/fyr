@@ -18,16 +18,18 @@ the project's runner, such as the `package.json` scripts.
 
 ## Follow the repository first
 
-1. Never run a command the repository forbids, whatever a skill says. When a skill needs it, run
-   what is allowed, and report the rest as unverified with the reason.
+1. Never run a command the repository forbids, whatever a skill says. A script that runs a forbidden
+   command, such as a check script that calls a forbidden test script, counts as forbidden, so read
+   a script before you run it. When a skill needs a forbidden command, run what is allowed, and
+   report the rest as unverified with the reason.
 2. Run a check the repository requires when it says to, even where a skill asks for less.
 3. When the repository names no command for a role, say so. Never guess one.
 
 ## Run each check once
 
 - Run a check once per unchanged tree. Do not rerun it after a commit that changed no files.
-- After a failure, fix it, rerun only the failed step, then run the steps that never ran because the
-  chain stopped.
+- After a failure, fix it. Then rerun the failed step, each step that checks a file the fix changed,
+  and the steps that never ran because the chain stopped.
 
 ## Tell a failure from a check that could not run
 

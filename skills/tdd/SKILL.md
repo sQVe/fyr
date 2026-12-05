@@ -49,7 +49,9 @@ name, which its development guide or `AGENTS.md` gives.
    `mutation changed <merge base>`, never on whole files. For each surviving mutant, add the test
    that kills it, or simplify the code it points at. A new test counts as red when it kills its
    mutant. If no caller could see the mutant's change, such as a log line nothing reads, leave it
-   and list it. After one round of fixes, run the affected tests and the mutation command once more.
+   and list it. After one round of fixes, run the mutation command once more, and the focused checks
+   again when a fix changed source code. A rerun after a mutation run that could not run counts as
+   that one more run.
 
 8. Report each test you added, the failure you saw and the code it failed against: the stub, the
    unfixed code or a mutant. Report the last result of the focused checks and the mutation command,

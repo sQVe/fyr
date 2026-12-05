@@ -52,8 +52,9 @@ that and stop.
 5. Run the focused checks on the committed head, by the check rules.
    - When a fix causes a failure you cannot fix without weakening a check, revert the fix, mark the
      finding Blocked with the failure as its block, and run the checks again.
-   - When something else causes the failure, or a check could not run, mark each finding you fixed
-     Blocked, with the failure or its cause as its block, and report it with its evidence.
+   - When something else causes the failure, or a check could not run or is unverified, mark each
+     finding you fixed Blocked, with the failure or its reason as its block, and report it with its
+     evidence.
    - When the checks pass, mark each fixed finding **Fixed**, with its commit.
 
 6. Start the report with each Blocked finding as a choice: the options and your recommendation. Then

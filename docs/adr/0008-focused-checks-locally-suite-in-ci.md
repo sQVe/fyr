@@ -33,13 +33,20 @@ Fyr's skills run focused checks locally and leave the whole test suite to CI.
 ### Where commands come from
 
 The skills name checks by role, and the agent finds each command in the repository's `AGENTS.md`, or
-else in the project's runner scripts. A command the repository forbids never runs. The skill runs
+else in the project's runner scripts. A command the repository forbids never runs, and neither does
+a script that calls it, such as a check script that calls a forbidden test script. The skill runs
 what is allowed and reports the rest as unverified. A check the repository requires runs as it says.
 Fyr's own `AGENTS.md` requires its full check, which takes seconds, so nothing changes for Fyr
 itself.
 
 A check counts as "could not run" only when its output shows an outside cause. Any other failure is
 a failure.
+
+### Tests against the merge base
+
+Fyr no longer runs a branch's new and changed tests against the source at the merge base. `tdd`'s
+red step shows that each new test fails without its change, and mutation testing on the changed
+lines shows that the tests notice when that code changes.
 
 ## Consequences
 
