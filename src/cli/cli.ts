@@ -23,9 +23,11 @@ interface WaitArguments {
   timeoutMinutes: number | undefined;
 }
 
-type TakenOption =
-  | { isGiven: false; others: string[] }
-  | { isGiven: true; value: string | undefined; others: string[] };
+// One use of an option that takes a value. The value is missing when the option comes last or
+// another option follows it.
+interface GivenOption {
+  value: string | undefined;
+}
 
 type ParsedCondition = { condition: WaitCondition } | { problem: string };
 
@@ -202,23 +204,34 @@ const runPrStatusCommand = (statusArguments: string[], output: CliOutput, runGh:
   return runPrStatus(parsed.number, output, runGh);
 };
 
-// Takes the first `name` and the argument after it out of `waitArguments`.
-const takeOption = (waitArguments: string[], name: string): TakenOption => {
-  const index = waitArguments.indexOf(name);
+const waitOptionNames: ReadonlySet<string> = new Set(['--until', '--timeout']);
 
-  if (index === -1) {
-    return { isGiven: false, others: waitArguments };
-  }
+// The value of an option is the word right after it, unless that word is an option too.
+const isValueAt = (waitArguments: string[], index: number): boolean => {
+  const word = waitArguments[index];
+  const wordBefore = waitArguments[index - 1] ?? '';
+  const followsOption = waitOptionNames.has(wordBefore);
 
-  return {
-    isGiven: true,
-    value: waitArguments[index + 1],
-    others: waitArguments.toSpliced(index, 2),
-  };
+  return word !== undefined && followsOption && !word.startsWith('--');
 };
 
-const parseCondition = (until: TakenOption): ParsedCondition => {
-  if (!until.isGiven) {
+const findOption = (waitArguments: string[], name: string): GivenOption[] =>
+  waitArguments.flatMap((word, index) => {
+    const value = isValueAt(waitArguments, index + 1) ? waitArguments[index + 1] : undefined;
+
+    return word === name ? [{ value }] : [];
+  });
+
+// The words that are neither an option that takes a value nor such a value.
+const listOtherArguments = (waitArguments: string[]): string[] =>
+  waitArguments.filter(
+    (word, index) => !waitOptionNames.has(word) && !isValueAt(waitArguments, index),
+  );
+
+const parseCondition = (given: GivenOption[]): ParsedCondition => {
+  const [until, repeat] = given;
+
+  if (until === undefined) {
     return { condition: 'ready' };
   }
 
@@ -226,7 +239,7 @@ const parseCondition = (until: TakenOption): ParsedCondition => {
     return { problem: '--until needs a condition: ready, green or any-change' };
   }
 
-  if (until.others.includes('--until')) {
+  if (repeat !== undefined) {
     return { problem: '--until was given twice' };
   }
 
@@ -241,8 +254,10 @@ const parseCondition = (until: TakenOption): ParsedCondition => {
 
 const wholeNumberPattern = /^-?\d+$/u;
 
-const parseTimeout = (timeout: TakenOption): ParsedTimeout => {
-  if (!timeout.isGiven) {
+const parseTimeout = (given: GivenOption[]): ParsedTimeout => {
+  const [timeout, repeat] = given;
+
+  if (timeout === undefined) {
     return { timeoutMinutes: undefined };
   }
 
@@ -250,7 +265,7 @@ const parseTimeout = (timeout: TakenOption): ParsedTimeout => {
     return { problem: '--timeout needs a number of minutes' };
   }
 
-  if (timeout.others.includes('--timeout')) {
+  if (repeat !== undefined) {
     return { problem: '--timeout was given twice' };
   }
 
@@ -268,22 +283,23 @@ const parseTimeout = (timeout: TakenOption): ParsedTimeout => {
 };
 
 const parseWaitArguments = (waitArguments: string[]): WaitArguments | { problem: string } => {
-  const until = takeOption(waitArguments, '--until');
-  const parsedCondition = parseCondition(until);
+  const untilOptions = findOption(waitArguments, '--until');
+  const parsedCondition = parseCondition(untilOptions);
 
   if ('problem' in parsedCondition) {
     return parsedCondition;
   }
 
-  const timeout = takeOption(until.others, '--timeout');
-  const parsedTimeout = parseTimeout(timeout);
+  const timeoutOptions = findOption(waitArguments, '--timeout');
+  const parsedTimeout = parseTimeout(timeoutOptions);
 
   if ('problem' in parsedTimeout) {
     return parsedTimeout;
   }
 
-  const [number, extraArgument] = timeout.others;
-  const unknownOption = timeout.others.find((argument) => argument.startsWith('-'));
+  const others = listOtherArguments(waitArguments);
+  const [number, extraArgument] = others;
+  const unknownOption = others.find((argument) => argument.startsWith('-'));
 
   if (unknownOption !== undefined) {
     return { problem: `unknown option '${unknownOption}' for pr wait` };

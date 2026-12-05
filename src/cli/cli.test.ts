@@ -701,6 +701,22 @@ describe('fyr pr wait', () => {
     },
     { waitArguments: ['30', '--timeout'], problem: '--timeout needs a number of minutes' },
     {
+      waitArguments: ['--timeout', '--until', 'green', '30'],
+      problem: '--timeout needs a number of minutes',
+    },
+    {
+      waitArguments: ['--until', '--timeout', '5', '30'],
+      problem: '--until needs a condition: ready, green or any-change',
+    },
+    {
+      waitArguments: ['--until', '--until', 'green'],
+      problem: '--until needs a condition: ready, green or any-change',
+    },
+    {
+      waitArguments: ['--until', '--help'],
+      problem: '--until needs a condition: ready, green or any-change',
+    },
+    {
       waitArguments: ['--timeout', '--until', 'ready'],
       problem: '--timeout needs a number of minutes',
     },
