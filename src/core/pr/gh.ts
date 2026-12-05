@@ -58,6 +58,11 @@ interface RequiredCheck {
   appId: number | undefined;
 }
 
+interface BaseRules {
+  requiredChecks: RequiredCheck[];
+  requiresUpToDateBranch: boolean;
+}
+
 export type ListenResult =
   | { outcome: 'event' }
   | { outcome: 'timeout' }
@@ -464,20 +469,28 @@ const readProtectionChecks = (baseRef: JsonRecord): RequiredCheck[] => {
   });
 };
 
-const readBaseRef = (pullRequest: JsonRecord): JsonRecord => {
-  const baseRef = readOptionalRecord(pullRequest, 'baseRef');
-
-  if (baseRef === undefined) {
-    throw new Error('the base branch no longer exists, so its required checks are unknown');
-  }
-
-  return baseRef;
-};
-
 const readRequiredChecks = (baseRef: JsonRecord): RequiredCheck[] => [
   ...readNodes(baseRef, 'rules').flatMap(readRulesetChecks),
   ...readProtectionChecks(baseRef),
 ];
+
+// A pull request that merged or closed can outlive its base branch. No rule applies to it then.
+const readBaseRules = (pullRequest: JsonRecord, state: PullRequestState): BaseRules => {
+  const baseRef = readOptionalRecord(pullRequest, 'baseRef');
+
+  if (baseRef !== undefined) {
+    return {
+      requiredChecks: readRequiredChecks(baseRef),
+      requiresUpToDateBranch: readRequiresUpToDateBranch(baseRef),
+    };
+  }
+
+  if (state === 'open') {
+    throw new Error('the base branch no longer exists, so its required checks are unknown');
+  }
+
+  return { requiredChecks: [], requiresUpToDateBranch: false };
+};
 
 // gh does not say which app set a commit status, so GitHub's own required mark stands in for it.
 const satisfies = (check: ReportedCheck, required: RequiredCheck): boolean => {
@@ -629,9 +642,9 @@ const parsePullRequest = (output: string): PullRequestFacts => {
   const pullRequest = readRecord(repository, 'pullRequest');
   const viewer = readRecord(data, 'viewer');
   const head = readString(pullRequest, 'headRefOid');
-  const baseRef = readBaseRef(pullRequest);
+  const state = readState(pullRequest);
+  const { requiredChecks, requiresUpToDateBranch } = readBaseRules(pullRequest, state);
   const reportedChecks = readChecks(pullRequest);
-  const requiredChecks = readRequiredChecks(baseRef);
 
   const checks = reportedChecks.map((check) => ({
     name: check.name,
@@ -649,7 +662,7 @@ const parsePullRequest = (output: string): PullRequestFacts => {
 
   return {
     url: readString(pullRequest, 'url'),
-    state: readState(pullRequest),
+    state,
     head,
     isDraft: readBoolean(pullRequest, 'isDraft'),
     checks,
@@ -659,7 +672,7 @@ const parsePullRequest = (output: string): PullRequestFacts => {
     changesRequestedBy: readChangeRequesters(pullRequest),
     mergeState: readString(pullRequest, 'mergeStateStatus'),
     mergeable: readString(pullRequest, 'mergeable'),
-    requiresUpToDateBranch: readRequiresUpToDateBranch(baseRef),
+    requiresUpToDateBranch,
     activityByOthers: readActivityByOthers(pullRequest, viewer),
   };
 };

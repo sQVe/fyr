@@ -525,6 +525,26 @@ describe('readPullRequest', () => {
     expect(read({ state: reported }).state).toBe(state);
   });
 
+  test.each([
+    { reported: 'MERGED', state: 'merged' },
+    { reported: 'CLOSED', state: 'closed' },
+  ])(
+    'reads a pull request that is $state and whose base branch no longer exists, with no rule',
+    ({ reported, state }) => {
+      const facts = read({ state: reported, baseRef: null });
+
+      expect(facts.state).toBe(state);
+      expect(facts.requiresUpToDateBranch).toBe(false);
+      expect(facts.missingCheckNames).toEqual([]);
+
+      expect(facts.checks).toEqual([
+        { name: 'Check', state: 'passed', isRequired: true },
+        { name: 'review / OCR review', state: 'passed', isRequired: true },
+        { name: 'Dependency review', state: 'failed', isRequired: false },
+      ]);
+    },
+  );
+
   test('reads the address of the pull request', () => {
     const url = 'https://github.com/sQVe/fyr/pull/31';
 
@@ -718,7 +738,7 @@ describe('readPullRequest', () => {
       message: "gh returned an unexpected response: 'mergeable' is not a string",
     },
     {
-      name: 'a base branch that no longer exists',
+      name: 'an open pull request whose base branch no longer exists',
       changes: { baseRef: null },
       message: 'the base branch no longer exists, so its required checks are unknown',
     },
