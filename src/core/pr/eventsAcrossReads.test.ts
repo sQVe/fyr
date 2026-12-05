@@ -250,13 +250,19 @@ const watch = (reads: PullRequestFacts[]): PullRequestEvent[][] => {
   });
 };
 
-const isTrueOf = (event: PullRequestEvent, earlierHead: string, facts: PullRequestFacts) => {
+const listNewActivity = (earlier: PullRequestFacts, facts: PullRequestFacts): Activity[] => {
+  const earlierIds = new Set(earlier.activityByOthers.map((entry) => entry.id));
+
+  return facts.activityByOthers.filter((entry) => !earlierIds.has(entry.id));
+};
+
+const isTrueOf = (event: PullRequestEvent, earlier: PullRequestFacts, facts: PullRequestFacts) => {
   const { line } = event;
   const botsOnHead = facts.botReviews.filter((review) => review.state === 'this-head');
   const rows = listCountedChecks(facts);
 
   if (line.startsWith('Head: ')) {
-    return line === `Head: ${facts.head}` && earlierHead !== facts.head;
+    return line === `Head: ${facts.head}` && earlier.head !== facts.head;
   }
 
   if (line === 'Checks: finished') {
@@ -283,7 +289,7 @@ const isTrueOf = (event: PullRequestEvent, earlierHead: string, facts: PullReque
     return line === `State: ${facts.state}`;
   }
 
-  return facts.activityByOthers.some((entry) => describeActivity(entry) === line);
+  return listNewActivity(earlier, facts).some((entry) => describeActivity(entry) === line);
 };
 
 describe('listEvents across reads', () => {
@@ -304,7 +310,7 @@ describe('listEvents across reads', () => {
       for (const [index, events] of watch(reads).entries()) {
         const earlier = reads[index] ?? readyFacts;
         const facts = reads[index + 1] ?? readyFacts;
-        const untrue = events.filter((event) => !isTrueOf(event, earlier.head, facts));
+        const untrue = events.filter((event) => !isTrueOf(event, earlier, facts));
 
         expect(untrue, `seed ${seed}, read ${index + 1}`).toEqual([]);
       }
