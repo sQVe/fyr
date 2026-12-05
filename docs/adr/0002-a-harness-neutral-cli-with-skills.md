@@ -15,8 +15,8 @@ Agents ask the owner their questions in the thread where the work runs.
 fyr must work under every harness the owner uses: Claude Code, Codex and Pi today, Antigravity soon,
 and possibly Rex later, which offers none of T3's orchestration. A study of Tau's 90-day history
 showed that its lasting value was in workflow knowledge and in a few checks, not in orchestration.
-The workflow knowledge covers reviews, PRs, tickets and TDD. The checks are the full-check records
-and review coverage.
+The workflow knowledge covers reviews, PRs, tickets and TDD. The checks are review coverage and the
+read-back of what was published.
 
 ## Decision
 
