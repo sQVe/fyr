@@ -224,7 +224,7 @@ describe('listEvents across reads', () => {
     }
   });
 
-  test('reports a bot exactly when it is asked no longer and shows a review of the head that the read before did not show', () => {
+  test('reports a bot once for each review of the head that the read before did not show, when it is asked no longer', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
 
@@ -236,8 +236,11 @@ describe('listEvents across reads', () => {
 
         const expected = facts.botReviews
           .filter((review) => review.state === 'this-head')
-          .filter((review) => review.reviewIdsOnHead.some((id) => !knownIds.includes(id)))
-          .map((review) => `Bot review: this-head ${review.login}`)
+          .flatMap((review) => {
+            const newIds = review.reviewIdsOnHead.filter((id) => !knownIds.includes(id));
+
+            return newIds.map(() => `Bot review: this-head ${review.login}`);
+          })
           .toSorted();
 
         const botLines = events

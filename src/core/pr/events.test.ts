@@ -300,13 +300,27 @@ describe('listEvents', () => {
     expect(eventsBetween(askedAgain, reviewed)).toEqual([]);
   });
 
-  test('reports a bot review of the head once, also when the bot has two new reviews of it', () => {
+  test('reports each new review of the head, also when one bot wrote two since the read before', () => {
     const events = eventsBetween(
-      { botReviews: [botReview('github-actions', 'pending')] },
-      { botReviews: [botReview('github-actions', 'this-head', ['review-1', 'review-2'])] },
+      {
+        botReviews: [
+          botReview('github-actions', 'this-head', ['review-1']),
+          botReview('coderabbitai', 'pending'),
+        ],
+      },
+      {
+        botReviews: [
+          botReview('github-actions', 'this-head', ['review-1', 'review-2', 'review-3']),
+          botReview('coderabbitai', 'this-head', ['review-4']),
+        ],
+      },
     );
 
-    expect(events).toEqual([{ line: 'Bot review: this-head github-actions', needsAction: false }]);
+    expect(events).toEqual([
+      { line: 'Bot review: this-head coderabbitai', needsAction: false },
+      { line: 'Bot review: this-head github-actions', needsAction: false },
+      { line: 'Bot review: this-head github-actions', needsAction: false },
+    ]);
   });
 
   test.each(['pending', 'earlier-head'] as const)(

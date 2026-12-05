@@ -60,14 +60,20 @@ const listFinishedEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequ
 };
 
 // A bot that is asked again keeps its earlier review of the head, and only a review that the read
-// before did not show says that it finished again.
-const listBotEvents = (earlierReviewIds: string[], botReviews: BotReview[]): PullRequestEvent[] =>
-  botReviews
-    .filter((review) => review.state === 'this-head')
-    .filter((review) => review.reviewIdsOnHead.some((id) => !earlierReviewIds.includes(id)))
-    .map((review) => review.login)
+// before did not show says that it finished again. Each such review gets its own line.
+const listBotEvents = (earlierReviewIds: string[], botReviews: BotReview[]): PullRequestEvent[] => {
+  const finishedReviews = botReviews.filter((review) => review.state === 'this-head');
+
+  const loginsOfNewReviews = finishedReviews.flatMap((review) => {
+    const newIds = review.reviewIdsOnHead.filter((id) => !earlierReviewIds.includes(id));
+
+    return newIds.map(() => review.login);
+  });
+
+  return loginsOfNewReviews
     .toSorted()
     .map((login) => ({ line: `Bot review: this-head ${login}`, needsAction: false }));
+};
 
 const describeActivity = (entry: Activity): string => {
   if (entry.kind === 'review') {
