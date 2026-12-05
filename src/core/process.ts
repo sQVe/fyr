@@ -1,5 +1,11 @@
-import { writeSync } from 'node:fs';
 import { kill } from 'node:process';
+
+// What a write needs of the process: a write to a file descriptor, as `writeSync` of `node:fs`
+// makes it, and a pause.
+export interface WriteEffects {
+  write: (fileDescriptor: number, data: Uint8Array) => number;
+  sleep: (milliseconds: number) => void;
+}
 
 const fullPipeRetryMilliseconds = 10;
 
@@ -27,12 +33,12 @@ export const sleepProcess = (milliseconds: number): void => {
 // Writes all of `text` before it returns. A stream of the process queues what a pipe does not take
 // at once, and the queue empties only while the event loop runs. Node sets the pipes of the process
 // to answer at once, so one write may take a part of the text, or fail with `EAGAIN` on a full pipe.
-export const writeNow = (fileDescriptor: number, text: string): void => {
+export const writeNow = (fileDescriptor: number, text: string, effects: WriteEffects): void => {
   let rest: Uint8Array = Buffer.from(text);
 
   while (rest.length > 0) {
     try {
-      const written = writeSync(fileDescriptor, rest);
+      const written = effects.write(fileDescriptor, rest);
 
       rest = rest.subarray(written);
     } catch (error) {
@@ -40,7 +46,7 @@ export const writeNow = (fileDescriptor: number, text: string): void => {
         throw error;
       }
 
-      sleepProcess(fullPipeRetryMilliseconds);
+      effects.sleep(fullPipeRetryMilliseconds);
     }
   }
 };

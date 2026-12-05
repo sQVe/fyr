@@ -9,6 +9,7 @@ import {
   renameSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -44,14 +45,16 @@ if (isEntryPoint(process.argv[1])) {
   const claudeHome = findHarnessHome(process.env.CLAUDE_CONFIG_DIR, join(home, '.claude'));
   const codexHome = findHarnessHome(process.env.CODEX_HOME, join(home, '.codex'));
 
+  const writeEffects = { write: writeSync, sleep: sleepProcess };
+
   process.exitCode = runCli(
     process.argv.slice(2),
     {
       stdout: (text) => {
-        writeNow(process.stdout.fd, text);
+        writeNow(process.stdout.fd, text, writeEffects);
       },
       stderr: (text) => {
-        writeNow(process.stderr.fd, text);
+        writeNow(process.stderr.fd, text, writeEffects);
       },
     },
     { home, source, claudeHome, codexHome },

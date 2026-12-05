@@ -1,46 +1,59 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import { hasErrorCode, processHasExited, sleepProcess, writeNow } from './process.ts';
+import type { WriteEffects } from './process.ts';
+
+interface ScriptedPipe {
+  effects: WriteEffects;
+  writes: [number, string][];
+  taken: string[];
+  sleeps: number[];
+}
 
 // A pipe that does not block. It answers each write with the next of `answers`: the count of bytes
-// it takes, or the failure of the write. Without an answer, the write goes to the real file.
-const scriptedPipe = vi.hoisted(() => {
-  const answers: (number | Error)[] = [];
-  const taken: string[] = [];
+// it takes, or the failure of the write. It records each write that it is offered, the text that
+// it takes and each pause. A write past the end fails, so no test writes forever.
+const scriptPipe = (answers: (number | Error)[]): ScriptedPipe => {
+  const pipe: ScriptedPipe = {
+    writes: [],
+    taken: [],
+    sleeps: [],
+    effects: {
+      write: (fileDescriptor, data) => {
+        const answer = answers.shift();
+        const offeredText = Buffer.from(data).toString();
 
-  return { answers, taken };
-});
+        pipe.writes.push([fileDescriptor, offeredText]);
 
-vi.mock(import('node:fs'), async (importOriginal) => {
-  const original = await importOriginal();
+        if (answer === undefined) {
+          throw new Error('the test has no answer for this write');
+        }
 
-  const writeToPipe = (fileDescriptor: number, data: Uint8Array): number => {
-    const answer = scriptedPipe.answers.shift();
+        if (answer instanceof Error) {
+          throw answer;
+        }
 
-    if (answer === undefined) {
-      return original.writeSync(fileDescriptor, data);
-    }
+        const takenBytes = Buffer.from(data.subarray(0, answer));
 
-    if (answer instanceof Error) {
-      throw answer;
-    }
+        pipe.taken.push(takenBytes.toString());
 
-    const takenBytes = Buffer.from(data.subarray(0, answer));
-
-    scriptedPipe.taken.push(takenBytes.toString());
-
-    return answer;
+        return answer;
+      },
+      sleep: (milliseconds) => {
+        pipe.sleeps.push(milliseconds);
+      },
+    },
   };
 
-  return { ...original, writeSync: writeToPipe as typeof original.writeSync };
-});
+  return pipe;
+};
 
 const fullPipe = Object.assign(new Error('EAGAIN: resource temporarily unavailable, write'), {
   code: 'EAGAIN',
@@ -90,38 +103,54 @@ describe('sleepProcess', () => {
 });
 
 describe('writeNow', () => {
-  afterEach(() => {
-    scriptedPipe.answers.length = 0;
-    scriptedPipe.taken.length = 0;
+  test('writes what a full pipe refused once the pipe takes it, after one pause', () => {
+    const pipe = scriptPipe([4, fullPipe, 2, 100]);
+
+    writeNow(1, 'Head: abc\n', pipe.effects);
+
+    expect({ writes: pipe.writes, taken: pipe.taken, sleeps: pipe.sleeps }).toEqual({
+      writes: [
+        [1, 'Head: abc\n'],
+        [1, ': abc\n'],
+        [1, ': abc\n'],
+        [1, 'abc\n'],
+      ],
+      taken: ['Head', ': ', 'abc\n'],
+      sleeps: [10],
+    });
   });
 
-  test('writes what a full pipe refused once the pipe takes it, after a pause', () => {
-    scriptedPipe.answers.push(4, fullPipe, 2, 100);
-
-    const start = performance.now();
-
-    writeNow(1, 'Head: abc\n');
-
-    expect(scriptedPipe.taken).toEqual(['Head', ': ', 'abc\n']);
-    expect(performance.now() - start).toBeGreaterThanOrEqual(9);
-  });
-
-  test('passes on a failure that is no full pipe, and writes no more', () => {
+  test('passes on a failure that is no full pipe, without a pause, and writes no more', () => {
     const closedPipe = Object.assign(new Error('EPIPE: broken pipe, write'), { code: 'EPIPE' });
-    scriptedPipe.answers.push(4, closedPipe, 100);
+    const pipe = scriptPipe([4, closedPipe, 100]);
 
     expect(() => {
-      writeNow(1, 'Head: abc\n');
+      writeNow(2, 'Head: abc\n', pipe.effects);
     }).toThrow(closedPipe);
 
-    expect(scriptedPipe.taken).toEqual(['Head']);
+    expect({ writes: pipe.writes, taken: pipe.taken, sleeps: pipe.sleeps }).toEqual({
+      writes: [
+        [2, 'Head: abc\n'],
+        [2, ': abc\n'],
+      ],
+      taken: ['Head'],
+      sleeps: [],
+    });
+  });
+
+  test('writes nothing for an empty text', () => {
+    const pipe = scriptPipe([]);
+
+    writeNow(1, '', pipe.effects);
+
+    expect(pipe.writes).toEqual([]);
   });
 
   test('writes the text to the file descriptor before it returns', () => {
     const file = join(makeTemporaryFolder('fyr-process-'), 'output');
     const fileDescriptor = openSync(file, 'w');
 
-    writeNow(fileDescriptor, 'Head: abc\n');
+    writeNow(fileDescriptor, 'Head: abc\n', { write: writeSync, sleep: sleepProcess });
 
     expect(readFileSync(file, 'utf8')).toBe('Head: abc\n');
     closeSync(fileDescriptor);
@@ -133,9 +162,10 @@ describe('writeNow', () => {
 
     // Reading `process.stdout` makes Node set the pipe to answer at once, as it is in the command.
     const script = [
-      `import { writeNow } from ${JSON.stringify(moduleUrl)};`,
+      "import { writeSync } from 'node:fs';",
+      `import { sleepProcess, writeNow } from ${JSON.stringify(moduleUrl)};`,
       'process.stdout.isTTY;',
-      `writeNow(1, 'x'.repeat(${length}));`,
+      `writeNow(1, 'x'.repeat(${length}), { write: writeSync, sleep: sleepProcess });`,
     ].join('\n');
 
     const child = spawn(process.execPath, ['--input-type=module', '--eval', script], {
