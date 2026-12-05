@@ -119,8 +119,10 @@ rule file into each Claude Code account's `rules` folder and writes the rules bl
 `~/.pi/agent/AGENTS.md` and into the file each Codex account loads. Codex loads `AGENTS.override.md`
 when that file holds more than whitespace, else `AGENTS.md`. It also links `~/.local/bin/fyr` to the
 checkout's `src/cli.ts`, whether or not a harness folder exists, because skills can name a `fyr`
-command only when every harness finds it on `PATH`. The links point at the checkout that runs the
-command, so the owner runs it from a checkout that stays on `main`.
+command only when every harness finds it on `PATH`. The command runs only where `~/.local/bin` is on
+the harness's `PATH` and `node` is the version `package.json` names under `engines`, which runs
+TypeScript directly. The links point at the checkout that runs the command, so the owner runs it
+from a checkout that stays on `main`.
 
 - **Accounts:** the owner signs in to a second account of a harness with its own folder, such as
   `~/.claude_work` through `CLAUDE_CONFIG_DIR` or `~/.codex_work` through `CODEX_HOME`. A session in
