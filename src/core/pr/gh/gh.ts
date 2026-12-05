@@ -1,6 +1,23 @@
-import { spawnSync } from 'node:child_process';
+import { GhExitError } from './ghProcess.ts';
+import type { RunGh } from './ghProcess.ts';
+import {
+  readBoolean,
+  readData,
+  readLatestNodes,
+  readNodes,
+  readNumber,
+  readOptionalNumber,
+  readOptionalRecord,
+  readRecord,
+  readRecordList,
+  readResponse,
+  readString,
+  unexpected,
+} from './ghResponse.ts';
+import type { JsonRecord } from './ghResponse.ts';
 
-export type RunGh = (ghArguments: string[]) => string;
+export { GhExitError, runGhProcess } from './ghProcess.ts';
+export type { RunGh } from './ghProcess.ts';
 
 export type CheckState = 'passed' | 'failed' | 'pending' | 'skipped' | 'neutral';
 
@@ -51,8 +68,6 @@ export interface PullRequestFacts {
   requiresUpToDateBranch: boolean;
   activityByOthers: Activity[];
 }
-
-type JsonRecord = Record<string, unknown>;
 
 interface ReportedRun extends CheckResult {
   kind: 'run';
@@ -109,40 +124,12 @@ export type ListenResult =
   | { outcome: 'timeout' }
   | { outcome: 'failed'; message: string };
 
-export class GhExitError extends Error {
-  readonly exitStatus: number | null;
-
-  constructor(message: string, exitStatus: number | null) {
-    super(message);
-    this.name = 'GhExitError';
-    this.exitStatus = exitStatus;
-  }
-}
-
-const maxOutputBytes = 1_073_741_824;
-
 const lostCommitsByStatus = new Map<string, boolean>([
   ['ahead', false],
   ['identical', false],
   ['behind', true],
   ['diverged', true],
 ]);
-
-export const runGhProcess: RunGh = (ghArguments) => {
-  const result = spawnSync('gh', ghArguments, { encoding: 'utf8', maxBuffer: maxOutputBytes });
-
-  if (result.error !== undefined) {
-    throw new Error(`gh could not start: ${result.error.message}`);
-  }
-
-  if (result.status !== 0) {
-    const detail = result.stderr.trim() || `gh exited with status ${result.status}`;
-
-    throw new GhExitError(detail, result.status);
-  }
-
-  return result.stdout;
-};
 
 // A list that asks for its first page is read with `readNodes`, which refuses a second page. A list
 // that asks for its last page holds the newest entries, and older ones are not needed. The list of
@@ -268,112 +255,6 @@ const commitStatusStates = new Map<string, CheckState>([
   ['PENDING', 'pending'],
   ['EXPECTED', 'pending'],
 ]);
-
-const isRecord = (value: unknown): value is JsonRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isRecordList = (value: unknown): value is JsonRecord[] =>
-  Array.isArray(value) && value.every(isRecord);
-
-const unexpected = (key: string, expected: string): Error =>
-  new Error(`gh returned an unexpected response: '${key}' is not ${expected}`);
-
-const readString = (owner: JsonRecord, key: string): string => {
-  const value = owner[key];
-
-  if (typeof value !== 'string') {
-    throw unexpected(key, 'a string');
-  }
-
-  return value;
-};
-
-const readBoolean = (owner: JsonRecord, key: string): boolean => {
-  const value = owner[key];
-
-  if (typeof value !== 'boolean') {
-    throw unexpected(key, 'a boolean');
-  }
-
-  return value;
-};
-
-const readNumber = (owner: JsonRecord, key: string): number => {
-  const value = owner[key];
-
-  if (typeof value !== 'number') {
-    throw unexpected(key, 'a number');
-  }
-
-  return value;
-};
-
-const readOptionalNumber = (owner: JsonRecord, key: string): number | undefined => {
-  const value = owner[key];
-
-  if (value === null) {
-    return undefined;
-  }
-
-  if (typeof value !== 'number') {
-    throw unexpected(key, 'a number or null');
-  }
-
-  return value;
-};
-
-const readRecord = (owner: JsonRecord, key: string): JsonRecord => {
-  const value = owner[key];
-
-  if (!isRecord(value)) {
-    throw unexpected(key, 'an object');
-  }
-
-  return value;
-};
-
-const readOptionalRecord = (owner: JsonRecord, key: string): JsonRecord | undefined => {
-  const value = owner[key];
-
-  if (value === null) {
-    return undefined;
-  }
-
-  if (!isRecord(value)) {
-    throw unexpected(key, 'an object or null');
-  }
-
-  return value;
-};
-
-const readRecordList = (owner: JsonRecord, key: string): JsonRecord[] => {
-  const value = owner[key];
-
-  if (!isRecordList(value)) {
-    throw unexpected(key, 'a list of objects');
-  }
-
-  return value;
-};
-
-const readNodes = (owner: JsonRecord, key: string): JsonRecord[] => {
-  const list = readRecord(owner, key);
-  const pageInfo = readRecord(list, 'pageInfo');
-
-  if (readBoolean(pageInfo, 'hasNextPage')) {
-    throw new Error(
-      `gh returned more than 100 entries in '${key}', and fyr reads only the first 100`,
-    );
-  }
-
-  return readRecordList(list, 'nodes');
-};
-
-const readLatestNodes = (owner: JsonRecord, key: string): JsonRecord[] => {
-  const list = readRecord(owner, key);
-
-  return readRecordList(list, 'nodes');
-};
 
 const readState = (pullRequest: JsonRecord): PullRequestState => {
   const reported = readString(pullRequest, 'state');
@@ -748,26 +629,6 @@ const readActivityByOthers = (pullRequest: JsonRecord, viewer: JsonRecord): Acti
 
   return activity.filter((entry) => !ownLogins.has(entry.login));
 };
-
-const parseJson = (output: string): unknown => {
-  try {
-    return JSON.parse(output);
-  } catch {
-    throw new Error('gh returned output that is not JSON');
-  }
-};
-
-const readResponse = (output: string): JsonRecord => {
-  const response = parseJson(output);
-
-  if (!isRecord(response)) {
-    throw new Error('gh returned an unexpected response: the response is not an object');
-  }
-
-  return response;
-};
-
-const readData = (output: string): JsonRecord => readRecord(readResponse(output), 'data');
 
 const parsePullRequest = (output: string, reader: Reader): PullRequestFacts => {
   const data = readData(output);
