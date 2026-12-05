@@ -256,8 +256,20 @@ const listNewActivity = (earlier: PullRequestFacts, facts: PullRequestFacts): Ac
   return facts.activityByOthers.filter((entry) => !earlierIds.has(entry.id));
 };
 
-const isTrueOf = (event: PullRequestEvent, earlier: PullRequestFacts, facts: PullRequestFacts) => {
-  const { line } = event;
+// A new entry justifies one line, so a line is true only as often as new entries read as it.
+const isTrueOfActivity = (line: string, lines: string[], newActivity: Activity[]): boolean => {
+  const printedCount = lines.filter((printed) => printed === line).length;
+  const newCount = newActivity.filter((entry) => describeActivity(entry) === line).length;
+
+  return printedCount <= newCount;
+};
+
+const isTrueOf = (
+  line: string,
+  lines: string[],
+  earlier: PullRequestFacts,
+  facts: PullRequestFacts,
+): boolean => {
   const botsOnHead = facts.botReviews.filter((review) => review.state === 'this-head');
   const rows = listCountedChecks(facts);
 
@@ -289,7 +301,7 @@ const isTrueOf = (event: PullRequestEvent, earlier: PullRequestFacts, facts: Pul
     return line === `State: ${facts.state}`;
   }
 
-  return listNewActivity(earlier, facts).some((entry) => describeActivity(entry) === line);
+  return isTrueOfActivity(line, lines, listNewActivity(earlier, facts));
 };
 
 describe('listEvents across reads', () => {
@@ -310,7 +322,8 @@ describe('listEvents across reads', () => {
       for (const [index, events] of watch(reads).entries()) {
         const earlier = reads[index] ?? readyFacts;
         const facts = reads[index + 1] ?? readyFacts;
-        const untrue = events.filter((event) => !isTrueOf(event, earlier, facts));
+        const lines = events.map((event) => event.line);
+        const untrue = lines.filter((line) => !isTrueOf(line, lines, earlier, facts));
 
         expect(untrue, `seed ${seed}, read ${index + 1}`).toEqual([]);
       }
