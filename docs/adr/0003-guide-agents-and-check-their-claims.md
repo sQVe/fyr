@@ -60,7 +60,7 @@ evidence supports.
 
 - No agent is blocked mid-task by a guard it must route around.
 - A false "done" is caught by whoever relies on it, in every harness.
-- Checking a claim needs no store and no CLI, only the commands the repository already has.
+- Checking a check claim needs no store and no CLI, only the commands the repository already has.
 
 ### Negative
 

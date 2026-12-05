@@ -31,8 +31,8 @@ Keep the table below in sync with that file.
 | `install`        | `src/core/install/install.ts` | none         | none        |
 | `main`           | `src/main.ts`                 | none         | none        |
 
-`src/core/check/` groups the snapshot, copy, and Git modules. Add `check.ts` when the check command
-needs a coordinator. Move a helper out of its capability when a second capability needs it.
+`src/core/check/` groups the snapshot, copy, and Git modules that no command uses. Move a helper out
+of its capability when a second capability needs it.
 
 ### Repository tooling
 
