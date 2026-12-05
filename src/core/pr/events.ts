@@ -19,6 +19,16 @@ export interface PullRequestEvent {
   needsAction: boolean;
 }
 
+export interface ReadReport {
+  // The events of the read, then each problem that none of its events names.
+  lines: string[];
+  hasEvents: boolean;
+  // A problem needs action for as long as it lasts, so it counts on every read. A comment, review
+  // or reply needs action once, as the event of the read that finds it. A pull request that merged
+  // or closed needs no action.
+  needsAction: boolean;
+}
+
 const unfinishedStates: ReadonlySet<string> = new Set(['pending', 'missing']);
 
 const reportedMergeStates: ReadonlySet<string> = new Set(['BEHIND', 'DIRTY']);
@@ -31,6 +41,13 @@ export const takeSnapshot = (facts: PullRequestFacts): Snapshot => ({
   checks: listCountedChecks(facts),
   botReviewIds: facts.botReviews.flatMap((review) => review.reviewIdsOnHead),
   activityIds: facts.activityByOthers.map((entry) => entry.id),
+});
+
+// A first watcher has no earlier read to compare with, so it starts from what it reads now. It
+// still reports a pull request that is no longer open.
+export const takeStartSnapshot = (facts: PullRequestFacts): Snapshot => ({
+  ...takeSnapshot(facts),
+  state: 'open',
 });
 
 // A bot that is asked has not finished its review. A review that it first shows while it is asked
@@ -220,4 +237,39 @@ export const listProblems = (facts: PullRequestFacts): string[] => {
   const mergeLines = hasMergeProblem(facts) ? [describeMergeState(facts)] : [];
 
   return [...describeResults(failedRows), ...mergeLines];
+};
+
+// Two checks can share the text of a line, so an event names one problem of its text and no more.
+const listLines = (problems: string[], events: PullRequestEvent[]): string[] => {
+  const eventLines = events.map((event) => event.line);
+  const unmatchedLines = [...eventLines];
+  const otherProblems: string[] = [];
+
+  for (const problem of problems) {
+    const index = unmatchedLines.indexOf(problem);
+
+    if (index === -1) {
+      otherProblems.push(problem);
+    } else {
+      unmatchedLines.splice(index, 1);
+    }
+  }
+
+  return [...eventLines, ...otherProblems];
+};
+
+export const reportRead = (
+  previous: Snapshot,
+  facts: PullRequestFacts,
+  listBaseChanges: ListBaseChanges,
+): ReadReport => {
+  const events = listEvents(previous, facts, listBaseChanges);
+  const problems = listProblems(facts);
+  const hasCause = problems.length > 0 || events.some((event) => event.needsAction);
+
+  return {
+    lines: listLines(problems, events),
+    hasEvents: events.length > 0,
+    needsAction: facts.state === 'open' && hasCause,
+  };
 };
