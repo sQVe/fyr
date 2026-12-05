@@ -94,12 +94,14 @@ const listActivityEvents = (previous: Snapshot, facts: PullRequestFacts): PullRe
     .map((entry) => ({ line: describeActivity(entry), needsAction: true }));
 
 // The base branch moved when both reads know its head and the heads differ. A merge moves the
-// base branch too, so a pull request that ended reports no move.
-const findBaseChanges = (
+// base branch too, so a pull request that ended reports no move. A move matters to the pull
+// request when it changes a file that the pull request changes too. It needs action only when a
+// rule asks for an up-to-date branch.
+const listBaseEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
   listBaseChanges: ListBaseChanges,
-): string[] => {
+): PullRequestEvent[] => {
   const earlierHead = previous.baseHead;
   const head = facts.baseHead;
 
@@ -107,12 +109,11 @@ const findBaseChanges = (
     return [];
   }
 
-  return earlierHead === head ? [] : listBaseChanges(earlierHead, head);
-};
+  if (earlierHead === head) {
+    return [];
+  }
 
-// A move of the base branch matters to the pull request when it changes a file that the pull
-// request changes too. It needs action only when a rule asks for an up-to-date branch.
-const listBaseEvents = (facts: PullRequestFacts, baseChanges: string[]): PullRequestEvent[] => {
+  const baseChanges = listBaseChanges(earlierHead, head);
   const touchedFiles = facts.changedFiles.filter((path) => baseChanges.includes(path));
 
   if (touchedFiles.length === 0) {
@@ -161,7 +162,6 @@ export const listEvents = (
   const earlierRows = isSameHead ? previous.checks : [];
   const earlierReviewIds = isSameHead ? previous.botReviewIds : [];
   const rows = listCountedChecks(facts);
-  const baseChanges = findBaseChanges(previous, facts, listBaseChanges);
 
   return [
     ...listHeadEvents(previous, facts),
@@ -169,7 +169,7 @@ export const listEvents = (
     ...listFinishedEvents(earlierRows, rows),
     ...listBotEvents(earlierReviewIds, facts.botReviews),
     ...listActivityEvents(previous, facts),
-    ...listBaseEvents(facts, baseChanges),
+    ...listBaseEvents(previous, facts, listBaseChanges),
     ...listMergeEvents(previous, facts),
     ...listStateEvents(previous, facts),
   ];

@@ -299,7 +299,11 @@ const parseWaitArguments = (waitArguments: string[]): WaitArguments | { problem:
     return parsedNumber;
   }
 
-  return { ...parsedNumber, ...parsedCondition, ...parsedTimeout };
+  return {
+    number: parsedNumber.number,
+    condition: parsedCondition.condition,
+    timeoutMinutes: parsedTimeout.timeoutMinutes,
+  };
 };
 
 const runPrWait = (wanted: WaitArguments, output: CliOutput, effects: WaitEffects): number => {
