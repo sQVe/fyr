@@ -97,15 +97,15 @@ the change is not independent.
      or has a head that is no ancestor of the new head, as after a rebase.
    - Scope: otherwise the commits after the previous report's head, with the findings still open.
      When no commit follows that head, report that nothing changed and stop. Read the authors from
-     the whole range in every round.
+     the whole range in every round. Name the report after the whole range.
    - Round budget: a change gets 3 rounds, or 5 while its latest report confirms a finding about
      security, permissions, data loss or concurrency. Each round, whole range or not, is one more
      than the previous report's, in any skill or session. A report with no Rounds section is the
      first round. Only the owner adds rounds or lifts the growth stop. Save each grant in the
-     previous report's Rounds section at once, and count it in later rounds.
+     previous report's Rounds section at once, update its rounds left, and count it in later rounds.
    - Start no helper, and reply with the reason and the findings still open, when the previous
-     report shows no round left, or when the changed lines in `git diff --shortstat <base> <head>`
-     grew by more than half since round 1. Then say what grew it: fixes or new work.
+     report shows no round left, or when the changed lines, uncommitted changes included, grew by
+     more than half since round 1. Then say what grew it: fixes or new work.
    - Ledger: the previous report's ledger, then its entries with no ledger number, numbered on, each
      with its saved triage verdict or "not triaged". A resolved entry is open again when its fix
      commit is not in the range. Each helper gets the ledger, with that report's intent.

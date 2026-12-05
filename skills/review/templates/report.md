@@ -52,7 +52,7 @@ Reviewed: <the whole range, or the previous report's head to this head>.\
 Previous: <a link to the previous report, from round 2 on>.
 
 1. <Earlier finding in one sentence> `<file:line>`, round <number>.
-   - Triage: <the verdict and its evidence, or "not triaged">.
+   - Triage: <the verdict, its evidence and the fix commit, or "not triaged">.
    - Now: <resolved in round <number>, or still open with the checker's reason>.
 
 ## Not read
