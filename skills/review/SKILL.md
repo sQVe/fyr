@@ -1,11 +1,9 @@
 ---
 name: review
-description:
-  Find defects in a change with two fresh helper agents, a finder and a checker, and report only the
-  findings the checker confirms. Use it before a PR, on a teammate's PR, and for "review this
-  branch", "review these files", "find bugs in this change", or "is this ready". It reports and
-  never edits. To act on findings about your own change, use `triage`. For review comments on your
-  open PR, use `pr-feedback`.
+description: >-
+  Find defects in a change and report confirmed findings, without edits. Use it before a PR, on a
+  teammate's PR, or for "is this ready". To act on findings, use `triage`. For comments on your open
+  PR, use `pr-feedback`.
 ---
 
 # Review

@@ -1,10 +1,9 @@
 ---
 name: slice
-description:
-  Turn an agreed design into a delivery plan with useful outcomes and dependencies. Use it for
-  "slice this design", "break this design into tickets" or "what can we ship first?", and for "Add
-  to Linear" in reply to a slice preview. Use `brainstorm` to settle an open design and `tickets` to
-  file or edit tickets that are already scoped.
+description: >-
+  Plan delivery from an agreed design: outcomes, their order and ticket dependencies. Use it to
+  break a design into tickets, and for "Add to Linear" in reply to a slice preview. For tickets that
+  are already scoped, use `tickets`.
 ---
 
 # Slice

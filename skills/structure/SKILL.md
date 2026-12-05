@@ -1,9 +1,8 @@
 ---
 name: structure
 description: >-
-  Run one reviewer to find removable complexity, scattered special cases, oversized files and logic
-  in the wrong layer. Reports findings without edits. Run only when the owner asks for this skill,
-  such as "$structure" or "run structure on this branch". Use `review` to find defects in a change.
+  Find removable complexity, scattered special cases, oversized files and logic in the wrong layer,
+  and report without edits. Run it only when the owner names this skill.
 ---
 
 # Structure

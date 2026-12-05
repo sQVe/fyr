@@ -1,11 +1,8 @@
 ---
 name: pr
-description:
-  Create or update the GitHub pull request for the current branch. Commits the work, makes sure a
-  review and the checks cover the head, writes a body that explains the change and its proof,
-  previews the exact publication and waits for approval. Use it for "open a PR", "create a pull
-  request", "update the PR", "mark the PR ready", or as the last step of a coding task. For review
-  comments on an open PR, use `pr-feedback`.
+description: >-
+  Open, update or mark ready the GitHub pull request for the current branch. Use it also as the last
+  step of a coding task. For comments or failing checks on an open PR, use `pr-feedback`.
 ---
 
 # Pull request

@@ -1,11 +1,9 @@
 ---
 name: triage
-description:
-  Act on review findings about your own change. Checks each finding against the code, fixes the ones
-  that hold and fit the change, and gives every finding a verdict with evidence. Use it after
-  `review`, and for "fix the review findings", "triage these findings", or a list of findings from a
-  person or a tool. It never pushes or replies. For comments on an open PR, use `pr-feedback`, which
-  uses this skill.
+description: >-
+  Check review findings about your own change against the code, fix the ones that hold, and give
+  each a verdict. Use it after `review` or on any list of findings. For comments on an open PR, use
+  `pr-feedback`.
 ---
 
 # Triage

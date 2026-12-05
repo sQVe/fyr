@@ -1,9 +1,8 @@
 ---
 name: fix-bug
-description:
-  Fix a reported defect at its root cause, test-first. Reproduce it, find the cause, write a test
-  that fails for that cause, then make the smallest fix. Use it for "fix this bug", "this is
-  broken", "it regressed", or a bug ticket. To file a bug without fixing it, use `tickets`.
+description: >-
+  Fix a defect at its root cause, test-first. Use it for broken behavior, a regression, or a test
+  that fails unexpectedly. To file a bug without fixing it, use `tickets`.
 ---
 
 # Fix bug

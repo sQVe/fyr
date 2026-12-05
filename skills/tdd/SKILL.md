@@ -1,10 +1,8 @@
 ---
 name: tdd
-description:
-  Change behavior test-first. Write a test that fails for the right reason, make it pass, refactor,
-  then run the affected tests. Use it for any code change that adds or changes behavior, and for
-  "write a test first", "do TDD", or "red, green, refactor". For a reported defect, use `fix-bug`,
-  which follows this cycle after it finds the root cause.
+description: >-
+  Add or change behavior in code, test-first. Use it for every such change, also when the user does
+  not ask for tests. For a defect, use `fix-bug`.
 ---
 
 # TDD

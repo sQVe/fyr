@@ -1,10 +1,8 @@
 ---
 name: brainstorm
-description:
-  Turn an unclear request into an agreed design through research and short rounds of questions,
-  saving the design after each round. Use it for "let's brainstorm", "help me design this", "I want
-  to build X but I'm not sure how", or "what are the options here". It does not write code, tickets
-  or PRs.
+description: >-
+  Turn an unclear request or an open design question into an agreed design. Use it when the approach
+  is not settled or the user asks for options.
 ---
 
 # Brainstorm
