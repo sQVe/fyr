@@ -44,16 +44,17 @@ const listHeadEvents = (previous: Snapshot, facts: PullRequestFacts): PullReques
 
 const describeCheck = (row: CheckRow): string => onOneLine(`Check: ${row.state} ${row.name}`);
 
-// Two apps can each report a check of one name, so a result belongs to a name and an app.
+// Two apps can each report a check of one name, so a result belongs to a name and an app, and
+// each such result gets its own line.
 const nameResult = (row: CheckRow): string =>
   JSON.stringify([row.name, row.appId ?? null, row.state]);
 
 const listCheckEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequestEvent[] => {
   const earlierResults = new Set(earlierRows.map(nameResult));
   const newRows = rows.filter((row) => isFinished(row) && !earlierResults.has(nameResult(row)));
-  const newLines = new Set(newRows.map(describeCheck));
+  const linesByResult = new Map(newRows.map((row) => [nameResult(row), describeCheck(row)]));
 
-  return [...newLines]
+  return [...linesByResult.values()]
     .toSorted()
     .map((line) => ({ line, needsAction: line.startsWith('Check: failed ') }));
 };

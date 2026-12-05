@@ -216,7 +216,8 @@ and bot reviews by the same rules.
   prints its own line. So a bot that reviews one head twice is reported twice, also when both
   reviews arrive between two reads, and a request that is taken back reports nothing. A check is
   told apart by its name and its app, so each of two apps that report a check of one name gets its
-  own event.
+  own event and its own line, also when both finish between two reads. Runs that share a name, an
+  app and a result print one line.
 - **Heads:** checks and bot reviews belong to one head. After the head moved, each finished check
   and each finished bot review of the new head is an event, also when it ended as on the head
   before.

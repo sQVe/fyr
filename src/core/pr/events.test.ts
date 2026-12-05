@@ -249,6 +249,36 @@ describe('listEvents', () => {
     ]);
   });
 
+  test('reports each of two checks of one name that finished since the read before, one per app', () => {
+    const lint = { name: 'Lint', state: 'pending', isRequired: false } as const;
+
+    const events = eventsBetween(
+      {
+        checks: [
+          { name: 'Build', state: 'pending', isRequired: false, appId: 1 },
+          { name: 'Build', state: 'pending', isRequired: false, appId: 2 },
+          { name: 'Build', state: 'pending', isRequired: false },
+          lint,
+        ],
+      },
+      {
+        checks: [
+          { name: 'Build', state: 'failed', isRequired: false, appId: 1 },
+          { name: 'Build', state: 'failed', isRequired: false, appId: 2 },
+          { name: 'Build', state: 'passed', isRequired: false },
+          { name: 'Build', state: 'failed', isRequired: false, appId: 2 },
+          lint,
+        ],
+      },
+    );
+
+    expect(events).toEqual([
+      { line: 'Check: failed Build', needsAction: true },
+      { line: 'Check: failed Build', needsAction: true },
+      { line: 'Check: passed Build', needsAction: false },
+    ]);
+  });
+
   test('reports two runs that share a name and a result once', () => {
     const events = eventsBetween(pendingChecks, {
       checks: [
