@@ -95,7 +95,6 @@ const releaseLock = (lockFile: string): void => {
   }
 };
 
-// Takes the lock of one pull request, or says which process holds it.
 export const takeLock = (folder: string, id: string): LockResult => {
   const lockFile = findFile(folder, id, 'lock');
 

@@ -719,7 +719,7 @@ describe('fyr pr wait', () => {
 
   test('reports a failure that is not an error as text and exits 2', () => {
     const result = run(['pr', 'wait', '30'], unusedPaths, () => {
-      // Throws its reason as it is, which here is not an error.
+      // Throws the string `stopped`, so the failure is no `Error`.
       AbortSignal.abort('stopped').throwIfAborted();
 
       return '';

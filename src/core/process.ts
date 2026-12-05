@@ -1,7 +1,6 @@
 import { writeSync } from 'node:fs';
 import { kill } from 'node:process';
 
-// How long a write waits for the reader of a full pipe before it tries again.
 const fullPipeRetryMilliseconds = 10;
 
 export const hasErrorCode = (error: unknown, code: string): boolean =>

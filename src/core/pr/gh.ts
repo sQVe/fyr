@@ -39,7 +39,6 @@ export interface PullRequestFacts {
   head: string;
   // The commit that the base branch points at. A pull request that ended can outlive that branch.
   baseHead: string | undefined;
-  // The paths of the first 100 files that the pull request changes.
   changedFiles: string[];
   isDraft: boolean;
   checks: Check[];
@@ -80,16 +79,13 @@ interface BaseBranch {
   requiresUpToDateBranch: boolean;
 }
 
-// What the base branch changed between two of its heads, when GitHub can say.
 export type BaseChanges = { outcome: 'listed'; files: string[] } | { outcome: 'unknown' };
 
 interface Comparison {
-  // Whether the second commit of the compare lacks commits of the first.
   hasLostCommits: boolean;
   files: string[];
 }
 
-// A repository that a watcher names in each of its calls of gh.
 export interface Repository {
   owner: string;
   name: string;
@@ -112,8 +108,6 @@ export class GhExitError extends Error {
 
 const maxOutputBytes = 1_073_741_824;
 
-// How the second commit of a compare can stand to the first, and whether it then lacks commits of
-// the first.
 const lostCommitsByStatus = new Map<string, boolean>([
   ['ahead', false],
   ['identical', false],
@@ -822,7 +816,6 @@ const fetchPullRequest = (repositoryFields: string[], number: number, runGh: Run
     `query=${pullRequestQuery}`,
   ]);
 
-// Reads a pull request for a verdict on it, which needs the rules of its base branch.
 export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts => {
   const output = fetchPullRequest(repositoryOfGh, number, runGh);
 
@@ -999,11 +992,9 @@ const findBranchPullRequestIn = (repositoryFields: string[], runGh: RunGh): numb
   return first;
 };
 
-// Finds the open pull request of the current branch in the repository that gh uses.
 export const findBranchPullRequest = (runGh: RunGh): number =>
   findBranchPullRequestIn(repositoryOfGh, runGh);
 
-// Finds the open pull request of the current branch in the repository that a watcher names.
 export const findBranchPullRequestOf = (repository: Repository, runGh: RunGh): number => {
   const repositoryFields = nameRepository(repository);
 

@@ -44,7 +44,6 @@ const listBaseChanges = (earlierHead: string, baseHead: string): BaseChanges => 
   return files === undefined ? { outcome: 'unknown' } : { outcome: 'listed', files };
 };
 
-// The line that a watcher prints for a move of the base branch between two reads, if any.
 const describeBaseMove = (earlier: PullRequestFacts, facts: PullRequestFacts): string[] => {
   const earlierHead = earlier.baseHead;
   const baseHead = facts.baseHead;
@@ -192,7 +191,6 @@ const watch = (reads: PullRequestFacts[]): PullRequestEvent[][] =>
     return listEvents(takeSnapshot(earlier), facts, listBaseChanges);
   });
 
-// Says whether `event` describes `facts`, the read it was listed for.
 const isTrueOf = (event: PullRequestEvent, earlierHead: string, facts: PullRequestFacts) => {
   const { line } = event;
   const botsOnHead = facts.botReviews.filter((review) => review.state === 'this-head');

@@ -240,7 +240,6 @@ describe('the fyr command', () => {
 
     const started = respond('OPEN', checkRun(longName, 'IN_PROGRESS', null));
 
-    // The first read only finds the address of the pull request.
     writeFileSync(join(responses, 'read-1.json'), started);
     writeFileSync(join(responses, 'read-2.json'), started);
     writeFileSync(join(responses, 'read-3.json'), respond('OPEN', passedLongCheck, pendingCheck));

@@ -4,7 +4,6 @@ export const head = '89a7a5dc001ed267bfef89bd12ad53a0875d3ae0';
 export const earlierHead = '797565e351dcc50585fee100a9d982a0b05eb786';
 export const baseHead = '49cce5088bc52b8af7befa26f04732c99fab4472';
 
-// The commit that the base branch points at.
 export const baseTarget = { oid: baseHead };
 
 export const connection = (nodes: unknown[], hasNextPage = false): JsonRecord => ({
@@ -83,7 +82,6 @@ export const requiredChecksRule = (...contexts: string[]): JsonRecord => ({
   },
 });
 
-// GitHub applies the up-to-date flag of a rule only when the rule names a check.
 export const upToDateRule: JsonRecord = {
   parameters: {
     strictRequiredStatusChecksPolicy: true,
@@ -110,10 +108,8 @@ export const appChecksRule = (integrationId: number, ...contexts: string[]): Jso
 
 export const pullRequestUrl = 'https://github.com/sQVe/fyr/pull/30';
 
-// The repository of the pull request, as gh finds it once for a watcher.
 export const repository = { owner: 'sQVe', name: 'fyr' };
 
-// What `gh api graphql` prints when it is asked which repository gh uses.
 export const makeRepositoryResponse = (): string =>
   JSON.stringify({
     data: { repository: { owner: { login: repository.owner }, name: repository.name } },
@@ -128,7 +124,6 @@ export const isRepositoryLookup = (ghArguments: string[]): boolean => {
   return leavesRepositoryToGh && !namesTarget;
 };
 
-// The node ID of the pull request, which a rename of its repository does not change.
 export const pullRequestId = 'PR_kwDOWDyK-M6exAmple';
 
 const readyPullRequest = {

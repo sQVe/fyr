@@ -66,7 +66,6 @@ const snapshot: Snapshot = {
   activityIds: ['comment-1', 'review-1'],
 };
 
-// The process ID of a process that has ended.
 const findEndedProcess = (): number => {
   const result = spawnSync(process.execPath, ['--version']);
 

@@ -15,8 +15,6 @@ type InstallMode = 'write' | 'dryRun' | 'check';
 
 type ParsedNumber = { number: number } | { problem: string };
 
-// One use of an option that takes a value. The value is missing when the option comes last or
-// another option follows it.
 interface GivenOption {
   value: string | undefined;
 }
@@ -198,7 +196,6 @@ const runPrStatusCommand = (statusArguments: string[], output: CliOutput, runGh:
 
 const waitOptionNames: ReadonlySet<string | undefined> = new Set(['--until', '--timeout']);
 
-// The value of an option is the word right after it, unless that word is an option too.
 const isValueAt = (waitArguments: string[], index: number): boolean => {
   const word = waitArguments[index];
   const followsOption = waitOptionNames.has(waitArguments[index - 1]);
@@ -213,7 +210,6 @@ const findOption = (waitArguments: string[], name: string): GivenOption[] =>
     return word === name ? [{ value }] : [];
   });
 
-// The words that are neither an option that takes a value nor such a value.
 const listOtherArguments = (waitArguments: string[]): string[] =>
   waitArguments.filter(
     (word, index) => !waitOptionNames.has(word) && !isValueAt(waitArguments, index),

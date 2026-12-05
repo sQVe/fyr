@@ -32,7 +32,6 @@ const toRow = (check: CheckRow): CheckRow => {
   return row;
 };
 
-// The checks a verdict counts: the required ones, or every check when no required one is visible.
 export const listCountedChecks = (facts: PullRequestFacts): CheckRow[] => {
   const requiredRows = listRequiredRows(facts);
   const rows = requiredRows.length === 0 ? facts.checks : requiredRows;

@@ -1545,7 +1545,7 @@ describe('listenForEvents', () => {
 
   test('reports a failure that is not an error as text', () => {
     const result = listenForEvents(pullRequestUrl, 60, () => {
-      // Throws its reason as it is, which here is not an error.
+      // Throws the string `stopped`, so the failure is no `Error`.
       AbortSignal.abort('stopped').throwIfAborted();
 
       return '';
@@ -1610,7 +1610,6 @@ describe('runGhProcess', () => {
   });
 });
 
-// What the base branch changed between two of its heads, when gh prints `comparison` for them.
 const compare = (comparison: unknown): BaseChanges =>
   listBaseChanges(repository, earlierHead, baseHead, () => JSON.stringify(comparison));
 
@@ -1618,7 +1617,6 @@ const forwardCompare = ['api', `repos/sQVe/fyr/compare/${earlierHead}...${baseHe
 
 const backwardCompare = ['api', `repos/sQVe/fyr/compare/${baseHead}...${earlierHead}?per_page=1`];
 
-// Compares with a gh that prints each of `comparisons` in turn, and records what gh was asked.
 const compareInTurn = (comparisons: unknown[]): { changes: BaseChanges; calls: string[][] } => {
   const calls: string[][] = [];
   const remaining = [...comparisons];

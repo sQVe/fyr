@@ -76,7 +76,6 @@ const otherPullRequestProblem = new Error(
     'went to another one',
 );
 
-// A required check run in `state`, which is `pending` or a conclusion of GitHub.
 const requiredRun = (name: string, state: string): Record<string, unknown> => {
   const changes = { isRequired: true };
 
@@ -94,7 +93,6 @@ const checks = (checkState: string, reviewState: string): Record<string, unknown
   },
 });
 
-// The required check `Check` in `state`, as the app `appId` reports it.
 const checkOfApp = (appId: number, state: string): Record<string, unknown> => {
   const run = requiredRun('Check', state);
 
@@ -103,7 +101,6 @@ const checkOfApp = (appId: number, state: string): Record<string, unknown> => {
   return run;
 };
 
-// The required check `Check` as two apps report it, each in its own state.
 const checkOfTwoApps = (firstState: string, secondState: string): string =>
   makePullRequestResponse({
     statusCheckRollup: {
@@ -156,7 +153,6 @@ const makeRecorder = (): Recorder => ({
   elapsed: 0,
 });
 
-// The seconds that `gh event listen` was told to listen for at most.
 const readListenTimeout = (ghArguments: string[]): number => {
   const timeout = ghArguments[ghArguments.indexOf('--timeout') + 1] ?? '';
 
@@ -255,8 +251,6 @@ const waitWith = (folder: string, wanted: Wanted, run: Recorder, runGh: RunGh): 
   return { outcome, ...run };
 };
 
-// Waits with a scripted gh. The watcher reads once for the address of the pull request before it
-// takes the lock. That read gets the first of `reads`, and the reads after it get all of `reads`.
 const wait = (
   folder: string,
   condition: WaitCondition,
@@ -270,7 +264,6 @@ const wait = (
   return waitWith(folder, { condition, timeoutMinutes: undefined }, run, runGh);
 };
 
-// Waits for a ready pull request as `wait` does, for at most `timeoutMinutes`.
 const waitAtMost = (
   folder: string,
   timeoutMinutes: number,

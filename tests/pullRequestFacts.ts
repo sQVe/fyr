@@ -13,7 +13,6 @@ export const botReview = (
   return { login, state, reviewIdsOnHead: reviewIdsOnHead ?? usualIds };
 };
 
-// The facts of an open pull request that is ready.
 export const readyFacts: PullRequestFacts = {
   id: pullRequestId,
   url: pullRequestUrl,

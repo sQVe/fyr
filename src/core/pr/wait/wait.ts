@@ -19,10 +19,8 @@ export type WaitCondition = 'ready' | 'green' | 'any-change';
 export type WaitOutcome = 'met' | 'merged' | 'closed' | 'needs-action' | 'timed-out';
 
 export interface WaitRequest {
-  // Without a number the watcher waits for the pull request of the branch that is checked out.
   number: number | undefined;
   condition: WaitCondition;
-  // The watcher gives up after this many minutes. Without them it waits for as long as it takes.
   timeoutMinutes: number | undefined;
 }
 
@@ -40,16 +38,13 @@ export interface WaitOutput {
 }
 
 interface Watch {
-  // The repository that gh used when the watcher started. Every call of the run names it.
   repository: Repository;
   number: number;
   condition: WaitCondition;
   folder: string;
   // The node ID of the pull request, which names its lock and its saved state.
   id: string;
-  // The address of the pull request when the watcher started.
   url: string;
-  // The time on the clock at which the watcher gives up, when it has a limit.
   deadline: number | undefined;
 }
 
@@ -142,7 +137,6 @@ const listLines = (facts: PullRequestFacts, events: PullRequestEvent[]): string[
   return [...eventLines, ...otherProblems];
 };
 
-// Listens for an event for at most `seconds`. Returns whether gh can still listen.
 const listen = (
   url: string,
   seconds: number,
@@ -170,7 +164,6 @@ const findDeadline = (
 ): number | undefined =>
   timeoutMinutes === undefined ? undefined : effects.now() + timeoutMinutes * millisecondsPerMinute;
 
-// A watcher without a deadline has all the time there is.
 const findTimeLeft = (deadline: number | undefined, effects: WaitEffects): number =>
   deadline === undefined ? Number.POSITIVE_INFINITY : deadline - effects.now();
 
@@ -261,8 +254,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
   }
 };
 
-// Reports each event of the pull request until its condition holds, the pull request ends, it needs
-// action, or the time of the request has passed. One watcher at a time may wait for a pull request.
+// One watcher at a time may wait for a pull request.
 export const waitForPullRequest = (
   request: WaitRequest,
   effects: WaitEffects,

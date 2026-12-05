@@ -2,7 +2,6 @@ import type { Activity, BaseChanges, BotReview, PullRequestFacts, PullRequestSta
 import { listCountedChecks, onOneLine } from './status.ts';
 import type { CheckRow } from './status.ts';
 
-// What one read of a pull request leaves for the next read to be compared with.
 export interface Snapshot {
   head: string;
   baseHead: string | undefined;
@@ -13,7 +12,6 @@ export interface Snapshot {
   activityIds: string[];
 }
 
-// Says what the base branch changed between two of its heads.
 export type ListBaseChanges = (earlierHead: string, head: string) => BaseChanges;
 
 export interface PullRequestEvent {
@@ -49,8 +47,6 @@ const describeCheck = (row: CheckRow): string => onOneLine(`Check: ${row.state} 
 const nameResult = (row: CheckRow): string =>
   JSON.stringify([row.name, row.appId ?? null, row.state]);
 
-// One line for each result among `rows`, sorted as text. Runs that share a name, an app and a
-// result share a line.
 const describeResults = (rows: CheckRow[]): string[] => {
   const linesByResult = new Map(rows.map((row) => [nameResult(row), describeCheck(row)]));
 
@@ -102,7 +98,6 @@ const listActivityEvents = (previous: Snapshot, facts: PullRequestFacts): PullRe
     .filter((entry) => !previous.activityIds.includes(entry.id))
     .map((entry) => ({ line: describeActivity(entry), needsAction: true }));
 
-// The line for a move of the base branch, when the move may matter to the pull request.
 const describeBaseMove = (
   facts: PullRequestFacts,
   baseChanges: BaseChanges,
@@ -169,9 +164,7 @@ const listStateEvents = (previous: Snapshot, facts: PullRequestFacts): PullReque
   return ended ? [{ line: `State: ${facts.state}`, needsAction: false }] : [];
 };
 
-// Lists what changed since the read that left `previous`. Checks and bot reviews belong to one
-// head, so on a new head each of them counts as new. It asks `listBaseChanges` only when the base
-// branch moved.
+// Checks and bot reviews belong to one head, so on a new head each of them counts as new.
 export const listEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
@@ -194,8 +187,8 @@ export const listEvents = (
   ];
 };
 
-// Lists what needs action on the pull request as it is now, new or not, with the line an event
-// prints for it. A pull request that merged or closed needs none.
+// Each problem has the line an event prints for it. A pull request that merged or closed needs no
+// action.
 export const listProblems = (facts: PullRequestFacts): string[] => {
   if (facts.state !== 'open') {
     return [];
