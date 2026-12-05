@@ -85,6 +85,27 @@ const checks = (checkState: string, reviewState: string): Record<string, unknown
   },
 });
 
+// The required check `Check` in `state`, as the app `appId` reports it.
+const checkOfApp = (appId: number, state: string): Record<string, unknown> => {
+  const run = requiredRun('Check', state);
+
+  run.checkSuite = { app: { databaseId: appId } };
+
+  return run;
+};
+
+// The required check `Check` as two apps report it, each in its own state.
+const checkOfTwoApps = (firstState: string, secondState: string): string =>
+  makePullRequestResponse({
+    statusCheckRollup: {
+      contexts: connection([
+        checkOfApp(1, firstState),
+        checkOfApp(2, secondState),
+        requiredRun('review / OCR review', 'pending'),
+      ]),
+    },
+  });
+
 const ready = makePullRequestResponse();
 const pending = makePullRequestResponse(checks('pending', 'pending'));
 const halfDone = makePullRequestResponse(checks('SUCCESS', 'pending'));
@@ -469,6 +490,29 @@ describe('waitForPullRequest', () => {
       outcome: 'needs-action',
       events: ['Check: failed Check'],
       ghCalls: [expect.arrayContaining(['number=30']), expect.arrayContaining(['number=30'])],
+    });
+  });
+
+  test('names at the first read each app whose check of one name failed', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = wait(folder, 'ready', [checkOfTwoApps('FAILURE', 'FAILURE')]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'needs-action',
+      events: ['Check: failed Check', 'Check: failed Check'],
+    });
+  });
+
+  test('names the failed check of one app beside the check of another app that fails now', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    wait(folder, 'ready', [checkOfTwoApps('FAILURE', 'pending')]);
+
+    const run = wait(folder, 'ready', [checkOfTwoApps('FAILURE', 'FAILURE')]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'needs-action',
+      events: ['Check: failed Check', 'Check: failed Check'],
     });
   });
 

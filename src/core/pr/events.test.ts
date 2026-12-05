@@ -588,6 +588,26 @@ describe('listProblems', () => {
     expect(problems).toEqual(['Check: failed Check', 'Check: failed Lint']);
   });
 
+  test('lists a failed check of one name once for each app that reports it', () => {
+    const problems = listProblems({
+      ...readyFacts,
+      checks: [
+        { name: 'Build', state: 'failed', isRequired: true, appId: 1 },
+        { name: 'Build', state: 'failed', isRequired: true, appId: 2 },
+        { name: 'Build', state: 'failed', isRequired: true, appId: 2 },
+        { name: 'Build', state: 'failed', isRequired: true },
+        { name: 'Audit', state: 'failed', isRequired: true },
+      ],
+    });
+
+    expect(problems).toEqual([
+      'Check: failed Audit',
+      'Check: failed Build',
+      'Check: failed Build',
+      'Check: failed Build',
+    ]);
+  });
+
   test('counts every check when no required check is visible', () => {
     const problems = listProblems({
       ...readyFacts,

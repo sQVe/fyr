@@ -119,10 +119,22 @@ const findOutcome = (
   return holds(condition, facts, events) ? 'met' : undefined;
 };
 
-// The lines of one read: its events, then each problem that none of its events names.
+// The lines of one read: its events, then each problem that none of its events names. Two checks
+// can share the text of a line, so an event names one problem of its text and no more.
 const listLines = (facts: PullRequestFacts, events: PullRequestEvent[]): string[] => {
   const eventLines = events.map((event) => event.line);
-  const otherProblems = listProblems(facts).filter((line) => !eventLines.includes(line));
+  const unmatchedLines = [...eventLines];
+  const otherProblems: string[] = [];
+
+  for (const problem of listProblems(facts)) {
+    const index = unmatchedLines.indexOf(problem);
+
+    if (index === -1) {
+      otherProblems.push(problem);
+    } else {
+      unmatchedLines.splice(index, 1);
+    }
+  }
 
   return [...eventLines, ...otherProblems];
 };

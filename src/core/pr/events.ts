@@ -49,14 +49,22 @@ const describeCheck = (row: CheckRow): string => onOneLine(`Check: ${row.state} 
 const nameResult = (row: CheckRow): string =>
   JSON.stringify([row.name, row.appId ?? null, row.state]);
 
+// One line for each result among `rows`, sorted as text. Runs that share a name, an app and a
+// result share a line.
+const describeResults = (rows: CheckRow[]): string[] => {
+  const linesByResult = new Map(rows.map((row) => [nameResult(row), describeCheck(row)]));
+
+  return [...linesByResult.values()].toSorted();
+};
+
 const listCheckEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequestEvent[] => {
   const earlierResults = new Set(earlierRows.map(nameResult));
   const newRows = rows.filter((row) => isFinished(row) && !earlierResults.has(nameResult(row)));
-  const linesByResult = new Map(newRows.map((row) => [nameResult(row), describeCheck(row)]));
 
-  return [...linesByResult.values()]
-    .toSorted()
-    .map((line) => ({ line, needsAction: line.startsWith('Check: failed ') }));
+  return describeResults(newRows).map((line) => ({
+    line,
+    needsAction: line.startsWith('Check: failed '),
+  }));
 };
 
 const listFinishedEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequestEvent[] => {
@@ -194,8 +202,7 @@ export const listProblems = (facts: PullRequestFacts): string[] => {
   }
 
   const failedRows = listCountedChecks(facts).filter((row) => row.state === 'failed');
-  const failedLines = new Set(failedRows.map(describeCheck));
   const mergeLines = hasMergeProblem(facts) ? [describeMergeState(facts)] : [];
 
-  return [...[...failedLines].toSorted(), ...mergeLines];
+  return [...describeResults(failedRows), ...mergeLines];
 };

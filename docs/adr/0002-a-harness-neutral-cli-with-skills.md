@@ -337,8 +337,9 @@ Timed out
 ```
 
 One read prints its events in this order, with `Check` and `Bot review` lines sorted as text. Then
-it prints each problem that none of its events named, and `Timed out` comes last. `Review` prints
-the state as GitHub names it, such as `CHANGES_REQUESTED`.
+it prints each problem that none of its events named, and `Timed out` comes last. A failed check is
+a problem for each app that reports it, so two apps whose check of one name failed print two lines.
+`Review` prints the state as GitHub names it, such as `CHANGES_REQUESTED`.
 
 ### Coding defaults
 
