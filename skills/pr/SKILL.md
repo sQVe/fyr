@@ -89,10 +89,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      lists it.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
-   ran on the head, and which are unverified and why. In the proof, say whether `structure` ran or
-   why it was skipped, and name the number of review rounds and the head the last round saw. Save
-   images and videos in a scratch folder, never in the branch. Put each in the body as
-   `![<what it shows>](<local path>)`.
+   ran on the head, and which are unverified and why. Say that `structure` ran, or under "Not
+   verified" why it was skipped. In the proof, name the number of review rounds and the head the
+   last round saw. Save images and videos in a scratch folder, never in the branch. Put each in the
+   body as `![<what it shows>](<local path>)`.
 
 7. Preview and ask for approval. Lead with the effects: the PR that opens or changes, its status,
    any force-push, and the number of confirmed findings it publishes unfixed. Then show the title,
