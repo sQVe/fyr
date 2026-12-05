@@ -207,7 +207,9 @@ with the same query, so both commands count checks and bot reviews by the same r
   the head, someone else wrote a comment, a review or a reply in a thread, the merge state became
   `BEHIND` or `DIRTY`, and the pull request merged or closed. Someone else is anyone but the author
   of the pull request and the signed-in user. A check that starts again, a draft that becomes ready
-  and a thread that is resolved are not events.
+  and a thread that is resolved are not events. GitHub makes a review for each reply that is written
+  on its own. That review is no event, so such a reply prints one `Reply` line. A review that gives
+  a verdict or starts a thread is an event beside its replies.
 - **Heads:** checks and bot reviews belong to one head. After the head moved, each finished check
   and each finished bot review of the new head is an event, also when it ended as on the head
   before.

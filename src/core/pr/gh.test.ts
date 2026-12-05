@@ -93,7 +93,7 @@ describe('readPullRequest', () => {
           '        nodes {',
           '          isResolved',
           '          comments(last: 100) {',
-          '            nodes { id author { login } replyTo { id } }',
+          '            nodes { id author { login } replyTo { id } pullRequestReview { id } }',
           '          }',
           '        }',
           '      }',
@@ -617,6 +617,60 @@ describe('readPullRequest', () => {
     ]);
   });
 
+  test('lists a reply once, without the review that GitHub makes to hold it', () => {
+    const facts = read({
+      reviews: connection([
+        { ...review('User', 'alice', 'COMMENTED', head), id: 'review-of-reply' },
+        { ...review('User', 'bob', 'COMMENTED', head), id: 'review-of-replies' },
+      ]),
+      reviewThreads: connection([
+        thread(false, [
+          threadComment('thread-1', 'sQVe', null, 'review-of-thread'),
+          threadComment('reply-1', 'alice', 'thread-1', 'review-of-reply'),
+          threadComment('reply-2', 'bob', 'thread-1', 'review-of-replies'),
+        ]),
+        thread(false, [threadComment('reply-3', 'bob', 'thread-2', 'review-of-replies')]),
+      ]),
+    });
+
+    expect(facts.activityByOthers).toEqual([
+      { kind: 'reply', id: 'reply-1', login: 'alice' },
+      { kind: 'reply', id: 'reply-2', login: 'bob' },
+      { kind: 'reply', id: 'reply-3', login: 'bob' },
+    ]);
+  });
+
+  test.each([
+    {
+      name: 'also starts a thread',
+      state: 'COMMENTED',
+      comments: [
+        threadComment('reply-1', 'alice', 'thread-1', 'review-1'),
+        threadComment('thread-2', 'alice', null, 'review-1'),
+      ],
+    },
+    {
+      name: 'approves',
+      state: 'APPROVED',
+      comments: [threadComment('reply-1', 'alice', 'thread-1', 'review-1')],
+    },
+    {
+      name: 'requests changes',
+      state: 'CHANGES_REQUESTED',
+      comments: [threadComment('reply-1', 'alice', 'thread-1', 'review-1')],
+    },
+  ])('lists a review that holds a reply and $name beside the reply', ({ state, comments }) => {
+    const facts = read({
+      reviews: connection([{ ...review('User', 'alice', state, head), id: 'review-1' }]),
+      reviewThreads: connection(comments.map((entry) => thread(false, [entry]))),
+    });
+
+    expect(facts.activityByOthers).toEqual([
+      { kind: 'review', id: 'review-1', login: 'alice', state },
+      { kind: 'reply', id: 'reply-1', login: 'alice' },
+    ]);
+  });
+
   test('leaves out what the author and the signed-in user wrote', () => {
     const output = makePullRequestResponse(
       {
@@ -829,6 +883,28 @@ describe('readPullRequest', () => {
         ]),
       },
       message: "gh returned an unexpected response: 'replyTo' is not an object or null",
+    },
+    {
+      name: 'a thread comment whose review is not an object',
+      changes: {
+        reviewThreads: connection([
+          thread(true, [
+            { ...threadComment('reply-1', 'alice', 'thread-1'), pullRequestReview: 7 },
+          ]),
+        ]),
+      },
+      message: "gh returned an unexpected response: 'pullRequestReview' is not an object or null",
+    },
+    {
+      name: 'a thread comment whose review has no ID',
+      changes: {
+        reviewThreads: connection([
+          thread(true, [
+            { ...threadComment('reply-1', 'alice', 'thread-1'), pullRequestReview: {} },
+          ]),
+        ]),
+      },
+      message: "gh returned an unexpected response: 'id' is not a string",
     },
     {
       name: 'threads without a page marker',

@@ -50,13 +50,16 @@ export const comment = (id: string, login: string | null): JsonRecord => ({
   author: login === null ? null : { login },
 });
 
+// A comment in a thread, as part of the review `reviewId` when one is named.
 export const threadComment = (
   id: string,
   login: string | null,
   replyTo: string | null,
+  reviewId: string | null = null,
 ): JsonRecord => ({
   ...comment(id, login),
   replyTo: replyTo === null ? null : { id: replyTo },
+  pullRequestReview: reviewId === null ? null : { id: reviewId },
 });
 
 export const thread = (isResolved: boolean, comments: JsonRecord[] = []): JsonRecord => ({
