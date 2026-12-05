@@ -75,7 +75,7 @@ the change is not independent.
    - What each helper did not read, listed per helper, and any helper that failed.
    - The status: incomplete when a helper failed or either helper left a file in the scope unread,
      else complete.
-   - The round, the budget and the diff size, so a follow-up round can continue from this report.
+   - The round, the budget, and the diff size with uncommitted changes, for a follow-up round.
 
 7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
    neither, say that no defects were found in what was read. Never say the change is correct.
@@ -90,7 +90,8 @@ the change is not independent.
      nearest related changed line and say so.
 
 8. When the scope is a range and its branch has an earlier range report, run a follow-up round from
-   the latest one, the previous report: steps 1 to 7 with these changes.
+   the latest one, the previous report: steps 1 to 7 with these changes. When no report names the
+   branch, the previous report is the latest one whose head is a commit in this range.
    - Whole range: review the whole range when the owner asks for it, when the scope includes
      uncommitted changes, or when the previous report is incomplete, is `-dirty`, has another base,
      or has a head that is no ancestor of the new head, as after a rebase.
@@ -99,8 +100,9 @@ the change is not independent.
      the whole range in every round.
    - Round budget: a change gets 3 rounds, or 5 while its latest report confirms a finding about
      security, permissions, data loss or concurrency. Each round, whole range or not, is one more
-     than the previous report's, in any skill or session. A report with no Rounds section is round
-     1. Only the owner adds rounds or lifts the growth stop.
+     than the previous report's, in any skill or session. A report with no Rounds section is the
+     first round. Only the owner adds rounds or lifts the growth stop. Save each grant in the
+     previous report's Rounds section at once, and count it in later rounds.
    - Start no helper, and reply with the reason and the findings still open, when the previous
      report shows no round left, or when the changed lines in `git diff --shortstat <base> <head>`
      grew by more than half since round 1. Then say what grew it: fixes or new work.

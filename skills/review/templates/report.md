@@ -46,7 +46,8 @@ Author: <you, or the name of whoever wrote the change>
 ## Rounds
 
 Round <number>. Budget: <3, or 5 with the finding that raises it>, <rounds left> left.\
-Diff size: <changed lines at round 1's head>, now <changed lines at this head>.\
+Granted: <each round the owner added, and a growth stop they lifted>.\
+Diff size: <changed lines in round 1, uncommitted changes included>, now <changed lines here>.\
 Reviewed: <the whole range, or the previous report's head to this head>.\
 Previous: <a link to the previous report, from round 2 on>.
 
