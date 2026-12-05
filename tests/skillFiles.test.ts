@@ -149,6 +149,16 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual([]);
   });
 
+  test('accepts the fyr pr wait command', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr wait 30 --until green`.'),
+      ),
+    ).toEqual([]);
+  });
+
   test('accepts the fyr pr status command', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr status 30`.')),

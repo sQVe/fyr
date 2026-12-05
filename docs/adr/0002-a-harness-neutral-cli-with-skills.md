@@ -30,6 +30,7 @@ Code holds only what text cannot guarantee:
 - review capture, freshness and coverage;
 - PR read-back;
 - PR status for the ready gate;
+- PR wait, which reports what changes on a pull request;
 - resumable Linear slice writes.
 
 Everything else is a skill, a rule, or a short brief per role. The brief names its model size and,
@@ -179,7 +180,9 @@ that no check has seen yet, so a check that has not reported never counts as pas
 - **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
   head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
   bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
-  review the head would keep each PR with a fix push from ever reading ready.
+  review the head would keep each PR with a fix push from ever reading ready. The review that GitHub
+  makes to hold a reply of a bot is no review of that bot, unless it gives a verdict, has a summary
+  or starts a thread.
 - **Verdict:** the PR is ready when it is not a draft, every counted check passed, no bot review is
   pending, no review thread is unresolved, no human's latest review requests changes, and GitHub
   reports the merge state `CLEAN` or `HAS_HOOKS`.
@@ -189,7 +192,13 @@ that no check has seen yet, so a check that has not reported never counts as pas
   rules and pull requests of a branch. It exits 2 when GitHub holds more, because a partial reading
   could pass the gate. Without a number it needs the branch of the working directory, so it exits 2
   when `GH_REPO` names the repository instead. A commit status that GitHub marks as required
-  satisfies every rule of its name, whichever app the rule names.
+  satisfies every rule of its name, whichever app the rule names. The command reads the 100 newest
+  comments of each thread, and it knows the review that GitHub makes to hold a reply only by them.
+  So a thread with more comments can change a `Bot review` line both ways, never the verdict. A
+  reply that leaves the 100 newest makes its review count as a review of the bot. The other way
+  needs a review that starts a thread and also holds a reply, with no verdict and no summary. It
+  counts as no review of the bot when the comment that starts the thread leaves the 100 newest and
+  the reply stays.
 
 It prints one fact per line, and a state always comes before a name. Skills and later `fyr pr`
 commands read these lines, so a change to them is a change to this ADR:
@@ -208,6 +217,172 @@ Ready: ready | Ready: not ready: <reason>; <reason>
 ```
 
 `Check`, `Bot review` and `Changes requested by` repeat, one line per item, sorted as text.
+
+### PR wait
+
+`fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]` waits for one pull
+request to change. It prints one line per event, and it exits when its condition holds, when the
+pull request ends, when the pull request needs action, or when its timeout passes. A skill uses it
+to wait in any harness, because a harness may offer no way to watch a pull request. It reads the
+pull request with the query of `fyr pr status`, so both commands count checks and bot reviews by the
+same rules.
+
+- **Repository:** the command asks `gh` once, when it starts, which repository it uses. Every later
+  call of the run names that owner and that name: the search for the pull request of the branch,
+  each read, and each compare. The listener gets the address that a read returned. So a run keeps
+  its repository when the one that `gh` uses changes, as after `gh repo set-default`. The question
+  costs 1 GraphQL point per run.
+- **Events:** an event is a difference between two reads of the pull request. The events are: the
+  head moved, a counted check finished, all counted checks finished, a bot finished its review of
+  the head, someone else wrote a comment, a review or a reply in a thread, the merge state became
+  `BEHIND` or `DIRTY`, the base branch moved and touches a file of the pull request, and the pull
+  request merged or closed. Someone else is anyone but the author of the pull request and the
+  signed-in user. A check that starts again, a draft that becomes ready and a thread that is
+  resolved are not events. GitHub makes a review for each reply that is written on its own. That
+  review is no event, so such a reply prints one `Reply` line. A review that gives a verdict, has a
+  summary or starts a thread is an event beside its replies. A bot finished its review when it is
+  asked no longer and shows a new review of the head. A review is new when the read before did not
+  show it. A review that arrives while the bot is asked stays new until a read finds the bot asked
+  no longer, and that read reports it. Each such review prints its own line. So a bot that reviews
+  one head twice is reported twice, also when both reviews arrive between two reads. A request that
+  is taken back reports nothing when the read that finds the bot asked no longer shows no new review
+  of the head. The command cannot tell a request that is taken back from one that a review ended, so
+  that read reports a new review whether it arrived while the bot was asked or after the request was
+  taken back. A check is told apart by its name and its app, so each of two apps that report a check
+  of one name gets its own event and its own line, also when both finish between two reads. Runs
+  that share a name, an app and a result print one line.
+- **Heads:** checks and bot reviews belong to one head. After the head moved, each finished check
+  and each finished bot review of the new head is an event, also when it ended as on the head
+  before.
+- **Base:** the base branch moved when its head differs from the one that the read before found. The
+  move is an event when the commits between the two heads change a file that the pull request
+  changes too, and the line names how many such files. The command asks GitHub for the files with
+  one compare call per move. After a rollback or a force push the new head lacks commits of the old
+  one, and GitHub lists their files only from the other side. The command then compares once more in
+  the other direction and counts the files of both answers. A move that touches no file of the pull
+  request is no event. When `gh` exits with a status of its own for a compare call, as it does when
+  GitHub answers with an error, or prints an answer that the command cannot read, the files are
+  unknown. The command then prints `Base: moved` without a count and saves the new head, because
+  GitHub may never know the old head again after a force push, and the next run would fail in the
+  same way. A `gh` that cannot start or that ends without an exit status exits 2 as for every other
+  call. GitHub can also answer a read without a list of the files that the pull request changes.
+  Those files are then unknown, so the command asks for no compare and prints `Base: moved` without
+  a count. A move is an event only and never needs action by itself: it ends `--until any-change`
+  and keeps `ready` and `green` waiting. A branch that must be up to date shows as `BEHIND`, which
+  GitHub reports under a rule that requires an up-to-date branch. A pull request that merged or
+  closed reports no move, because a merge moves the base branch itself.
+- **Conditions:** `ready`, the default, is the verdict of `fyr pr status`. `green` holds when every
+  counted check passed, by the rules of `fyr pr status`, so a head without any check is not green.
+  `any-change` holds at the first event.
+- **Needs action:** the pull request needs action when the `pr-feedback` skill would act on it. A
+  problem needs action for as long as it lasts: a counted check that failed, `DIRTY`, and `BEHIND`
+  when a ruleset or the branch protection requires an up-to-date branch. A rule requires one only
+  when it also names at least one check, as on GitHub. The command looks for problems after every
+  read, also the first one and the first one after a restart. So a watcher never waits on a pull
+  request that cannot move on without work, and a restart without a fix exits 1 again. A comment,
+  review or reply of someone else needs action once, as the event of the read that finds it, so a
+  restart does not report an old comment again. Every other event prints its line and the command
+  keeps waiting.
+- **Exit codes:** 0 when the condition holds or the pull request merged, 1 when the pull request
+  needs action or closed without a merge, and 2 for bad input, a failed `gh` or `git` call, a saved
+  state it cannot read, or a lock that another watcher holds. It exits 3 when the timeout passed
+  first. After each read the command looks at these in order: merged, closed, needs action,
+  condition, timeout. So a new comment or a conflict exits 1 also when the condition holds, and a
+  pull request that merged or closed has no problem left.
+- **Timeout:** `--timeout <minutes>` takes a whole number of at least 1, and without it the command
+  waits for as long as it takes. The time starts when the command starts. The command reads the pull
+  request once more when the time is up, so it listens and sleeps no longer than the time that is
+  left, rounded up to a whole second for the listener. When that read gives no other exit, the
+  command prints `Timed out` and exits 3. A caller that cannot wait without an end uses it to get
+  control back.
+- **Saved state:** the command keeps what each read found in `fyr/pr-wait/`, inside the folder that
+  `git rev-parse --git-common-dir` prints, which all worktrees of a repository share. A file is
+  named after the node ID of its pull request, which stays when the repository is renamed or moved.
+  A name can go to another repository during a run, as when the watched repository is renamed and a
+  new one takes its name. A later read then returns the pull request of the same number there. The
+  command tells that by the node ID of the first read. It then saves nothing, names both addresses
+  and exits 2. A watcher that starts compares the saved state with the pull request, so it reports
+  what arrived while no watcher ran. The state holds the head of the base branch, so this includes a
+  move of the base branch. A first watcher has no saved state. It starts from what it reads, so it
+  reports problems, later changes and a pull request that is no longer open.
+- **Lock:** one watcher at a time may wait for a pull request, because two would both report each
+  event, and two agents would act on it. The lock is a file beside the saved state that holds the
+  process ID of its watcher. A lock whose process has ended, or that names no process, is free. The
+  node ID of the pull request names the lock too, so a watcher reads the pull request once to learn
+  it. It compares and saves only reads from after it took the lock, because another watcher may
+  report and save until then.
+- **Waiting:** `gh event listen` wakes the command when GitHub reports an event. A review comment
+  and a reply in a thread each count as a review there, so they wake it. It is a preview, it reports
+  no comment in the conversation of the pull request, and it does not replay an event from before it
+  started to listen. It reports no move of the base branch either. So the command reads the pull
+  request after each wake-up and after each timeout of 60 seconds, and an event only says that a
+  read is due. When `gh event listen` fails, the command says so on stderr and reads every 30
+  seconds for the rest of the run. One read costs 1 of the 5,000 points per hour that GitHub gives
+  GraphQL, so a watcher uses at most 120 points per hour for its timed reads. A move of the base
+  branch costs one or two calls of the REST API on top.
+- **Limits:**
+  - The command reads the 100 newest comments and the 100 newest comments of each thread, and the
+    limits of `fyr pr status` apply.
+  - The saved state names only the comments that the last read showed. A comment that leaves the 100
+    newest and comes back, after a newer one is deleted, is reported again.
+  - The command knows the review that GitHub makes for a reply only by that reply. In a thread with
+    more than 100 comments, a reply leaves the 100 newest. Its review then counts as a review of its
+    own and prints one `Review` line. Such a review of a bot counts as a bot review too. The other
+    way needs a review that starts a thread and also holds a reply, with no verdict and no summary.
+    When the comment that starts the thread leaves the 100 newest and the reply stays, it counts as
+    the review that GitHub makes for a reply. It then prints no `Review` line, and for a bot no
+    `Bot review` line.
+  - An event is a difference between two reads. A check that runs again and ends with the same
+    result on the same head between two reads is no event.
+  - The command knows the first 100 files that the pull request changes, and GitHub lists at most
+    300 files in each compare answer. A move that touches only files past those counts is no event.
+    After a rollback or a force push, the two answers can together list up to 600 files.
+  - The command knows a file of the pull request by its new path only, because GitHub names no old
+    path for it. A change of the base branch to the old path of a file that the pull request renamed
+    does not count.
+  - A move of the base branch is reported also when the head of the pull request already holds the
+    new commits of the base branch.
+  - The command leaves out what the signed-in user wrote, and it names the saved state after the
+    pull request only. After `gh auth switch`, the comments, reviews and replies of the account
+    before count as new, unless that account wrote the pull request.
+  - GitHub shows every deleted account as `ghost`. While the author of the pull request is a deleted
+    account, the command leaves out the comments, reviews and replies of every other deleted account
+    too.
+  - A `gh` call has no time limit of its own, and the command looks at its timeout only between two
+    calls. A `gh` call that stalls delays `Timed out` and keeps the lock for as long as it stalls.
+  - The first read sets the node ID that later reads must match. When the watched repository is
+    renamed and a new one takes its name between the start and that read, the command watches the
+    pull request of the same number in the new repository.
+  - Two watchers that take over the same ended lock in the same instant can both run.
+  - A lock stays held after its watcher ended when another process got the process ID of the
+    watcher. The same holds for a lock that a process wrote where process IDs are counted apart,
+    such as a container that shares the git folder. Deleting the lock file frees it.
+  - The command prints the lines of a read before it saves the state. When the save fails, the
+    command exits 2, and the next run prints those lines again. A repeated line is the chosen trade,
+    because a lost line hides an event for good.
+
+It prints one line per event, and a state comes before a name, as in `fyr pr status`. A problem
+prints the line of its event: `Check: failed <name>`, `Merge state: DIRTY` or `Merge state: BEHIND`.
+Skills read these lines, so a change to them is a change to this ADR:
+
+```text
+Head: <sha>
+Check: <passed|failed|skipped|neutral> <name>
+Checks: finished
+Bot review: this-head <login>
+Comment: <login>
+Review: <state> <login>
+Reply: <login>
+Base: moved, touches <n> files | Base: moved
+Merge state: <BEHIND|DIRTY>
+State: <merged|closed>
+Timed out
+```
+
+One read prints its events in this order, with `Check` and `Bot review` lines sorted as text. Then
+it prints each problem that none of its events named, and `Timed out` comes last. A failed check is
+a problem for each app that reports it, so two apps whose check of one name failed print two lines.
+`Review` prints the state as GitHub names it, such as `CHANGES_REQUESTED`.
 
 ### Coding defaults
 

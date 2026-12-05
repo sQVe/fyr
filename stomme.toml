@@ -9,17 +9,17 @@ core = "src/core"
 [modules.cli]
 entry = "src/cli/cli.ts"
 public = []
-imports = ["install", "pr/gh", "pr/status"]
+imports = ["install", "pr/gh", "pr/status", "pr/wait"]
 
 [modules.cliLauncher]
 entry = "src/cli.ts"
 public = []
-imports = ["cli", "pr/gh"]
+imports = ["cli", "pr/gh", "pr/wait", "process"]
 
 [modules."check/copy"]
 entry = "src/core/check/copy.ts"
 public = []
-imports = ["check/git"]
+imports = ["check/git", "process"]
 
 [modules."check/git"]
 entry = "src/core/check/git.ts"
@@ -41,6 +41,11 @@ entry = "src/main.ts"
 public = []
 imports = []
 
+[modules."pr/events"]
+entry = "src/core/pr/events.ts"
+public = []
+imports = ["pr/gh", "pr/status"]
+
 [modules."pr/gh"]
 entry = "src/core/pr/gh.ts"
 public = []
@@ -50,3 +55,13 @@ imports = []
 entry = "src/core/pr/status.ts"
 public = []
 imports = ["pr/gh"]
+
+[modules."pr/wait"]
+entry = "src/core/pr/wait/wait.ts"
+public = []
+imports = ["pr/events", "pr/gh", "pr/status", "process"]
+
+[modules.process]
+entry = "src/core/process.ts"
+public = []
+imports = []
