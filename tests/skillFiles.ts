@@ -12,6 +12,8 @@ export interface SkillDocument {
 
 export const maximumSkillLines = 150;
 
+export const maximumDescriptionWords = 40;
+
 const fyrCommands: ReadonlySet<string> = new Set(['install']);
 
 // Names that only ever mean a harness tool, so any mention is a mistake.
@@ -66,7 +68,32 @@ const parseFrontmatter = (text: string): Record<string, unknown> | undefined => 
   }
 };
 
-const findFrontmatterProblems = (document: SkillDocument): string[] => {
+const findDescriptionProblems = (
+  skillNames: ReadonlySet<string>,
+  description: string,
+): string[] => {
+  const problems: string[] = [];
+  const wordCount = description.trim().split(/\s+/).length;
+
+  if (wordCount > maximumDescriptionWords) {
+    problems.push(`description has ${wordCount} words; keep it to ${maximumDescriptionWords}`);
+  }
+
+  const namedSkills = [...description.matchAll(/`[^`]+`/g)].map(([codeSpan]) =>
+    codeSpan.slice(1, -1),
+  );
+
+  for (const name of namedSkills.filter((namedSkill) => !skillNames.has(namedSkill))) {
+    problems.push(`description names \`${name}\`, which is not a skill`);
+  }
+
+  return problems;
+};
+
+const findFrontmatterProblems = (
+  skillNames: ReadonlySet<string>,
+  document: SkillDocument,
+): string[] => {
   const frontmatter = parseFrontmatter(document.text);
 
   if (frontmatter === undefined) {
@@ -82,6 +109,8 @@ const findFrontmatterProblems = (document: SkillDocument): string[] => {
 
   if (typeof description !== 'string' || description.trim() === '') {
     problems.push('description must be a non-empty string');
+  } else {
+    problems.push(...findDescriptionProblems(skillNames, description));
   }
 
   return problems;
@@ -168,6 +197,7 @@ const findBriefHeaderProblems = (roleNames: ReadonlySet<string>, text: string): 
 
 export const findSkillDocumentProblems = (
   roleNames: ReadonlySet<string>,
+  skillNames: ReadonlySet<string>,
   document: SkillDocument,
 ): string[] => {
   const problems = [
@@ -190,7 +220,7 @@ export const findSkillDocumentProblems = (
     problems.push(`has ${lineCount} lines; keep a skill under ${maximumSkillLines}`);
   }
 
-  return [...findFrontmatterProblems(document), ...problems];
+  return [...findFrontmatterProblems(skillNames, document), ...problems];
 };
 
 const listMarkdownFiles = (directory: string): string[] => {

@@ -10,9 +10,14 @@ agent goes wrong. Keep only what changes what the agent decides or does. The ful
 ## Shape
 
 - Put each skill in `skills/<name>/SKILL.md`, and set `name` to the directory name.
-- Write a description that says what the skill does, lists phrases a user would say to start it, and
-  names the skill to use instead when a nearby task belongs elsewhere. Agents choose skills from the
-  description alone, so it decides whether the skill is ever used.
+- Write a description of at most 40 words. Say what the skill produces, then when to use it, as a
+  situation. Never summarize the procedure. The agent must read the body for that.
+- Quote a user phrase only when the situation would not predict it, such as "Add to Linear".
+- Name another skill only when the same request could match both. Put only skill names in code spans
+  in a description.
+- The table in [the workflow rules](../rules/workflow.md) decides between skills. The description
+  still has to route alone when the user names the skill, no row matches, or the rules are not
+  loaded. Keep each description in agreement with its row.
 - Use only the sections the skill needs, in this order: `When to use`, `Hard rules`, `Procedure`.
 - Keep a skill under 150 lines. A skill that needs more is doing two jobs, or it scripts mechanics
   that belong in a `fyr` command.

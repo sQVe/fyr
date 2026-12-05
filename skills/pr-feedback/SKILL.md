@@ -1,11 +1,8 @@
 ---
 name: pr-feedback
 description: >-
-  Handle the feedback on your open GitHub pull request. Reads the unresolved review threads, review
-  summaries and failing checks, acts on each finding with `triage`, fixes the failures that are the
-  PR's, previews the push and every reply, then replies and resolves. Use it for "address the review
-  comments", "fix the PR feedback", "fix CI on my PR", or "fix the actionable findings on PR #12".
-  To open or describe a PR, use `pr`.
+  Handle review comments and failing checks on your own open GitHub pull request: fix what holds,
+  then reply and resolve. To open or update a PR, use `pr`.
 ---
 
 # PR feedback

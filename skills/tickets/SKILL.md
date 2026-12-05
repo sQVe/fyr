@@ -1,10 +1,8 @@
 ---
 name: tickets
-description:
-  Create or update Linear tickets with the `linear` CLI. Routes each ticket, searches for
-  duplicates, previews the exact writes and waits for approval. Use it for "file a ticket", "file a
-  bug", "add a follow-up ticket", "put this plan in Linear", or "update ENG-123". Use `slice` to
-  plan an agreed design or resume filing a slice preview.
+description: >-
+  Create or update Linear tickets: file a ticket or a bug, add a follow-up, or edit one such as
+  ENG-123. To plan tickets from a design or file a slice preview, use `slice`.
 ---
 
 # Tickets
