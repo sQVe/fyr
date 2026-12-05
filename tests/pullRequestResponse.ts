@@ -90,10 +90,15 @@ const readyPullRequest = {
 };
 
 // What `gh api graphql` prints for the open pull requests that have one branch as their head.
-export const makeBranchResponse = (...numbers: number[]): string =>
-  JSON.stringify({
-    data: { repository: { pullRequests: { nodes: numbers.map((number) => ({ number })) } } },
-  });
+// Fork pull requests come first, as nothing promises that the repository's own come first.
+export const makeBranchResponse = (ownNumbers: number[], forkNumbers: number[] = []): string => {
+  const nodes = [
+    ...forkNumbers.map((number) => ({ number, isCrossRepository: true })),
+    ...ownNumbers.map((number) => ({ number, isCrossRepository: false })),
+  ];
+
+  return JSON.stringify({ data: { repository: { pullRequests: connection(nodes) } } });
+};
 
 // What `gh api graphql` prints for a pull request that is ready, with `changes` laid over it.
 export const makePullRequestResponse = (changes: JsonRecord = {}): string =>

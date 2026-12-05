@@ -571,13 +571,15 @@ export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts 
 
 const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
-    pullRequests(headRefName: $branch, states: OPEN, first: 2) {
-      nodes { number }
+    pullRequests(headRefName: $branch, states: OPEN, first: 100) {
+      pageInfo { hasNextPage }
+      nodes { number isCrossRepository }
     }
   }
 }`;
 
-// gh fills `{branch}` from the branch that is checked out in the working directory.
+// gh fills `{branch}` from the branch that is checked out in the working directory. A fork can
+// open a pull request from a branch of the same name, and that one is never the caller's.
 export const findBranchPullRequest = (runGh: RunGh): number => {
   const output = runGh([
     'api',
@@ -593,15 +595,15 @@ export const findBranchPullRequest = (runGh: RunGh): number => {
   ]);
 
   const repository = readRepository(output);
-  const pullRequests = readRecord(repository, 'pullRequests');
 
-  const [first, second] = readRecordList(pullRequests, 'nodes').map((node) =>
-    readNumber(node, 'number'),
-  );
+  const [first, second] = readNodes(repository, 'pullRequests')
+    .filter((node) => !readBoolean(node, 'isCrossRepository'))
+    .map((node) => readNumber(node, 'number'));
 
   if (first === undefined) {
     throw new Error(
-      'no open pull request has the current branch as its head; pass a pull request number',
+      'no open pull request from this repository has the current branch as its head; ' +
+        'pass a pull request number',
     );
   }
 

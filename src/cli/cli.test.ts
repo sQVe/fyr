@@ -314,7 +314,7 @@ describe('fyr pr status', () => {
     const result = run(['pr', 'status'], unusedPaths, (ghArguments) => {
       ghCalls.push(ghArguments);
 
-      return ghCalls.length === 1 ? makeBranchResponse(31) : makePullRequestResponse();
+      return ghCalls.length === 1 ? makeBranchResponse([31]) : makePullRequestResponse();
     });
 
     expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({
@@ -327,19 +327,19 @@ describe('fyr pr status', () => {
   });
 
   test('exits 2 when the current branch has no open pull request', () => {
-    const result = run(['pr', 'status'], unusedPaths, () => makeBranchResponse());
+    const result = run(['pr', 'status'], unusedPaths, () => makeBranchResponse([]));
 
     expect(result).toEqual({
       exitCode: 2,
       stdout: '',
       stderr:
-        'fyr: pr status stopped: no open pull request has the current branch as its head; ' +
-        'pass a pull request number\n',
+        'fyr: pr status stopped: no open pull request from this repository has the current ' +
+        'branch as its head; pass a pull request number\n',
     });
   });
 
   test('exits 2 when several open pull requests have the current branch as their head', () => {
-    const result = run(['pr', 'status'], unusedPaths, () => makeBranchResponse(12, 15));
+    const result = run(['pr', 'status'], unusedPaths, () => makeBranchResponse([12, 15]));
 
     expect(result).toEqual({
       exitCode: 2,

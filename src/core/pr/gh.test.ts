@@ -745,7 +745,7 @@ describe('findBranchPullRequest', () => {
     findBranchPullRequest((ghArguments) => {
       calls.push(ghArguments);
 
-      return makeBranchResponse(31);
+      return makeBranchResponse([31]);
     });
 
     expect(calls).toEqual([
@@ -762,8 +762,9 @@ describe('findBranchPullRequest', () => {
         [
           'query=query($owner: String!, $name: String!, $branch: String!) {',
           '  repository(owner: $owner, name: $name) {',
-          '    pullRequests(headRefName: $branch, states: OPEN, first: 2) {',
-          '      nodes { number }',
+          '    pullRequests(headRefName: $branch, states: OPEN, first: 100) {',
+          '      pageInfo { hasNextPage }',
+          '      nodes { number isCrossRepository }',
           '    }',
           '  }',
           '}',
@@ -773,19 +774,27 @@ describe('findBranchPullRequest', () => {
   });
 
   test('returns the number of the only open pull request of the branch', () => {
-    expect(findBranchPullRequest(() => makeBranchResponse(31))).toBe(31);
+    expect(findBranchPullRequest(() => makeBranchResponse([31]))).toBe(31);
   });
 
-  test('refuses a branch without an open pull request', () => {
-    expect(() => findBranchPullRequest(() => makeBranchResponse())).toThrow(
+  test('ignores pull requests that forks opened from a branch of the same name', () => {
+    expect(findBranchPullRequest(() => makeBranchResponse([31], [7, 9]))).toBe(31);
+  });
+
+  test.each([
+    { name: 'no open pull request', forkNumbers: [] },
+    { name: 'only pull requests from forks', forkNumbers: [7, 9] },
+  ])('refuses a branch with $name', ({ forkNumbers }) => {
+    expect(() => findBranchPullRequest(() => makeBranchResponse([], forkNumbers))).toThrow(
       new Error(
-        'no open pull request has the current branch as its head; pass a pull request number',
+        'no open pull request from this repository has the current branch as its head; ' +
+          'pass a pull request number',
       ),
     );
   });
 
   test('refuses a branch that is the head of several open pull requests', () => {
-    expect(() => findBranchPullRequest(() => makeBranchResponse(12, 15))).toThrow(
+    expect(() => findBranchPullRequest(() => makeBranchResponse([12, 15], [7]))).toThrow(
       new Error(
         'the open pull requests #12 and #15 both have the current branch as their head; ' +
           'pass a pull request number',
@@ -806,15 +815,34 @@ describe('findBranchPullRequest', () => {
     },
     {
       name: 'pull requests that are not a list',
-      output: JSON.stringify({ data: { repository: { pullRequests: { nodes: null } } } }),
+      output: JSON.stringify({
+        data: { repository: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: null } } },
+      }),
       message: "gh returned an unexpected response: 'nodes' is not a list of objects",
+    },
+    {
+      name: 'more pull requests than one page holds',
+      output: JSON.stringify({ data: { repository: { pullRequests: connection([], true) } } }),
+      message:
+        "gh returned more than 100 entries in 'pullRequests', and fyr reads only the first 100",
     },
     {
       name: 'a pull request number that is not a number',
       output: JSON.stringify({
-        data: { repository: { pullRequests: { nodes: [{ number: '31' }] } } },
+        data: {
+          repository: {
+            pullRequests: connection([{ number: '31', isCrossRepository: false }]),
+          },
+        },
       }),
       message: "gh returned an unexpected response: 'number' is not a number",
+    },
+    {
+      name: 'a pull request without its fork flag',
+      output: JSON.stringify({
+        data: { repository: { pullRequests: connection([{ number: 31 }]) } },
+      }),
+      message: "gh returned an unexpected response: 'isCrossRepository' is not a boolean",
     },
   ])('refuses $name', ({ output, message }) => {
     expect(() => findBranchPullRequest(() => output)).toThrow(new Error(message));
