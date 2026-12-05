@@ -232,6 +232,15 @@ const makeReads = (seed: number): PullRequestFacts[] => {
 
 const isActivityLine = (line: string): boolean => /^(?:Comment|Review|Reply): /u.test(line);
 
+// A line of a failed check, a conflict or an update that a rule wants.
+const isProblemLine = (line: string, facts: PullRequestFacts): boolean => {
+  const isBehind = line === 'Merge state: BEHIND';
+  const needsUpdate = isBehind && facts.requiresUpToDateBranch;
+  const isFailureOrConflict = /^(?:Check: failed |Merge state: DIRTY$)/u.test(line);
+
+  return isFailureOrConflict || needsUpdate;
+};
+
 const listFinishedCheckLines = (facts: PullRequestFacts): string[] =>
   listCountedChecks(facts)
     .filter((row) => finishedStates.has(row.state))
@@ -615,7 +624,43 @@ describe('reportRead across reads', () => {
     }
   });
 
-  test('lists the same problems on the first read of a watcher however the reads before fell', () => {
+  test('marks a failed check, a new comment, review or reply, a conflict and a wanted update as needing action, and nothing else', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+
+      for (const [index, watcher] of followFirstWatcher(reads).entries()) {
+        const facts = reads[index] ?? readyFacts;
+        const report = reportRead(watcher.snapshot, facts, listBaseChanges);
+
+        const hasCause = report.lines.some(
+          (line) => isProblemLine(line, facts) || isActivityLine(line),
+        );
+
+        const expected = facts.state === 'open' && hasCause;
+
+        expect(report.needsAction, `seed ${seed}, read ${index}`).toBe(expected);
+      }
+    }
+  });
+
+  test('lists as a problem each failed check and merge state whose event needs action', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+
+      for (const [index, events] of watch(reads).entries()) {
+        const facts: PullRequestFacts = { ...(reads[index + 1] ?? readyFacts), state: 'open' };
+        const start = reportRead(takeStartSnapshot(facts), facts, listBaseChanges);
+
+        const unlisted = events
+          .filter((line) => isProblemLine(line, facts))
+          .filter((line) => !start.lines.includes(line));
+
+        expect(unlisted, `seed ${seed}, read ${index + 1}`).toEqual([]);
+      }
+    }
+  });
+
+  test('lists the same problems however the reads before fell', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
       const last = reads.at(-1) ?? readyFacts;

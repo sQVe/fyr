@@ -10,7 +10,7 @@ import {
   takeStartSnapshot,
 } from './events.ts';
 import type { ReadReport } from './events.ts';
-import type { BotReview, PullRequestFacts } from './gh.ts';
+import type { Activity, BotReview, PullRequestFacts } from './gh.ts';
 
 type Changes = Partial<PullRequestFacts>;
 
@@ -151,17 +151,6 @@ describe('listEvents', () => {
     );
 
     expect(events).toEqual([`Head: ${head}`]);
-  });
-
-  test('reports a required check that failed', () => {
-    const events = eventsBetween(pendingChecks, {
-      checks: [
-        { name: 'Check', state: 'failed', isRequired: true },
-        { name: 'Changeset required', state: 'pending', isRequired: true },
-      ],
-    });
-
-    expect(events).toEqual(['Check: failed Check']);
   });
 
   test.each(['passed', 'skipped', 'neutral'] as const)(
@@ -803,15 +792,6 @@ describe('reportRead', () => {
       needsAction: false,
     },
     {
-      name: 'a move of the base branch as an event that needs no action, also when a rule wants an up-to-date branch',
-      before: movedBase,
-      after: { requiresUpToDateBranch: true },
-      baseChanges: ['src/cli.ts'],
-      lines: ['Base: moved, touches 1 files'],
-      hasEvents: true,
-      needsAction: false,
-    },
-    {
       name: 'a new comment as one that needs action',
       before: {},
       after: comment,
@@ -877,6 +857,47 @@ describe('reportRead', () => {
     expect(reportBetween(before, after, baseChanges)).toEqual({ lines, hasEvents, needsAction });
   });
 
+  test('reports a required check that failed as one that needs action', () => {
+    const report = reportBetween(pendingChecks, {
+      checks: [
+        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Changeset required', state: 'pending', isRequired: true },
+      ],
+    });
+
+    expect(report).toEqual({ lines: ['Check: failed Check'], hasEvents: true, needsAction: true });
+  });
+
+  test('reports each new comment, review and reply of others as one that needs action', () => {
+    const shown: Activity = { kind: 'comment', id: 'comment-1', login: 'alice' };
+
+    const newEntries: Activity[] = [
+      { kind: 'comment', id: 'comment-2', login: 'bob' },
+      { kind: 'review', id: 'review-1', login: 'carol', state: 'CHANGES_REQUESTED' },
+      { kind: 'reply', id: 'reply-1', login: 'github-actions' },
+    ];
+
+    const reports = newEntries.map((entry) =>
+      reportBetween({ activityByOthers: [shown] }, { activityByOthers: [shown, entry] }),
+    );
+
+    expect(reports).toEqual([
+      { lines: ['Comment: bob'], hasEvents: true, needsAction: true },
+      { lines: ['Review: CHANGES_REQUESTED carol'], hasEvents: true, needsAction: true },
+      { lines: ['Reply: github-actions'], hasEvents: true, needsAction: true },
+    ]);
+  });
+
+  test('reports a move of the base branch as needing no action, also when a rule requires an up-to-date branch', () => {
+    const report = reportBetween(movedBase, { requiresUpToDateBranch: true }, ['src/cli.ts']);
+
+    expect(report).toEqual({
+      lines: ['Base: moved, touches 1 files'],
+      hasEvents: true,
+      needsAction: false,
+    });
+  });
+
   test.each<{
     name: string;
     facts: Changes;
@@ -885,25 +906,11 @@ describe('reportRead', () => {
     needsAction: boolean;
   }>([
     {
-      name: 'nothing for a pull request that has no problem',
-      facts: {},
-      lines: [],
-      hasEvents: false,
-      needsAction: false,
-    },
-    {
       name: 'nothing for a comment that it starts with',
       facts: comment,
       lines: [],
       hasEvents: false,
       needsAction: false,
-    },
-    {
-      name: 'each problem as one that lasts, and no event',
-      facts: { ...failedCheck, ...conflict },
-      lines: ['Check: failed Check', 'Merge state: DIRTY'],
-      hasEvents: false,
-      needsAction: true,
     },
     {
       name: 'that the pull request merged, and no problem',
@@ -923,7 +930,11 @@ describe('reportRead', () => {
     expect(reportFirstRead(facts)).toEqual({ lines, hasEvents, needsAction });
   });
 
-  test('lists each failed check that counts once on the first read of a watcher, sorted as text', () => {
+  test('lists nothing for a pull request that needs no action', () => {
+    expect(reportFirstRead({})).toEqual({ lines: [], hasEvents: false, needsAction: false });
+  });
+
+  test('lists each failed check that counts once, sorted as text', () => {
     const lines = listFirstLines({
       checks: [
         { name: 'Lint', state: 'failed', isRequired: true },
@@ -939,7 +950,7 @@ describe('reportRead', () => {
     expect(lines).toEqual(['Check: failed Check', 'Check: failed Lint']);
   });
 
-  test('lists a failed check of one name on the first read of a watcher once for each app that reports it', () => {
+  test('lists a failed check of one name once for each app that reports it', () => {
     const lines = listFirstLines({
       checks: [
         { name: 'Build', state: 'failed', isRequired: true, appId: 1 },
@@ -981,7 +992,15 @@ describe('reportRead', () => {
     },
   );
 
-  test('names a failed check with a line break on one line on the first read of a watcher', () => {
+  test('lists the failed checks before the merge state', () => {
+    expect(reportFirstRead({ ...failedCheck, ...conflict })).toEqual({
+      lines: ['Check: failed Check', 'Merge state: DIRTY'],
+      hasEvents: false,
+      needsAction: true,
+    });
+  });
+
+  test('names a failed check with a line break on one line', () => {
     const lines = listFirstLines({
       checks: [{ name: 'Build\nState: merged', state: 'failed', isRequired: true }],
     });
