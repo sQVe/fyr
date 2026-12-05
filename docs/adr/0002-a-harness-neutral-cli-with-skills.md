@@ -117,8 +117,10 @@ account, each Codex account and `~/.pi/agent`. It links each skill into each Cla
 `skills` folder and into `~/.agents/skills`, which every Codex account and Pi share. It links each
 rule file into each Claude Code account's `rules` folder and writes the rules block into
 `~/.pi/agent/AGENTS.md` and into the file each Codex account loads. Codex loads `AGENTS.override.md`
-when that file holds more than whitespace, else `AGENTS.md`. The links point at the checkout that
-runs the command, so the owner runs it from a checkout that stays on `main`.
+when that file holds more than whitespace, else `AGENTS.md`. It also links `~/.local/bin/fyr` to the
+checkout's `src/cli.ts`, whether or not a harness folder exists, because skills can name a `fyr`
+command only when every harness finds it on `PATH`. The links point at the checkout that runs the
+command, so the owner runs it from a checkout that stays on `main`.
 
 - **Accounts:** the owner signs in to a second account of a harness with its own folder, such as
   `~/.claude_work` through `CLAUDE_CONFIG_DIR` or `~/.codex_work` through `CODEX_HOME`. A session in
@@ -130,10 +132,11 @@ runs the command, so the owner runs it from a checkout that stays on `main`.
   when it does not exist; a folder found by name counts only when it exists.
 
 - **Ownership:** fyr owns a link in a skills folder when its real target is inside that checkout's
-  `skills/`, and a link in a rules folder when its real target is inside `rules/`. A link to nothing
-  counts as owned only when it holds an absolute path without `..` into those folders, the form fyr
-  writes. It keeps no record of what it wrote. It removes an owned link whose skill or rule is gone,
-  and never touches an entry it does not own.
+  `skills/`, a link in a rules folder when its real target is inside `rules/`, and
+  `~/.local/bin/fyr` when its real target is inside `src/`. A link to nothing counts as owned only
+  when it holds an absolute path without `..` into those folders, the form fyr writes. It keeps no
+  record of what it wrote. It removes an owned link whose skill or rule is gone, and never touches
+  an entry it does not own.
 - **Conflicts:** the command lists every conflict and writes nothing when an entry fyr does not own
   sits where a link must go, when a folder or file it needs is the wrong kind, a link to nothing or
   a link loop, when one folder must hold both skill and rule links, when a file has broken markers,

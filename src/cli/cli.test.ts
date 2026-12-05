@@ -110,7 +110,8 @@ describe('fyr install', () => {
         'Skip Pi: ~/.pi/agent does not exist',
         `link ~/.claude/skills/tdd to ${join(paths.source, 'skills/tdd')}`,
         `link ~/.claude/rules/writing.md to ${join(paths.source, 'rules/writing.md')}`,
-        'Made 2 changes.',
+        `link ~/.local/bin/fyr to ${join(paths.source, 'src/cli.ts')}`,
+        'Made 3 changes.',
         '',
       ].join('\n'),
       stderr: '',
@@ -119,6 +120,8 @@ describe('fyr install', () => {
     expect(readlinkSync(join(paths.home, '.claude/skills/tdd'))).toBe(
       join(paths.source, 'skills/tdd'),
     );
+
+    expect(readlinkSync(join(paths.home, '.local/bin/fyr'))).toBe(join(paths.source, 'src/cli.ts'));
   });
 
   test('says so when everything is already installed', () => {

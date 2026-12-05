@@ -299,6 +299,17 @@ const planLinkFolder = (folder: LinkFolder): PlanPart => {
   };
 };
 
+const planCommandLink = (home: string, source: string): PlanPart => {
+  const folder = join(home, '.local/bin');
+  const problem = findPathKindProblem(folder, 'folder');
+
+  if (problem !== undefined) {
+    return conflictAt(folder, problem);
+  }
+
+  return planWantedLink(join(folder, 'fyr'), join(source, 'src/cli.ts'), join(source, 'src'));
+};
+
 const countLines = (text: string): number => text.split('\n').length;
 
 const findBlockLineCount = (fileText: string | undefined): number | undefined => {
@@ -546,6 +557,7 @@ export const planInstall = (paths: InstallPaths): InstallPlan => {
     { actions: [], conflicts: linkFolders.conflicts },
     ...blockFiles.map((file) => planBlock(file, block, paths.source)),
     { actions: [], conflicts: markerConflicts },
+    planCommandLink(paths.home, paths.source),
   ];
 
   return {
