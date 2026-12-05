@@ -1,4 +1,4 @@
-import type { BotReview, PullRequestFacts } from '../src/core/pr/gh.ts';
+import type { BotReview, PullRequestFacts } from '../src/core/pr/gh/gh.ts';
 import { baseHead, head, pullRequestId, pullRequestUrl } from './pullRequestResponse.ts';
 
 // A bot and the state of its review. A bot that reviewed the head has one review of it, unless

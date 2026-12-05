@@ -1,4 +1,4 @@
-import type { BotReview, CheckState, PullRequestFacts } from './gh.ts';
+import type { BotReview, CheckState, PullRequestFacts } from './gh/gh.ts';
 
 export interface StatusReport {
   text: string;

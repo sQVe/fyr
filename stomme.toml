@@ -47,7 +47,7 @@ public = []
 imports = ["pr/gh", "pr/status"]
 
 [modules."pr/gh"]
-entry = "src/core/pr/gh.ts"
+entry = "src/core/pr/gh/gh.ts"
 public = []
 imports = []
 

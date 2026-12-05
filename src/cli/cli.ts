@@ -1,7 +1,7 @@
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
-import { findBranchPullRequest, readPullRequest } from '../core/pr/gh.ts';
-import type { RunGh } from '../core/pr/gh.ts';
+import { findBranchPullRequest, readPullRequest } from '../core/pr/gh/gh.ts';
+import type { RunGh } from '../core/pr/gh/gh.ts';
 import { describeStatus } from '../core/pr/status.ts';
 import { waitForPullRequest } from '../core/pr/wait/wait.ts';
 import type { WaitCondition, WaitEffects, WaitOutcome, WaitRequest } from '../core/pr/wait/wait.ts';

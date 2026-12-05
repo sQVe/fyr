@@ -9,7 +9,7 @@ import {
   takeStartSnapshot,
 } from './events.ts';
 import type { ReadReport, Snapshot } from './events.ts';
-import type { Activity, BaseChanges, BotReview, CheckState, PullRequestFacts } from './gh.ts';
+import type { Activity, BaseChanges, BotReview, CheckState, PullRequestFacts } from './gh/gh.ts';
 import { listCountedChecks } from './status.ts';
 import type { CheckRow } from './status.ts';
 
