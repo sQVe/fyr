@@ -2,9 +2,16 @@ import { describe, expect, test } from 'vitest';
 
 import { botReview, readyFacts } from '../../../tests/pullRequestFacts.ts';
 import { baseHead, earlierHead, head } from '../../../tests/pullRequestResponse.ts';
-import { listEvents, listProblems, takeNextSnapshot, takeSnapshot } from './events.ts';
-import type { PullRequestEvent } from './events.ts';
-import type { BotReview, PullRequestFacts } from './gh.ts';
+import {
+  listEvents,
+  listProblems,
+  reportRead,
+  takeNextSnapshot,
+  takeSnapshot,
+  takeStartSnapshot,
+} from './events.ts';
+import type { PullRequestEvent, ReadReport } from './events.ts';
+import type { BaseChanges, BotReview, PullRequestFacts } from './gh.ts';
 
 type Changes = Partial<PullRequestFacts>;
 
@@ -70,6 +77,17 @@ describe('takeSnapshot', () => {
       activityIds: ['comment-1', 'review-1'],
     });
   });
+});
+
+describe('takeStartSnapshot', () => {
+  test.each(['open', 'merged', 'closed'] as const)(
+    'keeps what a first snapshot of a read keeps, as of a pull request that is open, when it is %s',
+    (state) => {
+      const facts: PullRequestFacts = { ...readyFacts, state, mergeState: 'DIRTY' };
+
+      expect(takeStartSnapshot(facts)).toEqual({ ...takeSnapshot(facts), state: 'open' });
+    },
+  );
 });
 
 const withBots = (...botReviews: BotReview[]): PullRequestFacts => ({ ...readyFacts, botReviews });
@@ -734,5 +752,289 @@ describe('listProblems', () => {
     });
 
     expect(problems).toEqual(['Check: failed Build State: merged']);
+  });
+});
+
+const noBaseChanges = (): BaseChanges => ({ outcome: 'listed', files: [] });
+
+// The report of a read that finds `after`, when the read before it found `before`.
+const reportBetween = (before: Changes, after: Changes): ReadReport => {
+  const previous = takeSnapshot({ ...readyFacts, ...before });
+
+  return reportRead(previous, { ...readyFacts, ...after }, noBaseChanges);
+};
+
+// The report of the first read of a watcher that has no saved read.
+const reportFirstRead = (changes: Changes): ReadReport => {
+  const facts = { ...readyFacts, ...changes };
+
+  return reportRead(takeStartSnapshot(facts), facts, noBaseChanges);
+};
+
+describe('reportRead', () => {
+  const check = { name: 'Check', isRequired: true } as const;
+  const lint = { name: 'Lint', isRequired: true } as const;
+  const failedCheck: Changes = { checks: [{ ...check, state: 'failed' }] };
+
+  const comment: Changes = {
+    activityByOthers: [{ kind: 'comment', id: 'comment-1', login: 'alice' }],
+  };
+
+  const conflict: Changes = { mergeState: 'DIRTY' };
+  const behind: Changes = { mergeState: 'BEHIND', requiresUpToDateBranch: false };
+  const wantedUpdate: Changes = { mergeState: 'BEHIND', requiresUpToDateBranch: true };
+
+  test.each<{
+    name: string;
+    before: Changes;
+    after: Changes;
+    lines: string[];
+    hasEvents: boolean;
+    needsAction: boolean;
+  }>([
+    {
+      name: 'nothing for a pull request that did not change and has no problem',
+      before: {},
+      after: {},
+      lines: [],
+      hasEvents: false,
+      needsAction: false,
+    },
+    {
+      name: 'an event that needs no action',
+      before: pendingChecks,
+      after: {},
+      lines: ['Check: passed Changeset required', 'Check: passed Check', 'Checks: finished'],
+      hasEvents: true,
+      needsAction: false,
+    },
+    {
+      name: 'a check that failed since the read before once, as its event',
+      before: { checks: [{ ...check, state: 'pending' }] },
+      after: failedCheck,
+      lines: ['Check: failed Check', 'Checks: finished'],
+      hasEvents: true,
+      needsAction: true,
+    },
+    {
+      name: 'a failed check that lasts, though the read has no event',
+      before: failedCheck,
+      after: failedCheck,
+      lines: ['Check: failed Check'],
+      hasEvents: false,
+      needsAction: true,
+    },
+    {
+      name: 'no failed check that does not count',
+      before: {},
+      after: {
+        checks: [...readyFacts.checks, { name: 'Lint', state: 'failed', isRequired: false }],
+      },
+      lines: [],
+      hasEvents: false,
+      needsAction: false,
+    },
+    {
+      name: 'a failed check of each app, when one failed since the read before and one lasts',
+      before: {
+        checks: [
+          { ...check, state: 'failed', appId: 1 },
+          { ...check, state: 'pending', appId: 2 },
+        ],
+      },
+      after: {
+        checks: [
+          { ...check, state: 'failed', appId: 1 },
+          { ...check, state: 'failed', appId: 2 },
+        ],
+      },
+      lines: ['Check: failed Check', 'Checks: finished', 'Check: failed Check'],
+      hasEvents: true,
+      needsAction: true,
+    },
+    {
+      name: 'each of two failed checks whose names print as one line, when one failed since the read before and one lasts',
+      before: {
+        checks: [
+          { name: 'Build\nDocs', state: 'failed', isRequired: true },
+          { name: 'Build Docs', state: 'pending', isRequired: true },
+        ],
+      },
+      after: {
+        checks: [
+          { name: 'Build\nDocs', state: 'failed', isRequired: true },
+          { name: 'Build Docs', state: 'failed', isRequired: true },
+        ],
+      },
+      lines: ['Check: failed Build Docs', 'Checks: finished', 'Check: failed Build Docs'],
+      hasEvents: true,
+      needsAction: true,
+    },
+    {
+      name: 'a failed check of a new head once, also when it failed on the head before',
+      before: { ...failedCheck, head: earlierHead, botReviews: [] },
+      after: { ...failedCheck, botReviews: [] },
+      lines: [`Head: ${head}`, 'Check: failed Check', 'Checks: finished'],
+      hasEvents: true,
+      needsAction: true,
+    },
+    {
+      name: 'a conflict that starts once, as its event',
+      before: {},
+      after: conflict,
+      lines: ['Merge state: DIRTY'],
+      hasEvents: true,
+      needsAction: true,
+    },
+    {
+      name: 'a conflict that lasts',
+      before: conflict,
+      after: conflict,
+      lines: ['Merge state: DIRTY'],
+      hasEvents: false,
+      needsAction: true,
+    },
+    {
+      name: 'a wanted update that lasts',
+      before: wantedUpdate,
+      after: wantedUpdate,
+      lines: ['Merge state: BEHIND'],
+      hasEvents: false,
+      needsAction: true,
+    },
+    {
+      name: 'an update that a rule starts to want while the branch stays behind',
+      before: behind,
+      after: wantedUpdate,
+      lines: ['Merge state: BEHIND'],
+      hasEvents: false,
+      needsAction: true,
+    },
+    {
+      name: 'a branch that falls behind as an event that needs no action, when no rule wants an update',
+      before: {},
+      after: behind,
+      lines: ['Merge state: BEHIND'],
+      hasEvents: true,
+      needsAction: false,
+    },
+    {
+      name: 'nothing while a branch stays behind and no rule wants an update',
+      before: behind,
+      after: behind,
+      lines: [],
+      hasEvents: false,
+      needsAction: false,
+    },
+    {
+      name: 'a new comment as one that needs action',
+      before: {},
+      after: comment,
+      lines: ['Comment: alice'],
+      hasEvents: true,
+      needsAction: true,
+    },
+    {
+      name: 'nothing for a comment that the read before showed',
+      before: comment,
+      after: comment,
+      lines: [],
+      hasEvents: false,
+      needsAction: false,
+    },
+    {
+      name: 'the problems that last after the events: the failed checks sorted as text, then the merge state',
+      before: {
+        ...conflict,
+        checks: [
+          { ...lint, state: 'failed' },
+          { ...check, state: 'failed' },
+          { name: 'Docs', state: 'pending', isRequired: true },
+        ],
+      },
+      after: {
+        ...conflict,
+        ...comment,
+        checks: [
+          { ...lint, state: 'failed' },
+          { ...check, state: 'failed' },
+          { name: 'Docs', state: 'passed', isRequired: true },
+        ],
+      },
+      lines: [
+        'Check: passed Docs',
+        'Checks: finished',
+        'Comment: alice',
+        'Check: failed Check',
+        'Check: failed Lint',
+        'Merge state: DIRTY',
+      ],
+      hasEvents: true,
+      needsAction: true,
+    },
+    {
+      name: 'only the events of a pull request that merged, and no action, whatever lasts',
+      before: { ...failedCheck, ...conflict },
+      after: { ...failedCheck, ...conflict, ...comment, state: 'merged' },
+      lines: ['Comment: alice', 'State: merged'],
+      hasEvents: true,
+      needsAction: false,
+    },
+    {
+      name: 'no action for a pull request that closed, whatever failed since the read before',
+      before: { checks: [{ ...check, state: 'pending' }] },
+      after: { ...failedCheck, ...conflict, state: 'closed' },
+      lines: ['Check: failed Check', 'Checks: finished', 'Merge state: DIRTY', 'State: closed'],
+      hasEvents: true,
+      needsAction: false,
+    },
+  ])('reports $name', ({ before, after, lines, hasEvents, needsAction }) => {
+    expect(reportBetween(before, after)).toEqual({ lines, hasEvents, needsAction });
+  });
+
+  test.each<{
+    name: string;
+    facts: Changes;
+    lines: string[];
+    hasEvents: boolean;
+    needsAction: boolean;
+  }>([
+    {
+      name: 'nothing for a pull request that has no problem',
+      facts: {},
+      lines: [],
+      hasEvents: false,
+      needsAction: false,
+    },
+    {
+      name: 'nothing for a comment that it starts with',
+      facts: comment,
+      lines: [],
+      hasEvents: false,
+      needsAction: false,
+    },
+    {
+      name: 'each problem as one that lasts, and no event',
+      facts: { ...failedCheck, ...conflict },
+      lines: ['Check: failed Check', 'Merge state: DIRTY'],
+      hasEvents: false,
+      needsAction: true,
+    },
+    {
+      name: 'that the pull request merged, and no problem',
+      facts: { ...failedCheck, ...conflict, state: 'merged' },
+      lines: ['State: merged'],
+      hasEvents: true,
+      needsAction: false,
+    },
+    {
+      name: 'that the pull request closed, and no problem',
+      facts: { ...failedCheck, ...conflict, state: 'closed' },
+      lines: ['State: closed'],
+      hasEvents: true,
+      needsAction: false,
+    },
+  ])('reports $name on the first read of a watcher', ({ facts, lines, hasEvents, needsAction }) => {
+    expect(reportFirstRead(facts)).toEqual({ lines, hasEvents, needsAction });
   });
 });
