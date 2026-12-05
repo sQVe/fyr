@@ -784,8 +784,8 @@ export const findBranchPullRequest = (runGh: RunGh): number => {
   return first;
 };
 
-// The event types `gh event listen` offers for a pull request. None of them reports a comment or a
-// reply in a thread.
+// The event types `gh event listen` offers for a pull request. A review comment and a reply in a
+// thread each count as a submitted review. None of the types reports a comment in the conversation.
 const eventTypes = [
   'com.github.pull_request.review.submitted.v1',
   'com.github.pull_request.state.changed.v1',

@@ -33,7 +33,7 @@ interface Watch {
 }
 
 // An event wakes the watcher at once. The timeout only bounds how late it sees what gh reports no
-// event for: a comment, a reply in a thread, or a change made while gh was not listening.
+// event for: a comment in the conversation, or a change made while gh was not listening.
 const listenTimeoutSeconds = 60;
 
 // Without events, a read on this interval is the only way to see a check finish.

@@ -244,8 +244,9 @@ with the same query, so both commands count checks and bot reviews by the same r
   address of the pull request names the lock, so a watcher reads the pull request once to learn it.
   It compares and saves only reads from after it took the lock, because another watcher may report
   and save until then.
-- **Waiting:** `gh event listen` wakes the command when GitHub reports an event. It is a preview, it
-  does not report a comment or a reply in a thread, and it does not replay an event from before it
+- **Waiting:** `gh event listen` wakes the command when GitHub reports an event. A review comment
+  and a reply in a thread each count as a review there, so they wake it. It is a preview, it reports
+  no comment in the conversation of the pull request, and it does not replay an event from before it
   started to listen. So the command reads the pull request after each wake-up and after each timeout
   of 60 seconds, and an event only says that a read is due. When `gh event listen` fails, the
   command says so on stderr and reads every 30 seconds for the rest of the run. One read costs 1 of
