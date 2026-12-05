@@ -5,8 +5,11 @@ import { listEvents, listProblems, takeNextSnapshot, takeSnapshot } from './even
 import type { PullRequestEvent } from './events.ts';
 import type { Activity, BaseChanges, BotReview, CheckState, PullRequestFacts } from './gh.ts';
 import { listCountedChecks } from './status.ts';
+import type { CheckRow } from './status.ts';
 
 type Random = () => number;
+
+type Check = PullRequestFacts['checks'][number];
 
 interface SubmittedBotReview {
   id: string;
@@ -29,6 +32,10 @@ const finishedStates = new Set(['passed', 'failed', 'skipped', 'neutral']);
 const fileNames = ['src/a.ts', 'src/b.ts', 'src/c.ts'];
 
 const baseHeads = ['base-a', 'base-b', 'base-c'];
+
+// The apps whose runs report one check name in a read: no app, one app, two apps, or one app with
+// two runs.
+const appsOfName: (number | undefined)[][] = [[undefined], [1], [1, 2], [1, 1]];
 
 // The files that the base branch changed between two of its heads. GitHub cannot say what
 // changed on the way to `base-c`.
@@ -98,6 +105,20 @@ const pickBaseHead = (random: Random): string | undefined =>
 // A read knows no files when GitHub has no list of them.
 const pickChangedFiles = (random: Random): string[] | undefined =>
   random() < 0.15 ? undefined : fileNames.filter(() => random() < 0.5);
+
+const makeCheck = (random: Random, name: string, appId: number | undefined): Check => {
+  const check = { name, state: pick(random, checkStates), isRequired: random() < 0.5 };
+
+  return appId === undefined ? check : { ...check, appId };
+};
+
+const makeChecks = (random: Random): Check[] => {
+  const reportedNames = checkNames.filter(() => random() < 0.8);
+
+  return reportedNames.flatMap((name) =>
+    pick(random, appsOfName).map((appId) => makeCheck(random, name, appId)),
+  );
+};
 
 const makeActivity = (random: Random, id: string): Activity => {
   const kind = pick(random, activityKinds);
@@ -170,9 +191,7 @@ const makeNextFacts = (
     state: pick(random, states),
     mergeState: pick(random, mergeStates),
     requiresUpToDateBranch: random() < 0.5,
-    checks: checkNames
-      .filter(() => random() < 0.8)
-      .map((name) => ({ name, state: pick(random, checkStates), isRequired: random() < 0.5 })),
+    checks: makeChecks(random),
     missingCheckNames: random() < 0.2 ? ['Audit'] : [],
     botReviews: botLogins.flatMap((login) => describeBot(random, login, head, submitted)),
     activityByOthers: [...earlier.activityByOthers, ...newActivity],
@@ -198,6 +217,25 @@ const listFinishedCheckLines = (facts: PullRequestFacts): string[] =>
   listCountedChecks(facts)
     .filter((row) => finishedStates.has(row.state))
     .map((row) => `Check: ${row.state} ${row.name}`);
+
+const nameResult = (row: CheckRow): string =>
+  JSON.stringify([row.name, row.appId ?? null, row.state]);
+
+// One line for each finished result of a name and an app among `rows` that `knownResults` lacks,
+// sorted as text. Runs that share a name, an app and a result share a line.
+const listResultLines = (rows: CheckRow[], knownResults: string[] = []): string[] => {
+  const linesByResult = new Map<string, string>();
+
+  for (const row of rows) {
+    const isNew = finishedStates.has(row.state) && !knownResults.includes(nameResult(row));
+
+    if (isNew) {
+      linesByResult.set(nameResult(row), `Check: ${row.state} ${row.name}`);
+    }
+  }
+
+  return [...linesByResult.values()].toSorted();
+};
 
 // What a watcher prints when it reads each of `reads` in turn, after a first read of `reads[0]`.
 const watch = (reads: PullRequestFacts[]): PullRequestEvent[][] => {
@@ -355,6 +393,25 @@ describe('listEvents across reads', () => {
     }
   });
 
+  test('reports one line for each finished result of a name and an app that the read before did not show', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+
+      for (const [index, events] of watch(reads).entries()) {
+        const earlier = reads[index] ?? readyFacts;
+        const facts = reads[index + 1] ?? readyFacts;
+        const earlierRows = earlier.head === facts.head ? listCountedChecks(earlier) : [];
+        const expected = listResultLines(listCountedChecks(facts), earlierRows.map(nameResult));
+
+        const checkLines = events
+          .map((event) => event.line)
+          .filter((line) => line.startsWith('Check: '));
+
+        expect(checkLines, `seed ${seed}, read ${index + 1}`).toEqual(expected);
+      }
+    }
+  });
+
   test('reports a move of the base branch exactly when it touches a file of an open pull request, or may touch one', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
@@ -418,11 +475,8 @@ describe('listEvents across reads', () => {
       const reads = makeReads(seed);
       const last = reads.at(-1) ?? readyFacts;
 
-      const failedLines = listFinishedCheckLines(last).filter((line) =>
-        line.startsWith('Check: failed '),
-      );
-
-      const expected = last.state === 'open' ? [...new Set(failedLines)].toSorted() : [];
+      const failedRows = listCountedChecks(last).filter((row) => row.state === 'failed');
+      const expected = last.state === 'open' ? listResultLines(failedRows) : [];
       const checkProblems = listProblems(last).filter((line) => line.startsWith('Check: '));
 
       expect(checkProblems, `seed ${seed}`).toEqual(expected);
