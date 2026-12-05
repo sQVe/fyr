@@ -196,13 +196,12 @@ const runPrStatusCommand = (statusArguments: string[], output: CliOutput, runGh:
   return runPrStatus(parsed.number, output, runGh);
 };
 
-const waitOptionNames: ReadonlySet<string> = new Set(['--until', '--timeout']);
+const waitOptionNames: ReadonlySet<string | undefined> = new Set(['--until', '--timeout']);
 
 // The value of an option is the word right after it, unless that word is an option too.
 const isValueAt = (waitArguments: string[], index: number): boolean => {
   const word = waitArguments[index];
-  const wordBefore = waitArguments[index - 1] ?? '';
-  const followsOption = waitOptionNames.has(wordBefore);
+  const followsOption = waitOptionNames.has(waitArguments[index - 1]);
 
   return word !== undefined && followsOption && !word.startsWith('--');
 };

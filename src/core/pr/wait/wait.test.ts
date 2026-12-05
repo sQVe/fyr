@@ -737,18 +737,21 @@ describe('waitForPullRequest', () => {
     });
   });
 
-  test('does not sleep after gh fails to listen for all the time that was left', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    const failure = new GhExitError('unknown command "event" for "gh"', 1);
+  test.each([60, 61])(
+    'does not sleep after gh fails to listen for %s of the 60 seconds that were left',
+    (afterSeconds) => {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const failure = new GhExitError('unknown command "event" for "gh"', 1);
 
-    const run = waitAtMost(folder, 1, [pending, pending], [{ afterSeconds: 61, failure }]);
+      const run = waitAtMost(folder, 1, [pending, pending], [{ afterSeconds, failure }]);
 
-    expect({ outcome: run.outcome, sleeps: run.sleeps, elapsed: run.elapsed }).toEqual({
-      outcome: 'timed-out',
-      sleeps: [],
-      elapsed: 61_000,
-    });
-  });
+      expect({ outcome: run.outcome, sleeps: run.sleeps, elapsed: run.elapsed }).toEqual({
+        outcome: 'timed-out',
+        sleeps: [],
+        elapsed: afterSeconds * 1000,
+      });
+    },
+  );
 
   test('prints what the read at the end of the time finds before it says that it timed out', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
