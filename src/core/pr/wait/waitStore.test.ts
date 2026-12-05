@@ -58,7 +58,7 @@ const snapshot: Snapshot = {
   state: 'open',
   mergeState: 'BLOCKED',
   checks: [
-    { name: 'Check', state: 'passed' },
+    { name: 'Check', state: 'passed', appId: 15_368 },
     { name: 'Changeset required', state: 'missing' },
   ],
   botReviewIds: ['review-2', 'review-1'],
@@ -331,6 +331,14 @@ describe('saveSnapshot and loadSnapshot', () => {
     {
       name: 'a check in a state it does not know',
       saved: { ...snapshot, checks: [{ name: 'Check', state: 'green' }] },
+    },
+    {
+      name: 'a check whose app is not a number',
+      saved: { ...snapshot, checks: [{ name: 'Check', state: 'passed', appId: '15368' }] },
+    },
+    {
+      name: 'a check whose app is nothing',
+      saved: { ...snapshot, checks: [{ name: 'Check', state: 'passed', appId: null }] },
     },
     {
       name: 'a check whose state is not a string',

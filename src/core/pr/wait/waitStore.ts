@@ -139,8 +139,9 @@ const isCheckRow = (value: unknown): value is Snapshot['checks'][number] => {
   }
 
   const hasKnownState = typeof value.state === 'string' && Object.hasOwn(checkStates, value.state);
+  const hasKnownApp = value.appId === undefined || typeof value.appId === 'number';
 
-  return typeof value.name === 'string' && hasKnownState;
+  return [typeof value.name === 'string', hasKnownState, hasKnownApp].every(Boolean);
 };
 
 const isSnapshot = (value: unknown): value is Snapshot => {

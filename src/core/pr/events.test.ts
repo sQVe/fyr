@@ -30,7 +30,7 @@ describe('takeSnapshot', () => {
       state: 'merged',
       mergeState: 'UNKNOWN',
       checks: [
-        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Check', state: 'failed', isRequired: true, appId: 15_368 },
         { name: 'Dependency review', state: 'passed', isRequired: false },
       ],
       missingCheckNames: ['Changeset required'],
@@ -50,7 +50,7 @@ describe('takeSnapshot', () => {
       state: 'merged',
       mergeState: 'UNKNOWN',
       checks: [
-        { name: 'Check', state: 'failed' },
+        { name: 'Check', state: 'failed', appId: 15_368 },
         { name: 'Changeset required', state: 'missing' },
       ],
       botReviewIds: ['review-2', 'review-3', 'review-1'],
@@ -187,6 +187,51 @@ describe('listEvents', () => {
 
     expect(events).toEqual([
       { line: 'Check: failed Lint', needsAction: true },
+      { line: 'Checks: finished', needsAction: false },
+    ]);
+  });
+
+  test('reports a check that finished while a check of another app with its name had finished before', () => {
+    const lint = { name: 'Lint', state: 'pending', isRequired: false } as const;
+
+    const events = eventsBetween(
+      {
+        checks: [
+          { name: 'Build', state: 'passed', isRequired: false, appId: 1 },
+          { name: 'Build', state: 'pending', isRequired: false, appId: 2 },
+          lint,
+        ],
+      },
+      {
+        checks: [
+          { name: 'Build', state: 'passed', isRequired: false, appId: 1 },
+          { name: 'Build', state: 'passed', isRequired: false, appId: 2 },
+          lint,
+        ],
+      },
+    );
+
+    expect(events).toEqual([{ line: 'Check: passed Build', needsAction: false }]);
+  });
+
+  test('reports a check without an app that finished as a check of an app with its name did', () => {
+    const events = eventsBetween(
+      {
+        checks: [
+          { name: 'Build', state: 'failed', isRequired: true, appId: 1 },
+          { name: 'Build', state: 'pending', isRequired: true },
+        ],
+      },
+      {
+        checks: [
+          { name: 'Build', state: 'failed', isRequired: true, appId: 1 },
+          { name: 'Build', state: 'failed', isRequired: true },
+        ],
+      },
+    );
+
+    expect(events).toEqual([
+      { line: 'Check: failed Build', needsAction: true },
       { line: 'Checks: finished', needsAction: false },
     ]);
   });

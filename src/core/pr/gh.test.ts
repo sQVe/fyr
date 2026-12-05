@@ -166,9 +166,9 @@ describe('readPullRequest', () => {
       head,
       isDraft: false,
       checks: [
-        { name: 'Check', state: 'passed', isRequired: true },
-        { name: 'review / OCR review', state: 'passed', isRequired: true },
-        { name: 'Dependency review', state: 'failed', isRequired: false },
+        { name: 'Check', state: 'passed', isRequired: true, appId: actionsAppId },
+        { name: 'review / OCR review', state: 'passed', isRequired: true, appId: actionsAppId },
+        { name: 'Dependency review', state: 'failed', isRequired: false, appId: actionsAppId },
       ],
       missingCheckNames: [],
       botReviews: [
@@ -213,7 +213,9 @@ describe('readPullRequest', () => {
       },
     });
 
-    expect(facts.checks).toEqual([{ name: 'Check', state: row.state, isRequired: true }]);
+    expect(facts.checks).toEqual([
+      { name: 'Check', state: row.state, isRequired: true, appId: actionsAppId },
+    ]);
   });
 
   test.each([
@@ -243,7 +245,9 @@ describe('readPullRequest', () => {
       statusCheckRollup: { contexts: connection(order.map((index) => runs[index])) },
     });
 
-    expect(facts.checks).toEqual([{ name: 'Check', state: 'passed', isRequired: true }]);
+    expect(facts.checks).toEqual([
+      { name: 'Check', state: 'passed', isRequired: true, appId: actionsAppId },
+    ]);
   });
 
   test.each([
@@ -259,7 +263,9 @@ describe('readPullRequest', () => {
       statusCheckRollup: { contexts: connection(order.map((index) => runs[index])) },
     });
 
-    expect(facts.checks).toEqual([{ name: 'Check', state: 'passed', isRequired: true }]);
+    expect(facts.checks).toEqual([
+      { name: 'Check', state: 'passed', isRequired: true, appId: actionsAppId },
+    ]);
   });
 
   test('counts a rerun that has not finished as the latest run', () => {
@@ -272,7 +278,9 @@ describe('readPullRequest', () => {
       },
     });
 
-    expect(facts.checks).toEqual([{ name: 'Check', state: 'pending', isRequired: true }]);
+    expect(facts.checks).toEqual([
+      { name: 'Check', state: 'pending', isRequired: true, appId: actionsAppId },
+    ]);
   });
 
   test('keeps runs that share a name but come from different apps or have no app', () => {
@@ -293,10 +301,10 @@ describe('readPullRequest', () => {
     });
 
     expect(facts.checks).toEqual([
-      { name: 'CodeQL', state: 'failed', isRequired: false },
-      { name: 'CodeQL', state: 'passed', isRequired: false },
+      { name: 'CodeQL', state: 'failed', isRequired: false, appId: actionsAppId },
+      { name: 'CodeQL', state: 'passed', isRequired: false, appId: 57_789 },
       { name: 'CodeQL', state: 'neutral', isRequired: false },
-      { name: 'Lint', state: 'skipped', isRequired: false },
+      { name: 'Lint', state: 'skipped', isRequired: false, appId: actionsAppId },
       { name: 'CodeQL', state: 'pending', isRequired: false },
     ]);
   });
@@ -325,10 +333,10 @@ describe('readPullRequest', () => {
 
     expect({ checks: facts.checks, missingCheckNames: facts.missingCheckNames }).toEqual({
       checks: [
-        { name: 'Check', state: 'passed', isRequired: true },
-        { name: 'Lint', state: 'passed', isRequired: true },
-        { name: 'Scan', state: 'passed', isRequired: true },
-        { name: 'Unit', state: 'passed', isRequired: false },
+        { name: 'Check', state: 'passed', isRequired: true, appId: actionsAppId },
+        { name: 'Lint', state: 'passed', isRequired: true, appId: actionsAppId },
+        { name: 'Scan', state: 'passed', isRequired: true, appId: actionsAppId },
+        { name: 'Unit', state: 'passed', isRequired: false, appId: actionsAppId },
         { name: 'ci/build', state: 'passed', isRequired: true },
         { name: 'ci/docs', state: 'passed', isRequired: false },
       ],
@@ -369,9 +377,9 @@ describe('readPullRequest', () => {
 
     expect({ checks: facts.checks, missingCheckNames: facts.missingCheckNames }).toEqual({
       checks: [
-        { name: 'Check', state: 'passed', isRequired: false },
-        { name: 'Build', state: 'failed', isRequired: true },
-        { name: 'Build', state: 'passed', isRequired: false },
+        { name: 'Check', state: 'passed', isRequired: false, appId: 57_789 },
+        { name: 'Build', state: 'failed', isRequired: true, appId: actionsAppId },
+        { name: 'Build', state: 'passed', isRequired: false, appId: 57_789 },
         { name: 'Deploy', state: 'passed', isRequired: false },
       ],
       missingCheckNames: ['Check', 'Deploy'],
@@ -401,9 +409,9 @@ describe('readPullRequest', () => {
 
     expect({ checks: facts.checks, missingCheckNames: facts.missingCheckNames }).toEqual({
       checks: [
-        { name: 'Check', state: 'passed', isRequired: false },
-        { name: 'Build', state: 'passed', isRequired: true },
-        { name: 'Lint', state: 'passed', isRequired: true },
+        { name: 'Check', state: 'passed', isRequired: false, appId: 57_789 },
+        { name: 'Build', state: 'passed', isRequired: true, appId: actionsAppId },
+        { name: 'Lint', state: 'passed', isRequired: true, appId: 57_789 },
       ],
       missingCheckNames: ['Check'],
     });
@@ -439,7 +447,7 @@ describe('readPullRequest', () => {
     });
 
     expect({ checks: facts.checks, missingCheckNames: facts.missingCheckNames }).toEqual({
-      checks: [{ name: 'Check', state: 'passed', isRequired: false }],
+      checks: [{ name: 'Check', state: 'passed', isRequired: false, appId: actionsAppId }],
       missingCheckNames: [],
     });
   });
@@ -583,9 +591,9 @@ describe('readPullRequest', () => {
       expect(facts.missingCheckNames).toEqual([]);
 
       expect(facts.checks).toEqual([
-        { name: 'Check', state: 'passed', isRequired: true },
-        { name: 'review / OCR review', state: 'passed', isRequired: true },
-        { name: 'Dependency review', state: 'failed', isRequired: false },
+        { name: 'Check', state: 'passed', isRequired: true, appId: actionsAppId },
+        { name: 'review / OCR review', state: 'passed', isRequired: true, appId: actionsAppId },
+        { name: 'Dependency review', state: 'failed', isRequired: false, appId: actionsAppId },
       ]);
     },
   );

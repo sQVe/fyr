@@ -4,10 +4,16 @@ export type RunGh = (ghArguments: string[]) => string;
 
 export type CheckState = 'passed' | 'failed' | 'pending' | 'skipped' | 'neutral';
 
-interface Check {
+interface CheckResult {
   name: string;
   state: CheckState;
   isRequired: boolean;
+}
+
+interface Check extends CheckResult {
+  // The app whose check run this is. Two apps can each report a check of one name. A commit status
+  // names no app, and neither does a check run without one.
+  appId?: number;
 }
 
 type BotReviewState = 'this-head' | 'earlier-head' | 'pending';
@@ -45,13 +51,13 @@ export interface PullRequestFacts {
 
 type JsonRecord = Record<string, unknown>;
 
-interface ReportedRun extends Check {
+interface ReportedRun extends CheckResult {
   kind: 'run';
   appId: number | undefined;
   runId: number;
 }
 
-interface ReportedStatus extends Check {
+interface ReportedStatus extends CheckResult {
   kind: 'status';
 }
 
@@ -522,6 +528,12 @@ const satisfies = (check: ReportedCheck, required: RequiredCheck): boolean => {
   return check.kind === 'run' ? check.appId === required.appId : check.isRequired;
 };
 
+const nameApp = (check: ReportedCheck): { appId?: number } => {
+  const appId = check.kind === 'run' ? check.appId : undefined;
+
+  return appId === undefined ? {} : { appId };
+};
+
 const readAuthor = (review: JsonRecord): { login: string; isBot: boolean } | undefined => {
   const author = readOptionalRecord(review, 'author');
 
@@ -703,6 +715,7 @@ const parsePullRequest = (output: string, reader: Reader): PullRequestFacts => {
     name: check.name,
     state: check.state,
     isRequired: check.isRequired || requiredChecks.some((required) => satisfies(check, required)),
+    ...nameApp(check),
   }));
 
   const missingCheckNames = requiredChecks

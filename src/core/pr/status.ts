@@ -8,6 +8,7 @@ export interface StatusReport {
 export interface CheckRow {
   name: string;
   state: CheckState | 'missing';
+  appId?: number;
 }
 
 const passingStates: ReadonlySet<string> = new Set(['passed', 'skipped', 'neutral']);
@@ -21,12 +22,22 @@ const listRequiredRows = (facts: PullRequestFacts): CheckRow[] => {
   return [...reported, ...missing];
 };
 
+const toRow = (check: CheckRow): CheckRow => {
+  const row: CheckRow = { name: check.name, state: check.state };
+
+  if (check.appId !== undefined) {
+    row.appId = check.appId;
+  }
+
+  return row;
+};
+
 // The checks a verdict counts: the required ones, or every check when no required one is visible.
 export const listCountedChecks = (facts: PullRequestFacts): CheckRow[] => {
   const requiredRows = listRequiredRows(facts);
   const rows = requiredRows.length === 0 ? facts.checks : requiredRows;
 
-  return rows.map((row) => ({ name: row.name, state: row.state }));
+  return rows.map(toRow);
 };
 
 const listCheckReasons = (rows: CheckRow[]): string[] => {
