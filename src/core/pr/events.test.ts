@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { readyFacts } from '../../../tests/pullRequestFacts.ts';
 import { earlierHead, head } from '../../../tests/pullRequestResponse.ts';
-import { listEvents, takeSnapshot } from './events.ts';
+import { listEvents, listProblems, takeSnapshot } from './events.ts';
 import type { PullRequestEvent } from './events.ts';
 import type { PullRequestFacts } from './gh.ts';
 
@@ -336,5 +336,85 @@ describe('listEvents', () => {
     });
 
     expect(events).toEqual([{ line: 'Check: failed Build State: merged', needsAction: true }]);
+  });
+});
+
+describe('listProblems', () => {
+  test('lists nothing for a pull request that needs no action', () => {
+    expect(listProblems(readyFacts)).toEqual([]);
+  });
+
+  test('lists each failed check that counts once, sorted as text', () => {
+    const problems = listProblems({
+      ...readyFacts,
+      checks: [
+        { name: 'Lint', state: 'failed', isRequired: true },
+        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Docs', state: 'pending', isRequired: true },
+        { name: 'Build', state: 'passed', isRequired: true },
+        { name: 'Dependency review', state: 'failed', isRequired: false },
+      ],
+      missingCheckNames: ['Audit'],
+    });
+
+    expect(problems).toEqual(['Check: failed Check', 'Check: failed Lint']);
+  });
+
+  test('counts every check when no required check is visible', () => {
+    const problems = listProblems({
+      ...readyFacts,
+      checks: [{ name: 'Lint', state: 'failed', isRequired: false }],
+    });
+
+    expect(problems).toEqual(['Check: failed Lint']);
+  });
+
+  test.each([
+    { mergeState: 'DIRTY', requiresUpToDateBranch: false, problems: ['Merge state: DIRTY'] },
+    { mergeState: 'DIRTY', requiresUpToDateBranch: true, problems: ['Merge state: DIRTY'] },
+    { mergeState: 'BEHIND', requiresUpToDateBranch: true, problems: ['Merge state: BEHIND'] },
+    { mergeState: 'BEHIND', requiresUpToDateBranch: false, problems: [] },
+    { mergeState: 'BLOCKED', requiresUpToDateBranch: true, problems: [] },
+    { mergeState: 'UNKNOWN', requiresUpToDateBranch: true, problems: [] },
+    { mergeState: 'CLEAN', requiresUpToDateBranch: true, problems: [] },
+  ])(
+    'lists $problems for $mergeState when an up-to-date branch is required: $requiresUpToDateBranch',
+    ({ mergeState, requiresUpToDateBranch, problems }) => {
+      expect(listProblems({ ...readyFacts, mergeState, requiresUpToDateBranch })).toEqual(problems);
+    },
+  );
+
+  test('lists the failed checks before the merge state', () => {
+    const problems = listProblems({
+      ...readyFacts,
+      mergeState: 'DIRTY',
+      checks: [{ name: 'Check', state: 'failed', isRequired: true }],
+    });
+
+    expect(problems).toEqual(['Check: failed Check', 'Merge state: DIRTY']);
+  });
+
+  test.each(['merged', 'closed'] as const)(
+    'lists nothing for a pull request that %s, whatever its checks and merge state',
+    (state) => {
+      const problems = listProblems({
+        ...readyFacts,
+        state,
+        mergeState: 'DIRTY',
+        checks: [{ name: 'Check', state: 'failed', isRequired: true }],
+      });
+
+      expect(problems).toEqual([]);
+    },
+  );
+
+  test('names a failed check with a line break on one line', () => {
+    const problems = listProblems({
+      ...readyFacts,
+      checks: [{ name: 'Build\nState: merged', state: 'failed', isRequired: true }],
+    });
+
+    expect(problems).toEqual(['Check: failed Build State: merged']);
   });
 });

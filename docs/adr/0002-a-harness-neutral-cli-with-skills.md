@@ -198,9 +198,9 @@ Ready: ready | Ready: not ready: <reason>; <reason>
 
 `fyr pr wait [<pr>] [--until ready|green|any-change]` waits for one pull request to change. It
 prints one line per event, and it exits when its condition holds, when the pull request ends, or
-when an event needs action. A skill uses it to wait in any harness, because a harness may offer no
-way to watch a pull request. It finds the pull request as `fyr pr status` does and reads it with the
-same query, so both commands count checks and bot reviews by the same rules.
+when the pull request needs action. A skill uses it to wait in any harness, because a harness may
+offer no way to watch a pull request. It finds the pull request as `fyr pr status` does and reads it
+with the same query, so both commands count checks and bot reviews by the same rules.
 
 - **Events:** an event is a difference between two reads of the pull request. The events are: the
   head moved, a counted check finished, all counted checks finished, a bot finished its review of
@@ -214,21 +214,25 @@ same query, so both commands count checks and bot reviews by the same rules.
 - **Conditions:** `ready`, the default, is the verdict of `fyr pr status`. `green` holds when every
   counted check passed, by the rules of `fyr pr status`, so a head without any check is not green.
   `any-change` holds at the first event.
-- **Needs action:** an event needs action when the `pr-feedback` skill would act on it: a counted
-  check that failed, a comment, review or reply of someone else, `DIRTY`, and `BEHIND` when a
-  ruleset or the branch protection requires an up-to-date branch. Every other event prints its line
-  and the command keeps waiting.
-- **Exit codes:** 0 when the condition holds or the pull request merged, 1 when an event needs
-  action or the pull request closed without a merge, and 2 for bad input, a failed `gh` or `git`
-  call, a saved state it cannot read, or a lock that another watcher holds. After each read the
-  command looks at these in order: merged, closed, needs action, condition. So a new comment exits 1
-  also when the pull request is ready.
+- **Needs action:** the pull request needs action when the `pr-feedback` skill would act on it. A
+  problem needs action for as long as it lasts: a counted check that failed, `DIRTY`, and `BEHIND`
+  when a ruleset or the branch protection requires an up-to-date branch. The command looks for
+  problems after every read, also the first one and the first one after a restart. So a watcher
+  never waits on a pull request that cannot move on without work, and a restart without a fix exits
+  1 again. A comment, review or reply of someone else needs action once, as the event of the read
+  that finds it, so a restart does not report an old comment again. Every other event prints its
+  line and the command keeps waiting.
+- **Exit codes:** 0 when the condition holds or the pull request merged, 1 when the pull request
+  needs action or closed without a merge, and 2 for bad input, a failed `gh` or `git` call, a saved
+  state it cannot read, or a lock that another watcher holds. After each read the command looks at
+  these in order: merged, closed, needs action, condition. So a new comment or a conflict exits 1
+  also when the condition holds, and a pull request that merged or closed has no problem left.
 - **Saved state:** the command keeps what each read found in `fyr/pr-wait/`, inside the folder that
   `git rev-parse --git-common-dir` prints, which all worktrees of a repository share. A file is
   named after the address of its pull request. A watcher that starts compares the saved state with
   the pull request, so it reports what arrived while no watcher ran. A first watcher has no saved
-  state. It starts from what it reads, and reports only later changes and a pull request that is no
-  longer open.
+  state. It starts from what it reads, so it reports problems, later changes and a pull request that
+  is no longer open.
 - **Lock:** one watcher at a time may wait for a pull request, because two would both report each
   event, and two agents would act on it. The lock is a file beside the saved state that holds the
   process ID of its watcher. A lock whose process has ended, or that names no process, is free.
@@ -240,13 +244,12 @@ same query, so both commands count checks and bot reviews by the same rules.
   the 5,000 points per hour that GitHub gives GraphQL, so a watcher uses at most 120 points per hour
   for its timed reads.
 - **Limits:** the command reads the 100 newest comments and the 100 newest comments of each thread,
-  and the limits of `fyr pr status` apply. A watcher that starts on a pull request that already
-  needs action, such as one with a failed check, reports nothing until the pull request changes,
-  unless the saved state is older than that failure. Two watchers that take over the same ended lock
-  in the same instant can both run.
+  and the limits of `fyr pr status` apply. Two watchers that take over the same ended lock in the
+  same instant can both run.
 
-It prints one line per event, and a state comes before a name, as in `fyr pr status`. Skills read
-these lines, so a change to them is a change to this ADR:
+It prints one line per event, and a state comes before a name, as in `fyr pr status`. A problem
+prints the line of its event: `Check: failed <name>`, `Merge state: DIRTY` or `Merge state: BEHIND`.
+Skills read these lines, so a change to them is a change to this ADR:
 
 ```text
 Head: <sha>
@@ -260,8 +263,9 @@ Merge state: <BEHIND|DIRTY>
 State: <merged|closed>
 ```
 
-One read prints its events in this order, with `Check` and `Bot review` lines sorted as text.
-`Review` prints the state as GitHub names it, such as `CHANGES_REQUESTED`.
+One read prints its events in this order, with `Check` and `Bot review` lines sorted as text. Then
+it prints each problem that none of its events named. `Review` prints the state as GitHub names it,
+such as `CHANGES_REQUESTED`.
 
 ### Coding defaults
 

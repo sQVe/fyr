@@ -78,6 +78,14 @@ const listActivityEvents = (previous: Snapshot, facts: PullRequestFacts): PullRe
     .map((entry) => ({ line: describeActivity(entry), needsAction: true }));
 
 // A branch that is behind its base needs an update only when a rule asks for one.
+const hasMergeProblem = (facts: PullRequestFacts): boolean => {
+  const needsUpdate = facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
+
+  return facts.mergeState === 'DIRTY' || needsUpdate;
+};
+
+const describeMergeState = (facts: PullRequestFacts): string => `Merge state: ${facts.mergeState}`;
+
 const listMergeEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] => {
   const changed = previous.mergeState !== facts.mergeState;
 
@@ -85,9 +93,7 @@ const listMergeEvents = (previous: Snapshot, facts: PullRequestFacts): PullReque
     return [];
   }
 
-  const needsAction = facts.mergeState === 'DIRTY' || facts.requiresUpToDateBranch;
-
-  return [{ line: `Merge state: ${facts.mergeState}`, needsAction }];
+  return [{ line: describeMergeState(facts), needsAction: hasMergeProblem(facts) }];
 };
 
 const listStateEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] => {
@@ -113,4 +119,18 @@ export const listEvents = (previous: Snapshot, facts: PullRequestFacts): PullReq
     ...listMergeEvents(previous, facts),
     ...listStateEvents(previous, facts),
   ];
+};
+
+// Lists what needs action on the pull request as it is now, new or not, with the line an event
+// prints for it. A pull request that merged or closed needs none.
+export const listProblems = (facts: PullRequestFacts): string[] => {
+  if (facts.state !== 'open') {
+    return [];
+  }
+
+  const failedRows = listCountedChecks(facts).filter((row) => row.state === 'failed');
+  const failedLines = new Set(failedRows.map(describeCheck));
+  const mergeLines = hasMergeProblem(facts) ? [describeMergeState(facts)] : [];
+
+  return [...[...failedLines].toSorted(), ...mergeLines];
 };

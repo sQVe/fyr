@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { readyFacts } from '../../../tests/pullRequestFacts.ts';
-import { listEvents, takeSnapshot } from './events.ts';
+import { listEvents, listProblems, takeSnapshot } from './events.ts';
 import type { PullRequestEvent } from './events.ts';
 import type { Activity, BotReview, CheckState, PullRequestFacts } from './gh.ts';
 import { listCountedChecks } from './status.ts';
@@ -228,6 +228,39 @@ describe('listEvents across reads', () => {
           `seed ${seed}, read ${index + 1}`,
         ).toEqual(expected);
       }
+    }
+  });
+
+  test('lists as a problem each failed check and merge state whose event needs action', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+
+      for (const [index, events] of watch(reads).entries()) {
+        const facts = reads[index + 1] ?? readyFacts;
+        const problems = listProblems({ ...facts, state: 'open' });
+
+        const unlisted = events
+          .filter((event) => event.needsAction && !isActivityLine(event.line))
+          .filter((event) => !problems.includes(event.line));
+
+        expect(unlisted, `seed ${seed}, read ${index + 1}`).toEqual([]);
+      }
+    }
+  });
+
+  test('lists the same problems however the reads before fell', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+      const last = reads.at(-1) ?? readyFacts;
+
+      const failedLines = listFinishedCheckLines(last).filter((line) =>
+        line.startsWith('Check: failed '),
+      );
+
+      const expected = last.state === 'open' ? [...new Set(failedLines)].toSorted() : [];
+      const checkProblems = listProblems(last).filter((line) => line.startsWith('Check: '));
+
+      expect(checkProblems, `seed ${seed}`).toEqual(expected);
     }
   });
 });

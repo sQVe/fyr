@@ -12,6 +12,8 @@ import {
   head,
   makePullRequestResponse,
   pullRequestUrl,
+  requiredChecksRule,
+  upToDateRule,
 } from '../../../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import { takeSnapshot } from '../events.ts';
@@ -55,6 +57,11 @@ const ready = makePullRequestResponse();
 const pending = makePullRequestResponse(checks('pending', 'pending'));
 const halfDone = makePullRequestResponse(checks('SUCCESS', 'pending'));
 const failed = makePullRequestResponse(checks('FAILURE', 'pending'));
+
+const conflicting = makePullRequestResponse({
+  mergeStateStatus: 'DIRTY',
+  mergeable: 'CONFLICTING',
+});
 
 const withComment = makePullRequestResponse({
   comments: { nodes: [comment('comment-1', 'alice')] },
@@ -106,7 +113,7 @@ const wait = (
       findStateFolder: () => folder,
     },
     {
-      event: (line) => {
+      line: (line) => {
         run.events.push(line);
       },
       notice: (text) => {
@@ -292,21 +299,101 @@ describe('waitForPullRequest', () => {
     });
   });
 
-  test('saves what each read found, so the next watcher repeats nothing', () => {
+  test('saves what each read found, so the next watcher does not repeat an old comment', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    wait(folder, 'ready', [pending, failed], ['event']);
+    wait(folder, 'ready', [pending, withComment], ['event']);
 
-    const facts = readPullRequest(30, () => failed);
+    const facts = readPullRequest(30, () => withComment);
 
     expect(loadSnapshot(folder, pullRequestUrl)).toEqual(takeSnapshot(facts));
 
-    const run = wait(folder, 'ready', [failed, ready], ['event']);
+    const run = wait(folder, 'ready', [withComment]);
 
-    expect({ outcome: run.outcome, events: run.events }).toEqual({
-      outcome: 'met',
-      events: ['Check: passed Check', 'Check: passed review / OCR review', 'Checks: finished'],
+    expect({ outcome: run.outcome, events: run.events }).toEqual({ outcome: 'met', events: [] });
+  });
+
+  test('stops at the first read for a check that failed before any watcher ran, and names it', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = wait(folder, 'ready', [failed]);
+
+    expect(run).toMatchObject({
+      outcome: 'needs-action',
+      events: ['Check: failed Check'],
+      ghCalls: [expect.arrayContaining(['number=30'])],
     });
   });
+
+  test('stops again after a restart while the check still fails, and names it again', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    wait(folder, 'ready', [pending, failed], ['event']);
+
+    const run = wait(folder, 'ready', [failed]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'needs-action',
+      events: ['Check: failed Check'],
+    });
+  });
+
+  test('stops for a conflict, also when the condition holds', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = wait(folder, 'green', [conflicting]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'needs-action',
+      events: ['Merge state: DIRTY'],
+    });
+  });
+
+  test('stops for a branch that is behind while a rule requires an up-to-date branch', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const behind = makePullRequestResponse({
+      mergeStateStatus: 'BEHIND',
+      baseRef: {
+        branchProtectionRule: null,
+        rules: connection([requiredChecksRule('Check', 'review / OCR review'), upToDateRule]),
+      },
+    });
+
+    const run = wait(folder, 'ready', [behind]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'needs-action',
+      events: ['Merge state: BEHIND'],
+    });
+  });
+
+  test('keeps waiting for a branch that is behind while no rule requires an up-to-date one', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const behind = makePullRequestResponse({ mergeStateStatus: 'BEHIND' });
+
+    const run = wait(folder, 'ready', [behind, ready], ['timeout']);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({ outcome: 'met', events: [] });
+  });
+
+  test.each([
+    { reported: 'MERGED', outcome: 'merged', events: ['State: merged'] },
+    { reported: 'CLOSED', outcome: 'closed', events: ['State: closed'] },
+  ])(
+    'names no problem of a pull request that GitHub reports as $reported',
+    ({ reported, outcome, events }) => {
+      const folder = makeTemporaryFolder('fyr-wait-');
+
+      const ended = makePullRequestResponse({
+        ...checks('FAILURE', 'FAILURE'),
+        state: reported,
+        mergeStateStatus: 'DIRTY',
+      });
+
+      const run = wait(folder, 'ready', [ended]);
+
+      expect({ outcome: run.outcome, events: run.events }).toEqual({ outcome, events });
+    },
+  );
 
   test('reports at the start what arrived while no watcher ran', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
@@ -351,7 +438,7 @@ describe('waitForPullRequest', () => {
           },
           findStateFolder: () => folder,
         },
-        { event: (line) => lines.push(line), notice: (text) => lines.push(text) },
+        { line: (line) => lines.push(line), notice: (text) => lines.push(text) },
       );
 
     expect(waitAgain).toThrow(
@@ -394,7 +481,7 @@ describe('waitForPullRequest', () => {
           sleep: () => {},
           findStateFolder: () => folder,
         },
-        { event: () => {}, notice: () => {} },
+        { line: () => {}, notice: () => {} },
       ),
     ).toThrow(failure);
   });

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
-import { listEvents, takeSnapshot } from '../events.ts';
+import { listEvents, listProblems, takeSnapshot } from '../events.ts';
 import type { PullRequestEvent, Snapshot } from '../events.ts';
 import { listenForEvents, readPullRequest } from '../gh.ts';
 import type { PullRequestFacts, RunGh } from '../gh.ts';
@@ -19,7 +19,7 @@ export interface WaitEffects {
 }
 
 export interface WaitOutput {
-  event: (line: string) => void;
+  line: (line: string) => void;
   notice: (text: string) => void;
 }
 
@@ -75,6 +75,8 @@ const holds = (
   return condition === 'green' ? isGreen(facts) : events.length > 0;
 };
 
+// A problem needs action for as long as it lasts, so it counts on every read. A comment, review or
+// reply needs action once, as the event of the read that finds it.
 const findOutcome = (
   condition: WaitCondition,
   facts: PullRequestFacts,
@@ -88,11 +90,21 @@ const findOutcome = (
     return 'closed';
   }
 
-  if (events.some((event) => event.needsAction)) {
+  const hasProblem = listProblems(facts).length > 0;
+
+  if (hasProblem || events.some((event) => event.needsAction)) {
     return 'needs-action';
   }
 
   return holds(condition, facts, events) ? 'met' : undefined;
+};
+
+// The lines of one read: its events, then each problem that none of its events names.
+const listLines = (facts: PullRequestFacts, events: PullRequestEvent[]): string[] => {
+  const eventLines = events.map((event) => event.line);
+  const otherProblems = listProblems(facts).filter((line) => !eventLines.includes(line));
+
+  return [...eventLines, ...otherProblems];
 };
 
 // Waits for the next reason to read the pull request again. Returns whether gh can still listen.
@@ -141,8 +153,8 @@ const watchPullRequest = (
   for (;;) {
     const events = listEvents(snapshot, facts);
 
-    for (const event of events) {
-      output.event(event.line);
+    for (const line of listLines(facts, events)) {
+      output.line(line);
     }
 
     snapshot = takeSnapshot(facts);
@@ -159,8 +171,8 @@ const watchPullRequest = (
   }
 };
 
-// Reports each event of the pull request until `condition` holds, the pull request ends, or an
-// event needs action. One watcher at a time may wait for a pull request.
+// Reports each event of the pull request until `condition` holds, the pull request ends, or it
+// needs action. One watcher at a time may wait for a pull request.
 export const waitForPullRequest = (
   number: number,
   condition: WaitCondition,

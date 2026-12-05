@@ -229,7 +229,7 @@ const runPrWait = (
     const number = givenNumber ?? findBranchPullRequest(effects.runGh);
 
     const outcome = waitForPullRequest(number, condition, effects, {
-      event: (line) => {
+      line: (line) => {
         output.stdout(`${line}\n`);
       },
       notice: (text) => {
