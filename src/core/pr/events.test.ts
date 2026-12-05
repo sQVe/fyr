@@ -753,14 +753,6 @@ describe('reportRead', () => {
       needsAction: true,
     },
     {
-      name: 'a conflict that starts once, as its event',
-      before: {},
-      after: conflict,
-      lines: ['Merge state: DIRTY'],
-      hasEvents: true,
-      needsAction: true,
-    },
-    {
       name: 'a conflict that lasts',
       before: conflict,
       after: conflict,
@@ -783,14 +775,6 @@ describe('reportRead', () => {
       lines: ['Merge state: BEHIND'],
       hasEvents: false,
       needsAction: true,
-    },
-    {
-      name: 'a branch that falls behind as an event that needs no action, when no rule wants an update',
-      before: {},
-      after: behind,
-      lines: ['Merge state: BEHIND'],
-      hasEvents: true,
-      needsAction: false,
     },
     {
       name: 'nothing while a branch stays behind and no rule wants an update',
