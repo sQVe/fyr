@@ -47,10 +47,10 @@ each of its conditions. A new exception needs its own check that can fail.
 
 ### Review rounds stop on their own
 
-The round budget and the growth stop end the review loop without asking for a grant. Rounds past the
-third only review fixes for confirmed write-safety findings, up to a hard cap. Every other finding
-stays open, and the PR preview says how many it publishes unfixed. The owner can still add rounds in
-their own words.
+The round budget and the growth stop end the review loop without asking for a grant. Past the third
+round, agents fix only confirmed write-safety findings, up to a hard cap. Every other finding stays
+open, and the PR preview says how many it publishes unfixed. The owner can still add rounds in their
+own words.
 
 ## Consequences
 
