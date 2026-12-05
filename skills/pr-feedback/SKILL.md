@@ -50,7 +50,7 @@ someone else's PR, and it does not wait for checks to finish.
    repository, set up as the repository documents. At the end of the run, remove a worktree you
    added when it is clean and holds no unpushed commit, else report its path. Name its path in every
    command. Stop when the working tree has changes that are not part of this task. Fetch, and stop
-   unless the local head equals `headRefOid`, or is `headRefOid` plus this task's unpushed fix
+   unless the local head equals `headRefOid`, or is `headRefOid` plus this PR's unpushed fix
    commits. When the PR conflicts with its base, rebase onto the base before you fix anything,
    unless the base is the head of another listed PR.
 
