@@ -37,7 +37,8 @@ Ask for an approval with the harness's question prompt. Open it with each effect
 that cannot be undone, in plain words, such as "rewrites #42's history", "tells the reviewer their
 point is wrong" or "publishes with 2 confirmed findings unfixed". Then show the exact write. Offer
 "Publish" and "Change something", with no recommended mark, and never the choice block below. A real
-choice inside an approval, such as ready or draft, is its own option.
+choice inside an approval, such as ready or draft, is its own option and may carry the recommended
+mark.
 
 ## Ask for choices
 

@@ -14,7 +14,7 @@ unclear. Skip it when the owner has already agreed on a design.
 
 ## Hard rules
 
-- Write only the design file. Write no code, tickets or PRs.
+- Until the owner agrees to the design, write only the design file. Write no code, tickets or PRs.
 - Ask the owner only about priorities, preferences and constraints. Find facts yourself: read the
   code, run the command, check the data.
 - Before you end a turn, save the design with the decisions so far, the findings and the open
