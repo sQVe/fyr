@@ -237,7 +237,10 @@ with the same query, so both commands count checks and bot reviews by the same r
   is no longer open.
 - **Lock:** one watcher at a time may wait for a pull request, because two would both report each
   event, and two agents would act on it. The lock is a file beside the saved state that holds the
-  process ID of its watcher. A lock whose process has ended, or that names no process, is free.
+  process ID of its watcher. A lock whose process has ended, or that names no process, is free. The
+  address of the pull request names the lock, so a watcher reads the pull request once to learn it.
+  It compares and saves only reads from after it took the lock, because another watcher may report
+  and save until then.
 - **Waiting:** `gh event listen` wakes the command when GitHub reports an event. It is a preview, it
   does not report a comment or a reply in a thread, and it does not replay an event from before it
   started to listen. So the command reads the pull request after each wake-up and after each timeout

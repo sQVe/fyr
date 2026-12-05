@@ -423,10 +423,11 @@ describe('fyr pr status', () => {
   });
 });
 
-// Runs `fyr pr wait` with a gh that answers each read with the next of `reads`, and that listens
-// for the whole timeout each time.
+// Runs `fyr pr wait` with a gh that listens for the whole timeout each time. The watcher reads once
+// for the address of the pull request before it takes the lock. That read gets the first of
+// `reads`, and the reads after it get all of `reads`.
 const runWait = (waitArguments: string[], reads: string[], folder: string): CliResult => {
-  const remainingReads = [...reads];
+  const remainingReads = [...reads.slice(0, 1), ...reads];
 
   const runGh: RunGh = (ghArguments) => {
     if (ghArguments[0] === 'event') {
@@ -557,12 +558,17 @@ describe('fyr pr wait', () => {
     });
 
     expect(result).toEqual({ exitCode: 0, stdout: '', stderr: '' });
-    expect(ghCalls.map((ghArguments) => ghArguments[7])).toEqual(['branch={branch}', 'number=31']);
+
+    expect(ghCalls.map((ghArguments) => ghArguments[7])).toEqual([
+      'branch={branch}',
+      'number=31',
+      'number=31',
+    ]);
   });
 
   test('reads on an interval and says why on stderr when gh cannot listen', () => {
     const folder = makeTemporaryFolder('fyr-cli-wait-');
-    const reads = [pendingPullRequest, makePullRequestResponse()];
+    const reads = [pendingPullRequest, pendingPullRequest, makePullRequestResponse()];
     const sleeps: number[] = [];
 
     const result = runWith(['pr', 'wait', '30'], unusedPaths, {

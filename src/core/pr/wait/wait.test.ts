@@ -18,6 +18,7 @@ import {
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import { takeSnapshot } from '../events.ts';
 import { GhExitError, readPullRequest } from '../gh.ts';
+import type { RunGh } from '../gh.ts';
 import { findStateFolder, waitForPullRequest } from './wait.ts';
 import type { WaitCondition, WaitOutcome } from './wait.ts';
 import { loadSnapshot, saveSnapshot } from './waitStore.ts';
@@ -31,6 +32,8 @@ interface WaitRun {
   sleeps: number[];
   ghCalls: string[][];
 }
+
+type Recorder = Omit<WaitRun, 'outcome'>;
 
 const lockName = 'https%3A%2F%2Fgithub.com%2FsQVe%2Ffyr%2Fpull%2F30.lock';
 const stateName = 'https%3A%2F%2Fgithub.com%2FsQVe%2Ffyr%2Fpull%2F30.json';
@@ -67,19 +70,15 @@ const withComment = makePullRequestResponse({
   comments: { nodes: [comment('comment-1', 'alice')] },
 });
 
-// Waits with a gh that answers each read with the next of `reads` and each `gh event listen` with
-// the next of `listens`. A read or a listen past the end fails, so no test waits forever.
-const wait = (
-  folder: string,
-  condition: WaitCondition,
-  reads: string[],
-  listens: Listen[] = [],
-): WaitRun => {
-  const run: Omit<WaitRun, 'outcome'> = { events: [], notices: [], sleeps: [], ghCalls: [] };
+const makeRecorder = (): Recorder => ({ events: [], notices: [], sleeps: [], ghCalls: [] });
+
+// A gh that answers each read with the next of `reads` and each `gh event listen` with the next of
+// `listens`. A read or a listen past the end fails, so no test waits forever.
+const scriptGh = (run: Recorder, reads: string[], listens: Listen[]): RunGh => {
   const remainingReads = [...reads];
   const remainingListens = [...listens];
 
-  const runGh = (ghArguments: string[]): string => {
+  return (ghArguments) => {
     run.ghCalls.push(ghArguments);
 
     const isListen = ghArguments[0] === 'event';
@@ -101,7 +100,14 @@ const wait = (
 
     return answer;
   };
+};
 
+const waitWith = (
+  folder: string,
+  condition: WaitCondition,
+  run: Recorder,
+  runGh: RunGh,
+): WaitRun => {
   const outcome = waitForPullRequest(
     30,
     condition,
@@ -125,6 +131,20 @@ const wait = (
   return { outcome, ...run };
 };
 
+// Waits with a scripted gh. The watcher reads once for the address of the pull request before it
+// takes the lock. That read gets the first of `reads`, and the reads after it get all of `reads`.
+const wait = (
+  folder: string,
+  condition: WaitCondition,
+  reads: string[],
+  listens: Listen[] = [],
+): WaitRun => {
+  const run = makeRecorder();
+  const addressRead = reads.slice(0, 1);
+
+  return waitWith(folder, condition, run, scriptGh(run, [...addressRead, ...reads], listens));
+};
+
 const listenCalls = (run: WaitRun): string[][] =>
   run.ghCalls.filter((ghArguments) => ghArguments[0] === 'event');
 
@@ -142,7 +162,7 @@ describe('waitForPullRequest', () => {
       events: [],
       notices: [],
       sleeps: [],
-      ghCalls: [expect.arrayContaining(['number=30'])],
+      ghCalls: [expect.arrayContaining(['number=30']), expect.arrayContaining(['number=30'])],
     });
   });
 
@@ -157,7 +177,12 @@ describe('waitForPullRequest', () => {
       sleeps: [],
     });
 
-    expect(run.ghCalls.map((ghArguments) => ghArguments[0])).toEqual(['api', 'event', 'api']);
+    expect(run.ghCalls.map((ghArguments) => ghArguments[0])).toEqual([
+      'api',
+      'api',
+      'event',
+      'api',
+    ]);
 
     expect(listenCalls(run)).toEqual([
       expect.arrayContaining(['listen', '--resource', pullRequestUrl, '--timeout', '60s']),
@@ -171,7 +196,7 @@ describe('waitForPullRequest', () => {
 
     expect({ outcome: run.outcome, reads: readCount(run), sleeps: run.sleeps }).toEqual({
       outcome: 'met',
-      reads: 3,
+      reads: 4,
       sleeps: [],
     });
   });
@@ -189,7 +214,7 @@ describe('waitForPullRequest', () => {
     expect({ outcome: run.outcome, events: run.events, reads: readCount(run) }).toEqual({
       outcome: 'met',
       events: ['Check: passed Check', 'Check: passed review / OCR review', 'Checks: finished'],
-      reads: 4,
+      reads: 5,
     });
   });
 
@@ -278,7 +303,7 @@ describe('waitForPullRequest', () => {
 
     const run = wait(folder, 'ready', [draft, ready], ['timeout']);
 
-    expect({ outcome: run.outcome, reads: readCount(run) }).toEqual({ outcome: 'met', reads: 2 });
+    expect({ outcome: run.outcome, reads: readCount(run) }).toEqual({ outcome: 'met', reads: 3 });
   });
 
   test('waits for the first event of any kind, also when the pull request is ready', () => {
@@ -295,7 +320,7 @@ describe('waitForPullRequest', () => {
         'Check: passed review / OCR review',
         'Checks: finished',
       ],
-      reads: 3,
+      reads: 4,
     });
   });
 
@@ -320,7 +345,7 @@ describe('waitForPullRequest', () => {
     expect(run).toMatchObject({
       outcome: 'needs-action',
       events: ['Check: failed Check'],
-      ghCalls: [expect.arrayContaining(['number=30'])],
+      ghCalls: [expect.arrayContaining(['number=30']), expect.arrayContaining(['number=30'])],
     });
   });
 
@@ -412,7 +437,41 @@ describe('waitForPullRequest', () => {
         'Bot review: this-head copilot-pull-request-reviewer',
         'Comment: alice',
       ],
-      ghCalls: [expect.arrayContaining(['number=30'])],
+      ghCalls: [expect.arrayContaining(['number=30']), expect.arrayContaining(['number=30'])],
+    });
+  });
+
+  test('compares and saves a read from after it took the lock, not the one from before', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const pendingWithComment = makePullRequestResponse({
+      ...checks('pending', 'pending'),
+      comments: { nodes: [comment('comment-1', 'alice')] },
+    });
+
+    const run = makeRecorder();
+    const answer = scriptGh(run, [pending, pendingWithComment, ready], ['timeout']);
+
+    // Between the first read of this watcher and its lock, another watcher reports the comment of
+    // alice, saves that and stops.
+    const runGh: RunGh = (ghArguments) => {
+      const isFirstCall = run.ghCalls.length === 0;
+      const output = answer(ghArguments);
+
+      if (isFirstCall) {
+        const reported = readPullRequest(30, () => pendingWithComment);
+
+        saveSnapshot(folder, pullRequestUrl, takeSnapshot(reported));
+      }
+
+      return output;
+    };
+
+    const { outcome, events } = waitWith(folder, 'ready', run, runGh);
+
+    expect({ outcome, events }).toEqual({
+      outcome: 'met',
+      events: ['Check: passed Check', 'Check: passed review / OCR review', 'Checks: finished'],
     });
   });
 

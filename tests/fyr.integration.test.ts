@@ -237,13 +237,13 @@ describe('the fyr command', () => {
     const passedLongCheck = checkRun(longName, 'COMPLETED', 'SUCCESS');
     const pendingCheck = checkRun('Lint', 'IN_PROGRESS', null);
 
-    writeFileSync(
-      join(responses, 'read-1.json'),
-      respond('OPEN', checkRun(longName, 'IN_PROGRESS', null)),
-    );
+    const started = respond('OPEN', checkRun(longName, 'IN_PROGRESS', null));
 
-    writeFileSync(join(responses, 'read-2.json'), respond('OPEN', passedLongCheck, pendingCheck));
-    writeFileSync(join(responses, 'read-3.json'), respond('MERGED', passedLongCheck, pendingCheck));
+    // The first read only finds the address of the pull request.
+    writeFileSync(join(responses, 'read-1.json'), started);
+    writeFileSync(join(responses, 'read-2.json'), started);
+    writeFileSync(join(responses, 'read-3.json'), respond('OPEN', passedLongCheck, pendingCheck));
+    writeFileSync(join(responses, 'read-4.json'), respond('MERGED', passedLongCheck, pendingCheck));
 
     // gh answers each read with the next response. Its second listen lasts until the test lets it
     // go, or until the folder of the test is gone.

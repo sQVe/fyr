@@ -134,14 +134,9 @@ const findStartSnapshot = (folder: string, facts: PullRequestFacts): Snapshot =>
   return saved ?? { ...takeSnapshot(facts), state: 'open' };
 };
 
-const watchPullRequest = (
-  watch: Watch,
-  firstFacts: PullRequestFacts,
-  effects: WaitEffects,
-  output: WaitOutput,
-): WaitOutcome => {
-  let snapshot = findStartSnapshot(watch.folder, firstFacts);
-  let facts = firstFacts;
+const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput): WaitOutcome => {
+  let facts = readPullRequest(watch.number, effects.runGh);
+  let snapshot = findStartSnapshot(watch.folder, facts);
   let canListen = true;
 
   for (;;) {
@@ -173,16 +168,18 @@ export const waitForPullRequest = (
   effects: WaitEffects,
   output: WaitOutput,
 ): WaitOutcome => {
-  const firstFacts = readPullRequest(number, effects.runGh);
+  // The address names the lock, so this read comes before the lock. Another watcher may report and
+  // save until the lock is taken, so the watcher compares and saves only reads from after it.
+  const { url } = readPullRequest(number, effects.runGh);
   const folder = effects.findStateFolder();
-  const lock = takeLock(folder, firstFacts.url);
+  const lock = takeLock(folder, url);
 
   if (lock.outcome === 'held') {
-    throw new Error(`process ${lock.pid} already waits for ${firstFacts.url}`);
+    throw new Error(`process ${lock.pid} already waits for ${url}`);
   }
 
   try {
-    return watchPullRequest({ number, condition, folder }, firstFacts, effects, output);
+    return watchPullRequest({ number, condition, folder }, effects, output);
   } finally {
     lock.release();
   }
