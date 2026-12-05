@@ -260,6 +260,9 @@ with the same query, so both commands count checks and bot reviews by the same r
     limits of `fyr pr status` apply.
   - The saved state names only the comments that the last read showed. A comment that leaves the 100
     newest and comes back, after a newer one is deleted, is reported again.
+  - The command knows the review that GitHub makes for a reply only by that reply. In a thread with
+    more than 100 comments, a reply leaves the 100 newest. Its review then counts as a review of its
+    own and prints one `Review` line.
   - An event is a difference between two reads. A check that runs again and ends with the same
     result on the same head between two reads is no event.
   - The command leaves out what the signed-in user wrote, and it names the saved state after the
