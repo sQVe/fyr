@@ -101,11 +101,14 @@ someone else's PR, and it does not wait for checks to finish.
      the pushed head. Name a commit on that head with all its fixes.
    - Resolve only when the PR is still open on the pushed head and your reply is the thread's only
      change. Otherwise leave it open and return to step 1.
+   - Start a rerun that step 4 planned when this run pushes no new head and the head still equals
+     the one step 4 judged. Read its attempt again first.
 
 7. Preview only the remaining writes and ask for approval. Dismissals, answers to questions, the
-   summary comment, PR body edits, force-pushes, check reruns and writes that miss step 6 all need
-   approval. Drop a planned rerun when the head changed since step 4 or the preview pushes a new
-   head. When no writes remain, go to step 9. Show:
+   summary comment, PR body edits, force-pushes and writes that miss step 6 all need approval. Drop
+   a planned rerun when the head changed since step 4 or the preview pushes a new head. When no
+   writes remain, go to step 9. Lead with the effects others will see, such as a rewritten history
+   or a reply that tells a reviewer they are wrong. Then show:
    - each remaining finding with its verdict and what you did, with a link to the thread;
    - the commits to push and the push command, as a force-push with a lease on `headRefOid` after a
      rebase;
