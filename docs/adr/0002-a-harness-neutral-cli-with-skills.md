@@ -224,15 +224,18 @@ and bot reviews by the same rules.
 - **Base:** the base branch moved when its head differs from the one that the read before found. The
   move is an event when the commits between the two heads change a file that the pull request
   changes too, and the line names how many such files. The command asks GitHub for the files with
-  one compare call per move. A move that touches no file of the pull request is no event. When `gh`
-  exits with a status of its own for the compare call, as it does when GitHub answers with an error,
-  the files are unknown. The command then prints `Base: moved` without a count and saves the new
-  head, because GitHub may never know the old head again after a force push. A `gh` that cannot
-  start or that ends without an exit status, and an answer that the command cannot read, exit 2 as
-  for every other call. A move is an event only and never needs action by itself: it ends
-  `--until any-change` and keeps `ready` and `green` waiting. A branch that must be up to date shows
-  as `BEHIND`, which GitHub reports under a rule that requires an up-to-date branch. A pull request
-  that merged or closed reports no move, because a merge moves the base branch itself.
+  one compare call per move. After a rollback or a force push the new head lacks commits of the old
+  one, and GitHub lists their files only from the other side. The command then compares once more in
+  the other direction and counts the files of both answers. A move that touches no file of the pull
+  request is no event. When `gh` exits with a status of its own for a compare call, as it does when
+  GitHub answers with an error, or prints an answer that the command cannot read, the files are
+  unknown. The command then prints `Base: moved` without a count and saves the new head, because
+  GitHub may never know the old head again after a force push, and the next run would fail in the
+  same way. A `gh` that cannot start or that ends without an exit status exits 2 as for every other
+  call. A move is an event only and never needs action by itself: it ends `--until any-change` and
+  keeps `ready` and `green` waiting. A branch that must be up to date shows as `BEHIND`, which
+  GitHub reports under a rule that requires an up-to-date branch. A pull request that merged or
+  closed reports no move, because a merge moves the base branch itself.
 - **Conditions:** `ready`, the default, is the verdict of `fyr pr status`. `green` holds when every
   counted check passed, by the rules of `fyr pr status`, so a head without any check is not green.
   `any-change` holds at the first event.
@@ -280,7 +283,7 @@ and bot reviews by the same rules.
   read is due. When `gh event listen` fails, the command says so on stderr and reads every 30
   seconds for the rest of the run. One read costs 1 of the 5,000 points per hour that GitHub gives
   GraphQL, so a watcher uses at most 120 points per hour for its timed reads. A move of the base
-  branch costs one call of the REST API on top.
+  branch costs one or two calls of the REST API on top.
 - **Limits:**
   - The command reads the 100 newest comments and the 100 newest comments of each thread, and the
     limits of `fyr pr status` apply.

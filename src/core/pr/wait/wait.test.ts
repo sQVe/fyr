@@ -110,9 +110,12 @@ const onMovedBase = (changes: Record<string, unknown> = {}, rules: unknown[] = [
     },
   });
 
-// What gh prints for a compare of two commits that differ in `fileNames`.
-const comparison = (...fileNames: string[]): string =>
-  JSON.stringify({ files: fileNames.map((filename) => ({ filename })) });
+// What gh prints for a compare of two commits, when the second is `status` of the first and the
+// commits up to it change `fileNames`.
+const comparisonOf = (status: string, ...fileNames: string[]): string =>
+  JSON.stringify({ status, files: fileNames.map((filename) => ({ filename })) });
+
+const comparison = (...fileNames: string[]): string => comparisonOf('ahead', ...fileNames);
 
 const makeRecorder = (): Recorder => ({
   events: [],
@@ -540,6 +543,37 @@ describe('waitForPullRequest', () => {
     expect(run.ghCalls.filter(isCompare)).toEqual([
       ['api', `repos/{owner}/{repo}/compare/${baseHead}...${movedBaseHead}?per_page=1`],
     ]);
+  });
+
+  test('reports a base branch that lost commits which touch a file of the pull request', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const compares = [comparisonOf('behind'), comparison('src/cli.ts', 'package.json')];
+
+    const run = waitOnBase(folder, 'any-change', [ready, onMovedBase()], compares);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'met',
+      events: ['Base: moved, touches 1 files'],
+    });
+
+    expect(run.ghCalls.filter(isCompare)).toEqual([
+      ['api', `repos/{owner}/{repo}/compare/${baseHead}...${movedBaseHead}?per_page=1`],
+      ['api', `repos/{owner}/{repo}/compare/${movedBaseHead}...${baseHead}?per_page=1`],
+    ]);
+  });
+
+  test('reports a move without a count when gh prints a compare that cannot be read, and saves the new base head', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const withoutFiles = JSON.stringify({ status: 'ahead' });
+
+    const run = waitOnBase(folder, 'any-change', [ready, onMovedBase()], [withoutFiles]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'met',
+      events: ['Base: moved'],
+    });
+
+    expect(loadSnapshot(folder, pullRequestId)?.baseHead).toBe(movedBaseHead);
   });
 
   test('ends a wait for any change with a move of the base branch', () => {

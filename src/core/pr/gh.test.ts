@@ -1554,23 +1554,49 @@ describe('runGhProcess', () => {
 const compare = (comparison: unknown): BaseChanges =>
   listBaseChanges(earlierHead, baseHead, () => JSON.stringify(comparison));
 
-describe('listBaseChanges', () => {
-  test('asks gh to compare two heads of the base branch, with one commit a page', () => {
-    const calls: string[][] = [];
+const forwardCompare = [
+  'api',
+  `repos/{owner}/{repo}/compare/${earlierHead}...${baseHead}?per_page=1`,
+];
 
-    listBaseChanges(earlierHead, baseHead, (ghArguments) => {
-      calls.push(ghArguments);
+const backwardCompare = [
+  'api',
+  `repos/{owner}/{repo}/compare/${baseHead}...${earlierHead}?per_page=1`,
+];
 
-      return JSON.stringify({ files: [] });
-    });
+// Compares with a gh that prints each of `comparisons` in turn, and records what gh was asked.
+const compareInTurn = (comparisons: unknown[]): { changes: BaseChanges; calls: string[][] } => {
+  const calls: string[][] = [];
+  const remaining = [...comparisons];
 
-    expect(calls).toEqual([
-      ['api', `repos/{owner}/{repo}/compare/${earlierHead}...${baseHead}?per_page=1`],
-    ]);
+  const changes = listBaseChanges(earlierHead, baseHead, (ghArguments) => {
+    calls.push(ghArguments);
+
+    const comparison = remaining.shift();
+
+    if (comparison instanceof Error) {
+      throw comparison;
+    }
+
+    return JSON.stringify(comparison);
   });
+
+  return { changes, calls };
+};
+
+describe('listBaseChanges', () => {
+  test.each(['ahead', 'identical'])(
+    'asks gh once to compare two heads of the base branch when the new one is %s, with one commit a page',
+    (status) => {
+      const { calls } = compareInTurn([{ status, files: [] }]);
+
+      expect(calls).toEqual([forwardCompare]);
+    },
+  );
 
   test('lists each file that changed between the heads, a renamed one under both of its names', () => {
     const files = compare({
+      status: 'ahead',
       files: [
         { filename: 'src/cli.ts', status: 'modified' },
         { filename: 'docs/guide.md', previous_filename: 'docs/development.md', status: 'renamed' },
@@ -1584,13 +1610,43 @@ describe('listBaseChanges', () => {
   });
 
   test('lists no file when the heads differ in none', () => {
-    expect(compare({ files: [] })).toEqual({ outcome: 'listed', files: [] });
+    expect(compare({ status: 'identical', files: [] })).toEqual({ outcome: 'listed', files: [] });
   });
 
+  test.each(['behind', 'diverged'])(
+    'also lists the files of the commits that the base branch lost when the new head is %s',
+    (status) => {
+      const { changes, calls } = compareInTurn([
+        { status, files: [{ filename: 'src/cli.ts' }] },
+        {
+          status: 'ahead',
+          files: [
+            { filename: 'docs/guide.md', previous_filename: 'docs/development.md' },
+            { filename: 'src/cli.ts' },
+          ],
+        },
+      ]);
+
+      expect(calls).toEqual([forwardCompare, backwardCompare]);
+
+      expect(changes).toEqual({
+        outcome: 'listed',
+        files: ['src/cli.ts', 'docs/guide.md', 'docs/development.md'],
+      });
+    },
+  );
+
   test('says that the files are unknown when gh exits with a status of its own', () => {
-    const changes = listBaseChanges(earlierHead, baseHead, () => {
-      throw new GhExitError('gh: Not Found (HTTP 404)', 1);
-    });
+    const { changes } = compareInTurn([new GhExitError('gh: Not Found (HTTP 404)', 1)]);
+
+    expect(changes).toEqual({ outcome: 'unknown' });
+  });
+
+  test('says that the files are unknown when gh fails the compare of the commits that the base branch lost', () => {
+    const { changes } = compareInTurn([
+      { status: 'behind', files: [{ filename: 'src/cli.ts' }] },
+      new GhExitError('gh: Not Found (HTTP 404)', 1),
+    ]);
 
     expect(changes).toEqual({ outcome: 'unknown' });
   });
@@ -1599,42 +1655,25 @@ describe('listBaseChanges', () => {
     { name: 'gh could not start', failure: new Error('gh could not start: spawn gh ENOENT') },
     { name: 'gh ended without an exit status', failure: new GhExitError('gh was killed', null) },
   ])('passes on the failure when $name', ({ failure }) => {
-    const compareHeads = (): BaseChanges =>
-      listBaseChanges(earlierHead, baseHead, () => {
-        throw failure;
-      });
-
-    expect(compareHeads).toThrow(failure);
+    expect(() => compareInTurn([failure])).toThrow(failure);
   });
 
-  test('refuses output that is not JSON', () => {
-    expect(() => listBaseChanges(earlierHead, baseHead, () => 'Not Found')).toThrow(
-      new Error('gh returned output that is not JSON'),
-    );
+  test('says that the files are unknown when gh prints output that is not JSON', () => {
+    const changes = listBaseChanges(earlierHead, baseHead, () => 'Not Found');
+
+    expect(changes).toEqual({ outcome: 'unknown' });
   });
 
   test.each([
-    {
-      name: 'a response that is not an object',
-      comparison: ['src/cli.ts'],
-      message: 'gh returned an unexpected response: the response is not an object',
-    },
-    {
-      name: 'a response without files',
-      comparison: { commits: [] },
-      message: "gh returned an unexpected response: 'files' is not a list of objects",
-    },
-    {
-      name: 'a file without a name',
-      comparison: { files: [{ status: 'modified' }] },
-      message: "gh returned an unexpected response: 'filename' is not a string",
-    },
+    { name: 'a response that is not an object', comparison: ['src/cli.ts'] },
+    { name: 'a response without files', comparison: { status: 'ahead', commits: [] } },
+    { name: 'a response without a status', comparison: { files: [] } },
+    { name: 'a file without a name', comparison: { status: 'ahead', files: [{}] } },
     {
       name: 'an earlier name that is not a string',
-      comparison: { files: [{ filename: 'src/cli.ts', previous_filename: null }] },
-      message: "gh returned an unexpected response: 'previous_filename' is not a string",
+      comparison: { status: 'ahead', files: [{ filename: 'src/cli.ts', previous_filename: null }] },
     },
-  ])('refuses $name', ({ comparison, message }) => {
-    expect(() => compare(comparison)).toThrow(new Error(message));
+  ])('says that the files are unknown when gh prints $name', ({ comparison }) => {
+    expect(compare(comparison)).toEqual({ outcome: 'unknown' });
   });
 });

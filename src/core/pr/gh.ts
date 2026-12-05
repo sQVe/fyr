@@ -83,6 +83,13 @@ interface BaseBranch {
 // What the base branch changed between two of its heads, when GitHub can say.
 export type BaseChanges = { outcome: 'listed'; files: string[] } | { outcome: 'unknown' };
 
+interface Comparison {
+  // How the second commit of a compare stands to the first: `ahead`, `behind`, `diverged` or
+  // `identical`.
+  status: string;
+  files: string[];
+}
+
 export type ListenResult =
   | { outcome: 'event' }
   | { outcome: 'timeout' }
@@ -99,6 +106,9 @@ export class GhExitError extends Error {
 }
 
 const maxOutputBytes = 1_073_741_824;
+
+// The second commit of a compare lacks commits of the first one.
+const statusesWithLostCommits: ReadonlySet<string> = new Set(['behind', 'diverged']);
 
 export const runGhProcess: RunGh = (ghArguments) => {
   const result = spawnSync('gh', ghArguments, { encoding: 'utf8', maxBuffer: maxOutputBytes });
@@ -810,9 +820,9 @@ const readFileNames = (file: JsonRecord): string[] => {
 
 // gh exits with a status of its own when GitHub refuses the compare, as it does for a head that
 // it no longer knows after a force push. That head stays unknown, so the failure is an answer.
-const compareHeads = (earlierHead: string, head: string, runGh: RunGh): string | undefined => {
+const fetchComparison = (base: string, head: string, runGh: RunGh): string | undefined => {
   try {
-    return runGh(['api', `repos/{owner}/{repo}/compare/${earlierHead}...${head}?per_page=1`]);
+    return runGh(['api', `repos/{owner}/{repo}/compare/${base}...${head}?per_page=1`]);
   } catch (error) {
     const hasExitStatus = error instanceof GhExitError && error.exitStatus !== null;
 
@@ -824,19 +834,51 @@ const compareHeads = (earlierHead: string, head: string, runGh: RunGh): string |
   }
 };
 
-// Lists the files that the base branch changed between two of its heads. GitHub lists at most 300
-// files, all with the first page of commits, so one commit a page keeps the answer small.
-export const listBaseChanges = (earlierHead: string, head: string, runGh: RunGh): BaseChanges => {
-  const output = compareHeads(earlierHead, head, runGh);
+// An answer that cannot be read stays the same on every later run, so it is no answer and no
+// failure of the command.
+const parseComparison = (output: string): Comparison | undefined => {
+  try {
+    const comparison = readResponse(output);
 
-  if (output === undefined) {
+    return {
+      status: readString(comparison, 'status'),
+      files: readRecordList(comparison, 'files').flatMap(readFileNames),
+    };
+  } catch {
+    return undefined;
+  }
+};
+
+// Asks GitHub for the files that the commits from the merge base of `base` and `head` up to `head`
+// change. GitHub lists at most 300 files, all with the first page of commits, so one commit a
+// page keeps the answer small.
+const compareHeads = (base: string, head: string, runGh: RunGh): Comparison | undefined => {
+  const output = fetchComparison(base, head, runGh);
+
+  return output === undefined ? undefined : parseComparison(output);
+};
+
+// Lists the files that the base branch changed between two of its heads. After a rollback or a
+// force push the new head lacks commits of the earlier one, and GitHub lists those from the other
+// side only.
+export const listBaseChanges = (earlierHead: string, head: string, runGh: RunGh): BaseChanges => {
+  const gained = compareHeads(earlierHead, head, runGh);
+
+  if (gained === undefined) {
     return { outcome: 'unknown' };
   }
 
-  const comparison = readResponse(output);
-  const files = readRecordList(comparison, 'files').flatMap(readFileNames);
+  if (!statusesWithLostCommits.has(gained.status)) {
+    return { outcome: 'listed', files: gained.files };
+  }
 
-  return { outcome: 'listed', files };
+  const lost = compareHeads(head, earlierHead, runGh);
+
+  if (lost === undefined) {
+    return { outcome: 'unknown' };
+  }
+
+  return { outcome: 'listed', files: [...new Set([...gained.files, ...lost.files])] };
 };
 
 const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
