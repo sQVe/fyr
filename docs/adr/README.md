@@ -11,6 +11,7 @@
 - [0006: Leave findings on others' changes to their author](./0006-leave-findings-on-others-changes-to-their-author.md)
 - [0007: Fyr's modules live in one import table](./0007-modules-in-one-import-table.md)
 - [0008: Run focused checks locally and leave the suite to CI](./0008-focused-checks-locally-suite-in-ci.md)
+- [0009: Ask the owner only for their decisions](./0009-ask-the-owner-only-for-their-decisions.md)
 
 ### Repository
 

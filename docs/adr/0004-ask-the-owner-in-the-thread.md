@@ -1,7 +1,8 @@
 # ADR 0004: Ask the owner in the thread
 
 **Date**: 2026-12-02\
-**Status**: Accepted
+**Status**: Accepted\
+**Related**: [ADR 0009 (Ask the owner only for their decisions)](./0009-ask-the-owner-only-for-their-decisions.md)
 
 ## Context
 
@@ -16,14 +17,15 @@ split the owner's attention without unblocking anything.
 
 ## Decision
 
-Agents ask the owner in the thread where the work runs, never in a separate inbox.
+Agents ask the owner in the thread where the work runs, never in a separate inbox. ADR 0009 decides
+when to ask at all.
 
 ### Choices
 
-A choice ends the agent's turn with the options, its recommendation and what each option changes.
-The agent does not hold a question prompt open for a choice, so the thread waits without blocking
-and the owner answers when they reach it. A delegate never asks the owner. It reports the choice to
-the agent that started it.
+A choice the work depends on ends the agent's turn with the options, its recommendation and what
+each option changes. The agent does not hold a question prompt open for a choice, so the thread
+waits without blocking and the owner answers when they reach it. A delegate never asks the owner. It
+reports the choice to the agent that started it.
 
 ### Approvals
 
