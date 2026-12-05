@@ -39,14 +39,18 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 3. Make sure a review covers every commit from the merge base to the head. When no `review` skill is
    installed, count the whole range as not reviewed in step 5.
+   - A report from this range is a report in `fyr/reviews/` named `<merge base>..<commit>.md`, or
+     `structure-` and that name, with full commit IDs, no `-dirty`, and maybe a number before `.md`.
+     Its commit is the head or an ancestor of the head.
    - Before the first round, run the `structure` skill once on the range from the merge base to the
-     head. Skip it when a `review` report or a complete `structure` report in `fyr/reviews/` names
-     this branch, when the range has fewer than 100 changed lines outside tests, lockfiles and
-     generated files, or when the change is mechanical, such as a rename. Say whether it ran, or the
-     skip reason. Never run `structure` again for this branch, also after fixes or a rebase.
-   - While no `review` report names this branch, act with the `triage` skill on each finding of the
-     branch's latest `structure` report that its Triage section does not hold. The first round then
-     covers the fixes.
+     head. Skip it when a `review` report or a complete `structure` report from this range exists,
+     when the range has fewer than 100 changed lines outside tests, lockfiles and generated files,
+     or when the change is mechanical, such as a rename. Say whether it ran, or the skip reason.
+     After a complete run, never run `structure` again on this range, also after fixes.
+   - While no `review` report from this range exists, act with the `triage` skill on each finding of
+     the latest complete `structure` report from this range that its Triage section does not hold,
+     and on each Fixed finding whose fix commit is not in the range. The first round then covers the
+     fixes.
    - Look in `fyr/reviews/` under `git rev-parse --git-common-dir` for a `review` report named
      `<merge base>..<commit>.md`, or with a number before `.md`, with full commit IDs, no `-dirty`
      and the status complete.
