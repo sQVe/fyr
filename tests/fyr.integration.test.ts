@@ -80,7 +80,12 @@ describe('the fyr command', () => {
     const home = makeTemporaryFolder('fyr-cli-home-');
     const installEnv = { ...childEnv, HOME: home, NODE_NO_WARNINGS: '1' };
 
-    spawnSync(process.execPath, [entryPoint, 'install'], { encoding: 'utf8', env: installEnv });
+    const install = spawnSync(process.execPath, [entryPoint, 'install'], {
+      encoding: 'utf8',
+      env: installEnv,
+    });
+
+    expect({ status: install.status, stderr: install.stderr }).toEqual({ status: 0, stderr: '' });
 
     // The real home, because a `node` shim on `PATH` may need it.
     const result = spawnSync(join(home, '.local/bin/fyr'), ['--help'], {
