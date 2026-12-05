@@ -24,6 +24,7 @@ const botLogins = ['copilot-pull-request-reviewer', 'github-actions'];
 const mergeStates = ['CLEAN', 'BEHIND', 'DIRTY', 'BLOCKED', 'UNKNOWN'];
 const states: PullRequestFacts['state'][] = ['open', 'open', 'open', 'merged', 'closed'];
 const activityKinds: Activity['kind'][] = ['comment', 'review', 'reply'];
+const reviewStates = ['COMMENTED', 'APPROVED', 'CHANGES_REQUESTED'];
 const finishedStates = new Set(['passed', 'failed', 'skipped', 'neutral']);
 const fileNames = ['src/a.ts', 'src/b.ts', 'src/c.ts'];
 
@@ -102,7 +103,17 @@ const makeActivity = (random: Random, id: string): Activity => {
   const kind = pick(random, activityKinds);
   const login = pick(random, ['alice', 'bob']);
 
-  return kind === 'review' ? { kind, id, login, state: 'COMMENTED' } : { kind, id, login };
+  return kind === 'review'
+    ? { kind, id, login, state: pick(random, reviewStates) }
+    : { kind, id, login };
+};
+
+const describeActivity = (entry: Activity): string => {
+  if (entry.kind === 'review') {
+    return `Review: ${entry.state} ${entry.login}`;
+  }
+
+  return entry.kind === 'comment' ? `Comment: ${entry.login}` : `Reply: ${entry.login}`;
 };
 
 // What a read finds of one bot: nothing before its first review, `pending` while it is asked, and
@@ -234,7 +245,7 @@ const isTrueOf = (event: PullRequestEvent, earlierHead: string, facts: PullReque
     return line === `State: ${facts.state}`;
   }
 
-  return isActivityLine(line) && facts.activityByOthers.some((entry) => line.endsWith(entry.login));
+  return facts.activityByOthers.some((entry) => describeActivity(entry) === line);
 };
 
 describe('listEvents across reads', () => {
