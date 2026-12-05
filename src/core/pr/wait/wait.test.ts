@@ -475,6 +475,31 @@ describe('waitForPullRequest', () => {
     });
   });
 
+  test('keeps its state under the address it started with when the repository is renamed', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const renamedUrl = 'https://github.com/sQVe/eld/pull/30';
+
+    const renamedPending = makePullRequestResponse({
+      ...checks('pending', 'pending'),
+      url: renamedUrl,
+    });
+
+    const renamedReady = makePullRequestResponse({ url: renamedUrl });
+
+    const run = wait(
+      folder,
+      'ready',
+      [pending, renamedPending, renamedReady],
+      ['timeout', 'timeout'],
+    );
+
+    const lastFacts = readPullRequest(30, () => renamedReady);
+
+    expect(run.outcome).toBe('met');
+    expect(readdirSync(folder)).toEqual([stateName]);
+    expect(loadSnapshot(folder, pullRequestUrl)).toEqual(takeSnapshot(lastFacts));
+  });
+
   test('refuses while another watcher holds the lock of the pull request, and changes nothing', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     writeFileSync(join(folder, lockName), String(process.pid));

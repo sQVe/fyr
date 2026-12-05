@@ -231,10 +231,11 @@ with the same query, so both commands count checks and bot reviews by the same r
   also when the condition holds, and a pull request that merged or closed has no problem left.
 - **Saved state:** the command keeps what each read found in `fyr/pr-wait/`, inside the folder that
   `git rev-parse --git-common-dir` prints, which all worktrees of a repository share. A file is
-  named after the address of its pull request. A watcher that starts compares the saved state with
-  the pull request, so it reports what arrived while no watcher ran. A first watcher has no saved
-  state. It starts from what it reads, so it reports problems, later changes and a pull request that
-  is no longer open.
+  named after the address of its pull request. A watcher names its lock and its state after the
+  address it started with for its whole run, also when the repository is renamed meanwhile. A
+  watcher that starts compares the saved state with the pull request, so it reports what arrived
+  while no watcher ran. A first watcher has no saved state. It starts from what it reads, so it
+  reports problems, later changes and a pull request that is no longer open.
 - **Lock:** one watcher at a time may wait for a pull request, because two would both report each
   event, and two agents would act on it. The lock is a file beside the saved state that holds the
   process ID of its watcher. A lock whose process has ended, or that names no process, is free. The

@@ -27,6 +27,9 @@ interface Watch {
   number: number;
   condition: WaitCondition;
   folder: string;
+  // The address the pull request had when the watcher started. It names the lock and the saved
+  // state for the whole run, because a later read gives a new address after a repository is renamed.
+  url: string;
 }
 
 // An event wakes the watcher at once. The timeout only bounds how late it sees what gh reports no
@@ -128,15 +131,15 @@ const pause = (
 
 // A first watcher has no earlier read to compare with, so it starts from what it reads now. It
 // still reports a pull request that is no longer open.
-const findStartSnapshot = (folder: string, facts: PullRequestFacts): Snapshot => {
-  const saved = loadSnapshot(folder, facts.url);
+const findStartSnapshot = (watch: Watch, facts: PullRequestFacts): Snapshot => {
+  const saved = loadSnapshot(watch.folder, watch.url);
 
   return saved ?? { ...takeSnapshot(facts), state: 'open' };
 };
 
 const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput): WaitOutcome => {
   let facts = readPullRequest(watch.number, effects.runGh);
-  let snapshot = findStartSnapshot(watch.folder, facts);
+  let snapshot = findStartSnapshot(watch, facts);
   let canListen = true;
 
   for (;;) {
@@ -147,7 +150,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
     }
 
     snapshot = takeSnapshot(facts);
-    saveSnapshot(watch.folder, facts.url, snapshot);
+    saveSnapshot(watch.folder, watch.url, snapshot);
 
     const outcome = findOutcome(watch.condition, facts, events);
 
@@ -179,7 +182,7 @@ export const waitForPullRequest = (
   }
 
   try {
-    return watchPullRequest({ number, condition, folder }, effects, output);
+    return watchPullRequest({ number, condition, folder, url }, effects, output);
   } finally {
     lock.release();
   }
