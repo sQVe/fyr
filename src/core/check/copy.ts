@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { env, kill, pid } from 'node:process';
+import { env, pid } from 'node:process';
 
+import { processHasExited } from '../process.ts';
 import { environmentWithoutGitVariables, runGit, withoutHooks } from './git.ts';
 
 export interface CreateCopyOptions {
@@ -129,16 +130,6 @@ const rejectSubmodules = async (cwd: string, tree: string) => {
 };
 
 const lockingProcessPattern = /^locked fyr (\d+)$/u;
-
-const processHasExited = (processIdentifier: number) => {
-  try {
-    kill(processIdentifier, 0);
-
-    return false;
-  } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === 'ESRCH';
-  }
-};
 
 const parseWorktreeList = (worktreeList: string) =>
   worktreeList

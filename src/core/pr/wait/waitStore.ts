@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
+import { processHasExited } from '../../process.ts';
 import type { Snapshot } from '../events.ts';
 
 export type LockResult =
@@ -48,17 +49,6 @@ const readHolder = (lockFile: string): number | undefined => {
   return processIdPattern.test(content) ? Number(content) : undefined;
 };
 
-// Signal 0 only asks whether the process exists. `EPERM` means it does, under another user.
-const isRunning = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-
-    return true;
-  } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === 'EPERM';
-  }
-};
-
 // Takes the lock of one pull request, or says which process holds it. A lock whose process has
 // ended, or that names no process, counts as free.
 export const takeLock = (folder: string, url: string): LockResult => {
@@ -68,7 +58,7 @@ export const takeLock = (folder: string, url: string): LockResult => {
   mkdirSync(folder, { recursive: true });
 
   const holder = readHolder(lockFile);
-  const isHeld = holder !== undefined && isRunning(holder);
+  const isHeld = holder !== undefined && !processHasExited(holder);
 
   if (isHeld) {
     return { outcome: 'held', pid: holder };

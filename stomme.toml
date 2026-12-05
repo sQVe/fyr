@@ -19,7 +19,7 @@ imports = ["cli", "pr/gh", "pr/wait"]
 [modules."check/copy"]
 entry = "src/core/check/copy.ts"
 public = []
-imports = ["check/git"]
+imports = ["check/git", "process"]
 
 [modules."check/git"]
 entry = "src/core/check/git.ts"
@@ -59,4 +59,9 @@ imports = ["pr/gh"]
 [modules."pr/wait"]
 entry = "src/core/pr/wait/wait.ts"
 public = []
-imports = ["pr/events", "pr/gh", "pr/status"]
+imports = ["pr/events", "pr/gh", "pr/status", "process"]
+
+[modules.process]
+entry = "src/core/process.ts"
+public = []
+imports = []
