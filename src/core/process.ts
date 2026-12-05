@@ -1,4 +1,8 @@
+import { writeSync } from 'node:fs';
 import { kill } from 'node:process';
+
+// How long a write waits for the reader of a full pipe before it tries again.
+const fullPipeRetryMilliseconds = 10;
 
 export const hasErrorCode = (error: unknown, code: string): boolean =>
   error instanceof Error && 'code' in error && error.code === code;
@@ -12,5 +16,32 @@ export const processHasExited = (processIdentifier: number): boolean => {
     return false;
   } catch (error) {
     return hasErrorCode(error, 'ESRCH');
+  }
+};
+
+export const sleepProcess = (milliseconds: number): void => {
+  const neverNotified = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+
+  Atomics.wait(neverNotified, 0, 0, milliseconds);
+};
+
+// Writes all of `text` before it returns. A stream of the process queues what a pipe does not take
+// at once, and the queue empties only while the event loop runs. Node sets the pipes of the process
+// to answer at once, so one write may take a part of the text, or fail with `EAGAIN` on a full pipe.
+export const writeNow = (fileDescriptor: number, text: string): void => {
+  let rest: Uint8Array = Buffer.from(text);
+
+  while (rest.length > 0) {
+    try {
+      const written = writeSync(fileDescriptor, rest);
+
+      rest = rest.subarray(written);
+    } catch (error) {
+      if (!hasErrorCode(error, 'EAGAIN')) {
+        throw error;
+      }
+
+      sleepProcess(fullPipeRetryMilliseconds);
+    }
   }
 };

@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 import { runCli } from './cli/cli.ts';
 import { runGhProcess } from './core/pr/gh.ts';
-import { findStateFolder, sleepProcess } from './core/pr/wait/wait.ts';
+import { findStateFolder } from './core/pr/wait/wait.ts';
+import { sleepProcess, writeNow } from './core/process.ts';
 
 const findHarnessHome = (variable: string | undefined, defaultFolder: string): string => {
   const isSet = variable !== undefined && variable !== '';
@@ -37,8 +38,12 @@ if (isEntryPoint(process.argv[1])) {
   process.exitCode = runCli(
     process.argv.slice(2),
     {
-      stdout: (text) => process.stdout.write(text),
-      stderr: (text) => process.stderr.write(text),
+      stdout: (text) => {
+        writeNow(process.stdout.fd, text);
+      },
+      stderr: (text) => {
+        writeNow(process.stderr.fd, text);
+      },
     },
     { home, source, claudeHome, codexHome },
     {

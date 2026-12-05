@@ -18,7 +18,7 @@ import {
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import { takeSnapshot } from '../events.ts';
 import { GhExitError, readPullRequest } from '../gh.ts';
-import { findStateFolder, sleepProcess, waitForPullRequest } from './wait.ts';
+import { findStateFolder, waitForPullRequest } from './wait.ts';
 import type { WaitCondition, WaitOutcome } from './wait.ts';
 import { loadSnapshot, saveSnapshot } from './waitStore.ts';
 
@@ -561,15 +561,5 @@ describe('findStateFolder', () => {
     expect(() => findStateFolder(folder, { PATH: folder })).toThrow(
       new Error('git could not start: spawnSync git ENOENT'),
     );
-  });
-});
-
-describe('sleepProcess', () => {
-  test('returns after the given time', () => {
-    const start = performance.now();
-
-    sleepProcess(25);
-
-    expect(performance.now() - start).toBeGreaterThanOrEqual(24);
   });
 });

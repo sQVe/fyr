@@ -24,7 +24,7 @@ Keep the table below in sync with that file.
 | Module           | Entry                         | Public files | May import                                   |
 | ---------------- | ----------------------------- | ------------ | -------------------------------------------- |
 | `cli`            | `src/cli/cli.ts`              | none         | `install`, `pr/gh`, `pr/status`, `pr/wait`   |
-| `cliLauncher`    | `src/cli.ts`                  | none         | `cli`, `pr/gh`, `pr/wait`                    |
+| `cliLauncher`    | `src/cli.ts`                  | none         | `cli`, `pr/gh`, `pr/wait`, `process`         |
 | `check/copy`     | `src/core/check/copy.ts`      | none         | `check/git`, `process`                       |
 | `check/git`      | `src/core/check/git.ts`       | none         | none                                         |
 | `check/snapshot` | `src/core/check/snapshot.ts`  | none         | `check/git`                                  |
@@ -43,11 +43,13 @@ of its capability when a second capability needs it.
 which also parses what `gh` prints, so the other modules get trusted values and tests pass a fake in
 place of `gh`. `pr/events` compares two reads and touches no file or process. `pr/wait` runs the
 loop that reads, compares and waits, and its `waitStore.ts` owns the files of a watcher: its saved
-state and its lock. The launcher imports `pr/gh` and `pr/wait` to hand the CLI the functions that
-run the real `gh`, sleep and find the state folder.
+state and its lock. The launcher imports `pr/gh`, `pr/wait` and `process` to hand the CLI the
+functions that run the real `gh`, find the state folder, sleep and write output.
 
-`src/core/process.ts` says whether a process has exited. The lock of a check copy and the lock of a
-pull request watcher both ask it.
+`src/core/process.ts` holds what a command needs from its own process and from others. It says
+whether a process has exited, which the lock of a check copy and the lock of a pull request watcher
+both ask. It also sleeps without the event loop and writes output that is whole before the write
+returns, because a watcher blocks between its reads.
 
 ### Repository tooling
 

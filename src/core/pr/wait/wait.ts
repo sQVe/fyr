@@ -38,12 +38,6 @@ const pollIntervalSeconds = 30;
 
 const millisecondsPerSecond = 1000;
 
-export const sleepProcess = (milliseconds: number): void => {
-  const neverNotified = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
-
-  Atomics.wait(neverNotified, 0, 0, milliseconds);
-};
-
 // Every worktree of a repository shares this folder, so they share the lock of a pull request too.
 export const findStateFolder = (workingFolder: string, environment: NodeJS.ProcessEnv): string => {
   const result = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {

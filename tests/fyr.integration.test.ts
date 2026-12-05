@@ -1,12 +1,19 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 
 import { makeGhExecutable } from './ghExecutable.ts';
-import { head, makePullRequestResponse, pullRequestUrl } from './pullRequestResponse.ts';
+import {
+  checkRun,
+  connection,
+  head,
+  makePullRequestResponse,
+  pullRequestUrl,
+} from './pullRequestResponse.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 const entryPoint = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
@@ -211,6 +218,81 @@ describe('the fyr command', () => {
     expect(readdirSync(join(repository, '.git/fyr/pr-wait'))).toEqual([
       `${encodeURIComponent(pullRequestUrl)}.json`,
     ]);
+  });
+
+  test('prints a line of pr wait before it waits again, also one that no pipe holds at once', async () => {
+    const repository = makeRepository();
+    const responses = makeTemporaryFolder('fyr-cli-responses-');
+    const longName = 'x'.repeat(200_000);
+    const checkLine = `Check: passed ${longName}\n`;
+    const baseRef = { branchProtectionRule: null, rules: connection([]) };
+
+    const respond = (state: string, ...checks: unknown[]): string =>
+      makePullRequestResponse({
+        state,
+        baseRef,
+        statusCheckRollup: { contexts: connection(checks) },
+      });
+
+    const passedLongCheck = checkRun(longName, 'COMPLETED', 'SUCCESS');
+    const pendingCheck = checkRun('Lint', 'IN_PROGRESS', null);
+
+    writeFileSync(
+      join(responses, 'read-1.json'),
+      respond('OPEN', checkRun(longName, 'IN_PROGRESS', null)),
+    );
+
+    writeFileSync(join(responses, 'read-2.json'), respond('OPEN', passedLongCheck, pendingCheck));
+    writeFileSync(join(responses, 'read-3.json'), respond('MERGED', passedLongCheck, pendingCheck));
+
+    // gh answers each read with the next response. Its second listen lasts until the test lets it
+    // go, or until the folder of the test is gone.
+    const ghFolder = makeGhExecutable(
+      [
+        `cd '${responses}'`,
+        'if [ "$1" = event ]; then',
+        '  if [ -e listened ]; then while [ -e listened ] && [ ! -e go ]; do sleep 0.05; done; fi',
+        '  echo yes > listened',
+        '  exit 8',
+        'fi',
+        'reads=$(($(cat reads 2>/dev/null || echo 0) + 1))',
+        'echo "$reads" > reads',
+        'cat "read-$reads.json"',
+      ].join('\n'),
+    );
+
+    const child = spawn(process.execPath, [entryPoint, 'pr', 'wait', '30'], {
+      cwd: repository,
+      env: { ...waitEnv, PATH: `${ghFolder}:${process.env.PATH}`, NODE_NO_WARNINGS: '1' },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+
+    const closed = once(child, 'close');
+    let stdout = '';
+
+    onTestFinished(() => {
+      child.kill();
+    });
+
+    child.stdout.setEncoding('utf8');
+
+    child.stdout.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+
+    await vi.waitFor(
+      () => {
+        expect(stdout).toHaveLength(checkLine.length);
+      },
+      { timeout: 3000 },
+    );
+
+    writeFileSync(join(responses, 'go'), '');
+
+    const [status] = (await closed) as [number | null];
+    const expected = `${checkLine}State: merged\n`;
+
+    expect({ status, isWhole: stdout === expected }).toEqual({ status: 0, isWhole: true });
   });
 
   test('exits 2 with the message of git when pr wait runs outside a repository', () => {

@@ -14,7 +14,7 @@ imports = ["install", "pr/gh", "pr/status", "pr/wait"]
 [modules.cliLauncher]
 entry = "src/cli.ts"
 public = []
-imports = ["cli", "pr/gh", "pr/wait"]
+imports = ["cli", "pr/gh", "pr/wait", "process"]
 
 [modules."check/copy"]
 entry = "src/core/check/copy.ts"
