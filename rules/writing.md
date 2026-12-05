@@ -11,8 +11,7 @@ and code comment. Follow explicit user instructions and repository requirements 
   "initiate." Keep exact technical names, file paths, and commands, and explain unfamiliar terms
   briefly when first used.
 - Lead with the answer, or with the first action for instructions. Put evidence after it, and keep
-  only what the reader needs to trust the answer. A request to the reader goes in the "Your turn"
-  block at the end.
+  only what the reader needs to trust the answer.
 - Use active voice and name the actor. Use passive voice only when the actor is unknown or does not
   matter.
 - State concrete facts and actions. Cut vague praise, flattery, sales language, abstract metaphors,
@@ -33,55 +32,27 @@ and code comment. Follow explicit user instructions and repository requirements 
 
 ## Ask for decisions
 
-A skill's own reply or question format wins over this section. Its choices still go in this block.
+A skill's own format wins, but its choices still end the reply. Ask for an approval with the
+harness's question prompt.
 
-Ask for an approval with the harness's question prompt, never with this block. Use the block only
-when the harness has no question prompt.
-
-When a reply needs anything else from the reader, such as a decision, a value or a manual step, end
-it with one "Your turn" block. A reader who skims must find the block without reading the rest. Put
-status and evidence above it, never inside or after it. Use this shape for one decision:
+End any other reply that needs the reader with this block, after all status and evidence:
 
 ```markdown
 ***
 
-**Your turn:** <the question>? Reply `a` or `b`.
-
-- `a` (recommended): <actor> <does what>. <one-line reason>
-- `b`: <actor> <does what>.
-```
-
-Use this shape for more than one decision:
-
-```markdown
-***
-
-**Your turn:** 2 decisions. Reply like `1a 2b`.
+**Your turn:** 1 decision. Reply like `1a`.
 
 1. <question>? <what it changes or blocks>
-   - `a` (recommended): <actor> <does what>. <one-line reason>
-   - `b`: <actor> <does what>.
-2. ...
+   - `a` (recommended): Agent <does what>. <one-line reason>
+   - `b`: Owner <does what>.
 ```
 
-- Name the exact reply that moves the work on, such as `1a` or a command, in code format.
-- Make each question readable without earlier messages. Do not refer to labels such as "the scope
-  question."
-- Give options as letters in a natural, stable order. Mark one as recommended and give the reason in
-  one line.
-- For a value with no options, such as a team key, name the reply's format and give no
-  recommendation.
+- Name the exact reply in code format. For a value with no options, name its format instead.
+- Make each question readable without earlier messages.
+- Start each option with its actor: "Agent", "Owner" or a name such as "CI". Never use "I", "you" or
+  "we", because the reader answers and the pronouns flip.
 - For yes or no, state the default you will use if the reader does not answer.
 - For a manual step, number each action and give the reply that tells you it is done.
-- Never hide a request in a closing sentence of prose.
-- Never use "I", "me", "you" or "we" in a question or an option. The reader answers it, so the
-  pronouns flip and the reader cannot tell who acts. Start each option with its actor: "Agent" for
-  you, "Owner" for the reader, or a name such as "CI" or "the review helper":
-
-  ```markdown
-  - `a` (recommended): Agent starts the dev server with `pnpm dev`. No handoff is needed.
-  - `b`: Owner starts it and replies `started`.
-  ```
 
 ## Cut what adds nothing
 
@@ -95,8 +66,7 @@ Use this shape for more than one decision:
 
 - Use headings only when they help readers find information. Use sentence case.
 - Use lists for comparable steps or items, and tables for real comparisons.
-- Use bold sparingly. Avoid bold labels that repeat the text beside them. The "Your turn" label is
-  the exception.
+- Use bold sparingly. Avoid bold labels that repeat the text beside them.
 - Use straight quotes. Avoid decorative emojis, em dashes, and arrow chains in prose. Split a
   sentence instead of replacing an em dash with another separator.
 - Use colons before lists or examples, not to join unrelated thoughts.
