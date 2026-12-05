@@ -17,7 +17,7 @@ itself. Follow explicit user instructions and repository requirements over these
 ## Ask for decisions
 
 Ask for an approval with the harness's question prompt. A skill's own format wins, but its choices
-still end the reply.
+still go in this block.
 
 End any other reply that needs the reader with this block, after all status and evidence:
 
