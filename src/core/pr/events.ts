@@ -117,10 +117,14 @@ const describeActivity = (entry: Activity): string => {
   return entry.kind === 'comment' ? `Comment: ${entry.login}` : `Reply: ${entry.login}`;
 };
 
+const listNewActivity = (previous: Snapshot, facts: PullRequestFacts): Activity[] => {
+  const earlierIds = new Set(previous.activityIds);
+
+  return facts.activityByOthers.filter((entry) => !earlierIds.has(entry.id));
+};
+
 const listActivityEvents = (previous: Snapshot, facts: PullRequestFacts): string[] =>
-  facts.activityByOthers
-    .filter((entry) => !previous.activityIds.includes(entry.id))
-    .map((entry) => describeActivity(entry));
+  listNewActivity(previous, facts).map((entry) => describeActivity(entry));
 
 const unknownMoveLine = 'Base: moved';
 
@@ -245,7 +249,7 @@ const listLastingProblems = (previous: Snapshot, facts: PullRequestFacts): strin
 
 const isActionNeeded = (previous: Snapshot, facts: PullRequestFacts): boolean => {
   const hasProblem = listFailedRows(facts).length > 0 || hasMergeProblem(facts);
-  const hasNewActivity = listActivityEvents(previous, facts).length > 0;
+  const hasNewActivity = listNewActivity(previous, facts).length > 0;
   const hasCause = hasProblem || hasNewActivity;
 
   return facts.state === 'open' && hasCause;
