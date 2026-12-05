@@ -295,7 +295,7 @@ describe('fyr pr status', () => {
     });
   });
 
-  test.each(['abc', '0', '-1', '1.5', '30abc', '#30', ''])(
+  test.each(['abc', '0', '-1', '1.5', '30abc', '#30', '', '2147483648', '99999999999999999999'])(
     "rejects '%s' as a pull request number without running gh",
     (argument) => {
       const result = run(['pr', 'status', argument]);

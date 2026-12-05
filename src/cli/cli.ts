@@ -108,9 +108,9 @@ const rejectPrArguments = (problem: string, output: CliOutput): number => {
   return 2;
 };
 
-const runPrStatus = (argument: string | undefined, output: CliOutput, runGh: RunGh): number => {
+const runPrStatus = (givenNumber: number | undefined, output: CliOutput, runGh: RunGh): number => {
   try {
-    const number = argument === undefined ? findBranchPullRequest(runGh) : Number(argument);
+    const number = givenNumber ?? findBranchPullRequest(runGh);
     const facts = readPullRequest(number, runGh);
     const report = describeStatus(facts);
 
@@ -128,6 +128,19 @@ const runPrStatus = (argument: string | undefined, output: CliOutput, runGh: Run
 
 const pullRequestNumberPattern = /^[1-9]\d*$/u;
 
+// GitHub's GraphQL `Int` is a signed 32-bit integer.
+const largestPullRequestNumber = 2_147_483_647;
+
+const parsePullRequestNumber = (text: string): number | undefined => {
+  if (!pullRequestNumberPattern.test(text)) {
+    return undefined;
+  }
+
+  const number = Number(text);
+
+  return number <= largestPullRequestNumber ? number : undefined;
+};
+
 const runPrCommand = (prArguments: string[], output: CliOutput, runGh: RunGh): number => {
   const [command, number, extraArgument] = prArguments;
 
@@ -143,13 +156,17 @@ const runPrCommand = (prArguments: string[], output: CliOutput, runGh: RunGh): n
     return rejectPrArguments(`unexpected argument '${extraArgument}' for pr status`, output);
   }
 
-  const isNumber = number === undefined || pullRequestNumberPattern.test(number);
+  if (number === undefined) {
+    return runPrStatus(undefined, output, runGh);
+  }
 
-  if (!isNumber) {
+  const parsedNumber = parsePullRequestNumber(number);
+
+  if (parsedNumber === undefined) {
     return rejectPrArguments(`'${number}' is not a pull request number`, output);
   }
 
-  return runPrStatus(number, output, runGh);
+  return runPrStatus(parsedNumber, output, runGh);
 };
 
 export const runCli = (
