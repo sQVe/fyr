@@ -35,8 +35,6 @@ Leave out a section with nothing to say, except "Not verified" when something is
 **<The lead: what changes and for whom, in one or two sentences.>** <Why this is the fix, and the
 cause or constraint the diff cannot show. One short paragraph, no history.>
 
-<Where to start reading, when the diff is large.>
-
 **Proof** on `<head commit>`:
 
 - <A command, test or scenario, and what it showed.>
