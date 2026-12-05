@@ -42,11 +42,6 @@ interface Watch {
   deadline: number | undefined;
 }
 
-interface PauseLimits {
-  listenSeconds: number;
-  sleepMilliseconds: number;
-}
-
 // An event wakes the watcher at once. The timeout only bounds how late it sees what gh reports no
 // event for: a comment in the conversation, or a change made while gh was not listening.
 const listenTimeoutSeconds = 60;
@@ -156,15 +151,23 @@ const findDeadline = (
 const findTimeLeft = (deadline: number | undefined, effects: WaitEffects): number =>
   deadline === undefined ? Number.POSITIVE_INFINITY : deadline - effects.now();
 
-// How long the watcher may listen or sleep before its next read, which is due when the time is
-// up at the latest. gh takes its timeout in whole seconds.
-const limitPause = (timeLeft: number): PauseLimits => {
+// The next read is due when the time is up at the latest, so the watcher listens no longer than
+// that. gh takes its timeout in whole seconds.
+const limitListen = (timeLeft: number): number => {
   const secondsLeft = Math.ceil(timeLeft / millisecondsPerSecond);
 
-  return {
-    listenSeconds: Math.min(listenTimeoutSeconds, secondsLeft),
-    sleepMilliseconds: Math.min(pollIntervalSeconds * millisecondsPerSecond, timeLeft),
-  };
+  return Math.min(listenTimeoutSeconds, secondsLeft);
+};
+
+// Sleeps until the next read is due. It asks for the time left now, because gh may have failed to
+// listen late.
+const sleepUntilRead = (deadline: number | undefined, effects: WaitEffects): void => {
+  const timeLeft = findTimeLeft(deadline, effects);
+  const sleepMilliseconds = Math.min(pollIntervalSeconds * millisecondsPerSecond, timeLeft);
+
+  if (sleepMilliseconds > 0) {
+    effects.sleep(sleepMilliseconds);
+  }
 };
 
 // A first watcher has no earlier read to compare with, so it starts from what it reads now. It
@@ -207,12 +210,12 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
       return 'timed-out';
     }
 
-    const { listenSeconds, sleepMilliseconds } = limitPause(timeLeft);
+    const listenSeconds = limitListen(timeLeft);
 
     canListen = canListen && listen(facts.url, listenSeconds, effects, output);
 
     if (!canListen) {
-      effects.sleep(sleepMilliseconds);
+      sleepUntilRead(watch.deadline, effects);
     }
 
     facts = readWatchedPullRequest(watch.number, effects.runGh);

@@ -26,9 +26,14 @@ import { findStateFolder, waitForPullRequest } from './wait.ts';
 import type { WaitCondition, WaitOutcome, WaitRequest } from './wait.ts';
 import { loadSnapshot, saveSnapshot } from './waitStore.ts';
 
+interface LateFailure {
+  afterSeconds: number;
+  failure: Error;
+}
+
 // What `gh event listen` does: it prints an event at once or after a number of seconds, it listens
-// for its whole timeout, or it fails.
-type Listen = 'event' | 'timeout' | Error | number;
+// for its whole timeout, or it fails, at once or late.
+type Listen = 'event' | 'timeout' | Error | number | LateFailure;
 
 type Wanted = Omit<WaitRequest, 'number'>;
 
@@ -128,7 +133,7 @@ const scriptGh = (
   const remainingListens = [...listens];
   const remainingCompares = [...compares];
 
-  const takeAnswer = (ghArguments: string[]): string | Error | number | undefined => {
+  const takeAnswer = (ghArguments: string[]): string | Error | number | LateFailure | undefined => {
     if (ghArguments[0] === 'event') {
       return remainingListens.shift();
     }
@@ -161,6 +166,12 @@ const scriptGh = (
       run.elapsed += answer * 1000;
 
       return 'event';
+    }
+
+    if (typeof answer === 'object') {
+      run.elapsed += answer.afterSeconds * 1000;
+
+      throw answer.failure;
     }
 
     return answer;
@@ -664,6 +675,32 @@ describe('waitForPullRequest', () => {
       outcome: 'timed-out',
       sleeps: [30_000, 15_000],
       elapsed: 60_000,
+    });
+  });
+
+  test('sleeps only for the time that is left after gh fails to listen late', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const failure = new GhExitError('unknown command "event" for "gh"', 1);
+
+    const run = waitAtMost(folder, 1, [pending, pending], [{ afterSeconds: 55, failure }]);
+
+    expect({ outcome: run.outcome, sleeps: run.sleeps, elapsed: run.elapsed }).toEqual({
+      outcome: 'timed-out',
+      sleeps: [5000],
+      elapsed: 60_000,
+    });
+  });
+
+  test('does not sleep after gh fails to listen for all the time that was left', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const failure = new GhExitError('unknown command "event" for "gh"', 1);
+
+    const run = waitAtMost(folder, 1, [pending, pending], [{ afterSeconds: 61, failure }]);
+
+    expect({ outcome: run.outcome, sleeps: run.sleeps, elapsed: run.elapsed }).toEqual({
+      outcome: 'timed-out',
+      sleeps: [],
+      elapsed: 61_000,
     });
   });
 
