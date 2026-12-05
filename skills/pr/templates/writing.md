@@ -16,7 +16,7 @@ Use the imperative mood.
 - Open with a bold lead of one or two sentences that a reader can stop after. Lead with the outcome
   by PR type. A feature says what the user gets. A fix gives the symptom, then the cause. A refactor
   says "no behavior change" and why. Tooling names the new developer action. Keep code names out of
-  the lead.
+  the lead. With a repository template, put the lead first in its summary section.
 - Aim for 100 to 200 words, not counting artifacts.
 - Proof is a list. Each item names the command or scenario and what was observed on the head commit.
   List only checks that ran on the head commit. Put everything else under "Not verified".
