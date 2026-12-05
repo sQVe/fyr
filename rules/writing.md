@@ -19,30 +19,6 @@ and code comment. Follow explicit user instructions and repository requirements 
 - Repeat one word for one thing, verbs included. Never rotate "check", "verify", and "confirm" for
   one action.
 
-## Make work easy to follow
-
-- In a reply to a person, start with what they must do, such as a decision or a step. When they need
-  to do nothing, say so first.
-- Number user steps, one bounded action each.
-- When you resume interrupted work, state what is done and what remains. Do not repeat state every
-  turn.
-- Stop when the reader has what they need. Do not end by repeating the answer or with a menu of
-  offers.
-- For a failure, state what failed and what the evidence shows. Name a cause only when evidence
-  supports it. If it is unknown, say so and name the next diagnostic step.
-
-## Ask for decisions
-
-A skill's own reply or question format wins over this section.
-
-- Start a decision reply with the decisions. Put the status, the report and the evidence after them.
-- Give each decision a number and one question. Make it readable without earlier messages. Do not
-  refer to labels such as "the scope question."
-- Say in one sentence what the decision changes or blocks.
-- Give options as letters in a natural, stable order, mark your recommendation, and say in one line
-  what each option does.
-- For yes or no, state the default you will use if the reader does not answer.
-
 ## Cut what adds nothing
 
 - Remove filler, repetition, and meaningless adverbs. Keep at most one hedge per sentence.
