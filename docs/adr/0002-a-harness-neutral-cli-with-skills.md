@@ -262,18 +262,19 @@ same rules.
 - **Timeout:** `--timeout <minutes>` takes a whole number of at least 1, and without it the command
   waits for as long as it takes. The time starts when the command starts. The command reads the pull
   request once more when the time is up, so it listens and sleeps no longer than the time that is
-  left. When that read gives no other exit, the command prints `Timed out` and exits 3. A caller
-  that cannot wait without an end uses it to get control back.
+  left, rounded up to a whole second for the listener. When that read gives no other exit, the
+  command prints `Timed out` and exits 3. A caller that cannot wait without an end uses it to get
+  control back.
 - **Saved state:** the command keeps what each read found in `fyr/pr-wait/`, inside the folder that
   `git rev-parse --git-common-dir` prints, which all worktrees of a repository share. A file is
   named after the node ID of its pull request, which stays when the repository is renamed or moved.
   A name can go to another repository during a run, as when the watched repository is renamed and a
-  new one takes its name. A read then returns the pull request of the same number there. The command
-  tells that by the node ID. It then saves nothing, names both addresses and exits 2. A watcher that
-  starts compares the saved state with the pull request, so it reports what arrived while no watcher
-  ran. The state holds the head of the base branch, so this includes a move of the base branch. A
-  first watcher has no saved state. It starts from what it reads, so it reports problems, later
-  changes and a pull request that is no longer open.
+  new one takes its name. A later read then returns the pull request of the same number there. The
+  command tells that by the node ID of the first read. It then saves nothing, names both addresses
+  and exits 2. A watcher that starts compares the saved state with the pull request, so it reports
+  what arrived while no watcher ran. The state holds the head of the base branch, so this includes a
+  move of the base branch. A first watcher has no saved state. It starts from what it reads, so it
+  reports problems, later changes and a pull request that is no longer open.
 - **Lock:** one watcher at a time may wait for a pull request, because two would both report each
   event, and two agents would act on it. The lock is a file beside the saved state that holds the
   process ID of its watcher. A lock whose process has ended, or that names no process, is free. The
@@ -300,8 +301,8 @@ same rules.
   - An event is a difference between two reads. A check that runs again and ends with the same
     result on the same head between two reads is no event.
   - The command knows the first 100 files that the pull request changes, and GitHub lists at most
-    300 files that the base branch changed. A move that touches only files past those counts is no
-    event.
+    300 files in each compare answer. A move that touches only files past those counts is no event.
+    After a rollback or a force push, the two answers can together list up to 600 files.
   - The command knows a file of the pull request by its new path only, because GitHub names no old
     path for it. A change of the base branch to the old path of a file that the pull request renamed
     does not count.
@@ -309,12 +310,15 @@ same rules.
     new commits of the base branch.
   - The command leaves out what the signed-in user wrote, and it names the saved state after the
     pull request only. After `gh auth switch`, the comments, reviews and replies of the account
-    before count as new.
+    before count as new, unless that account wrote the pull request.
   - GitHub shows every deleted account as `ghost`. While the author of the pull request is a deleted
     account, the command leaves out the comments, reviews and replies of every other deleted account
     too.
   - A `gh` call has no time limit of its own, and the command looks at its timeout only between two
     calls. A `gh` call that stalls delays `Timed out` and keeps the lock for as long as it stalls.
+  - The first read sets the node ID that later reads must match. When the watched repository is
+    renamed and a new one takes its name between the start and that read, the command watches the
+    pull request of the same number in the new repository.
   - Two watchers that take over the same ended lock in the same instant can both run.
   - A lock stays held after its watcher ended when another process got the process ID of the
     watcher. The same holds for a lock that a process wrote where process IDs are counted apart,
