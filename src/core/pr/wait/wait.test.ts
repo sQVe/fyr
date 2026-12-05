@@ -54,6 +54,18 @@ const lockName = `${pullRequestId}.lock`;
 const stateName = `${pullRequestId}.json`;
 const renamedUrl = 'https://github.com/sQVe/eld/pull/30';
 const movedBaseHead = '8d5d440d6b7802a899220ed134f646d3dbbda777';
+const otherUrl = 'https://github.com/sQVe/stomme/pull/30';
+
+// The pull request of the same number in another repository, with a comment of its own.
+const otherPullRequest = makePullRequestResponse({
+  id: 'PR_kwDOWDyK-M6otHer',
+  url: otherUrl,
+  comments: { nodes: [comment('comment-1', 'alice')] },
+});
+
+const otherPullRequestProblem = new Error(
+  `gh now reads ${otherUrl} in place of ${pullRequestUrl}, so the repository that gh uses changed`,
+);
 
 // A required check run in `state`, which is `pending` or a conclusion of GitHub.
 const requiredRun = (name: string, state: string): Record<string, unknown> => {
@@ -859,6 +871,32 @@ describe('waitForPullRequest', () => {
       outcome: 'needs-action',
       events: ['Comment: alice'],
     });
+  });
+
+  test('stops when a later read returns another pull request, and saves and reports nothing of it', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const run = makeRecorder();
+    const runGh = scriptGh(run, [pending, pending, otherPullRequest], ['timeout']);
+    const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+
+    expect(() => waitWith(folder, wanted, run, runGh)).toThrow(otherPullRequestProblem);
+
+    const watchedFacts = readPullRequest(30, () => pending);
+
+    expect(run.events).toEqual([]);
+    expect(readdirSync(folder)).toEqual([stateName]);
+    expect(loadSnapshot(folder, pullRequestId)).toEqual(takeSnapshot(watchedFacts));
+  });
+
+  test('stops when the first read after the lock returns another pull request', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const run = makeRecorder();
+    const runGh = scriptGh(run, [pending, otherPullRequest], []);
+    const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+
+    expect(() => waitWith(folder, wanted, run, runGh)).toThrow(otherPullRequestProblem);
+    expect(run.events).toEqual([]);
+    expect(readdirSync(folder)).toEqual([]);
   });
 
   test('refuses after a rename of the repository while a watcher from before it holds the lock', () => {

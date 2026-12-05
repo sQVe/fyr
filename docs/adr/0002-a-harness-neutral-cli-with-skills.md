@@ -258,10 +258,13 @@ and bot reviews by the same rules.
 - **Saved state:** the command keeps what each read found in `fyr/pr-wait/`, inside the folder that
   `git rev-parse --git-common-dir` prints, which all worktrees of a repository share. A file is
   named after the node ID of its pull request, which stays when the repository is renamed or moved.
-  A watcher that starts compares the saved state with the pull request, so it reports what arrived
-  while no watcher ran. The state holds the head of the base branch, so this includes a move of the
-  base branch. A first watcher has no saved state. It starts from what it reads, so it reports
-  problems, later changes and a pull request that is no longer open.
+  `gh` finds the repository again for every read, so a read can return the pull request of the same
+  number in another repository, for example after `gh repo set-default`. The command tells that by
+  the node ID. It then saves nothing, names both addresses and exits 2. A watcher that starts
+  compares the saved state with the pull request, so it reports what arrived while no watcher ran.
+  The state holds the head of the base branch, so this includes a move of the base branch. A first
+  watcher has no saved state. It starts from what it reads, so it reports problems, later changes
+  and a pull request that is no longer open.
 - **Lock:** one watcher at a time may wait for a pull request, because two would both report each
   event, and two agents would act on it. The lock is a file beside the saved state that holds the
   process ID of its watcher. A lock whose process has ended, or that names no process, is free. The

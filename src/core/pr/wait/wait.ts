@@ -44,6 +44,8 @@ interface Watch {
   folder: string;
   // The node ID of the pull request, which names its lock and its saved state.
   id: string;
+  // The address of the pull request when the watcher started.
+  url: string;
   // The time on the clock at which the watcher gives up, when it has a limit.
   deadline: number | undefined;
 }
@@ -184,8 +186,22 @@ const findStartSnapshot = (watch: Watch, facts: PullRequestFacts): Snapshot => {
   return saved ?? { ...takeSnapshot(facts), state: 'open' };
 };
 
+// gh finds the repository again for every read, so a read can return the pull request that has
+// the same number in another repository. The node ID tells the two apart.
+const readWatched = (watch: Watch, effects: WaitEffects): PullRequestFacts => {
+  const facts = readWatchedPullRequest(watch.number, effects.runGh);
+
+  if (facts.id !== watch.id) {
+    throw new Error(
+      `gh now reads ${facts.url} in place of ${watch.url}, so the repository that gh uses changed`,
+    );
+  }
+
+  return facts;
+};
+
 const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput): WaitOutcome => {
-  let facts = readWatchedPullRequest(watch.number, effects.runGh);
+  let facts = readWatched(watch, effects);
   let snapshot = findStartSnapshot(watch, facts);
   let canListen = true;
 
@@ -224,7 +240,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
       sleepUntilRead(watch.deadline, effects);
     }
 
-    facts = readWatchedPullRequest(watch.number, effects.runGh);
+    facts = readWatched(watch, effects);
   }
 };
 
@@ -250,7 +266,7 @@ export const waitForPullRequest = (
   }
 
   try {
-    return watchPullRequest({ number, condition, folder, id, deadline }, effects, output);
+    return watchPullRequest({ number, condition, folder, id, url, deadline }, effects, output);
   } finally {
     lock.release();
   }
