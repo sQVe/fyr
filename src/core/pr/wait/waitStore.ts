@@ -16,8 +16,6 @@ export type LockResult =
   | { outcome: 'taken'; release: () => void }
   | { outcome: 'held'; pid: number };
 
-type Holder = { kind: 'none' } | { kind: 'ended' } | { kind: 'running'; pid: number };
-
 type JsonRecord = Record<string, unknown>;
 
 const pullRequestStates: Record<Snapshot['state'], true> = {
@@ -53,18 +51,13 @@ const readLock = (lockFile: string): string | undefined => {
   }
 };
 
-// A lock whose process has ended, or that names no process, has no running holder.
-const readHolder = (lockFile: string): Holder => {
-  const content = readLock(lockFile);
-
-  if (content === undefined) {
-    return { kind: 'none' };
-  }
-
+// The process that the content of a lock names, when it still runs. A lock whose process has ended,
+// or that names no process, has no holder.
+const findHolder = (content: string): number | undefined => {
   const pid = Number(content);
   const namesProcess = processIdPattern.test(content);
 
-  return namesProcess && !processHasExited(pid) ? { kind: 'running', pid } : { kind: 'ended' };
+  return namesProcess && !processHasExited(pid) ? pid : undefined;
 };
 
 // Makes the lock unless one exists, and says whether it did. A link either makes the whole lock or
@@ -104,13 +97,16 @@ export const takeLock = (folder: string, url: string): LockResult => {
 
   mkdirSync(folder, { recursive: true });
 
-  const holder = readHolder(lockFile);
+  const content = readLock(lockFile);
+  const holder = content === undefined ? undefined : findHolder(content);
 
-  if (holder.kind === 'running') {
-    return { outcome: 'held', pid: holder.pid };
+  if (holder !== undefined) {
+    return { outcome: 'held', pid: holder };
   }
 
-  if (holder.kind === 'ended') {
+  const isLeftBehind = content !== undefined;
+
+  if (isLeftBehind) {
     rmSync(lockFile, { force: true });
   }
 

@@ -604,18 +604,15 @@ const readReviewId = (comment: JsonRecord): string | undefined => {
   return review === undefined ? undefined : readString(review, 'id');
 };
 
-const listReviewIds = (comments: JsonRecord[]): string[] =>
-  comments.map(readReviewId).filter((id) => id !== undefined);
-
 // GitHub makes a review for each reply that is written on its own. Such a review holds replies and
 // starts no thread.
-const listReplyReviewIds = (pullRequest: JsonRecord): Set<string> => {
+const listReplyReviewIds = (pullRequest: JsonRecord): Set<string | undefined> => {
   const comments = listThreadComments(pullRequest);
   const starters = comments.filter((comment) => !isReply(comment));
-  const starterReviewIds = new Set(listReviewIds(starters));
-  const replyReviewIds = listReviewIds(comments.filter(isReply));
+  const starterReviewIds = new Set(starters.map(readReviewId));
+  const reviewIds = comments.map(readReviewId);
 
-  return new Set(replyReviewIds.filter((id) => !starterReviewIds.has(id)));
+  return new Set(reviewIds.filter((id) => !starterReviewIds.has(id)));
 };
 
 // Only its author sees a review that is not submitted yet. A review that only holds replies and
