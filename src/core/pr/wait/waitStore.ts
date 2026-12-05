@@ -153,10 +153,11 @@ const isSnapshot = (value: unknown): value is Snapshot => {
     typeof value.state === 'string' && Object.hasOwn(pullRequestStates, value.state);
 
   const hasHead = typeof value.head === 'string' && typeof value.mergeState === 'string';
+  const hasKnownBase = value.baseHead === undefined || typeof value.baseHead === 'string';
   const hasChecks = Array.isArray(value.checks) && value.checks.every(isCheckRow);
   const hasLists = isStringList(value.botReviewIds) && isStringList(value.activityIds);
 
-  return [hasKnownState, hasHead, hasChecks, hasLists].every(Boolean);
+  return [hasKnownState, hasHead, hasKnownBase, hasChecks, hasLists].every(Boolean);
 };
 
 const parseJson = (text: string, stateFile: string): unknown => {

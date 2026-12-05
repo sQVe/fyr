@@ -5,12 +5,16 @@ import type { CheckRow } from './status.ts';
 // What one read of a pull request leaves for the next read to be compared with.
 export interface Snapshot {
   head: string;
+  baseHead: string | undefined;
   state: PullRequestState;
   mergeState: string;
   checks: CheckRow[];
   botReviewIds: string[];
   activityIds: string[];
 }
+
+// Lists the files that the base branch changed between two of its heads.
+export type ListBaseChanges = (earlierHead: string, head: string) => string[];
 
 export interface PullRequestEvent {
   line: string;
@@ -23,6 +27,7 @@ const reportedMergeStates: ReadonlySet<string> = new Set(['BEHIND', 'DIRTY']);
 
 export const takeSnapshot = (facts: PullRequestFacts): Snapshot => ({
   head: facts.head,
+  baseHead: facts.baseHead,
   state: facts.state,
   mergeState: facts.mergeState,
   checks: listCountedChecks(facts),
@@ -88,6 +93,37 @@ const listActivityEvents = (previous: Snapshot, facts: PullRequestFacts): PullRe
     .filter((entry) => !previous.activityIds.includes(entry.id))
     .map((entry) => ({ line: describeActivity(entry), needsAction: true }));
 
+// The base branch moved when both reads know its head and the heads differ. A merge moves the
+// base branch too, so a pull request that ended reports no move.
+const findBaseChanges = (
+  previous: Snapshot,
+  facts: PullRequestFacts,
+  listBaseChanges: ListBaseChanges,
+): string[] => {
+  const earlierHead = previous.baseHead;
+  const head = facts.baseHead;
+
+  if (facts.state !== 'open' || earlierHead === undefined || head === undefined) {
+    return [];
+  }
+
+  return earlierHead === head ? [] : listBaseChanges(earlierHead, head);
+};
+
+// A move of the base branch matters to the pull request when it changes a file that the pull
+// request changes too. It needs action only when a rule asks for an up-to-date branch.
+const listBaseEvents = (facts: PullRequestFacts, baseChanges: string[]): PullRequestEvent[] => {
+  const touchedFiles = facts.changedFiles.filter((path) => baseChanges.includes(path));
+
+  if (touchedFiles.length === 0) {
+    return [];
+  }
+
+  const line = `Base: moved, touches ${touchedFiles.length} files`;
+
+  return [{ line, needsAction: facts.requiresUpToDateBranch }];
+};
+
 // A branch that is behind its base needs an update only when a rule asks for one.
 const hasMergeProblem = (facts: PullRequestFacts): boolean => {
   const needsUpdate = facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
@@ -114,12 +150,18 @@ const listStateEvents = (previous: Snapshot, facts: PullRequestFacts): PullReque
 };
 
 // Lists what changed since the read that left `previous`. Checks and bot reviews belong to one
-// head, so on a new head each of them counts as new.
-export const listEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] => {
+// head, so on a new head each of them counts as new. It asks `listBaseChanges` only when the base
+// branch moved.
+export const listEvents = (
+  previous: Snapshot,
+  facts: PullRequestFacts,
+  listBaseChanges: ListBaseChanges,
+): PullRequestEvent[] => {
   const isSameHead = previous.head === facts.head;
   const earlierRows = isSameHead ? previous.checks : [];
   const earlierReviewIds = isSameHead ? previous.botReviewIds : [];
   const rows = listCountedChecks(facts);
+  const baseChanges = findBaseChanges(previous, facts, listBaseChanges);
 
   return [
     ...listHeadEvents(previous, facts),
@@ -127,6 +169,7 @@ export const listEvents = (previous: Snapshot, facts: PullRequestFacts): PullReq
     ...listFinishedEvents(earlierRows, rows),
     ...listBotEvents(earlierReviewIds, facts.botReviews),
     ...listActivityEvents(previous, facts),
+    ...listBaseEvents(facts, baseChanges),
     ...listMergeEvents(previous, facts),
     ...listStateEvents(previous, facts),
   ];

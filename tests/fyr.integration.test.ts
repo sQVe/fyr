@@ -8,6 +8,7 @@ import { describe, expect, onTestFinished, test, vi } from 'vitest';
 
 import { makeGhExecutable } from './ghExecutable.ts';
 import {
+  baseTarget,
   checkRun,
   connection,
   head,
@@ -223,7 +224,7 @@ describe('the fyr command', () => {
     const responses = makeTemporaryFolder('fyr-cli-responses-');
     const longName = 'x'.repeat(200_000);
     const checkLine = `Check: passed ${longName}\n`;
-    const baseRef = { branchProtectionRule: null, rules: connection([]) };
+    const baseRef = { target: baseTarget, branchProtectionRule: null, rules: connection([]) };
 
     const respond = (state: string, ...checks: unknown[]): string =>
       makePullRequestResponse({

@@ -205,19 +205,25 @@ with the same query, so both commands count checks and bot reviews by the same r
 - **Events:** an event is a difference between two reads of the pull request. The events are: the
   head moved, a counted check finished, all counted checks finished, a bot finished its review of
   the head, someone else wrote a comment, a review or a reply in a thread, the merge state became
-  `BEHIND` or `DIRTY`, and the pull request merged or closed. Someone else is anyone but the author
-  of the pull request and the signed-in user. A check that starts again, a draft that becomes ready
-  and a thread that is resolved are not events. GitHub makes a review for each reply that is written
-  on its own. That review is no event, so such a reply prints one `Reply` line. A review that gives
-  a verdict, has a summary or starts a thread is an event beside its replies. A bot finished its
-  review when it is asked no longer and shows a review of the head that the read before did not
-  show. Each such review prints its own line. So a bot that reviews one head twice is reported
-  twice, also when both reviews arrive between two reads, and a request that is taken back reports
-  nothing. A check is told apart by its name and its app, so each of two apps that report a check of
-  one name gets its own event.
+  `BEHIND` or `DIRTY`, the base branch moved and touches a file of the pull request, and the pull
+  request merged or closed. Someone else is anyone but the author of the pull request and the
+  signed-in user. A check that starts again, a draft that becomes ready and a thread that is
+  resolved are not events. GitHub makes a review for each reply that is written on its own. That
+  review is no event, so such a reply prints one `Reply` line. A review that gives a verdict, has a
+  summary or starts a thread is an event beside its replies. A bot finished its review when it is
+  asked no longer and shows a review of the head that the read before did not show. Each such review
+  prints its own line. So a bot that reviews one head twice is reported twice, also when both
+  reviews arrive between two reads, and a request that is taken back reports nothing. A check is
+  told apart by its name and its app, so each of two apps that report a check of one name gets its
+  own event.
 - **Heads:** checks and bot reviews belong to one head. After the head moved, each finished check
   and each finished bot review of the new head is an event, also when it ended as on the head
   before.
+- **Base:** the base branch moved when its head differs from the one that the read before found. The
+  move is an event when the commits between the two heads change a file that the pull request
+  changes too, and the line names how many such files. The command asks GitHub for the files with
+  one compare call per move. A move that touches no file of the pull request is no event. A pull
+  request that merged or closed reports no move, because a merge moves the base branch itself.
 - **Conditions:** `ready`, the default, is the verdict of `fyr pr status`. `green` holds when every
   counted check passed, by the rules of `fyr pr status`, so a head without any check is not green.
   `any-change` holds at the first event.
@@ -228,7 +234,8 @@ with the same query, so both commands count checks and bot reviews by the same r
   read, also the first one and the first one after a restart. So a watcher never waits on a pull
   request that cannot move on without work, and a restart without a fix exits 1 again. A comment,
   review or reply of someone else needs action once, as the event of the read that finds it, so a
-  restart does not report an old comment again. Every other event prints its line and the command
+  restart does not report an old comment again. A move of the base branch needs action once too, and
+  only when a rule requires an up-to-date branch. Every other event prints its line and the command
   keeps waiting.
 - **Exit codes:** 0 when the condition holds or the pull request merged, 1 when the pull request
   needs action or closed without a merge, and 2 for bad input, a failed `gh` or `git` call, a saved
@@ -239,8 +246,9 @@ with the same query, so both commands count checks and bot reviews by the same r
   `git rev-parse --git-common-dir` prints, which all worktrees of a repository share. A file is
   named after the node ID of its pull request, which stays when the repository is renamed or moved.
   A watcher that starts compares the saved state with the pull request, so it reports what arrived
-  while no watcher ran. A first watcher has no saved state. It starts from what it reads, so it
-  reports problems, later changes and a pull request that is no longer open.
+  while no watcher ran. The state holds the head of the base branch, so this includes a move of the
+  base branch. A first watcher has no saved state. It starts from what it reads, so it reports
+  problems, later changes and a pull request that is no longer open.
 - **Lock:** one watcher at a time may wait for a pull request, because two would both report each
   event, and two agents would act on it. The lock is a file beside the saved state that holds the
   process ID of its watcher. A lock whose process has ended, or that names no process, is free. The
@@ -250,11 +258,12 @@ with the same query, so both commands count checks and bot reviews by the same r
 - **Waiting:** `gh event listen` wakes the command when GitHub reports an event. A review comment
   and a reply in a thread each count as a review there, so they wake it. It is a preview, it reports
   no comment in the conversation of the pull request, and it does not replay an event from before it
-  started to listen. So the command reads the pull request after each wake-up and after each timeout
-  of 60 seconds, and an event only says that a read is due. When `gh event listen` fails, the
-  command says so on stderr and reads every 30 seconds for the rest of the run. One read costs 1 of
-  the 5,000 points per hour that GitHub gives GraphQL, so a watcher uses at most 120 points per hour
-  for its timed reads.
+  started to listen. It reports no move of the base branch either. So the command reads the pull
+  request after each wake-up and after each timeout of 60 seconds, and an event only says that a
+  read is due. When `gh event listen` fails, the command says so on stderr and reads every 30
+  seconds for the rest of the run. One read costs 1 of the 5,000 points per hour that GitHub gives
+  GraphQL, so a watcher uses at most 120 points per hour for its timed reads. A move of the base
+  branch costs one call of the REST API on top.
 - **Limits:**
   - The command reads the 100 newest comments and the 100 newest comments of each thread, and the
     limits of `fyr pr status` apply.
@@ -265,6 +274,14 @@ with the same query, so both commands count checks and bot reviews by the same r
     own and prints one `Review` line.
   - An event is a difference between two reads. A check that runs again and ends with the same
     result on the same head between two reads is no event.
+  - The command knows the first 100 files that the pull request changes, and GitHub lists at most
+    300 files that the base branch changed. A move that touches only files past those counts is no
+    event.
+  - A move of the base branch is reported also when the head of the pull request already holds the
+    new commits of the base branch.
+  - When the compare call for a move fails, the command exits 2 and keeps the base head that it
+    saved, so the next run compares again. When GitHub no longer knows that head, deleting the state
+    file starts again.
   - The command leaves out what the signed-in user wrote, and it names the saved state after the
     pull request only. After `gh auth switch`, the comments, reviews and replies of the account
     before count as new.
@@ -288,6 +305,7 @@ Bot review: this-head <login>
 Comment: <login>
 Review: <state> <login>
 Reply: <login>
+Base: moved, touches <n> files
 Merge state: <BEHIND|DIRTY>
 State: <merged|closed>
 ```

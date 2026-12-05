@@ -1,20 +1,29 @@
 import { describe, expect, test } from 'vitest';
 
 import { botReview, readyFacts } from '../../../tests/pullRequestFacts.ts';
-import { earlierHead, head } from '../../../tests/pullRequestResponse.ts';
+import { baseHead, earlierHead, head } from '../../../tests/pullRequestResponse.ts';
 import { listEvents, listProblems, takeSnapshot } from './events.ts';
 import type { PullRequestEvent } from './events.ts';
 import type { PullRequestFacts } from './gh.ts';
 
 type Changes = Partial<PullRequestFacts>;
 
+const earlierBaseHead = '8d5d440d6b7802a899220ed134f646d3dbbda777';
+
 // The events of a read that finds `after`, when the read before it found `before`. Both are laid
-// over the facts of a pull request that is ready.
-const eventsBetween = (before: Changes, after: Changes): PullRequestEvent[] => {
+// over the facts of a pull request that is ready. The base branch changed `baseChanges` between
+// any two of its heads.
+const eventsBetween = (
+  before: Changes,
+  after: Changes,
+  baseChanges: string[] = [],
+): PullRequestEvent[] => {
   const previous = takeSnapshot({ ...readyFacts, ...before });
 
-  return listEvents(previous, { ...readyFacts, ...after });
+  return listEvents(previous, { ...readyFacts, ...after }, () => baseChanges);
 };
+
+const movedBase: Changes = { baseHead: earlierBaseHead };
 
 const pendingChecks: Changes = {
   checks: [
@@ -47,6 +56,7 @@ describe('takeSnapshot', () => {
 
     expect(snapshot).toEqual({
       head,
+      baseHead,
       state: 'merged',
       mergeState: 'UNKNOWN',
       checks: [
@@ -414,6 +424,91 @@ describe('listEvents', () => {
       'Comment: alice',
       'Merge state: DIRTY',
       'State: closed',
+    ]);
+  });
+
+  test('reports that the base branch moved, with the number of files of the pull request that it touches', () => {
+    const events = eventsBetween(
+      movedBase,
+      { changedFiles: ['src/cli.ts', 'README.md', 'docs/development.md'] },
+      ['docs/development.md', 'package.json', 'src/cli.ts', 'src/cli.ts'],
+    );
+
+    expect(events).toEqual([{ line: 'Base: moved, touches 2 files', needsAction: false }]);
+  });
+
+  test('asks for the files between the base head of the read before and the one of this read', () => {
+    const asked: string[][] = [];
+    const previous = takeSnapshot({ ...readyFacts, ...movedBase });
+
+    listEvents(previous, readyFacts, (...heads) => {
+      asked.push(heads);
+
+      return [];
+    });
+
+    expect(asked).toEqual([[earlierBaseHead, baseHead]]);
+  });
+
+  test('reports no move of the base branch that touches no file of the pull request', () => {
+    expect(eventsBetween(movedBase, {}, ['package.json', 'src/cli'])).toEqual([]);
+  });
+
+  test.each([
+    { name: 'the base head stays', before: {}, after: {} },
+    { name: 'the read before knew no base head', before: { baseHead: undefined }, after: {} },
+    { name: 'this read knows no base head', before: {}, after: { baseHead: undefined } },
+  ])('asks for no files of the base branch when $name', ({ before, after }) => {
+    const asked: string[][] = [];
+    const previous = takeSnapshot({ ...readyFacts, ...before });
+
+    const events = listEvents(previous, { ...readyFacts, ...after }, (...heads) => {
+      asked.push(heads);
+
+      return ['src/cli.ts'];
+    });
+
+    expect(events).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  test.each(['merged', 'closed'] as const)(
+    'reports no move of the base branch for a pull request that %s, as a merge moves it too',
+    (state) => {
+      const asked: string[][] = [];
+      const previous = takeSnapshot({ ...readyFacts, ...movedBase });
+
+      const events = listEvents(previous, { ...readyFacts, state }, (...heads) => {
+        asked.push(heads);
+
+        return ['src/cli.ts'];
+      });
+
+      expect(events).toEqual([{ line: `State: ${state}`, needsAction: false }]);
+      expect(asked).toEqual([]);
+    },
+  );
+
+  test('marks a move of the base branch as needing action when a rule requires an up-to-date branch', () => {
+    const events = eventsBetween(movedBase, { requiresUpToDateBranch: true }, ['src/cli.ts']);
+
+    expect(events).toEqual([{ line: 'Base: moved, touches 1 files', needsAction: true }]);
+  });
+
+  test('prints a move of the base branch after the comments and before the merge state', () => {
+    const events = eventsBetween(
+      movedBase,
+      {
+        mergeState: 'BEHIND',
+        activityByOthers: [{ kind: 'comment', id: 'comment-1', login: 'alice' }],
+      },
+      ['src/cli.ts'],
+    );
+
+    expect(events.map((event) => event.line)).toEqual([
+      'Comment: alice',
+      'Base: moved, touches 1 files',
+      'Merge state: BEHIND',
     ]);
   });
 

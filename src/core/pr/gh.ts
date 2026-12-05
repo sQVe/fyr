@@ -37,6 +37,10 @@ export interface PullRequestFacts {
   url: string;
   state: PullRequestState;
   head: string;
+  // The commit that the base branch points at. A pull request that ended can outlive that branch.
+  baseHead: string | undefined;
+  // The paths of the first 100 files that the pull request changes.
+  changedFiles: string[];
   isDraft: boolean;
   checks: Check[];
   missingCheckNames: string[];
@@ -70,7 +74,8 @@ interface RequiredCheck {
 
 type Reader = 'verdict' | 'watcher';
 
-interface BaseRules {
+interface BaseBranch {
+  head: string | undefined;
   requiredChecks: RequiredCheck[];
   requiresUpToDateBranch: boolean;
 }
@@ -109,7 +114,8 @@ export const runGhProcess: RunGh = (ghArguments) => {
 };
 
 // A list that asks for its first page is read with `readNodes`, which refuses a second page. A list
-// that asks for its last page holds the newest entries, and older ones are not needed.
+// that asks for its last page holds the newest entries, and older ones are not needed. The list of
+// files asks for no page mark, so a pull request that changes more than 100 files is still read.
 const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
@@ -123,6 +129,7 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
       mergeable
       mergeStateStatus
       baseRef {
+        target { oid }
         branchProtectionRule {
           requiresStrictStatusChecks
           requiredStatusChecks { context app { databaseId } }
@@ -138,6 +145,9 @@ const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) 
             }
           }
         }
+      }
+      files(first: 100) {
+        nodes { path }
       }
       comments(last: 100) {
         nodes { id author { login } }
@@ -499,11 +509,12 @@ const readRequiredChecks = (baseRef: JsonRecord): RequiredCheck[] => [
   ...readProtectionChecks(baseRef),
 ];
 
-const readBaseRules = (pullRequest: JsonRecord, mayLackBase: boolean): BaseRules => {
+const readBaseBranch = (pullRequest: JsonRecord, mayLackBase: boolean): BaseBranch => {
   const baseRef = readOptionalRecord(pullRequest, 'baseRef');
 
   if (baseRef !== undefined) {
     return {
+      head: readString(readRecord(baseRef, 'target'), 'oid'),
       requiredChecks: readRequiredChecks(baseRef),
       requiresUpToDateBranch: readRequiresUpToDateBranch(baseRef),
     };
@@ -513,7 +524,15 @@ const readBaseRules = (pullRequest: JsonRecord, mayLackBase: boolean): BaseRules
     throw new Error('the base branch no longer exists, so its required checks are unknown');
   }
 
-  return { requiredChecks: [], requiresUpToDateBranch: false };
+  return { head: undefined, requiredChecks: [], requiresUpToDateBranch: false };
+};
+
+// GitHub has no list of the files when it cannot make the diff of the pull request.
+const readChangedFiles = (pullRequest: JsonRecord): string[] => {
+  const files = readOptionalRecord(pullRequest, 'files');
+  const nodes = files === undefined ? [] : readRecordList(files, 'nodes');
+
+  return nodes.map((file) => readString(file, 'path'));
 };
 
 // gh does not say which app set a commit status, so GitHub's own required mark stands in for it.
@@ -695,15 +714,17 @@ const parseJson = (output: string): unknown => {
   }
 };
 
-const readData = (output: string): JsonRecord => {
+const readResponse = (output: string): JsonRecord => {
   const response = parseJson(output);
 
   if (!isRecord(response)) {
     throw new Error('gh returned an unexpected response: the response is not an object');
   }
 
-  return readRecord(response, 'data');
+  return response;
 };
+
+const readData = (output: string): JsonRecord => readRecord(readResponse(output), 'data');
 
 const parsePullRequest = (output: string, reader: Reader): PullRequestFacts => {
   const data = readData(output);
@@ -713,7 +734,8 @@ const parsePullRequest = (output: string, reader: Reader): PullRequestFacts => {
   const head = readString(pullRequest, 'headRefOid');
   const state = readState(pullRequest);
   const mayLackBase = reader === 'watcher' && state !== 'open';
-  const { requiredChecks, requiresUpToDateBranch } = readBaseRules(pullRequest, mayLackBase);
+  const baseBranch = readBaseBranch(pullRequest, mayLackBase);
+  const { requiredChecks, requiresUpToDateBranch } = baseBranch;
   const reportedChecks = readChecks(pullRequest);
 
   const checks = reportedChecks.map((check) => ({
@@ -736,6 +758,8 @@ const parsePullRequest = (output: string, reader: Reader): PullRequestFacts => {
     url: readString(pullRequest, 'url'),
     state,
     head,
+    baseHead: baseBranch.head,
+    changedFiles: readChangedFiles(pullRequest),
     isDraft: readBoolean(pullRequest, 'isDraft'),
     checks,
     missingCheckNames: [...new Set(missingCheckNames)].toSorted(),
@@ -772,6 +796,23 @@ export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts 
 // branch, and a watcher still reports how it ended. No rule of the base applies to it then.
 export const readWatchedPullRequest = (number: number, runGh: RunGh): PullRequestFacts =>
   parsePullRequest(fetchPullRequest(number, runGh), 'watcher');
+
+// A file that the base branch renamed counts under both of its names.
+const readFileNames = (file: JsonRecord): string[] => {
+  const name = readString(file, 'filename');
+  const wasRenamed = file.previous_filename !== undefined;
+
+  return wasRenamed ? [name, readString(file, 'previous_filename')] : [name];
+};
+
+// Lists the files that the base branch changed between two of its heads. GitHub lists at most 300
+// files, all with the first page of commits, so one commit a page keeps the answer small.
+export const listBaseChanges = (earlierHead: string, head: string, runGh: RunGh): string[] => {
+  const output = runGh(['api', `repos/{owner}/{repo}/compare/${earlierHead}...${head}?per_page=1`]);
+  const comparison = readResponse(output);
+
+  return readRecordList(comparison, 'files').flatMap(readFileNames);
+};
 
 const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {

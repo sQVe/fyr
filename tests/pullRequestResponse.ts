@@ -2,6 +2,10 @@ type JsonRecord = Record<string, unknown>;
 
 export const head = '89a7a5dc001ed267bfef89bd12ad53a0875d3ae0';
 export const earlierHead = '797565e351dcc50585fee100a9d982a0b05eb786';
+export const baseHead = '49cce5088bc52b8af7befa26f04732c99fab4472';
+
+// The commit that the base branch points at.
+export const baseTarget = { oid: baseHead };
 
 export const connection = (nodes: unknown[], hasNextPage = false): JsonRecord => ({
   pageInfo: { hasNextPage },
@@ -119,6 +123,7 @@ const readyPullRequest = {
   mergeable: 'MERGEABLE',
   mergeStateStatus: 'CLEAN',
   baseRef: {
+    target: baseTarget,
     branchProtectionRule: null,
     rules: connection([
       { parameters: {} },
@@ -126,6 +131,7 @@ const readyPullRequest = {
       { parameters: null },
     ]),
   },
+  files: { nodes: [{ path: 'src/cli.ts' }, { path: 'docs/development.md' }] },
   comments: { nodes: [] },
   reviewThreads: connection([thread(true)]),
   reviews: connection([

@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 import {
+  baseHead,
+  baseTarget,
   checkRun,
   comment,
   connection,
@@ -39,6 +41,7 @@ type Recorder = Omit<WaitRun, 'outcome'>;
 const lockName = `${pullRequestId}.lock`;
 const stateName = `${pullRequestId}.json`;
 const renamedUrl = 'https://github.com/sQVe/eld/pull/30';
+const movedBaseHead = '8d5d440d6b7802a899220ed134f646d3dbbda777';
 
 // A required check run in `state`, which is `pending` or a conclusion of GitHub.
 const requiredRun = (name: string, state: string): Record<string, unknown> => {
@@ -72,24 +75,56 @@ const withComment = makePullRequestResponse({
   comments: { nodes: [comment('comment-1', 'alice')] },
 });
 
+// The pull request after its base branch moved, with `rules` beside the rule that requires checks.
+const onMovedBase = (changes: Record<string, unknown> = {}, rules: unknown[] = []): string =>
+  makePullRequestResponse({
+    ...changes,
+    baseRef: {
+      target: { oid: movedBaseHead },
+      branchProtectionRule: null,
+      rules: connection([requiredChecksRule('Check', 'review / OCR review'), ...rules]),
+    },
+  });
+
+// What gh prints for a compare of two commits that differ in `fileNames`.
+const comparison = (...fileNames: string[]): string =>
+  JSON.stringify({ files: fileNames.map((filename) => ({ filename })) });
+
 const makeRecorder = (): Recorder => ({ events: [], notices: [], sleeps: [], ghCalls: [] });
 
-// A gh that answers each read with the next of `reads` and each `gh event listen` with the next of
-// `listens`. A read or a listen past the end fails, so no test waits forever.
-const scriptGh = (run: Recorder, reads: string[], listens: Listen[]): RunGh => {
+const isCompare = (ghArguments: string[]): boolean =>
+  ghArguments[0] === 'api' && ghArguments[1] !== 'graphql';
+
+// A gh that answers each read with the next of `reads`, each `gh event listen` with the next of
+// `listens` and each compare of two commits with the next of `compares`. A call past the end
+// fails, so no test waits forever.
+const scriptGh = (
+  run: Recorder,
+  reads: string[],
+  listens: Listen[],
+  compares: (string | Error)[] = [],
+): RunGh => {
   const remainingReads = [...reads];
   const remainingListens = [...listens];
+  const remainingCompares = [...compares];
+
+  const takeAnswer = (ghArguments: string[]): string | Error | undefined => {
+    if (ghArguments[0] === 'event') {
+      return remainingListens.shift();
+    }
+
+    return isCompare(ghArguments) ? remainingCompares.shift() : remainingReads.shift();
+  };
 
   return (ghArguments) => {
     run.ghCalls.push(ghArguments);
 
-    const isListen = ghArguments[0] === 'event';
-    const answer = isListen ? remainingListens.shift() : remainingReads.shift();
+    const answer = takeAnswer(ghArguments);
 
     if (answer === undefined) {
-      const command = isListen ? 'gh event listen' : 'gh api graphql';
+      const command = ghArguments.slice(0, 2).join(' ');
 
-      throw new Error(`the test has no answer for ${command}`);
+      throw new Error(`the test has no answer for gh ${command}`);
     }
 
     if (answer === 'timeout') {
@@ -151,7 +186,27 @@ const listenCalls = (run: WaitRun): string[][] =>
   run.ghCalls.filter((ghArguments) => ghArguments[0] === 'event');
 
 const readCount = (run: WaitRun): number =>
-  run.ghCalls.filter((ghArguments) => ghArguments[0] === 'api').length;
+  run.ghCalls.filter((ghArguments) => ghArguments[1] === 'graphql').length;
+
+// Waits as `wait` does, with a gh that never reports an event and that answers each compare of
+// two base heads with the next of `compares`.
+const waitOnBase = (
+  folder: string,
+  condition: WaitCondition,
+  reads: string[],
+  compares: (string | Error)[],
+): WaitRun => {
+  const run = makeRecorder();
+  const addressRead = reads.slice(0, 1);
+  const listens = reads.map(() => 'timeout' as const);
+
+  return waitWith(
+    folder,
+    condition,
+    run,
+    scriptGh(run, [...addressRead, ...reads], listens, compares),
+  );
+};
 
 describe('waitForPullRequest', () => {
   test('returns at once when the pull request is ready, and reports nothing', () => {
@@ -380,6 +435,7 @@ describe('waitForPullRequest', () => {
     const behind = makePullRequestResponse({
       mergeStateStatus: 'BEHIND',
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: null,
         rules: connection([requiredChecksRule('Check', 'review / OCR review'), upToDateRule]),
       },
@@ -400,6 +456,94 @@ describe('waitForPullRequest', () => {
     const run = wait(folder, 'ready', [behind, ready], ['timeout']);
 
     expect({ outcome: run.outcome, events: run.events }).toEqual({ outcome: 'met', events: [] });
+  });
+
+  test('reports a move of the base branch that touches a file of the pull request, and keeps waiting', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const reads = [pending, onMovedBase(checks('pending', 'pending')), onMovedBase()];
+
+    const run = waitOnBase(folder, 'ready', reads, [comparison('src/cli.ts', 'package.json')]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'met',
+      events: [
+        'Base: moved, touches 1 files',
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Checks: finished',
+      ],
+    });
+
+    expect(run.ghCalls.filter(isCompare)).toEqual([
+      ['api', `repos/{owner}/{repo}/compare/${baseHead}...${movedBaseHead}?per_page=1`],
+    ]);
+  });
+
+  test('ends a wait for any change with a move of the base branch', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+
+    const run = waitOnBase(
+      folder,
+      'any-change',
+      [ready, onMovedBase()],
+      [comparison('src/cli.ts')],
+    );
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'met',
+      events: ['Base: moved, touches 1 files'],
+    });
+  });
+
+  test('stops for a move of the base branch while a rule requires an up-to-date branch', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const reads = [pending, onMovedBase(checks('pending', 'pending'), [upToDateRule])];
+
+    const run = waitOnBase(folder, 'ready', reads, [comparison('src/cli.ts')]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'needs-action',
+      events: ['Base: moved, touches 1 files'],
+    });
+  });
+
+  test('reports at the start a move of the base branch from while no watcher ran', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    wait(folder, 'ready', [ready]);
+
+    const changes = comparison('docs/development.md', 'src/cli.ts');
+    const run = waitOnBase(folder, 'green', [onMovedBase()], [changes]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'met',
+      events: ['Base: moved, touches 2 files'],
+    });
+  });
+
+  test('saves the base head of a move that touches no file, and compares that move once', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const pendingOnMovedBase = onMovedBase(checks('pending', 'pending'));
+    const reads = [pending, pendingOnMovedBase, pendingOnMovedBase, onMovedBase()];
+
+    const run = waitOnBase(folder, 'ready', reads, [comparison('package.json')]);
+
+    expect({ outcome: run.outcome, events: run.events }).toEqual({
+      outcome: 'met',
+      events: ['Check: passed Check', 'Check: passed review / OCR review', 'Checks: finished'],
+    });
+
+    expect(run.ghCalls.filter(isCompare)).toHaveLength(1);
+    expect(loadSnapshot(folder, pullRequestId)?.baseHead).toBe(movedBaseHead);
+  });
+
+  test('passes on a failure to compare the base heads, and keeps the base head it saved', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const failure = new GhExitError('gh: Not Found (HTTP 404)', 1);
+    const reads = [pending, onMovedBase(checks('pending', 'pending'))];
+
+    expect(() => waitOnBase(folder, 'ready', reads, [failure])).toThrow(failure);
+    expect(loadSnapshot(folder, pullRequestId)?.baseHead).toBe(baseHead);
+    expect(readdirSync(folder)).toEqual([stateName]);
   });
 
   test.each([

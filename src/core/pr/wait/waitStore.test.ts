@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { head, pullRequestId } from '../../../../tests/pullRequestResponse.ts';
+import { baseHead, head, pullRequestId } from '../../../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import type { Snapshot } from '../events.ts';
 import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
@@ -55,6 +55,7 @@ const stateName = `${pullRequestId}.json`;
 
 const snapshot: Snapshot = {
   head,
+  baseHead,
   state: 'open',
   mergeState: 'BLOCKED',
   checks: [
@@ -314,6 +315,8 @@ describe('saveSnapshot and loadSnapshot', () => {
     { name: 'a value that is not an object', saved: [snapshot] },
     { name: 'nothing', saved: null },
     { name: 'a head that is not a string', saved: { ...snapshot, head: 42 } },
+    { name: 'a base head that is not a string', saved: { ...snapshot, baseHead: 42 } },
+    { name: 'a base head that is nothing', saved: { ...snapshot, baseHead: null } },
     { name: 'a state it does not know', saved: { ...snapshot, state: 'draft' } },
     {
       name: 'a state that is the name of an object method',
@@ -380,6 +383,15 @@ describe('saveSnapshot and loadSnapshot', () => {
       expect(loadSnapshot(folder, pullRequestId)).toEqual(saved);
     },
   );
+
+  test('loads a snapshot of a pull request whose base branch is gone', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const saved: Snapshot = { ...snapshot, baseHead: undefined };
+
+    saveSnapshot(folder, pullRequestId, saved);
+
+    expect(loadSnapshot(folder, pullRequestId)).toEqual(saved);
+  });
 
   test.each(['open', 'merged', 'closed'] as const)('loads a pull request that is %s', (state) => {
     const folder = makeTemporaryFolder('fyr-wait-');

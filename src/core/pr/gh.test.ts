@@ -4,6 +4,8 @@ import { makeGhExecutable } from '../../../tests/ghExecutable.ts';
 import {
   actionsAppId,
   appChecksRule,
+  baseHead,
+  baseTarget,
   checkRun,
   comment,
   connection,
@@ -27,6 +29,7 @@ import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import {
   findBranchPullRequest,
   GhExitError,
+  listBaseChanges,
   listenForEvents,
   readPullRequest,
   readWatchedPullRequest,
@@ -72,6 +75,7 @@ describe('readPullRequest', () => {
           '      mergeable',
           '      mergeStateStatus',
           '      baseRef {',
+          '        target { oid }',
           '        branchProtectionRule {',
           '          requiresStrictStatusChecks',
           '          requiredStatusChecks { context app { databaseId } }',
@@ -87,6 +91,9 @@ describe('readPullRequest', () => {
           '            }',
           '          }',
           '        }',
+          '      }',
+          '      files(first: 100) {',
+          '        nodes { path }',
           '      }',
           '      comments(last: 100) {',
           '        nodes { id author { login } }',
@@ -165,6 +172,8 @@ describe('readPullRequest', () => {
       url: pullRequestUrl,
       state: 'open',
       head,
+      baseHead,
+      changedFiles: ['src/cli.ts', 'docs/development.md'],
       isDraft: false,
       checks: [
         { name: 'Check', state: 'passed', isRequired: true, appId: actionsAppId },
@@ -317,6 +326,7 @@ describe('readPullRequest', () => {
   test('marks a check as required when a ruleset, branch protection or GitHub says so', () => {
     const facts = read({
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: protection([protectedCheck('Lint'), protectedCheck('Docs')]),
         rules: connection([requiredChecksRule('Build'), requiredChecksRule('Check', 'Deploy')]),
       },
@@ -348,6 +358,7 @@ describe('readPullRequest', () => {
   test('lists a required check once when two rules name it and none reported', () => {
     const facts = read({
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: protection([protectedCheck('Check')]),
         rules: connection([requiredChecksRule('Check'), appChecksRule(actionsAppId, 'Check')]),
       },
@@ -363,6 +374,7 @@ describe('readPullRequest', () => {
 
     const facts = read({
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: null,
         rules: connection([appChecksRule(actionsAppId, 'Check', 'Build', 'Deploy')]),
       },
@@ -392,6 +404,7 @@ describe('readPullRequest', () => {
 
     const facts = read({
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: protection([
           protectedCheck('Check', actionsAppId),
           protectedCheck('Build', actionsAppId),
@@ -421,6 +434,7 @@ describe('readPullRequest', () => {
   test('lets a commit status satisfy a check with a named app only when GitHub marks it required', () => {
     const facts = read({
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: null,
         rules: connection([appChecksRule(actionsAppId, 'ci/build', 'ci/docs')]),
       },
@@ -443,7 +457,11 @@ describe('readPullRequest', () => {
 
   test('reads no required checks when the base branch has no rule for them', () => {
     const facts = read({
-      baseRef: { branchProtectionRule: null, rules: connection([{ parameters: {} }]) },
+      baseRef: {
+        target: baseTarget,
+        branchProtectionRule: null,
+        rules: connection([{ parameters: {} }]),
+      },
       statusCheckRollup: { contexts: connection([checkRun('Check', 'COMPLETED', 'SUCCESS')]) },
     });
 
@@ -588,6 +606,7 @@ describe('readPullRequest', () => {
       const facts = readWatchedPullRequest(30, () => output);
 
       expect(facts.state).toBe(state);
+      expect(facts.baseHead).toBeUndefined();
       expect(facts.requiresUpToDateBranch).toBe(false);
       expect(facts.missingCheckNames).toEqual([]);
 
@@ -598,6 +617,20 @@ describe('readPullRequest', () => {
       ]);
     },
   );
+
+  test('reads the commit that the base branch points at', () => {
+    expect(read().baseHead).toBe(baseHead);
+  });
+
+  test('lists the files that the pull request changes', () => {
+    const files = { nodes: [{ path: 'src/core/pr/gh.ts' }, { path: 'README.md' }] };
+
+    expect(read({ files }).changedFiles).toEqual(['src/core/pr/gh.ts', 'README.md']);
+  });
+
+  test('lists no file when GitHub has no list of the files', () => {
+    expect(read({ files: null }).changedFiles).toEqual([]);
+  });
 
   test('refuses for a watcher an open pull request whose base branch is gone', () => {
     const output = makePullRequestResponse({ baseRef: null });
@@ -623,6 +656,7 @@ describe('readPullRequest', () => {
     {
       name: 'a ruleset that names a check says so',
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: null,
         rules: connection([requiredChecksRule('Lint'), upToDateRule]),
       },
@@ -630,6 +664,7 @@ describe('readPullRequest', () => {
     {
       name: 'a branch protection that names a check says so',
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: protection([protectedCheck('Check')], true),
         rules: connection([]),
       },
@@ -642,6 +677,7 @@ describe('readPullRequest', () => {
     {
       name: 'a ruleset',
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: null,
         rules: connection([
           requiredChecksRule('Check'),
@@ -652,6 +688,7 @@ describe('readPullRequest', () => {
     {
       name: 'the branch protection',
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: protection([], true),
         rules: connection([requiredChecksRule('Check')]),
       },
@@ -663,6 +700,7 @@ describe('readPullRequest', () => {
   test('requires no up-to-date branch when neither a ruleset nor the branch protection does', () => {
     const facts = read({
       baseRef: {
+        target: baseTarget,
         branchProtectionRule: protection([]),
         rules: connection([{ parameters: {} }, { parameters: null }, requiredChecksRule('Check')]),
       },
@@ -908,6 +946,26 @@ describe('readPullRequest', () => {
       message: 'the base branch no longer exists, so its required checks are unknown',
     },
     {
+      name: 'a base branch that points at nothing',
+      changes: { baseRef: { target: null, branchProtectionRule: null, rules: connection([]) } },
+      message: "gh returned an unexpected response: 'target' is not an object",
+    },
+    {
+      name: 'a base branch whose commit has no ID',
+      changes: { baseRef: { target: {}, branchProtectionRule: null, rules: connection([]) } },
+      message: "gh returned an unexpected response: 'oid' is not a string",
+    },
+    {
+      name: 'a list of files that is not an object',
+      changes: { files: 'src/cli.ts' },
+      message: "gh returned an unexpected response: 'files' is not an object or null",
+    },
+    {
+      name: 'a file without a path',
+      changes: { files: { nodes: [{}] } },
+      message: "gh returned an unexpected response: 'path' is not a string",
+    },
+    {
       name: 'a base branch that is not an object',
       changes: { baseRef: 'main' },
       message: "gh returned an unexpected response: 'baseRef' is not an object or null",
@@ -940,7 +998,11 @@ describe('readPullRequest', () => {
     {
       name: 'a branch protection without its up-to-date flag',
       changes: {
-        baseRef: { branchProtectionRule: { requiredStatusChecks: [] }, rules: connection([]) },
+        baseRef: {
+          target: baseTarget,
+          branchProtectionRule: { requiredStatusChecks: [] },
+          rules: connection([]),
+        },
       },
       message: "gh returned an unexpected response: 'requiresStrictStatusChecks' is not a boolean",
     },
@@ -948,6 +1010,7 @@ describe('readPullRequest', () => {
       name: 'a ruleset whose up-to-date flag is not a boolean',
       changes: {
         baseRef: {
+          target: baseTarget,
           branchProtectionRule: null,
           rules: connection([
             { parameters: { strictRequiredStatusChecksPolicy: 'yes', requiredStatusChecks: [] } },
@@ -1072,7 +1135,9 @@ describe('readPullRequest', () => {
     },
     {
       name: 'more branch rules than one page holds',
-      changes: { baseRef: { branchProtectionRule: null, rules: connection([], true) } },
+      changes: {
+        baseRef: { target: baseTarget, branchProtectionRule: null, rules: connection([], true) },
+      },
       message: "gh returned more than 100 entries in 'rules', and fyr reads only the first 100",
     },
     {
@@ -1168,6 +1233,7 @@ describe('readPullRequest', () => {
       name: 'a required check rule that is not a list',
       changes: {
         baseRef: {
+          target: baseTarget,
           branchProtectionRule: null,
           rules: connection([{ parameters: { requiredStatusChecks: 'Check' } }]),
         },
@@ -1179,6 +1245,7 @@ describe('readPullRequest', () => {
       name: 'a required check whose app is not a number',
       changes: {
         baseRef: {
+          target: baseTarget,
           branchProtectionRule: null,
           rules: connection([
             {
@@ -1193,6 +1260,7 @@ describe('readPullRequest', () => {
       name: 'branch protection checks that are not a list',
       changes: {
         baseRef: {
+          target: baseTarget,
           branchProtectionRule: protection(null),
           rules: connection([]),
         },
@@ -1204,6 +1272,7 @@ describe('readPullRequest', () => {
       name: 'a branch protection check without a name',
       changes: {
         baseRef: {
+          target: baseTarget,
           branchProtectionRule: protection([{ app: null }]),
           rules: connection([]),
         },
@@ -1214,6 +1283,7 @@ describe('readPullRequest', () => {
       name: 'a branch protection check whose app is not an object',
       changes: {
         baseRef: {
+          target: baseTarget,
           branchProtectionRule: protection([{ context: 'Check', app: 15_368 }]),
           rules: connection([]),
         },
@@ -1477,5 +1547,71 @@ describe('runGhProcess', () => {
     expect(() => runGhProcess(['api'])).toThrow(
       new Error('gh could not start: spawnSync gh ENOENT'),
     );
+  });
+});
+
+// The files between two heads of the base branch, when gh prints `comparison` for them.
+const compare = (comparison: unknown): string[] =>
+  listBaseChanges(earlierHead, baseHead, () => JSON.stringify(comparison));
+
+describe('listBaseChanges', () => {
+  test('asks gh to compare two heads of the base branch, with one commit a page', () => {
+    const calls: string[][] = [];
+
+    listBaseChanges(earlierHead, baseHead, (ghArguments) => {
+      calls.push(ghArguments);
+
+      return JSON.stringify({ files: [] });
+    });
+
+    expect(calls).toEqual([
+      ['api', `repos/{owner}/{repo}/compare/${earlierHead}...${baseHead}?per_page=1`],
+    ]);
+  });
+
+  test('lists each file that changed between the heads, a renamed one under both of its names', () => {
+    const files = compare({
+      files: [
+        { filename: 'src/cli.ts', status: 'modified' },
+        { filename: 'docs/guide.md', previous_filename: 'docs/development.md', status: 'renamed' },
+      ],
+    });
+
+    expect(files).toEqual(['src/cli.ts', 'docs/guide.md', 'docs/development.md']);
+  });
+
+  test('lists no file when the heads differ in none', () => {
+    expect(compare({ files: [] })).toEqual([]);
+  });
+
+  test('refuses output that is not JSON', () => {
+    expect(() => listBaseChanges(earlierHead, baseHead, () => 'Not Found')).toThrow(
+      new Error('gh returned output that is not JSON'),
+    );
+  });
+
+  test.each([
+    {
+      name: 'a response that is not an object',
+      comparison: ['src/cli.ts'],
+      message: 'gh returned an unexpected response: the response is not an object',
+    },
+    {
+      name: 'a response without files',
+      comparison: { commits: [] },
+      message: "gh returned an unexpected response: 'files' is not a list of objects",
+    },
+    {
+      name: 'a file without a name',
+      comparison: { files: [{ status: 'modified' }] },
+      message: "gh returned an unexpected response: 'filename' is not a string",
+    },
+    {
+      name: 'an earlier name that is not a string',
+      comparison: { files: [{ filename: 'src/cli.ts', previous_filename: null }] },
+      message: "gh returned an unexpected response: 'previous_filename' is not a string",
+    },
+  ])('refuses $name', ({ comparison, message }) => {
+    expect(() => compare(comparison)).toThrow(new Error(message));
   });
 });

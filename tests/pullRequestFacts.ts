@@ -1,5 +1,5 @@
 import type { BotReview, PullRequestFacts } from '../src/core/pr/gh.ts';
-import { head, pullRequestId, pullRequestUrl } from './pullRequestResponse.ts';
+import { baseHead, head, pullRequestId, pullRequestUrl } from './pullRequestResponse.ts';
 
 // A bot and the state of its review. A bot that reviewed the head has one review of it, unless
 // `reviewIdsOnHead` names its reviews.
@@ -19,6 +19,8 @@ export const readyFacts: PullRequestFacts = {
   url: pullRequestUrl,
   state: 'open',
   head,
+  baseHead,
+  changedFiles: ['src/cli.ts', 'docs/development.md'],
   isDraft: false,
   missingCheckNames: [],
   checks: [
