@@ -534,7 +534,10 @@ describe('readPullRequest', () => {
   test.each([
     {
       name: 'a ruleset says so',
-      baseRef: { branchProtectionRule: null, rules: connection([upToDateRule]) },
+      baseRef: {
+        branchProtectionRule: null,
+        rules: connection([requiredChecksRule('Check'), upToDateRule]),
+      },
     },
     {
       name: 'the branch protection says so',
@@ -1195,6 +1198,15 @@ describe('listenForEvents', () => {
     });
 
     expect(result).toEqual({ outcome: 'failed', message: 'stopped' });
+  });
+});
+
+describe('GhExitError', () => {
+  test('carries its own name, the message and the exit status of gh', () => {
+    const failure = new GhExitError('gh: Not Found (HTTP 404)', 1);
+
+    expect(String(failure)).toBe('GhExitError: gh: Not Found (HTTP 404)');
+    expect(failure.exitStatus).toBe(1);
   });
 });
 

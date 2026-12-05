@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
@@ -97,6 +97,20 @@ describe('takeLock', () => {
     expect(takeLock(folder, pullRequestUrl).outcome).toBe('taken');
   });
 
+  test('releases a lock whose file is already gone without a failure', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const lock = takeLock(folder, pullRequestUrl);
+    rmSync(join(folder, lockName));
+
+    if (lock.outcome !== 'taken') {
+      throw new Error('the lock was not taken');
+    }
+
+    lock.release();
+
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
   test('locks each pull request on its own', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     takeLock(folder, pullRequestUrl);
@@ -171,6 +185,11 @@ describe('saveSnapshot and loadSnapshot', () => {
       name: 'a check whose state is not a string',
       saved: { ...snapshot, checks: [{ name: 'Check', state: 1 }] },
     },
+    {
+      name: 'a check whose state is a list that names a state',
+      saved: { ...snapshot, checks: [{ name: 'Check', state: ['passed'] }] },
+    },
+    { name: 'a state that is a list that names a state', saved: { ...snapshot, state: ['open'] } },
     { name: 'bots that are not a list', saved: { ...snapshot, botsOnHead: 'copilot' } },
     { name: 'a bot that is not a string', saved: { ...snapshot, botsOnHead: [7] } },
     { name: 'activity that is not a list', saved: { ...snapshot, activityIds: null } },
