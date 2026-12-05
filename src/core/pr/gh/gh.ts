@@ -15,9 +15,13 @@ import {
 import type { JsonRecord } from './ghJson.ts';
 import { GhExitError } from './ghProcess.ts';
 import type { RunGh } from './ghProcess.ts';
+import { nameRepository, repositoryOfGh } from './ghRepository.ts';
+import type { Repository } from './ghRepository.ts';
 
 export { GhExitError, runGhProcess } from './ghProcess.ts';
 export type { RunGh } from './ghProcess.ts';
+export { findRepository } from './ghRepository.ts';
+export type { Repository } from './ghRepository.ts';
 
 export type CheckState = 'passed' | 'failed' | 'pending' | 'skipped' | 'neutral';
 
@@ -112,11 +116,6 @@ export type BaseChanges = { outcome: 'listed'; files: string[] } | { outcome: 'u
 interface Comparison {
   hasLostCommits: boolean;
   files: string[];
-}
-
-export interface Repository {
-  owner: string;
-  name: string;
 }
 
 export type ListenResult =
@@ -677,20 +676,6 @@ const parsePullRequest = (output: string, reader: Reader): PullRequestFacts => {
   };
 };
 
-// gh fills `{owner}` and `{repo}` from the repository of the working directory, or from `GH_REPO`.
-// It does so again for every call, so its answer can change between two calls, as after
-// `gh repo set-default`.
-const repositoryOfGh = ['-F', 'owner={owner}', '-F', 'name={repo}'];
-
-// Names a repository as it is written. `-f` keeps gh from reading a name such as `123` or `true`
-// as anything but text.
-const nameRepository = (repository: Repository): string[] => [
-  '-f',
-  `owner=${repository.owner}`,
-  '-f',
-  `name=${repository.name}`,
-];
-
 const fetchPullRequest = (repositoryFields: string[], number: number, runGh: RunGh): string =>
   runGh([
     'api',
@@ -719,24 +704,6 @@ export const readWatchedPullRequest = (
   const output = fetchPullRequest(repositoryFields, number, runGh);
 
   return parsePullRequest(output, 'watcher');
-};
-
-const repositoryQuery = `query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) {
-    owner { login }
-    name
-  }
-}`;
-
-// Asks which repository gh uses. A watcher asks once and names that repository in every later
-// call, so all its calls are about one repository.
-export const findRepository = (runGh: RunGh): Repository => {
-  const output = runGh(['api', 'graphql', ...repositoryOfGh, '-f', `query=${repositoryQuery}`]);
-  const data = readData(output);
-  const repository = readRecord(data, 'repository');
-  const owner = readRecord(repository, 'owner');
-
-  return { owner: readString(owner, 'login'), name: readString(repository, 'name') };
 };
 
 // A file that the base branch renamed counts under both of its names.
