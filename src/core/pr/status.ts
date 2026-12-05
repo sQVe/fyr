@@ -89,7 +89,7 @@ export const describeStatus = (facts: PullRequestFacts): StatusReport => {
   const countsEveryCheck = requiredRows.length === 0;
 
   const checksLine = countsEveryCheck
-    ? 'Checks: all, the base branch requires none'
+    ? 'Checks: all, no required check is visible'
     : 'Checks: required';
 
   const rows = countsEveryCheck ? facts.checks : requiredRows;

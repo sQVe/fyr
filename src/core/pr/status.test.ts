@@ -211,7 +211,7 @@ describe('describeStatus', () => {
     expect(report.isReady).toBe(true);
   });
 
-  test('counts every check and says so when the base branch requires none', () => {
+  test('counts every check and says so when no required check is visible', () => {
     const report = describeStatus({
       ...readyFacts,
       checks: [
@@ -225,7 +225,7 @@ describe('describeStatus', () => {
       text: [
         `Head: ${head}`,
         'Draft: no',
-        'Checks: all, the base branch requires none',
+        'Checks: all, no required check is visible',
         'Check: passed Build',
         'Check: passed Lint',
         'Bot review: this-head copilot-pull-request-reviewer',
@@ -239,7 +239,7 @@ describe('describeStatus', () => {
     });
   });
 
-  test('is not ready when the base branch requires no checks and one check fails', () => {
+  test('is not ready when no required check is visible and one check fails', () => {
     const lines = linesOf({
       checks: [
         { name: 'Lint', state: 'failed', isRequired: false },
@@ -250,14 +250,14 @@ describe('describeStatus', () => {
     expect(lines.at(-2)).toBe('Ready: not ready: check failed: Lint');
   });
 
-  test('is not ready when the base branch requires no checks and none reported on this head', () => {
+  test('is not ready when no required check is visible and none reported on this head', () => {
     const report = describeStatus({ ...readyFacts, checks: [] });
     const lines = report.text.split('\n').slice(2, 4);
 
     expect({ isReady: report.isReady, lines }).toEqual({
       isReady: false,
       lines: [
-        'Checks: all, the base branch requires none',
+        'Checks: all, no required check is visible',
         'Bot review: this-head copilot-pull-request-reviewer',
       ],
     });

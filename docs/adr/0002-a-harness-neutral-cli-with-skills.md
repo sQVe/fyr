@@ -152,8 +152,9 @@ check has seen yet, so a check that has not reported never counts as passed.
   on the head, so per check name and app only the run that started last counts. A check passes when
   it succeeded, was skipped or ended neutral, as GitHub counts them, and the command still prints
   which of the three it was. A required check with no report on the head is `missing` and does not
-  pass. When the base branch requires no checks, every check on the head counts, and a head without
-  any check is not ready.
+  pass. When the command sees no required check, every check on the head counts, and a head without
+  any check is not ready. Its line says that none is visible, not that none exists, because the
+  command cannot tell a rule it may not read from a rule that is absent.
 - **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
   head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
   bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
@@ -172,7 +173,7 @@ commands read these lines, so a change to them is a change to this ADR:
 ```text
 Head: <sha>
 Draft: <yes|no>
-Checks: required | Checks: all, the base branch requires none
+Checks: required | Checks: all, no required check is visible
 Check: <passed|failed|pending|skipped|neutral|missing> <name>
 Bot review: <this-head|earlier-head|pending> <login> | Bot reviews: none
 Threads: <count> unresolved
