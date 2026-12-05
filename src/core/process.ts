@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { kill } from 'node:process';
 
 // What a write needs of the process: a write to a file descriptor, as `writeSync` of `node:fs`
@@ -49,4 +50,25 @@ export const writeNow = (fileDescriptor: number, text: string, effects: WriteEff
       effects.sleep(fullPipeRetryMilliseconds);
     }
   }
+};
+
+const maxOutputBytes = 1_073_741_824;
+
+export const runCommand = (command: string, commandArguments: string[]): string => {
+  const result = spawnSync(command, commandArguments, {
+    encoding: 'utf8',
+    maxBuffer: maxOutputBytes,
+  });
+
+  if (result.error !== undefined) {
+    throw new Error(`${command} could not start: ${result.error.message}`);
+  }
+
+  if (result.status !== 0) {
+    const detail = result.stderr.trim() || `${command} exited with status ${result.status}`;
+
+    throw new Error(detail);
+  }
+
+  return result.stdout;
 };

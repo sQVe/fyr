@@ -17,6 +17,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { runCli } from './cli/cli.ts';
+import { runGitProcess } from './core/git.ts';
 import { runGhProcess } from './core/pr/gh.ts';
 import { findStateFolder } from './core/pr/wait/wait.ts';
 import { sleepProcess, writeNow } from './core/process.ts';
@@ -60,6 +61,8 @@ if (isEntryPoint(process.argv[1])) {
     { home, source, claudeHome, codexHome },
     {
       runGh: runGhProcess,
+      runGit: runGitProcess,
+      ghRepository: process.env.GH_REPO,
       sleep: sleepProcess,
       now: () => performance.now(),
       findStateFolder: () => findStateFolder(process.cwd(), process.env),

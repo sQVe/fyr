@@ -1,10 +1,20 @@
+import { readCurrentBranch } from '../core/git.ts';
+import type { RunGit } from '../core/git.ts';
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
 import { findBranchPullRequest, readPullRequest } from '../core/pr/gh.ts';
 import type { RunGh } from '../core/pr/gh.ts';
+import { describeStack, planStack } from '../core/pr/stack.ts';
+import type { StackInput, StackPlan } from '../core/pr/stack.ts';
+import { readOpenPullRequests, readPullRequestSummary } from '../core/pr/stack/stackReads.ts';
 import { describeStatus } from '../core/pr/status.ts';
 import { waitForPullRequest } from '../core/pr/wait/wait.ts';
 import type { WaitCondition, WaitEffects, WaitOutcome, WaitRequest } from '../core/pr/wait/wait.ts';
+
+interface CliEffects extends WaitEffects {
+  runGit: RunGit;
+  ghRepository: string | undefined;
+}
 
 interface CliOutput {
   stdout: (text: string) => void;
@@ -27,6 +37,8 @@ const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
   '       fyr pr status [<pr>]',
+  '       fyr pr stack [<pr>...]',
+  '       fyr pr stack --only <pr>...',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
   '         exits 3 when the timeout passes first',
   '',
@@ -194,6 +206,92 @@ const runPrStatusCommand = (statusArguments: string[], output: CliOutput, runGh:
   return runPrStatus(parsed.number, output, runGh);
 };
 
+const readStackInput = (numbers: number[], isOnly: boolean, effects: CliEffects): StackInput => {
+  const given = numbers.map((number) => readPullRequestSummary(number, effects.runGh));
+
+  if (isOnly) {
+    return { given, repository: undefined };
+  }
+
+  const currentBranch = readCurrentBranch(effects.runGit);
+
+  if (currentBranch === undefined) {
+    return { given, repository: undefined };
+  }
+
+  const openPullRequests = readOpenPullRequests(effects.runGh);
+
+  return { given, repository: { ...openPullRequests, currentBranch } };
+};
+
+const findStackExitCode = (plan: StackPlan): number => {
+  if (plan.problems.length > 0) {
+    return 2;
+  }
+
+  const hasOpenLine = plan.lines.some((line) => line.pullRequest.state === 'open');
+
+  return hasOpenLine ? 0 : 1;
+};
+
+const runPrStack = (
+  numbers: number[],
+  isOnly: boolean,
+  output: CliOutput,
+  effects: CliEffects,
+): number => {
+  try {
+    const plan = planStack(readStackInput(numbers, isOnly, effects));
+
+    output.stdout(describeStack(plan));
+
+    for (const problem of plan.problems) {
+      output.stderr(`fyr: pr stack: ${problem}\n`);
+    }
+
+    return findStackExitCode(plan);
+  } catch (error) {
+    output.stderr(`fyr: pr stack stopped: ${describeError(error)}\n`);
+
+    return 2;
+  }
+};
+
+const runPrStackCommand = (
+  stackArguments: string[],
+  output: CliOutput,
+  effects: CliEffects,
+): number => {
+  const isOnly = stackArguments[0] === '--only';
+  const numberTexts = isOnly ? stackArguments.slice(1) : stackArguments;
+
+  if (isOnly && numberTexts.length === 0) {
+    return rejectPrArguments('pr stack --only needs a pull request number', output);
+  }
+
+  const isRepositoryOverridden = effects.ghRepository !== undefined && effects.ghRepository !== '';
+
+  if (!isOnly && isRepositoryOverridden) {
+    output.stderr('fyr: pr stack needs --only when GH_REPO names the repository\n');
+
+    return 2;
+  }
+
+  const numbers: number[] = [];
+
+  for (const text of numberTexts) {
+    const parsed = parsePullRequestNumber(text);
+
+    if ('problem' in parsed) {
+      return rejectPrArguments(parsed.problem, output);
+    }
+
+    numbers.push(parsed.number);
+  }
+
+  return runPrStack(numbers, isOnly, output, effects);
+};
+
 const waitOptionNames: ReadonlySet<string | undefined> = new Set(['--until', '--timeout']);
 
 const isValueAt = (waitArguments: string[], index: number): boolean => {
@@ -346,7 +444,7 @@ const runPrWaitCommand = (
     : runPrWait(request, output, effects);
 };
 
-const runPrCommand = (prArguments: string[], output: CliOutput, effects: WaitEffects): number => {
+const runPrCommand = (prArguments: string[], output: CliOutput, effects: CliEffects): number => {
   const [command, ...commandArguments] = prArguments;
 
   if (command === undefined) {
@@ -355,6 +453,10 @@ const runPrCommand = (prArguments: string[], output: CliOutput, effects: WaitEff
 
   if (command === 'status') {
     return runPrStatusCommand(commandArguments, output, effects.runGh);
+  }
+
+  if (command === 'stack') {
+    return runPrStackCommand(commandArguments, output, effects);
   }
 
   if (command === 'wait') {
@@ -368,7 +470,7 @@ export const runCli = (
   cliArguments: string[],
   output: CliOutput,
   paths: InstallPaths,
-  effects: WaitEffects,
+  effects: CliEffects,
 ): number => {
   const [command, ...options] = cliArguments;
 

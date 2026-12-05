@@ -165,6 +165,16 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual([]);
   });
 
+  test('accepts the fyr pr stack command', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr stack --only 89 90`.'),
+      ),
+    ).toEqual([]);
+  });
+
   test('rejects a fyr pr subcommand that does not exist', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr stats 30`.')),
