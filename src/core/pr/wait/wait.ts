@@ -57,7 +57,10 @@ export const findStateFolder = (workingFolder: string, environment: NodeJS.Proce
     throw new Error(`git could not find the repository: ${result.stderr.trim()}`);
   }
 
-  return join(result.stdout.trim(), 'fyr', 'pr-wait');
+  // git ends its answer with one line feed. Any other space at an end belongs to the name.
+  const gitFolder = result.stdout.replace(/\n$/u, '');
+
+  return join(gitFolder, 'fyr', 'pr-wait');
 };
 
 const holds = (

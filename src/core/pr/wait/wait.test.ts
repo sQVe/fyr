@@ -630,6 +630,16 @@ describe('findStateFolder', () => {
     expect(folder).toBe(join(repository, '.git/fyr/pr-wait'));
   });
 
+  test('keeps a space at the end of the name of the git folder', () => {
+    const repository = makeTemporaryFolder('fyr-wait-repository-');
+    const gitFolder = join(makeTemporaryFolder('fyr-wait-git-'), 'git folder ');
+    runGit(repository, ['init', '--quiet', '--separate-git-dir', gitFolder]);
+
+    const folder = findStateFolder(repository, gitEnvironment);
+
+    expect(folder).toBe(join(gitFolder, 'fyr/pr-wait'));
+  });
+
   test('fails with the message of git outside a repository', () => {
     const folder = makeTemporaryFolder('fyr-wait-no-repository-');
     const environment = { ...gitEnvironment, GIT_CEILING_DIRECTORIES: folder };
