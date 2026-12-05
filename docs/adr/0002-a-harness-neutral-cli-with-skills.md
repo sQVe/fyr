@@ -268,7 +268,7 @@ user's Codex instances differ only in usage, not in which projects they serve.
 
 Use T3's pull request, CI and issue tools whenever they exist. Rejected because they make in one
 call what fyr previews as a command: T3's pull request create pushes the branch, its rerun is not
-the previewed `gh run rerun` and reruns every failing check when no check is named, its review
+the previewed `gh run rerun` and selects every failing check when no check is named, its review
 always submits, and its issue tools write to the tracker outside the previewed tracker command.
 
 ### Trim Tau in place
