@@ -176,7 +176,13 @@ that no check has seen yet, so a check that has not reported never counts as pas
   rules and pull requests of a branch. It exits 2 when GitHub holds more, because a partial reading
   could pass the gate. Without a number it needs the branch of the working directory, so it exits 2
   when `GH_REPO` names the repository instead. A commit status that GitHub marks as required
-  satisfies every rule of its name, whichever app the rule names.
+  satisfies every rule of its name, whichever app the rule names. The command reads the 100 newest
+  comments of each thread, and it knows the review that GitHub makes to hold a reply only by them.
+  So a thread with more comments can change a `Bot review` line both ways, never the verdict. A
+  reply that leaves the 100 newest makes its review count as a review of the bot. The other way
+  needs a review that starts a thread and also holds a reply, with no verdict and no summary. It
+  counts as no review of the bot when the comment that starts the thread leaves the 100 newest and
+  the reply stays.
 
 It prints one fact per line, and a state always comes before a name. Skills and later `fyr pr`
 commands read these lines, so a change to them is a change to this ADR:
@@ -223,11 +229,12 @@ same rules.
   show it. A review that arrives while the bot is asked stays new until a read finds the bot asked
   no longer, and that read reports it. Each such review prints its own line. So a bot that reviews
   one head twice is reported twice, also when both reviews arrive between two reads. A request that
-  is taken back reports nothing when no review of the head arrived while the bot was asked. The
-  command cannot tell a request that is taken back from one that a review ended, so it reports a
-  review that arrived in between. A check is told apart by its name and its app, so each of two apps
-  that report a check of one name gets its own event and its own line, also when both finish between
-  two reads. Runs that share a name, an app and a result print one line.
+  is taken back reports nothing when the read that finds the bot asked no longer shows no new review
+  of the head. The command cannot tell a request that is taken back from one that a review ended, so
+  that read reports a new review whether it arrived while the bot was asked or after the request was
+  taken back. A check is told apart by its name and its app, so each of two apps that report a check
+  of one name gets its own event and its own line, also when both finish between two reads. Runs
+  that share a name, an app and a result print one line.
 - **Heads:** checks and bot reviews belong to one head. After the head moved, each finished check
   and each finished bot review of the new head is an event, also when it ended as on the head
   before.
@@ -304,7 +311,11 @@ same rules.
     newest and comes back, after a newer one is deleted, is reported again.
   - The command knows the review that GitHub makes for a reply only by that reply. In a thread with
     more than 100 comments, a reply leaves the 100 newest. Its review then counts as a review of its
-    own and prints one `Review` line. Such a review of a bot counts as a bot review too.
+    own and prints one `Review` line. Such a review of a bot counts as a bot review too. The other
+    way needs a review that starts a thread and also holds a reply, with no verdict and no summary.
+    When the comment that starts the thread leaves the 100 newest and the reply stays, it counts as
+    the review that GitHub makes for a reply. It then prints no `Review` line, and for a bot no
+    `Bot review` line.
   - An event is a difference between two reads. A check that runs again and ends with the same
     result on the same head between two reads is no event.
   - The command knows the first 100 files that the pull request changes, and GitHub lists at most
