@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { readyFacts } from '../../../tests/pullRequestFacts.ts';
-import { listEvents, listProblems, takeSnapshot } from './events.ts';
+import { listEvents, listProblems, takeNextSnapshot, takeSnapshot } from './events.ts';
 import type { PullRequestEvent } from './events.ts';
 import type { Activity, BaseChanges, BotReview, CheckState, PullRequestFacts } from './gh.ts';
 import { listCountedChecks } from './status.ts';
@@ -184,12 +184,17 @@ const listFinishedCheckLines = (facts: PullRequestFacts): string[] =>
     .map((row) => `Check: ${row.state} ${row.name}`);
 
 // What a watcher prints when it reads each of `reads` in turn, after a first read of `reads[0]`.
-const watch = (reads: PullRequestFacts[]): PullRequestEvent[][] =>
-  reads.slice(1).map((facts, index) => {
-    const earlier = reads[index] ?? facts;
+const watch = (reads: PullRequestFacts[]): PullRequestEvent[][] => {
+  let snapshot = takeSnapshot(reads[0] ?? readyFacts);
 
-    return listEvents(takeSnapshot(earlier), facts, listBaseChanges);
+  return reads.slice(1).map((facts) => {
+    const events = listEvents(snapshot, facts, listBaseChanges);
+
+    snapshot = takeNextSnapshot(snapshot, facts);
+
+    return events;
   });
+};
 
 const isTrueOf = (event: PullRequestEvent, earlierHead: string, facts: PullRequestFacts) => {
   const { line } = event;
@@ -273,24 +278,33 @@ describe('listEvents across reads', () => {
     }
   });
 
-  test('reports a bot once for each review of the head that the read before did not show, when it is asked no longer', () => {
+  test('reports each review of the head once, at the first read that finds its bot asked no longer', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
+      const first = reads[0] ?? readyFacts;
+      const reportedIds = new Set(first.botReviews.flatMap((review) => review.reviewIdsOnHead));
 
       for (const [index, events] of watch(reads).entries()) {
         const earlier = reads[index] ?? readyFacts;
         const facts = reads[index + 1] ?? readyFacts;
-        const shownBefore = earlier.botReviews.flatMap((review) => review.reviewIdsOnHead);
-        const knownIds = earlier.head === facts.head ? shownBefore : [];
 
-        const expected = facts.botReviews
-          .filter((review) => review.state === 'this-head')
+        if (earlier.head !== facts.head) {
+          reportedIds.clear();
+        }
+
+        const finishedReviews = facts.botReviews.filter((review) => review.state === 'this-head');
+
+        const expected = finishedReviews
           .flatMap((review) => {
-            const newIds = review.reviewIdsOnHead.filter((id) => !knownIds.includes(id));
+            const newIds = review.reviewIdsOnHead.filter((id) => !reportedIds.has(id));
 
             return newIds.map(() => `Bot review: this-head ${review.login}`);
           })
           .toSorted();
+
+        for (const id of finishedReviews.flatMap((review) => review.reviewIdsOnHead)) {
+          reportedIds.add(id);
+        }
 
         const botLines = events
           .map((event) => event.line)

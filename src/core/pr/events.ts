@@ -33,6 +33,21 @@ export const takeSnapshot = (facts: PullRequestFacts): Snapshot => ({
   activityIds: facts.activityByOthers.map((entry) => entry.id),
 });
 
+// A bot that is asked has not finished its review. A review that it first shows while it is asked
+// stays out of the snapshot, so the read that finds the bot asked no longer reports it. A review
+// that the read before already showed stays in.
+const listShownReviewIds = (earlierReviewIds: string[], review: BotReview): string[] =>
+  review.state === 'pending'
+    ? review.reviewIdsOnHead.filter((id) => earlierReviewIds.includes(id))
+    : review.reviewIdsOnHead;
+
+export const takeNextSnapshot = (previous: Snapshot, facts: PullRequestFacts): Snapshot => ({
+  ...takeSnapshot(facts),
+  botReviewIds: facts.botReviews.flatMap((review) =>
+    listShownReviewIds(previous.botReviewIds, review),
+  ),
+});
+
 const isFinished = (row: CheckRow): boolean => !unfinishedStates.has(row.state);
 
 const allFinished = (rows: CheckRow[]): boolean => rows.length > 0 && rows.every(isFinished);

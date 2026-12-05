@@ -19,6 +19,8 @@ import {
   pullRequestId,
   pullRequestUrl,
   requiredChecksRule,
+  review,
+  reviewRequest,
   upToDateRule,
 } from '../../../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
@@ -886,6 +888,23 @@ describe('waitForPullRequest', () => {
       ],
       ghCalls: [expect.arrayContaining(['number=30']), expect.arrayContaining(['number=30'])],
     });
+  });
+
+  test('reports the review of a bot once the bot is asked no longer, when the review arrived while the bot was asked', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const bot = 'copilot-pull-request-reviewer';
+    const reviewRequests = connection([reviewRequest('Bot', bot)]);
+    const asked = makePullRequestResponse({ reviews: connection([]), reviewRequests });
+    const reviews = connection([review('Bot', bot, 'COMMENTED', head)]);
+    const askedAfterReview = makePullRequestResponse({ reviews, reviewRequests });
+
+    const firstRun = wait(folder, 'ready', [asked, askedAfterReview], ['timeout']);
+    const secondRun = wait(folder, 'ready', [ready]);
+
+    expect([firstRun, secondRun]).toMatchObject([
+      { outcome: 'needs-action', events: [`Review: COMMENTED ${bot}`] },
+      { outcome: 'met', events: [`Bot review: this-head ${bot}`] },
+    ]);
   });
 
   test('compares and saves a read from after it took the lock, not the one from before', () => {

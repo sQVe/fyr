@@ -2,9 +2,9 @@ import { describe, expect, test } from 'vitest';
 
 import { botReview, readyFacts } from '../../../tests/pullRequestFacts.ts';
 import { baseHead, earlierHead, head } from '../../../tests/pullRequestResponse.ts';
-import { listEvents, listProblems, takeSnapshot } from './events.ts';
+import { listEvents, listProblems, takeNextSnapshot, takeSnapshot } from './events.ts';
 import type { PullRequestEvent } from './events.ts';
-import type { PullRequestFacts } from './gh.ts';
+import type { BotReview, PullRequestFacts } from './gh.ts';
 
 type Changes = Partial<PullRequestFacts>;
 
@@ -69,6 +69,60 @@ describe('takeSnapshot', () => {
       botReviewIds: ['review-2', 'review-3', 'review-1'],
       activityIds: ['comment-1', 'review-1'],
     });
+  });
+});
+
+const withBots = (...botReviews: BotReview[]): PullRequestFacts => ({ ...readyFacts, botReviews });
+
+describe('takeNextSnapshot', () => {
+  const bot = 'github-actions';
+
+  test('leaves out a review that a bot first shows while it is asked, so the read that finds the bot asked no longer reports it', () => {
+    const asked = withBots(botReview(bot, 'pending', ['review-1']));
+    const askedAfterReview = withBots(botReview(bot, 'pending', ['review-1', 'review-2']));
+    const cleared = withBots(botReview(bot, 'this-head', ['review-1', 'review-2']));
+    const snapshot = takeNextSnapshot(takeSnapshot(asked), askedAfterReview);
+
+    const events = listEvents(snapshot, cleared, () => ({ outcome: 'listed', files: [] }));
+
+    expect({ ids: snapshot.botReviewIds, events }).toEqual({
+      ids: ['review-1'],
+      events: [{ line: `Bot review: this-head ${bot}`, needsAction: false }],
+    });
+  });
+
+  test('keeps each review of a bot that is asked no longer', () => {
+    const asked = withBots(botReview(bot, 'pending', []));
+
+    const reviewed = withBots(
+      botReview(bot, 'this-head', ['review-1']),
+      botReview('coderabbitai', 'earlier-head'),
+    );
+
+    const snapshot = takeNextSnapshot(takeSnapshot(asked), reviewed);
+
+    expect(snapshot.botReviewIds).toEqual(['review-1']);
+  });
+
+  test('leaves out a review of a new head that a bot shows while it is asked', () => {
+    const earlier = takeSnapshot({
+      ...withBots(botReview(bot, 'this-head', ['review-1'])),
+      head: earlierHead,
+    });
+
+    const snapshot = takeNextSnapshot(earlier, withBots(botReview(bot, 'pending', ['review-2'])));
+
+    expect(snapshot.botReviewIds).toEqual([]);
+  });
+
+  test('keeps everything else that a first snapshot of the read keeps', () => {
+    const facts: PullRequestFacts = {
+      ...readyFacts,
+      mergeState: 'BEHIND',
+      activityByOthers: [{ kind: 'comment', id: 'comment-1', login: 'alice' }],
+    };
+
+    expect(takeNextSnapshot(takeSnapshot(readyFacts), facts)).toEqual(takeSnapshot(facts));
   });
 });
 

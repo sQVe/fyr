@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
-import { listEvents, listProblems, takeSnapshot } from '../events.ts';
+import { listEvents, listProblems, takeNextSnapshot, takeSnapshot } from '../events.ts';
 import type { PullRequestEvent, Snapshot } from '../events.ts';
 import {
   findBranchPullRequestOf,
@@ -225,7 +225,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
       output.line(line);
     }
 
-    snapshot = takeSnapshot(facts);
+    snapshot = takeNextSnapshot(snapshot, facts);
     saveSnapshot(watch.folder, watch.id, snapshot);
 
     const outcome = findOutcome(watch.condition, facts, events);
