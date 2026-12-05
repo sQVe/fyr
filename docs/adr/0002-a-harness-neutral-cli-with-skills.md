@@ -253,6 +253,34 @@ It prints one line per PR, and a state always comes before a name:
 PR: <open|merged|closed> <number> <given|current|stack> base=<branch> head=<branch> oid=<sha>
 ```
 
+### PR rebased
+
+`fyr pr rebased <old-base> <old-head> <new-base> <new-head>` tells whether a rebase only moved a
+branch onto a new base. A skill uses it before a force-push that may skip the owner's preview, so
+the decision rests on a tested check, not on reading `git range-diff` by eye. The caller pins the
+four commits before the rebase moves any ref: the old head is the remote head the push will replace.
+
+- **Base-only:** every commit of `<old-base>..<old-head>` pairs with an unchanged commit of
+  `<new-base>..<new-head>` in `git range-diff`, and no commit is added or dropped. A changed commit
+  message counts as a change.
+- **Merges:** `git range-diff` leaves merge commits out, so a merge commit in either range makes the
+  rebase changed. A base-only rebase is a linear series.
+- **Ancestry:** each base must be an ancestor of its head. Otherwise the range holds the right
+  commits on the wrong base.
+- **Exit codes:** 0 for base-only, 1 for changed, and 2 for bad input or a failed `git` call. Each
+  argument must name a commit, and the command checks that before it compares anything.
+
+It prints one line per commit in the order of the ranges, then one line per problem, and the verdict
+last. A state comes before a name:
+
+```text
+Commit: <same|changed> <old sha> <new sha>
+Commit: dropped <old sha>
+Commit: added <new sha>
+Problem: <text>
+Rebase: <base-only|changed>
+```
+
 ### PR wait
 
 `fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]` waits for one pull

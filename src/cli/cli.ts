@@ -4,6 +4,7 @@ import { applyInstall, describePlan, planInstall } from '../core/install/install
 import type { InstallPaths } from '../core/install/install.ts';
 import { findBranchPullRequest, readPullRequest } from '../core/pr/gh/gh.ts';
 import type { RunGh } from '../core/pr/gh/gh.ts';
+import { compareRebase, describeRebase } from '../core/pr/restack.ts';
 import { describeStack, planStack } from '../core/pr/stack.ts';
 import type { StackInput, StackPlan } from '../core/pr/stack.ts';
 import { readOpenPullRequests, readPullRequestSummary } from '../core/pr/stack/stackReads.ts';
@@ -31,7 +32,11 @@ interface GivenOption {
 
 type ParsedCondition = { condition: WaitCondition } | { problem: string };
 
+type ResolvedCommits = { commits: string[] } | { problem: string };
+
 type ParsedTimeout = { timeoutMinutes: number | undefined } | { problem: string };
+
+const rebasedCommitCount = 4;
 
 const usage = [
   'Usage: fyr [--help]',
@@ -39,6 +44,7 @@ const usage = [
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',
+  '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
   '         exits 3 when the timeout passes first',
   '',
@@ -444,6 +450,60 @@ const runPrWaitCommand = (
     : runPrWait(request, output, effects);
 };
 
+const resolveCommits = (names: string[], runGit: RunGit): ResolvedCommits => {
+  const commits: string[] = [];
+
+  for (const name of names) {
+    try {
+      const output = runGit([
+        'rev-parse',
+        '--verify',
+        '--quiet',
+        '--end-of-options',
+        `${name}^{commit}`,
+      ]);
+
+      commits.push(output.trim());
+    } catch {
+      return { problem: `'${name}' is not a commit` };
+    }
+  }
+
+  return { commits };
+};
+
+const runPrRebased = (commits: string[], output: CliOutput, runGit: RunGit): number => {
+  const [oldBase = '', oldHead = '', newBase = '', newHead = ''] = commits;
+
+  try {
+    const comparison = compareRebase({ oldBase, oldHead, newBase, newHead }, runGit);
+
+    output.stdout(describeRebase(comparison));
+
+    return comparison.isBaseOnly ? 0 : 1;
+  } catch (error) {
+    output.stderr(`fyr: pr rebased stopped: ${describeError(error)}\n`);
+
+    return 2;
+  }
+};
+
+const runPrRebasedCommand = (rebasedArguments: string[], output: CliOutput, runGit: RunGit) => {
+  if (rebasedArguments.length !== rebasedCommitCount) {
+    return rejectPrArguments('pr rebased needs four commits', output);
+  }
+
+  const resolved = resolveCommits(rebasedArguments, runGit);
+
+  if ('problem' in resolved) {
+    output.stderr(`fyr: pr rebased: ${resolved.problem}\n`);
+
+    return 2;
+  }
+
+  return runPrRebased(resolved.commits, output, runGit);
+};
+
 const runPrCommand = (prArguments: string[], output: CliOutput, effects: CliEffects): number => {
   const [command, ...commandArguments] = prArguments;
 
@@ -457,6 +517,10 @@ const runPrCommand = (prArguments: string[], output: CliOutput, effects: CliEffe
 
   if (command === 'stack') {
     return runPrStackCommand(commandArguments, output, effects);
+  }
+
+  if (command === 'rebased') {
+    return runPrRebasedCommand(commandArguments, output, effects.runGit);
   }
 
   if (command === 'wait') {
