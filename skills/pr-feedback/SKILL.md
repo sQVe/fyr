@@ -28,9 +28,8 @@ someone else's PR, and it does not wait for checks to finish.
    each PR the owner names, else `fyr pr stack` with this task's PRs from the thread, when the
    harness has them. Report a named PR from another repository. Handle each `open` line in the
    printed order, report the other lines, and keep this list for the whole run. On exit 2, also
-   report the problem and say the list may miss PRs. Stop and ask when no PR is open, when a thread
-   the request names cannot be found, or when `GH_REPO` names a repository other than the
-   checkout's.
+   report the problem and say the list may miss PRs. Stop and ask when no PR is open, or when a
+   thread the request names cannot be found.
    - The PR, with `gh pr view <pr> --json`
      `number,url,state,isDraft,author,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,mergeable,body`.
      Stop when the state is not `OPEN`.
@@ -44,15 +43,16 @@ someone else's PR, and it does not wait for checks to finish.
      boilerplate. When nothing is left on any PR, report and stop.
 
 2. Run steps 2 to 6 once per PR with something left after step 1. A stop or a return to step 1
-   applies to that PR only, and a PR with source `stack` publishes only through step 7. Work in a
-   checkout this run owns: the current worktree when it holds `headRefName`, else a worktree you add
-   with `git worktree add --detach` at `headRefOid` after you fetch `pull/<pr>/head` from the PR's
-   base repository, set up as the repository documents. At the end of the run, remove a worktree you
+   applies to that PR only. Only a PR the owner named, or the PR with source `current`, may publish
+   under step 6. Every other PR publishes only through step 7. Work in a checkout this run owns: the
+   current worktree when it holds `headRefName`, else one worktree per PR that this run adds with
+   `git worktree add --detach` at `headRefOid` after you fetch `pull/<pr>/head` from the PR's base
+   repository, set up as the repository documents. At the end of the run, remove a worktree you
    added when it is clean and holds no unpushed commit, else report its path. Name its path in every
    command. Stop when the working tree has changes that are not part of this task. Fetch, and stop
    unless the local head equals `headRefOid`, or is `headRefOid` plus this task's unpushed fix
    commits. When the PR conflicts with its base, rebase onto the base before you fix anything,
-   unless step 5 reported it after a lower fix.
+   unless the base is the head of another listed PR.
 
 3. Split a comment that holds several points, and read the code even for an outdated thread. A
    question gets an answer, not a verdict. Every other point is a finding for step 5.
@@ -73,9 +73,7 @@ someone else's PR, and it does not wait for checks to finish.
    - When a Blocked finding waits on a decision, judge every PR first, then end the turn with the
      options and your recommendation. Continue from this step once the owner answers.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
-   - After a fix on a lower PR, report each PR above it as behind, or as conflicting when
-     `git merge-tree --write-tree` finds a conflict with the new head. Leave it alone either way. Do
-     not fix again a point that a lower PR's fix covers.
+   - After a fix on a lower PR, report each PR above it as behind.
    - Run the checks that step 4 of the [pr skill](../pr/SKILL.md) picks for the PR's current status
      on the committed head you will push, with a clean working tree, even when nothing changed after
      a rebase. Record the head that passed.
@@ -123,8 +121,6 @@ someone else's PR, and it does not wait for checks to finish.
    - Incorrect or not worth changing: the reason in one or two sentences, with the source that
      settles it.
    - Blocked: "Tracked in `<id>`.", or without a ticket, what blocks it.
-   - Fixed in a lower PR: that PR and commit, once the commit is on that PR's pushed head. Leave the
-     thread open.
    - Resolve a thread only when every point in it is fixed, incorrect, not worth changing or
      tracked. Leave a question, or a thread that waits on the reviewer or the owner, open.
    - Points from review summaries: one PR comment that covers them. None for a bot's summary.
