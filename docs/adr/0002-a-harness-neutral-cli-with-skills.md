@@ -297,11 +297,19 @@ and bot reviews by the same rules.
   - The command knows the first 100 files that the pull request changes, and GitHub lists at most
     300 files that the base branch changed. A move that touches only files past those counts is no
     event.
+  - The command knows a file of the pull request by its new path only, because GitHub names no old
+    path for it. A change of the base branch to the old path of a file that the pull request renamed
+    does not count.
   - A move of the base branch is reported also when the head of the pull request already holds the
     new commits of the base branch.
   - The command leaves out what the signed-in user wrote, and it names the saved state after the
     pull request only. After `gh auth switch`, the comments, reviews and replies of the account
     before count as new.
+  - GitHub shows every deleted account as `ghost`. While the author of the pull request is a deleted
+    account, the command leaves out the comments, reviews and replies of every other deleted account
+    too.
+  - A `gh` call has no time limit of its own, and the command looks at its timeout only between two
+    calls. A `gh` call that stalls delays `Timed out` and keeps the lock for as long as it stalls.
   - Two watchers that take over the same ended lock in the same instant can both run.
   - A lock stays held after its watcher ended when another process got the process ID of the
     watcher. The same holds for a lock that a process wrote where process IDs are counted apart,
