@@ -24,8 +24,10 @@ someone else's PR, and it does not wait for checks to finish.
 
 ## Procedure
 
-1. Gather the feedback for the PR the owner names, or else the current branch's PR. Stop and ask
-   when no PR or several match, or when a thread the request names cannot be found.
+1. Gather the PRs, then the feedback for each. Run `fyr pr stack --only <pr>...` for the PRs the
+   owner names, else `fyr pr stack` with this task's PRs from the thread, when the harness has them.
+   Handle each `open` line in the printed order, report the other lines, and keep this list for the
+   whole run. Stop and ask when no PR is open, or when a thread the request names cannot be found.
    - The PR, with `gh pr view <pr> --json`
      `number,url,state,isDraft,author,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,mergeable,body`.
      Stop when the state is not `OPEN`.
@@ -36,12 +38,15 @@ someone else's PR, and it does not wait for checks to finish.
    - When the request names threads, handle only those, plus failing checks.
    - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
      reply settled it and the reviewer has not answered since. Skip empty summaries and bot
-     boilerplate. When nothing is left, report and stop.
+     boilerplate. When nothing is left on any PR, report and stop.
 
-2. Make the checkout match the PR. Stop when the working tree has changes that are not part of this
-   task. Switch to `headRefName`, fetch, and stop unless the local head equals `headRefOid`, or is
-   `headRefOid` plus this task's unpushed fix commits. When the PR conflicts with its base, rebase
-   onto the base before you fix anything.
+2. Run steps 2 to 6 once per PR. A stop or a return to step 1 applies to that PR only, and a PR with
+   source `stack` publishes only through step 7. Work in a checkout this run owns: the current
+   worktree when it holds `headRefName`, else a worktree you add with `git worktree add --detach` at
+   `headRefOid`, set up as the repository documents and removed once its writes land. Name its path
+   in every command. Stop when the working tree has changes that are not part of this task. Fetch,
+   and stop unless the local head equals `headRefOid`, or is `headRefOid` plus this task's unpushed
+   fix commits. When the PR conflicts with its base, rebase onto the base before you fix anything.
 
 3. Split a comment that holds several points, and read the code even for an outdated thread. A
    question gets an answer, not a verdict. Every other point is a finding for step 5.
@@ -59,9 +64,11 @@ someone else's PR, and it does not wait for checks to finish.
 5. Fix what is the PR's.
    - Act on the findings with the [triage skill](../triage/SKILL.md). Its verdicts and tickets feed
      the replies.
-   - When a Blocked finding waits on a decision, end the turn with the options and your
-     recommendation. Continue from this step once the owner answers.
+   - When a Blocked finding waits on a decision, judge every PR first, then end the turn with the
+     options and your recommendation. Continue from this step once the owner answers.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
+   - After a fix on a lower PR, report each PR above it as behind, or as conflicting when
+     `git merge-tree --write-tree` finds a conflict with the new head. Leave it alone either way.
    - Run the checks that step 4 of the [pr skill](../pr/SKILL.md) picks for the PR's current status
      on the committed head you will push, with a clean working tree, even when nothing changed after
      a rebase. Record the head that passed.
@@ -77,10 +84,12 @@ someone else's PR, and it does not wait for checks to finish.
      effect the reviewer would not expect.
    - Reread the PR and affected threads before each write. Before a push or reply, return to step 1
      if the PR closed, the head differs from the expected head, or thread comments or resolution
-     state changed. Expect the original head before the push and the checked head afterward. After
-     the push, keep the Fixed verdicts of the pushed fixes, and judge only the new comments.
+     state changed. Stop unless the checkout is clean at the checked head. Expect the original head
+     before the push and the checked head afterward. After the push, keep the Fixed verdicts of the
+     pushed fixes, and judge only the new comments.
    - Push only the branch, with no tags, to the HTTPS URL of the PR's head repository, with an
-     explicit lease on the head you reread. The checked head must be a fast-forward.
+     explicit lease on the head you reread, as `HEAD:<headRefName>` from a detached worktree. The
+     checked head must be a fast-forward.
    - Reply "Fixed in `<sha>`." only when every point in the thread is Fixed by validated commits on
      the pushed head. Name a commit on that head with all its fixes.
    - Resolve only when the PR is still open on the pushed head and your reply is the thread's only
@@ -106,6 +115,7 @@ someone else's PR, and it does not wait for checks to finish.
    - Incorrect or not worth changing: the reason in one or two sentences, with the source that
      settles it.
    - Blocked: "Tracked in `<id>`.", or without a ticket, what blocks it.
+   - Fixed in a lower PR: that PR and commit. Leave the thread open.
    - Resolve a thread only when every point in it is fixed, incorrect, not worth changing or
      tracked. Leave a question, or a thread that waits on the reviewer or the owner, open.
    - Points from review summaries: one PR comment that covers them. None for a bot's summary.
