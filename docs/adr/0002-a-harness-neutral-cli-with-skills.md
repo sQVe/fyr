@@ -42,7 +42,7 @@ needs.
 
 ### Model sizes
 
-A brief names a size, `S`, `M` or `L`, and may list roles, such as `review-finder`. The council
+A brief names a size, `S`, `M` or `L`, and may list roles, such as `review-finder`. The huddle
 member brief lists a role for each model family. A brief never names a model or an effort. The
 global rule `rules/models.md` maps each role and size to a model, an effort and a fallback, so a
 model change touches one file. A role row wins over a size row, and the full check fails when a

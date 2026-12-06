@@ -1,6 +1,6 @@
-# Council member brief
+# Huddle member brief
 
-`size: L, role: council-member-claude, council-member-openai`
+`size: L, role: huddle-member-claude, huddle-member-openai`
 
 Give the lead an independent answer to the question in this prompt. Use the supplied context and
 read the relevant sources. Work read-only. Never change files, push, publish, comment on a PR or

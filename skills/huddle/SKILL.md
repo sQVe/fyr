@@ -1,16 +1,15 @@
 ---
-name: council
+name: huddle
 description:
-  Ask other models for a second opinion on a design, plan or question. Use it for "council",
-  "discuss this with Fable & Astra", or a request for a second opinion. Use `review` for code
-  review.
+  Ask other models for a second opinion on a design, plan or question. Use it for "huddle", "discuss
+  this with Fable & Astra", or a request for a second opinion. Use `review` for code review.
 ---
 
-# Council
+# Huddle
 
 ## Hard rules
 
-- Keep the council read-only. Report its advice to the owner.
+- Keep the huddle read-only. Report its advice to the owner.
 - Run a second round only when the evidence leaves a disagreement open. Stop after two rounds.
 
 ## Procedure
@@ -20,7 +19,7 @@ description:
    question cannot be determined from the thread.
 
 2. Use the models the owner names. Otherwise choose one member per available model family. For each
-   member, use the council role for its family from the model rules. Follow those rules for effort,
+   member, use the huddle role for its family from the model rules. Follow those rules for effort,
    model availability and fallbacks. If the harness cannot start helpers or no member can run,
    report why and stop.
 
