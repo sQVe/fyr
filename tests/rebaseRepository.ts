@@ -39,7 +39,7 @@ const gitEnvironment = {
   GIT_COMMITTER_EMAIL: 'fyr@example.invalid',
 };
 
-const runGitIn =
+export const runGitIn =
   (folder: string): RunGit =>
   (gitArguments) => {
     const result = spawnSync('git', gitArguments, {

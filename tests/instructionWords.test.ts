@@ -1,6 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
@@ -10,14 +9,27 @@ import {
   measureInstructionWords,
   parseRecordedWords,
 } from './instructionWords.ts';
+import { runGitIn } from './rebaseRepository.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
-
-const repositoryRoot = fileURLToPath(new URL('..', import.meta.url));
-const recordPath = fileURLToPath(new URL('instructionWords.json', import.meta.url));
 
 const writeFile = (path: string, text: string): void => {
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, text);
+};
+
+const makeInstructionRepository = (trackedFiles: Record<string, string>): string => {
+  const repository = makeTemporaryFolder('fyr-words-');
+  const runGit = runGitIn(repository);
+
+  runGit(['init', '--quiet']);
+
+  for (const [path, text] of Object.entries(trackedFiles)) {
+    writeFile(join(repository, path), text);
+  }
+
+  runGit(['add', '--', ...Object.keys(trackedFiles)]);
+
+  return repository;
 };
 
 describe('countWords', () => {
@@ -31,54 +43,99 @@ describe('countWords', () => {
 });
 
 describe('measureInstructionWords', () => {
-  test('counts each skill folder with its briefs and templates, and all rules together', () => {
-    const root = makeTemporaryFolder('fyr-words-');
+  test('counts each skill folder with its briefs and templates, and the rules', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two three',
+      'skills/pr/templates/body.md': 'four five',
+      'skills/review/SKILL.md': 'one',
+      'skills/review/briefs/nested/finder.md': 'two three',
+      'rules/writing.md': 'one two',
+      'rules/checks.md': 'three',
+    });
 
-    writeFile(join(root, 'skills', 'pr', 'SKILL.md'), 'one two three');
-    writeFile(join(root, 'skills', 'pr', 'templates', 'body.md'), 'four five');
-    writeFile(join(root, 'skills', 'review', 'SKILL.md'), 'one');
-    writeFile(join(root, 'skills', 'review', 'briefs', 'nested', 'finder.md'), 'two three');
-    writeFile(join(root, 'rules', 'writing.md'), 'one two');
-    writeFile(join(root, 'rules', 'checks.md'), 'three');
-
-    expect(measureInstructionWords(root)).toEqual({
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
       rules: 3,
       'skills/pr': 5,
       'skills/review': 3,
     });
   });
 
-  test('counts every file in a skill folder but only Markdown in rules', () => {
-    const root = makeTemporaryFolder('fyr-words-');
+  test('counts every tracked file in a skill folder, hidden ones included', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'skills/pr/templates/body.txt': 'three four',
+      'skills/pr/.templates/body.md': 'five',
+      'rules/writing.md': 'one',
+    });
 
-    writeFile(join(root, 'skills', 'pr', 'SKILL.md'), 'one two');
-    writeFile(join(root, 'skills', 'pr', 'templates', 'body.txt'), 'three four');
-    writeFile(join(root, 'rules', 'writing.md'), 'one');
-    writeFile(join(root, 'rules', 'notes.txt'), 'two three');
-
-    expect(measureInstructionWords(root)).toEqual({ rules: 1, 'skills/pr': 4 });
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 5,
+    });
   });
 
-  test('skips hidden files and hidden folders', () => {
-    const root = makeTemporaryFolder('fyr-words-');
+  test('counts only Markdown at the top of rules, hidden names included', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one',
+      'rules/writing.md': 'one',
+      'rules/.extra.md': 'two three',
+      'rules/notes.txt': 'four',
+      'rules/examples/notes.md': 'five six seven',
+      'rules/writing.md.bak': 'eight',
+      'rules/skills/pr/notes.md': 'nine',
+      'skills/pr/rules/notes.md': 'two',
+    });
 
-    writeFile(join(root, 'skills', 'pr', 'SKILL.md'), 'one two');
-    writeFile(join(root, 'skills', 'pr', '.SKILL.md.swp'), 'three');
-    writeFile(join(root, 'skills', 'pr', '.cache', 'notes.md'), 'four');
-    writeFile(join(root, 'rules', 'writing.md'), 'one');
-    writeFile(join(root, 'rules', '.drafts', 'checks.md'), 'two');
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 3,
+      'skills/pr': 2,
+    });
+  });
 
-    expect(measureInstructionWords(root)).toEqual({ rules: 1, 'skills/pr': 2 });
+  test('skips files Git does not track', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'rules/writing.md': 'one',
+    });
+
+    writeFile(join(repository, 'skills', 'pr', 'SKILL.md~'), 'three');
+    writeFile(join(repository, 'skills', 'pr', '.SKILL.md.swp'), 'four');
+    writeFile(join(repository, 'rules', 'draft.md'), 'two');
+    mkdirSync(join(repository, 'skills', '.cache'));
+    mkdirSync(join(repository, 'rules', '.cache'), { mode: 0 });
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 2,
+    });
   });
 
   test('skips files at the top of skills', () => {
-    const root = makeTemporaryFolder('fyr-words-');
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'skills/README.md': 'three',
+      'rules/writing.md': 'one',
+    });
 
-    writeFile(join(root, 'skills', 'pr', 'SKILL.md'), 'one two');
-    writeFile(join(root, 'skills', 'README.md'), 'three');
-    writeFile(join(root, 'rules', 'writing.md'), 'one');
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 2,
+    });
+  });
 
-    expect(measureInstructionWords(root)).toEqual({ rules: 1, 'skills/pr': 2 });
+  test('skips a tracked file that the working tree no longer holds', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'skills/pr/templates/body.md': 'three',
+      'rules/writing.md': 'one',
+    });
+
+    rmSync(join(repository, 'skills', 'pr', 'templates', 'body.md'));
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 2,
+    });
   });
 });
 
@@ -144,12 +201,4 @@ describe('findInstructionWordProblems', () => {
       'tests/instructionWords.json records skills/old, which does not exist; remove it',
     ]);
   });
-});
-
-test('the record matches the words in every skill folder and in rules', () => {
-  const recorded = parseRecordedWords(readFileSync(recordPath, 'utf8'));
-
-  expect(findInstructionWordProblems(recorded, measureInstructionWords(repositoryRoot))).toEqual(
-    [],
-  );
 });

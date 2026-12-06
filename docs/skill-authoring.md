@@ -75,9 +75,9 @@ Skills grow when each new feature or mistake becomes a new paragraph. Before you
 - After a mistake, fix a serious first failure at once. Otherwise let a second failure make the
   case.
 
-`tests/instructionWords.json` records the words in each skill folder, briefs and templates included,
-and in `rules/`. The full check fails until the record matches. When a count rises, say in the PR
-what you removed, or why nothing could go.
+`tests/instructionWords.json` records the words in the files Git tracks in each skill folder, briefs
+and templates included, and in `rules/`. The full check fails until the record matches. When a count
+rises, say in the PR what you removed, or why nothing could go.
 
 ## Check a skill before you finish
 

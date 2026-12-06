@@ -1,5 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import type { RunGit } from '../src/core/git.ts';
 
 export type WordCounts = Readonly<Record<string, number>>;
 
@@ -9,42 +11,35 @@ export const countWords = (text: string): number => {
   return text.match(/\S+/g)?.length ?? 0;
 };
 
-const isMarkdown = (fileName: string): boolean => fileName.endsWith('.md');
+// Install links each Markdown file at the top of `rules/`, and every file in a skill folder.
+const findInstructionGroup = (path: string): string | undefined => {
+  if (/^rules\/[^/]+\.md$/.test(path)) {
+    return 'rules';
+  }
 
-const isAnyFile = (): boolean => true;
+  const skillName = /^skills\/([^/]+)\/./.exec(path)?.[1];
 
-// Skip hidden files, such as editor swap files, so a local file Git does not track keeps the count.
-const isHidden = (folder: string, path: string): boolean => {
-  return relative(folder, path)
-    .split(sep)
-    .some((segment) => segment.startsWith('.'));
+  return skillName === undefined ? undefined : `skills/${skillName}`;
 };
 
-const countFolderWords = (folder: string, isCounted: (fileName: string) => boolean): number => {
-  return readdirSync(folder, { withFileTypes: true, recursive: true })
-    .filter((entry) => entry.isFile() && isCounted(entry.name))
-    .map((entry) => join(entry.parentPath, entry.name))
-    .filter((path) => !isHidden(folder, path))
-    .map((path) => countWords(readFileSync(path, 'utf8')))
-    .reduce((total, words) => total + words, 0);
-};
+// Only tracked files count, so a local leftover such as an editor backup does not change the count.
+export const measureInstructionWords = (repositoryRoot: string, runGit: RunGit): WordCounts => {
+  const trackedPaths = runGit(['ls-files', '-z', '--', 'skills', 'rules'])
+    .split('\0')
+    .filter((path) => existsSync(join(repositoryRoot, path)));
 
-export const measureInstructionWords = (repositoryRoot: string): WordCounts => {
-  const skillsFolder = join(repositoryRoot, 'skills');
+  const counts: Record<string, number> = {};
 
-  const skillNames = readdirSync(skillsFolder, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name);
+  for (const path of trackedPaths) {
+    const group = findInstructionGroup(path);
 
-  const skillCounts = skillNames.map((name): [string, number] => [
-    `skills/${name}`,
-    countFolderWords(join(skillsFolder, name), isAnyFile),
-  ]);
+    if (group !== undefined) {
+      counts[group] =
+        (counts[group] ?? 0) + countWords(readFileSync(join(repositoryRoot, path), 'utf8'));
+    }
+  }
 
-  return Object.fromEntries([
-    ['rules', countFolderWords(join(repositoryRoot, 'rules'), isMarkdown)],
-    ...skillCounts,
-  ]);
+  return counts;
 };
 
 const isWordCounts = (value: unknown): value is WordCounts => {
