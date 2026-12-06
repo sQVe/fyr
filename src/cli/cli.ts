@@ -1,4 +1,4 @@
-import { readCurrentBranch } from '../core/git.ts';
+import { isSilentFailure, readCurrentBranch } from '../core/git.ts';
 import type { RunGit } from '../core/git.ts';
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
@@ -455,13 +455,17 @@ const commitId = /^[0-9a-f]+$/v;
 const readRevision = (name: string, runGit: RunGit): string | undefined => {
   try {
     return runGit(['rev-parse', '--verify', '--quiet', '--end-of-options', name]).trim();
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (isSilentFailure(error)) {
+      return undefined;
+    }
+
+    throw error;
   }
 };
 
 // `--verify` also accepts a revision such as `^<commit>` and prints it with its `^`, so only a bare
-// object ID passes on to be peeled to a commit.
+// object ID passes on. `^{}` peels a tag, and peels nothing else.
 const resolveCommit = (name: string, runGit: RunGit): string | undefined => {
   const objectId = readRevision(name, runGit);
 
@@ -469,7 +473,11 @@ const resolveCommit = (name: string, runGit: RunGit): string | undefined => {
     return undefined;
   }
 
-  return readRevision(`${objectId}^{commit}`, runGit);
+  const peeled = runGit(['rev-parse', '--verify', '--end-of-options', `${String(objectId)}^{}`]);
+  const commit = peeled.trim();
+  const objectType = runGit(['cat-file', '-t', commit]).trim();
+
+  return objectType === 'commit' ? commit : undefined;
 };
 
 const resolveCommits = (names: string[], runGit: RunGit): ResolvedCommits => {
@@ -509,17 +517,15 @@ const runPrRebasedCommand = (rebasedArguments: string[], output: CliOutput, runG
     return rejectPrArguments('pr rebased needs four commits', output);
   }
 
-  // `--verify --quiet` fails silently for a missing name and for a repository git cannot read, so a
-  // first call keeps the cause of the second.
+  let resolved: ResolvedCommits;
+
   try {
-    runGit(['rev-parse', '--git-dir']);
+    resolved = resolveCommits(rebasedArguments, runGit);
   } catch (error) {
     output.stderr(`fyr: pr rebased stopped: ${describeError(error)}\n`);
 
     return 2;
   }
-
-  const resolved = resolveCommits(rebasedArguments, runGit);
 
   if ('problem' in resolved) {
     output.stderr(`fyr: pr rebased: ${resolved.problem}\n`);

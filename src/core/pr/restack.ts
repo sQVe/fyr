@@ -1,3 +1,4 @@
+import { isSilentFailure } from '../git.ts';
 import type { RunGit } from '../git.ts';
 
 export interface RebaseRanges {
@@ -24,11 +25,23 @@ const readCommits = (base: string, head: string, runGit: RunGit): string[] =>
     .split('\n')
     .filter((commit) => commit !== '');
 
-const readAuthorAndMessage = (commit: string, runGit: RunGit): string =>
-  runGit(['show', '--no-patch', '--no-show-signature', '--format=%an%n%ae%n%B', commit]);
+// Git prints the text in UTF-8, whatever the repository's log encoding. Text that still does not
+// decode can hide a change, so it never counts as the same.
+const readAuthorAndMessage = (commit: string, runGit: RunGit): string | undefined => {
+  const text = runGit([
+    'show',
+    '--no-patch',
+    '--no-show-signature',
+    '--encoding=UTF-8',
+    '--date=raw',
+    '--format=%an%n%ae%n%ad%n%B',
+    commit,
+  ]);
 
-// `git merge-tree` exits 1 on a conflict, and `RunGit` throws on any exit but 0. A conflict means
-// the rebase had to resolve it, so the commit changed.
+  return text.includes('\uFFFD') ? undefined : text;
+};
+
+// A conflict means the rebase had to resolve it, so the commit changed.
 const replayOldCommit = (oldCommit: string, newCommit: string, runGit: RunGit) => {
   try {
     const output = runGit([
@@ -41,8 +54,12 @@ const replayOldCommit = (oldCommit: string, newCommit: string, runGit: RunGit) =
     ]);
 
     return output.split('\n')[0];
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (isSilentFailure(error)) {
+      return undefined;
+    }
+
+    throw error;
   }
 };
 
@@ -52,7 +69,7 @@ const isSameCommit = (oldCommit: string, newCommit: string, runGit: RunGit): boo
   const oldIdentity = readAuthorAndMessage(oldCommit, runGit);
   const newIdentity = readAuthorAndMessage(newCommit, runGit);
 
-  if (oldIdentity !== newIdentity) {
+  if (oldIdentity === undefined || oldIdentity !== newIdentity) {
     return false;
   }
 
@@ -98,7 +115,14 @@ const readDetachedBase = (side: 'old' | 'new', base: string, head: string, runGi
     : [`the ${side} base ${base} is not an ancestor of the ${side} head ${head}`];
 };
 
-export const compareRebase = (ranges: RebaseRanges, runGit: RunGit): RebaseComparison => {
+// A push sends the objects themselves, so the comparison must not read their replacements.
+export const compareRebase = (
+  ranges: RebaseRanges,
+  runGitWithReplacements: RunGit,
+): RebaseComparison => {
+  const runGit: RunGit = (gitArguments) =>
+    runGitWithReplacements(['--no-replace-objects', ...gitArguments]);
+
   const problems = [
     ...readDetachedBase('old', ranges.oldBase, ranges.oldHead, runGit),
     ...readDetachedBase('new', ranges.newBase, ranges.newHead, runGit),

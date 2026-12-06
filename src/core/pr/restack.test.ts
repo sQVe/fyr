@@ -57,6 +57,10 @@ const twoBlocks = (first: string, second: string) => {
 const addBlocks = (repository: Repository) =>
   repository.commit('f', twoBlocks('TARGET\n', 'TARGET\n'), 'add blocks');
 
+const commitEmpty = (repository: Repository, extraArguments: string[]) => {
+  repository.runGit(['commit', '--quiet', '--allow-empty', '-m', 'empty', ...extraArguments]);
+};
+
 const kinds = (comparison: ReturnType<typeof compareRebase>) =>
   comparison.commits.map((match) => match.kind);
 
@@ -274,6 +278,94 @@ describe('compareRebase on changes a text patch hides', () => {
 
     expect(kinds(comparison)).toEqual(['changed']);
     expect(comparison.isBaseOnly).toBe(false);
+  });
+
+  test('rejects a commit whose author name changed', () => {
+    const comparison = compareSides(
+      (repository) => {
+        commitEmpty(repository, []);
+      },
+      (repository) => {
+        commitEmpty(repository, ['--author=Someone Else <fyr@example.invalid>']);
+      },
+    );
+
+    expect(kinds(comparison)).toEqual(['changed']);
+  });
+
+  test('rejects a commit whose author email changed', () => {
+    const comparison = compareSides(
+      (repository) => {
+        commitEmpty(repository, []);
+      },
+      (repository) => {
+        commitEmpty(repository, ['--author=Fyr Test <other@example.invalid>']);
+      },
+    );
+
+    expect(kinds(comparison)).toEqual(['changed']);
+  });
+
+  test('rejects commits that differ only in author date and changed their order', () => {
+    const early = ['--date=2020-01-01T00:00:00Z'];
+    const late = ['--date=2021-01-01T00:00:00Z'];
+
+    const comparison = compareSides(
+      (repository) => {
+        commitEmpty(repository, early);
+        commitEmpty(repository, late);
+      },
+      (repository) => {
+        commitEmpty(repository, late);
+        commitEmpty(repository, early);
+      },
+    );
+
+    expect(kinds(comparison)).toEqual(['changed', 'changed']);
+  });
+
+  test('rejects a changed message under a log encoding that cannot show it', () => {
+    const comparison = compareSides(
+      (repository) => {
+        repository.runGit(['config', 'i18n.logOutputEncoding', 'ISO-8859-1']);
+        repository.commit('a', 'a\n', 'caf\u00E9');
+      },
+      (repository) => repository.commit('a', 'a\n', 'caf\u00E8'),
+    );
+
+    expect(kinds(comparison)).toEqual(['changed']);
+  });
+
+  test('reads the commits a push sends, not their replacements', () => {
+    const comparison = compareSides(
+      (repository) => repository.commit('a', 'a\n', 'add a'),
+      (repository) => {
+        const good = repository.commit('a', 'a\n', 'add a');
+
+        repository.runGit(['reset', '--quiet', '--hard', 'HEAD~1']);
+        const bad = repository.commit('a', 'EVIL\n', 'add a');
+
+        repository.runGit(['replace', bad, good]);
+      },
+    );
+
+    expect(kinds(comparison)).toEqual(['changed']);
+  });
+
+  test('stops on a merge-tree failure that is no conflict', () => {
+    const { repository, oldBase, oldHead, newBase } = makeRebase();
+    const newHead = repository.head();
+
+    const compare = () =>
+      compareRebase({ oldBase, oldHead, newBase, newHead }, (gitArguments) => {
+        if (gitArguments.includes('merge-tree')) {
+          throw new Error('fatal: unable to read blob object');
+        }
+
+        return repository.runGit(gitArguments);
+      });
+
+    expect(compare).toThrow('fatal: unable to read blob object');
   });
 
   test('names every commit as dropped when the new range is empty', () => {

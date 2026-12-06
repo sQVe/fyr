@@ -143,7 +143,11 @@ describe('fyr pr rebased', () => {
       stderr: "fyr: pr rebased: 'no-such-branch' is not a commit\n",
     });
 
-    expect(calls.some((gitArguments) => gitArguments[0] === 'range-diff')).toBe(false);
+    const comparing = calls.filter(
+      (gitArguments) => !['rev-parse', 'cat-file'].includes(String(gitArguments[0])),
+    );
+
+    expect(comparing).toEqual([]);
   });
 
   test('exits 2 and names the failure when git fails after the commits resolve', () => {
@@ -154,13 +158,17 @@ describe('fyr pr rebased', () => {
         return `${commit}\n`;
       }
 
-      throw new Error('fatal: range-diff failed');
+      if (gitArguments[0] === 'cat-file') {
+        return 'commit\n';
+      }
+
+      throw new Error('fatal: rev-list failed');
     });
 
     expect(result).toEqual({
       exitCode: 2,
       stdout: '',
-      stderr: 'fyr: pr rebased stopped: fatal: range-diff failed\n',
+      stderr: 'fyr: pr rebased stopped: fatal: rev-list failed\n',
     });
   });
 
@@ -174,6 +182,17 @@ describe('fyr pr rebased', () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe('');
+  });
+
+  test('resolves an annotated tag to the commit it names', () => {
+    const { repository, oldBase } = makeRebase();
+
+    repository.runGit(['tag', '--annotate', '--message=moved', 'moved', 'main']);
+
+    const result = run(['pr', 'rebased', oldBase, 'layer', 'moved', 'rebased'], repository.runGit);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).not.toContain(repository.runGit(['rev-parse', 'moved']).trim());
   });
 
   test('exits 2 for a revision that excludes a commit', () => {
@@ -215,6 +234,22 @@ describe('fyr pr rebased', () => {
       exitCode: 2,
       stdout: '',
       stderr: 'fyr: pr rebased stopped: fatal: not a git repository\n',
+    });
+  });
+
+  test('exits 2 and names the cause when git fails to read a commit', () => {
+    const result = run(['pr', 'rebased', 'a', 'b', 'c', 'd'], (gitArguments) => {
+      if (gitArguments.includes('--verify')) {
+        throw new Error('fatal: loose object 1234 is corrupt');
+      }
+
+      return '.git\n';
+    });
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: 'fyr: pr rebased stopped: fatal: loose object 1234 is corrupt\n',
     });
   });
 });
