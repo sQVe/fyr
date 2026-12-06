@@ -70,6 +70,11 @@ entry = "src/core/pr/gh/gh.ts"
 public = ["src/core/pr/gh/ghJson.ts"]
 imports = []
 
+[modules."pr/lock"]
+entry = "src/core/pr/lock.ts"
+public = []
+imports = ["process"]
+
 [modules."pr/restack"]
 entry = "src/core/pr/restack.ts"
 public = []
@@ -88,7 +93,7 @@ imports = ["pr/gh"]
 [modules."pr/wait"]
 entry = "src/core/pr/wait/wait.ts"
 public = []
-imports = ["pr/events", "pr/gh", "pr/status", "process"]
+imports = ["pr/events", "pr/gh", "pr/lock", "pr/status", "process"]
 
 [modules.process]
 entry = "src/core/process.ts"

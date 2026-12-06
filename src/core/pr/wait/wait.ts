@@ -11,8 +11,10 @@ import {
   readWatchedPullRequest,
 } from '../gh/gh.ts';
 import type { BaseChanges, PullRequestFacts, Repository, RunGh } from '../gh/gh.ts';
+import { takeLock } from '../lock.ts';
+import type { LockFiles } from '../lock.ts';
 import { describeStatus, isGreen } from '../status.ts';
-import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
+import { loadSnapshot, saveSnapshot } from './waitStore.ts';
 import type { StoreFiles } from './waitStore.ts';
 
 export type WaitCondition = 'ready' | 'green' | 'any-change';
@@ -31,7 +33,7 @@ export interface WaitEffects {
   // The milliseconds on a clock that never goes back.
   now: () => number;
   findStateFolder: () => string;
-  files: StoreFiles;
+  files: StoreFiles & LockFiles;
 }
 
 export interface WaitOutput {
