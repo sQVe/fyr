@@ -88,7 +88,7 @@ const isRoot = process.getuid?.() === 0;
 
 const usage = [
   'Usage: fyr [--help]',
-  '       fyr install [--dry-run | --check]',
+  '       fyr install [--dry-run | --check | --help]',
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',
