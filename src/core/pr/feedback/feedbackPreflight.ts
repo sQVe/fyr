@@ -71,22 +71,45 @@ const drift = (text: string): Drift => ({ kind: 'drift', text });
 
 const findState = (isInPlace: boolean): WriteState => (isInPlace ? 'already' : 'planned');
 
+const checkHead = (writes: PlannedWrites, live: LivePullRequest): Drift[] => {
+  const { push, pullRequest } = writes;
+  const baselineHead = pullRequest.headRefOid;
+  const { headRefName, headRefOid, headRepositoryUrl } = live.details;
+  const isKnownHead = headRefOid === baselineHead || headRefOid === push?.sha;
+  const liveRepository = headRepositoryUrl ?? null;
+  const problems: Drift[] = [];
+
+  if (!isKnownHead) {
+    problems.push(drift(`the head is ${headRefOid}, and the document has ${baselineHead}`));
+  }
+
+  if (headRefName !== pullRequest.headRefName) {
+    problems.push(
+      drift(`the head branch is ${headRefName}, and the document has ${pullRequest.headRefName}`),
+    );
+  }
+
+  if (liveRepository !== pullRequest.headRepositoryUrl) {
+    problems.push(
+      drift(
+        `the head repository is ${String(liveRepository)}, and the document has ${String(pullRequest.headRepositoryUrl)}`,
+      ),
+    );
+  }
+
+  return problems;
+};
+
 // The lease of the push names the head of the document, so git needs both commits to tell whether
 // the push only adds commits.
 const checkPush = (
   writes: PlannedWrites,
   live: LivePullRequest,
   runGit: RunGit,
-): CheckedPush | Drift | undefined => {
+): CheckedPush | undefined => {
   const { push, pullRequest } = writes;
   const baselineHead = pullRequest.headRefOid;
   const liveHead = live.details.headRefOid;
-  const pushedHead = push?.sha;
-  const isKnownHead = liveHead === baselineHead || liveHead === pushedHead;
-
-  if (!isKnownHead) {
-    return drift(`the head is ${liveHead}, and the document has ${baselineHead}`);
-  }
 
   if (push === undefined) {
     return undefined;
@@ -108,7 +131,7 @@ const checkPush = (
 
   return {
     kind: 'push',
-    state: findState(liveHead === pushedHead),
+    state: findState(liveHead === push.sha),
     gitArguments: push.gitArguments,
     isForcePush: !isAncestor(baselineHead, push.sha, runGit),
   };
@@ -321,13 +344,19 @@ const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Chec
 
   const { body, knownIds } = summaryComment;
 
-  const isPosted = live.comments.some((comment) => {
-    const isOwn = comment.author === live.details.viewer;
+  const matches = live.comments.filter(
+    (comment) => comment.body === body && !knownIds.includes(comment.id),
+  );
 
-    return isOwn && comment.body === body && !knownIds.includes(comment.id);
-  });
+  const otherComment = matches.find((comment) => comment.author !== live.details.viewer);
 
-  return [{ kind: 'summaryComment', state: findState(isPosted), body }];
+  if (otherComment !== undefined) {
+    return [
+      drift(`the planned summary matches a new comment by another account (${otherComment.id})`),
+    ];
+  }
+
+  return [{ kind: 'summaryComment', state: findState(matches.length > 0), body }];
 };
 
 const isDrift = (checked: Checked): checked is Drift => checked.kind === 'drift';
@@ -343,9 +372,11 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
     return { outcome: 'stopped', problems: [drift(`the pull request is ${state}`)] };
   }
 
-  const pushCheck = checkPush(writes, live, runGit);
+  const headDrift = checkHead(writes, live);
+  const holdsHead = headDrift.length === 0;
+  const pushCheck = holdsHead ? checkPush(writes, live, runGit) : undefined;
   const threads = checkThreads(writes, live);
-  const checked: Checked[] = [];
+  const checked: Checked[] = [...headDrift];
 
   if (pushCheck !== undefined) {
     checked.push(pushCheck);
@@ -360,7 +391,7 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
   );
 
   const refusals =
-    writes.mode === 'validated' && pushCheck?.kind !== 'drift'
+    writes.mode === 'validated' && holdsHead
       ? findRefusals(
           writes,
           live.details,

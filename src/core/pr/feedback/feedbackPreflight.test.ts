@@ -172,6 +172,30 @@ describe('checkPlan', () => {
     );
   });
 
+  test('stops a push when the head branch and repository changed at the same commit', () => {
+    const { runGit, head: pullRequestHead, fix } = makeHistory();
+    const before = { details: { headRefOid: pullRequestHead } };
+
+    const after = {
+      details: {
+        headRefOid: pullRequestHead,
+        headRefName: 'feat/renamed',
+        headRepository: { url: 'https://github.com/octocat/fyr' },
+      },
+    };
+
+    expect(check({ push: fix }, before, after, runGit)).toEqual({
+      outcome: 'stopped',
+      problems: [
+        { kind: 'drift', text: 'the head branch is feat/renamed, and the document has feat/read' },
+        {
+          kind: 'drift',
+          text: 'the head repository is https://github.com/octocat/fyr, and the document has https://github.com/sQVe/fyr',
+        },
+      ],
+    });
+  });
+
   test('stops when the body is neither the one of the document nor the planned one', () => {
     const after = { details: { body: 'Adds the read. Closes #1.' } };
 
@@ -415,11 +439,19 @@ describe('checkPlan, for the summary comment', () => {
   const known = { ...conversationComment('comment-4', account('sQVe')), body: summaryComment };
   const before = { comments: [known] };
 
+  test('stops when another account posted the planned summary comment', () => {
+    const comments = [known, { ...known, id: 'comment-8', author: account('octocat') }];
+
+    expect(check({ summaryComment }, before, { comments })).toEqual(
+      drift('the planned summary matches a new comment by another account (comment-8)'),
+    );
+  });
+
   test.each<[string, JsonRecord[], string]>([
     ['no comment is new', [known], 'planned'],
     [
-      'someone else wrote the planned text',
-      [known, { ...known, id: 'comment-8', author: account('octocat') }],
+      'someone else wrote another text',
+      [known, { ...known, id: 'comment-8', author: account('octocat'), body: 'Another point.' }],
       'planned',
     ],
     [
