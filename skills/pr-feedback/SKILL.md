@@ -71,7 +71,7 @@ someone else's PR, and it does not wait for checks to finish.
 5. Fix what is the PR's.
    - Act on the findings with the [triage skill](../triage/SKILL.md). Its verdicts and tickets feed
      the replies.
-   - When a Blocked finding waits on a design choice, judge every PR first, then end the turn with
+   - When a Blocked finding waits on a design choice, judge every PR first, then ask the owner with
      the options and your recommendation. Continue from this step once the owner answers. A finding
      held by the round budget is no choice: report it as an open risk.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.

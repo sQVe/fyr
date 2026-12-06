@@ -17,8 +17,8 @@ unclear. Skip it when the owner has already agreed on a design.
 - Until the owner agrees to the design, write only the design file: no code, tickets or PRs.
 - Ask the owner only about priorities, preferences and constraints. Find facts yourself: read the
   code, run the command, check the data.
-- Before you end a turn, save the design with the decisions so far, the findings and the open
-  questions, so a later session can resume from it.
+- Before you ask the owner or end a turn, save the design with the decisions so far, the findings
+  and the open questions, so a later session can resume from it.
 - A comment on the design is not agreement. Revise the design and ask again.
 
 ## Procedure
@@ -33,28 +33,27 @@ unclear. Skip it when the owner has already agreed on a design.
    the change needs first. Look at how other projects solved the same problem when the answer is not
    obvious. Hand wide reading to a helper agent when the harness can start one.
 
-3. End the turn with a few questions whose prerequisites are settled, and present the findings that
-   led to them. Hold back a question that depends on an open one, or on a fact you have not found
-   yet. Record each answer in the decisions table with its reason. When the owner asks for research
-   or questions a premise, answer that first. Keep every answer already given, and ask again only
-   about the choices the new facts change.
+3. Ask the owner a few questions whose prerequisites are settled, and present the findings that led
+   to them. Hold back a question that depends on an open one, or on a fact you have not found yet.
+   Record each answer in the decisions table with its reason. When the owner asks for research or
+   questions a premise, answer that first. Keep every answer already given, and ask again only about
+   the choices the new facts change.
 
 4. When the requirements are settled, write three to six criteria the design must meet. Trace each
    to a finding or a decision. A criterion that fits any project, such as "maintainable", means this
    step was skipped. Grade two or three approaches against the criteria, recommend one and say why,
-   and offer the [council](../council/SKILL.md) before you end the turn. If the owner accepts, ask
-   the council members to grade the approaches against the same criteria on their own. Show the
-   grades side by side and update your recommendation if the evidence warrants it.
+   and offer the [council](../council/SKILL.md) when you ask the owner to pick. If the owner
+   accepts, ask the council members to grade the approaches against the same criteria on their own.
+   Show the grades side by side and update your recommendation if the evidence warrants it.
 
-5. Write the full design in the shape of the [design template](templates/design.md), and end the
-   turn for the owner to review it.
+5. Write the full design in the shape of the [design template](templates/design.md).
 
 6. For a design that is hard to undo, offer a premortem. When the owner accepts, give the design to
    the [council](../council/SKILL.md). Ask the members to assume the design shipped and failed, and
    to say how. If no member can run or answer, write the premortem yourself and say so. Turn each
    credible failure into a question or an open risk in the design.
 
-7. When you ask for agreement, say that agreeing starts the first piece of work. When the owner
-   agrees, write `Agreed: <date>` on the line under the design's title, and remove it when a later
-   change reopens a decision. Then report where the design is saved, and start the first piece of
-   work unless the owner said to wait.
+7. Ask the owner to agree to the design or ask for changes, and say that agreeing starts the first
+   piece of work. When the owner agrees, write `Agreed: <date>` on the line under the design's
+   title, and remove it when a later change reopens a decision. Then report where the design is
+   saved, and start the first piece of work unless the owner said to wait.

@@ -43,7 +43,7 @@ If the preview is missing or ambiguous, ask which plan to use.
    layout is unknown, defer grouping until the filing step settles it. Keep the existing layout when
    it is enough. Propose a parent when slices need a shared delivery plan. Propose a work sub-issue
    only if it needs its own assignment or status. If the owner has yet to ask for filing, show the
-   plan and end the turn with **Add to Linear** as a reply option. Use the same plan if the owner
+   plan and ask the owner with **Add to Linear** as an option. Use the same plan if the owner
    chooses it.
 
 5. For filing, follow [tickets](../tickets/SKILL.md) to settle routing and check for duplicates.

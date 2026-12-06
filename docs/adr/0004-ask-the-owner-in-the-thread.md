@@ -22,10 +22,13 @@ when to ask at all.
 
 ### Choices
 
-A choice the work depends on ends the agent's turn with the options, its recommendation and what
-each option changes. The agent does not hold a question prompt open for a choice, so the thread
-waits without blocking and the owner answers when they reach it. A delegate never asks the owner. It
-reports the choice to the agent that started it.
+A choice the work depends on uses the harness's question prompt, with the options, the agent's
+recommendation and what each option changes. T3 marks a thread with an open prompt as waiting for
+input, so the owner sees which threads need them. An open prompt blocks only its own thread.
+
+When the harness has no question prompt, or the answer is a value with no options or a manual step,
+the agent ends its turn with the choice as text instead. A delegate never asks the owner. It reports
+the choice to the agent that started it.
 
 ### Approvals
 
@@ -71,11 +74,17 @@ coverage and nothing unverified. Any miss falls back to asking.
 
 ### Negative
 
-- An approval stops the agent until the owner answers in that thread.
+- An approval or a choice stops the agent until the owner answers in that thread.
 - An agent stops at a choice even when it has other work it could do meanwhile.
 - Questions from agents outside T3 land in whatever terminal runs them, with no shared view.
 
 ## Alternatives considered
+
+### Choices as text at the end of the turn
+
+End the turn with the choices as text and let the owner answer in a reply. Rejected because T3 shows
+such a thread as finished, not as waiting for input. The owner then has to open each thread to find
+the ones that need them. The text form stays as the fallback described above.
 
 ### Choices in the Plannotator Inbox
 
