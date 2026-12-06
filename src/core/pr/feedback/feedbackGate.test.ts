@@ -19,10 +19,10 @@ import { head } from '../../../../tests/pullRequestResponse.ts';
 import { GhExitError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { parseBaseline } from './feedbackBaseline.ts';
-import { findRefusals } from './feedbackGate.ts';
-import { readLive } from './feedbackLive.ts';
 import type { PublishPlan } from './feedbackPlan.ts';
+import { checkPlan } from './feedbackPreflight.ts';
 import { planWrites } from './feedbackWrites.ts';
+import type { PlannedWrites } from './feedbackWrites.ts';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -45,6 +45,18 @@ const threadBy = (id: string, ...authors: (JsonRecord | null)[]): JsonRecord =>
     page(authors.map((author, index) => reviewComment(`${id}-comment-${index}`, author))),
   );
 
+const readRefusals = (writes: PlannedWrites, runGh: RunGh, runGit = refuseGit): string[] => {
+  const preflight = checkPlan(writes, { runGh, runGit });
+
+  if (preflight.outcome === 'clear') {
+    return [];
+  }
+
+  return preflight.problems
+    .filter((problem) => problem.kind === 'refused')
+    .map((problem) => problem.text);
+};
+
 // The refusals of a validated plan for a pull request that holds `gitHub`, also when it was judged.
 const refuse = (
   planChanges: Partial<PublishPlan>,
@@ -55,7 +67,7 @@ const refuse = (
   const baseline = parseBaseline(JSON.parse(readDocumentText(gitHub)));
   const writes = planWrites({ ...validatedPlan, ...planChanges }, baseline);
 
-  return findRefusals(writes, readLive(writes, runGh), { runGh, runGit });
+  return readRefusals(writes, runGh, runGit);
 };
 
 describe('findRefusals', () => {
@@ -357,8 +369,6 @@ describe('findRefusals, for the commenters of an answered thread', () => {
     const writes = planWrites({ ...validatedPlan, replies: [answer('thread-1')] }, baseline);
     const runGh = makeFeedbackGh({ threads: [] });
 
-    expect(findRefusals(writes, readLive(writes, runGh), { runGh, runGit })).toEqual([
-      shape('thread-1'),
-    ]);
+    expect(readRefusals(writes, runGh, runGit)).toEqual([shape('thread-1')]);
   });
 });

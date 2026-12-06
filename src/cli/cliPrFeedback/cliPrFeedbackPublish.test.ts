@@ -121,6 +121,28 @@ describe('fyr pr feedback publish --sha256', () => {
     expect(readdirSync(join(repository.folder, '.git/fyr/pr-feedback'))).toEqual([]);
   });
 
+  test('reports head drift and exits 1 when a validated push names a missing commit', () => {
+    const { repository, runGit, head, rebasedHead } = makeHistory();
+
+    const { planPath, digest: previewed } = writePlan(
+      { mode: 'validated', push: 'a'.repeat(40) },
+      { details: { headRefOid: head } },
+    );
+
+    const calls: string[][] = [];
+    const runGh = makeFeedbackGh({ details: { headRefOid: rebasedHead } }, calls);
+    const result = run([planPath, '--sha256', previewed], runGh, runGit);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: `Drift: the head is ${rebasedHead}, and the document has ${head}\n`,
+      stderr: 'fyr: pr feedback publish wrote nothing\n',
+    });
+
+    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+    expect(readdirSync(join(repository.folder, '.git/fyr/pr-feedback'))).toEqual([]);
+  });
+
   test('says that it cannot send yet and exits 2 for a plan whose targets hold', () => {
     const { runGit } = makeHistory();
     const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);

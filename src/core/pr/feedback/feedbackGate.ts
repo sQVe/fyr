@@ -46,7 +46,7 @@ const refuseCommit = (commit: string, runGit: RunGit): string[] =>
   });
 
 // A push that rewrites history needs the owner's eyes, whatever its commits touch.
-const refusePush = (writes: PlannedWrites, runGit: RunGit): string[] => {
+const refusePush = (writes: PlannedWrites, isForcePush: boolean, runGit: RunGit): string[] => {
   const { push, pullRequest } = writes;
   const head = pullRequest.headRefOid;
 
@@ -54,7 +54,7 @@ const refusePush = (writes: PlannedWrites, runGit: RunGit): string[] => {
     return [];
   }
 
-  if (!isAncestor(head, push.sha, runGit)) {
+  if (isForcePush) {
     return [`the push of ${push.sha} is not a fast-forward of the head ${head}`];
   }
 
@@ -125,6 +125,7 @@ const refuseResolves = (writes: PlannedWrites): string[] =>
 export const findRefusals = (
   writes: PlannedWrites,
   live: LivePullRequest,
+  isForcePush: boolean,
   effects: GateEffects,
 ): string[] => {
   const { runGh, runGit } = effects;
@@ -133,7 +134,7 @@ export const findRefusals = (
   return [
     ...refuseAuthor(live),
     ...refuseOtherWrites(writes),
-    ...refusePush(writes, runGit),
+    ...refusePush(writes, isForcePush, runGit),
     ...writes.replies.flatMap((reply) => refuseReply(reply, plannedHead, runGit)),
     ...refuseCommenters(writes, live, runGh),
     ...refuseResolves(writes),

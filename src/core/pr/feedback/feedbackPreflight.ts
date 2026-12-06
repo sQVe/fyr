@@ -11,8 +11,15 @@ import type { PlannedWrites } from './feedbackWrites.ts';
 // `already` says that the target holds the planned state, so publish has nothing to send for it.
 type WriteState = 'planned' | 'already';
 
+interface CheckedPush {
+  kind: 'push';
+  state: WriteState;
+  gitArguments: string[];
+  isForcePush: boolean;
+}
+
 export type CheckedWrite =
-  | { kind: 'push'; state: WriteState; gitArguments: string[]; isForcePush: boolean }
+  | CheckedPush
   | { kind: 'body'; state: WriteState; from: string; to: string }
   | { kind: 'rerun'; state: WriteState; check: BaselineCheck }
   | { kind: 'reply'; state: WriteState; thread: BaselineThread; body: string }
@@ -61,7 +68,11 @@ const findState = (isInPlace: boolean): WriteState => (isInPlace ? 'already' : '
 
 // The lease of the push names the head of the document, so git needs both commits to tell whether
 // the push only adds commits.
-const checkPush = (writes: PlannedWrites, live: LivePullRequest, runGit: RunGit): Checked[] => {
+const checkPush = (
+  writes: PlannedWrites,
+  live: LivePullRequest,
+  runGit: RunGit,
+): CheckedPush | Drift | undefined => {
   const { push, pullRequest } = writes;
   const baselineHead = pullRequest.headRefOid;
   const liveHead = live.details.headRefOid;
@@ -69,11 +80,11 @@ const checkPush = (writes: PlannedWrites, live: LivePullRequest, runGit: RunGit)
   const isKnownHead = liveHead === baselineHead || liveHead === pushedHead;
 
   if (!isKnownHead) {
-    return [drift(`the head is ${liveHead}, and the document has ${baselineHead}`)];
+    return drift(`the head is ${liveHead}, and the document has ${baselineHead}`);
   }
 
   if (push === undefined) {
-    return [];
+    return undefined;
   }
 
   if (resolveCommit(push.sha, runGit) === undefined) {
@@ -86,14 +97,12 @@ const checkPush = (writes: PlannedWrites, live: LivePullRequest, runGit: RunGit)
     );
   }
 
-  return [
-    {
-      kind: 'push',
-      state: findState(liveHead === pushedHead),
-      gitArguments: push.gitArguments,
-      isForcePush: !isAncestor(baselineHead, push.sha, runGit),
-    },
-  ];
+  return {
+    kind: 'push',
+    state: findState(liveHead === pushedHead),
+    gitArguments: push.gitArguments,
+    isForcePush: !isAncestor(baselineHead, push.sha, runGit),
+  };
 };
 
 const checkBody = (writes: PlannedWrites, live: LivePullRequest): Checked[] => {
@@ -284,18 +293,26 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
     return { outcome: 'stopped', problems: [drift(`the pull request is ${state}`)] };
   }
 
+  const pushCheck = checkPush(writes, live, runGit);
   const threads = checkThreads(writes, live);
+  const checked: Checked[] = [];
 
-  const checked = [
-    ...checkPush(writes, live, runGit),
+  if (pushCheck !== undefined) {
+    checked.push(pushCheck);
+  }
+
+  checked.push(
     ...checkBody(writes, live),
     ...writes.reruns.map((check) => checkRerun(check, live, runGh)),
     ...threads.replies,
     ...checkSummaryComment(writes, live),
     ...threads.resolves,
-  ];
+  );
 
-  const refusals = writes.mode === 'validated' ? findRefusals(writes, live, effects) : [];
+  const refusals =
+    writes.mode === 'validated' && pushCheck?.kind !== 'drift'
+      ? findRefusals(writes, live, pushCheck?.isForcePush ?? false, effects)
+      : [];
 
   const problems = [
     ...dropRepeats(checked.filter(isDrift)),
