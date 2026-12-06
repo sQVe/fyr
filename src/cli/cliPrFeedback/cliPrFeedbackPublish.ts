@@ -117,7 +117,7 @@ const runPublishSteps = (
     return reportStop(preview.problems, output);
   }
 
-  output.stdout(`${describePreview(preview)}Dry run: wrote nothing.\n`);
+  output.stdout(`Dry run: wrote nothing.\n${describePreview(preview)}`);
 
   return 0;
 };

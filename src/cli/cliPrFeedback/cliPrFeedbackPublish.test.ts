@@ -32,13 +32,13 @@ describe('fyr pr feedback publish --dry-run', () => {
     expect(result).toEqual({
       exitCode: 0,
       stdout: [
+        'Dry run: wrote nothing.',
         `Pull request: ${pullRequestUrl}`,
         'Mode: approved',
         'Reply: planned thread-1 src/cli.ts:12',
         '  Not worth changing.',
         'Resolve: planned thread-1 src/cli.ts:12',
         `Digest: ${planDigest}`,
-        'Dry run: wrote nothing.',
         '',
       ].join('\n'),
       stderr: '',
