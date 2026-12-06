@@ -51,6 +51,11 @@ entry = "src/core/pr/events.ts"
 public = []
 imports = ["pr/gh", "pr/status"]
 
+[modules."pr/feedback"]
+entry = "src/core/pr/feedback/feedback.ts"
+public = []
+imports = ["pr/gh"]
+
 [modules."pr/gh"]
 entry = "src/core/pr/gh/gh.ts"
 public = ["src/core/pr/gh/ghJson.ts"]

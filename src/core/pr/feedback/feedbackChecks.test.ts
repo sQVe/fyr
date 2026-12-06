@@ -1,0 +1,184 @@
+import { describe, expect, test } from 'vitest';
+
+import { isRunsCall, makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
+import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
+import {
+  actionsCheckRun,
+  appCheckRun,
+  ciWorkflowId,
+  commitStatus,
+  runJob,
+  workflowRun,
+} from '../../../../tests/feedbackResponse.ts';
+import { baseHead, head, repository } from '../../../../tests/pullRequestResponse.ts';
+import { readFeedbackChecks } from './feedbackChecks.ts';
+
+const jobId = 146_144_666_842;
+const runId = 47_669_376_169;
+const base = { repository, number: 30, baseRefName: 'release/1.x' };
+
+const readChecks = (gitHub: FeedbackGitHub, calls: string[][] = []) =>
+  readFeedbackChecks(base, {
+    runGh: makeFeedbackGh(gitHub, calls),
+    makeLogFolder: () => '/logs',
+    writeFile: () => undefined,
+  });
+
+const failingCheck = { checks: [actionsCheckRun('Check', 'FAILURE')] };
+
+describe('readFeedbackChecks', () => {
+  test('describes a failing check outside GitHub Actions by its name and link', () => {
+    const checks = readChecks({
+      checks: [
+        appCheckRun('Scan', 'FAILURE'),
+        { ...commitStatus('deploy', 'ERROR'), targetUrl: null },
+      ],
+    });
+
+    expect(checks).toEqual([
+      { kind: 'other', name: 'Scan', link: 'https://checks.example/Scan' },
+      { kind: 'other', name: 'deploy', link: null },
+    ]);
+  });
+
+  test('adds the run, the attempt, the head and the failed log to a GitHub Actions check', () => {
+    const checks = readChecks({
+      ...failingCheck,
+      jobs: { [jobId]: { run_attempt: 2 } },
+      logs: { [jobId]: 'Check\tTest\tAssertionError\n' },
+    });
+
+    expect(checks).toEqual([
+      {
+        kind: 'actions',
+        name: 'Check',
+        link: `https://github.com/sQVe/fyr/actions/runs/${runId}/job/${jobId}`,
+        workflowId: ciWorkflowId,
+        runId,
+        jobId,
+        attempt: 2,
+        headSha: head,
+        event: 'pull_request',
+        log: {
+          state: 'available',
+          tail: 'Check\tTest\tAssertionError',
+          isCut: false,
+          path: `/logs/job-${jobId}.log`,
+        },
+        base: { state: 'no-run' },
+      },
+    ]);
+  });
+
+  test('finds the job of the same name in the latest completed run of the base branch', () => {
+    const calls: string[][] = [];
+
+    const checks = readChecks(
+      {
+        ...failingCheck,
+        baseRuns: [workflowRun(47, { run_attempt: 3 })],
+        runJobs: { 47: [runJob(1, 'Lint', 'failure'), runJob(2, 'Check', 'success')] },
+      },
+      calls,
+    );
+
+    const runsCalls = calls.filter(isRunsCall);
+
+    expect({ base: checks.map((check) => 'base' in check && check.base), runsCalls }).toEqual({
+      base: [
+        {
+          state: 'found',
+          runId: 47,
+          jobId: 2,
+          attempt: 3,
+          headSha: baseHead,
+          link: 'https://github.com/sQVe/fyr/actions/runs/1/job/2',
+          conclusion: 'success',
+          log: null,
+        },
+      ],
+      runsCalls: [
+        [
+          'api',
+          '--method',
+          'GET',
+          `repos/sQVe/fyr/actions/workflows/${ciWorkflowId}/runs`,
+          '-f',
+          'branch=release/1.x',
+          '-f',
+          'event=pull_request',
+          '-f',
+          'status=completed',
+          '-F',
+          'per_page=1',
+        ],
+      ],
+    });
+  });
+
+  test('says which base run has no job of the same name', () => {
+    const checks = readChecks({
+      ...failingCheck,
+      baseRuns: [workflowRun(47)],
+      runJobs: { 47: [runJob(1, 'Lint', 'failure'), runJob(2, 'check', 'failure')] },
+    });
+
+    expect(checks.map((check) => 'base' in check && check.base)).toEqual([
+      {
+        state: 'no-job',
+        runId: 47,
+        attempt: 1,
+        headSha: baseHead,
+        link: 'https://github.com/sQVe/fyr/actions/runs/47',
+      },
+    ]);
+  });
+
+  test.each(['failure', 'timed_out', 'action_required', 'cancelled'])(
+    'adds the failed log of a base job that ended as %s',
+    (conclusion) => {
+      const checks = readChecks({
+        ...failingCheck,
+        baseRuns: [workflowRun(47)],
+        runJobs: { 47: [runJob(2, 'Check', conclusion)] },
+        logs: { 2: 'Check\tTest\tTimeout on main' },
+      });
+
+      expect(checks.map((check) => 'base' in check && check.base)).toEqual([
+        expect.objectContaining({
+          conclusion,
+          log: {
+            state: 'available',
+            tail: 'Check\tTest\tTimeout on main',
+            isCut: false,
+            path: '/logs/job-2.log',
+          },
+        }),
+      ]);
+    },
+  );
+
+  test.each(['success', 'skipped', 'neutral', null])(
+    'reads no log of a base job with the conclusion %s',
+    (conclusion) => {
+      const calls: string[][] = [];
+
+      const checks = readChecks(
+        {
+          ...failingCheck,
+          baseRuns: [workflowRun(47)],
+          runJobs: { 47: [runJob(2, 'Check', conclusion)] },
+          logs: { 2: 'A log that nobody asked for' },
+        },
+        calls,
+      );
+
+      const logCalls = calls.filter((ghArguments) => ghArguments.includes('2'));
+
+      expect({ base: checks.map((check) => 'base' in check && check.base), logCalls }).toEqual({
+        base: [expect.objectContaining({ conclusion, log: null })],
+        logCalls: [],
+      });
+    },
+  );
+});
