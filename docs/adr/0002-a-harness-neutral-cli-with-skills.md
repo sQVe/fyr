@@ -354,9 +354,10 @@ send the writes, and exits 2.
   preflight runs after the lock is taken.
 - **Preflight:** the command reads the live pull request, its threads and its top-level comments. It
   exits 2 when `gh` reads another pull request than the one of the document, by the node ID. The
-  pull request must be open and have the head of the document or the pushed head. Each target must
-  then hold the state of the document, or the state that its planned write leaves. Anything else is
-  drift, the command names each drift, and nothing is written.
+  pull request must be open and have the head of the document or the pushed head. The head branch
+  and repository must match the document. Each target must then hold the state of the document, or
+  the state that its planned write leaves. Anything else is drift, the command names each drift, and
+  nothing is written.
   - The body is the one of the document or the planned one.
   - A thread holds the comments of the document, each with its ID, its body and its edit time. It
     may hold one more: the planned reply, by the signed-in account, as the last comment. It is
@@ -365,8 +366,8 @@ send the writes, and exits 2.
     in that attempt, which is the state after the rerun. More than one job with the check's name in
     the new attempt is drift, because job IDs can change between attempts.
   - The summary comment is in place when a top-level comment that the document does not hold has the
-    planned body and is by the signed-in account. Any other new top-level comment is no drift,
-    because the plan answers threads and not those comments.
+    planned body and is by the signed-in account. A new top-level comment with the planned body from
+    another account is drift. New top-level comments with other text can stay.
 - **Validated mode:** a `validated` plan goes out without the owner's approval, so the command
   refuses what the skill's exception does not cover. Each refusal has its own message:
   - the author of the pull request is not the signed-in account;
@@ -382,10 +383,14 @@ send the writes, and exits 2.
   detection, so a rename shows both of its paths, and a file that one commit changes and a later one
   restores still counts. A merge commit counts the paths against each of its parents. The kinds are:
   - a workflow: any file under `.github`;
-  - a lockfile: `go.sum`, `npm-shrinkwrap.json`, and a name that ends in `.lock`, `.lockb`,
-    `-lock.json` or `-lock.yaml`;
-  - a dependency manifest: such as `package.json`, `pnpm-workspace.yaml`, `Cargo.toml`, `go.mod`,
-    `pyproject.toml`, `mise.toml` and `requirements*.txt`;
+  - a lockfile: `Package.resolved`, `go.sum`, `gradle.lockfile`, `npm-shrinkwrap.json`,
+    `packages.lock.json`, and a name that ends in `.lock`, `.lockb`, `-lock.json` or `-lock.yaml`;
+  - a dependency manifest: `.node-version`, `.npmrc`, `.python-version`, `.tool-versions`,
+    `Cargo.toml`, `Directory.Packages.props`, `Gemfile`, `Pipfile`, `build.gradle`,
+    `build.gradle.kts`, `composer.json`, `deno.json`, `deno.jsonc`, `go.mod`, `mise.toml`,
+    `package.json`, `pnpm-workspace.yaml`, `pom.xml`, `pyproject.toml`, `renovate.json`,
+    `settings.gradle`, `settings.gradle.kts`, `setup.cfg`, `setup.py`, `requirements*.txt`,
+    `*.csproj`, `*.fsproj`, and `gradle/libs.versions.toml` in any project folder;
   - a check script or its config: any file in a folder named `scripts`, `.husky` or `.vite-hooks`,
     and a config by its name, such as `*.config.*`, `tsconfig*.json`, a dot file that ends in `rc`,
     `Makefile`, `knip.json` and `stomme.toml`.
@@ -608,7 +613,8 @@ same rules.
   - The first read sets the node ID that later reads must match. When the watched repository is
     renamed and a new one takes its name between the start and that read, the command watches the
     pull request of the same number in the new repository.
-  - Two watchers that take over the same ended lock in the same instant can both run.
+  - A watcher holds a recovery lock while it checks and removes an ended lock. Only one watcher can
+    take the main lock.
   - A lock stays held after its watcher ended when another process got the process ID of the
     watcher. The same holds for a lock that a process wrote where process IDs are counted apart,
     such as a container that shares the git folder. Deleting the lock file frees it.

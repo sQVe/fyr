@@ -6,18 +6,30 @@ type GuardedKind =
   | 'a dependency manifest'
   | 'a check script or its config';
 
-const lockfileNames: ReadonlySet<string> = new Set(['go.sum', 'npm-shrinkwrap.json']);
+const lockfileNames: ReadonlySet<string> = new Set([
+  'Package.resolved',
+  'go.sum',
+  'gradle.lockfile',
+  'npm-shrinkwrap.json',
+  'packages.lock.json',
+]);
 
 const lockfilePattern = /(?:\.lockb?|-lock\.json|-lock\.yaml)$/u;
 
 const manifestNames: ReadonlySet<string> = new Set([
+  '.node-version',
   '.npmrc',
+  '.python-version',
   '.tool-versions',
   'Cargo.toml',
+  'Directory.Packages.props',
   'Gemfile',
+  'Pipfile',
   'build.gradle',
   'build.gradle.kts',
   'composer.json',
+  'deno.json',
+  'deno.jsonc',
   'go.mod',
   'mise.toml',
   'package.json',
@@ -25,9 +37,15 @@ const manifestNames: ReadonlySet<string> = new Set([
   'pom.xml',
   'pyproject.toml',
   'renovate.json',
+  'settings.gradle',
+  'settings.gradle.kts',
+  'setup.cfg',
+  'setup.py',
 ]);
 
-const requirementsPattern = /^requirements[^/]*\.txt$/u;
+const manifestNamePattern = /(?:^requirements[^/]*\.txt|\.[cf]sproj)$/u;
+
+const gradleCatalogPattern = /(?:^|\/)gradle\/libs\.versions\.toml$/u;
 
 const checkFolders: ReadonlySet<string> = new Set(['scripts', '.husky', '.vite-hooks']);
 
@@ -62,7 +80,9 @@ export const findGuardedKind = (path: string): GuardedKind | undefined => {
     return 'a lockfile';
   }
 
-  if (manifestNames.has(name) || requirementsPattern.test(name)) {
+  const isManifestName = manifestNames.has(name) || manifestNamePattern.test(name);
+
+  if (isManifestName || gradleCatalogPattern.test(path)) {
     return 'a dependency manifest';
   }
 

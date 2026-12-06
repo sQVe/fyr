@@ -50,6 +50,32 @@ describe('findGuardedKind', () => {
     expect(findGuardedKind(path)).toBe(kind);
   });
 
+  test('guards additional ecosystem lockfiles, manifests and tool versions', () => {
+    const paths = {
+      'gradle.lockfile': 'a lockfile',
+      'packages.lock.json': 'a lockfile',
+      'Package.resolved': 'a lockfile',
+      Pipfile: 'a dependency manifest',
+      'setup.py': 'a dependency manifest',
+      'setup.cfg': 'a dependency manifest',
+      'settings.gradle': 'a dependency manifest',
+      'settings.gradle.kts': 'a dependency manifest',
+      'gradle/libs.versions.toml': 'a dependency manifest',
+      'apps/web/gradle/libs.versions.toml': 'a dependency manifest',
+      'Directory.Packages.props': 'a dependency manifest',
+      'deno.json': 'a dependency manifest',
+      'deno.jsonc': 'a dependency manifest',
+      'app/service.csproj': 'a dependency manifest',
+      'shared/library.fsproj': 'a dependency manifest',
+      '.node-version': 'a dependency manifest',
+      '.python-version': 'a dependency manifest',
+    };
+
+    const kinds = Object.keys(paths).map((path) => [path, findGuardedKind(path)]);
+
+    expect(Object.fromEntries(kinds)).toEqual(paths);
+  });
+
   test('guards config names with multiple suffix segments', () => {
     const paths = [
       'webpack.config.dev.js',
@@ -81,6 +107,8 @@ describe('findGuardedKind', () => {
     'src/tsconfig.ts',
     'src/rc.ts',
     'notes.txt',
+    'vendor-gradle/libs.versions.toml',
+    'app/service.csproj.bak',
   ])('lets %s pass', (path) => {
     expect(findGuardedKind(path)).toBeUndefined();
   });
