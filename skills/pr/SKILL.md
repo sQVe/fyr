@@ -15,7 +15,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 - Push, create or edit a PR, or change its draft status only after the owner approves a preview of
   that exact publication. Any change after the approval needs a new preview, unless the owner's
-  answer named that exact change.
+  answer named that exact change. A `pr-feedback` run in step 10 follows that skill's own rules.
 - Force-push only when the preview shows the force-push.
 - Never commit, stash or discard changes that are not part of the task. List them in the report.
 - On an update, keep title and body text you did not write in this session. Change only facts that
@@ -120,10 +120,16 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    status with what was approved. Check that no local artifact path is left in the body. Report each
    difference and the PR URL.
 
-10. When step 8 published the PR as ready, watch it until its checks pass.
+10. When step 8 created the PR as ready or marked it ready, watch it until its checks pass.
     - Run `fyr pr wait <pr> --until green --timeout <minutes>` in the background when the harness
-      can, and wait for it to end. Give it what is left of 30 minutes since the first wait started.
-    - Exit 1 means the PR needs action, unless it printed `State: closed`. Run the `pr-feedback`
-      skill on the PR, then wait again. After 2 such rounds, stop instead.
+      can, and wait for it to end. Give it what is left of 30 minutes since the first wait started,
+      rounded up to a whole minute.
+    - A round is one run of the `pr-feedback` skill with this PR as the PR the owner names. Wait
+      again after each round. After 2 rounds, stop at the next exit 1 instead of a round.
+    - On exit 1, stop when `gh pr view <pr> --json state` shows the PR is not open, or when the wait
+      printed only `Merge state` lines, because `pr-feedback` does not act on a conflict alone.
+      Otherwise run a round.
+    - On exit 0 from the first wait with the PR open, run a round anyway, because the first wait
+      treats a review that landed before it started as already seen.
     - Stop on any other exit, or when the 30 minutes are up. Report why the watch ended, with the
       last event lines.
