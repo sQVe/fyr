@@ -1,3 +1,5 @@
+import { configDefaults } from 'vitest/config';
+
 import base from './vite.config.ts';
 
 export default {
@@ -8,6 +10,6 @@ export default {
     // that ran before it.
     isolate: true,
     // The sandbox copy has no Git index, so the repository's word record cannot be measured there.
-    exclude: ['tests/instructionWordsRecord.test.ts'],
+    exclude: [...configDefaults.exclude, 'tests/instructionWordsRecord.test.ts'],
   },
 };
