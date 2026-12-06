@@ -22,11 +22,11 @@ export const maximumSkillLines = 150;
 export const maximumDescriptionWords = 40;
 
 // A square-bracket group or a placeholder such as `<pr>` is one token, so a `|` or `>` inside it is
-// usage notation. Anywhere else `;`, `&`, `|` and `>` are shell operators.
+// usage notation. Anywhere else a newline, `;`, `&`, `|` and `>` end a shell command.
 const readTokens = (text: string): string[] =>
-  [...text.matchAll(/\[[^\]]*\]|<[^>]*>|[;&|>]|[^\s;&|>]+/g)].map((match) => match[0]);
+  [...text.matchAll(/\[[^\]]*\]|<[^>]*>|[\n;&|>]|[^\s;&|>]+/g)].map((match) => match[0]);
 
-const isShellOperator = (token: string): boolean => /^[;&|>]/.test(token);
+const isShellOperator = (token: string): boolean => /^[\n;&|>]/.test(token);
 
 const readShellCommands = (text: string): string[][] => {
   const commands: string[][] = [];
@@ -60,12 +60,15 @@ const readCommandName = (words: string[]): string => {
 const readFlags = (words: string[]): string[] =>
   words
     .flatMap((word) => (word.startsWith('[') ? word.slice(1, -1).split(/[\s|]/) : [word]))
-    .flatMap((word) => /^-[\w-]+/.exec(word) ?? []);
+    .filter((word) => word.startsWith('-'));
 
 const readFyrInvocations = (text: string): FyrInvocation[] =>
   readShellCommands(text)
     .filter(([program]) => program === 'fyr')
-    .map(([, ...words]) => ({ commandName: readCommandName(words), flags: readFlags(words) }));
+    .map(([, ...words]) => ({
+      commandName: readCommandName(words),
+      flags: readFlags(words),
+    }));
 
 const readFyrCommandFlags = (usageText: string): ReadonlyMap<string, ReadonlySet<string>> => {
   const commandFlags = new Map<string, Set<string>>();
@@ -215,9 +218,11 @@ const findFyrCommandProblems = (text: string): string[] => {
       continue;
     }
 
+    const commandLabel = commandName === '' ? 'fyr' : `fyr ${commandName}`;
+
     for (const flag of flags.filter((namedFlag) => !knownFlags.has(namedFlag))) {
       problems.push(
-        `names the flag "${flag}" for "fyr ${commandName}", which the command does not take`,
+        `names the flag "${flag}" for "${commandLabel}", which the command does not take`,
       );
     }
   }

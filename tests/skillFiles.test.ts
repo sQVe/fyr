@@ -282,7 +282,35 @@ describe('findSkillDocumentProblems', () => {
         skillNames,
         skillDocument('Run `fyr pr wait 30 --untill=green`.'),
       ),
-    ).toEqual(['names the flag "--untill" for "fyr pr wait", which the command does not take']);
+    ).toEqual([
+      'names the flag "--untill=green" for "fyr pr wait", which the command does not take',
+    ]);
+  });
+
+  test('rejects a flag that the fyr program does not take', () => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr --bogus`.')),
+    ).toEqual(['names the flag "--bogus" for "fyr", which the command does not take']);
+  });
+
+  test('reads each line of a code block as its own fyr command', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('```\nfyr pr stack --only 12\nfyr pr wait 30 --until green\n```'),
+      ),
+    ).toEqual([]);
+  });
+
+  test('rejects a flag in a code block with a language tag', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('```bash\nfyr pr stack --only 12\nfyr pr wait 30 --onyl\n```'),
+      ),
+    ).toEqual(['names the flag "--onyl" for "fyr pr wait", which the command does not take']);
   });
 
   test('rejects an optional flag that a fyr command does not take', () => {
