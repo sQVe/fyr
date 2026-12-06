@@ -31,7 +31,9 @@ name, which its development guide or `AGENTS.md` gives.
 
    When a property-test trigger in the coding rules holds and the change adds or changes kept state,
    first write two sentences from the request, not from your code: what identifies each item and
-   what may repeat, and what must always hold. Test each with the call order that would break it.
+   what may repeat, and what must always hold. Test each with the call order that would break it. A
+   test that passes at once defends behavior the change keeps: keep it, report it as passing before
+   the change, and test the changed behavior red.
 
 2. Run only that test, by file and name. Confirm the summary shows exactly that test failing, and
    read the failure message. If it fails for another reason than the missing behavior, fix the test
