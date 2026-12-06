@@ -394,8 +394,8 @@ send the writes, and exits 2.
   - a check script or its config: any file in a folder named `scripts`, `.husky` or `.vite-hooks`,
     and a config by its name, such as `*.config.*`, `tsconfig*.json`, a dot file that ends in `rc`,
     `Makefile`, `knip.json` and `stomme.toml`.
-- **Git reads:** each read of a commit passes `--no-replace-objects`, so a replace ref of the
-  checkout cannot show the command another history than the one that the push sends.
+- **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
+  device. Replace refs and legacy grafts cannot change the history that the command reads.
 - **Exit codes:** 0 after a dry run whose preflight passed. 1 on drift or a refusal of a `validated`
   plan, with each problem on its own line. 2 for bad input, a digest that differs, a lock that
   another publish holds, and a failed `gh` or `git` call.

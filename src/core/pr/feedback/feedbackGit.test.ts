@@ -1,9 +1,11 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
 import { makeRebase } from '../../../../tests/rebaseRepository.ts';
+import { runGitProcess } from '../../git.ts';
+import type { RunGit } from '../../git.ts';
 import {
   findLockFolder,
   isAncestor,
@@ -73,6 +75,24 @@ describe('resolveCommit', () => {
 });
 
 describe('isAncestor', () => {
+  test('reads the original history when the repository has a graft', () => {
+    const { repository, oldBase, oldHead, newBase } = makeRebase();
+    const { folder } = repository;
+    const gitFolder = join(folder, '.git');
+
+    const runGit: RunGit = (gitArguments, environment) =>
+      runGitProcess([`--git-dir=${gitFolder}`, ...gitArguments], environment);
+
+    mkdirSync(join(folder, '.git/info'), { recursive: true });
+    writeFileSync(join(folder, '.git/info/grafts'), `${newBase} ${oldHead}\n`);
+
+    expect({
+      ancestor: isAncestor(oldHead, newBase, runGit),
+      commits: listCommits(oldBase, newBase, runGit),
+      paths: listTouchedPaths(newBase, runGit),
+    }).toEqual({ ancestor: false, commits: [newBase], paths: ['main.txt'] });
+  });
+
   test('says yes for a commit that the other one holds, and for the same commit', () => {
     const { repository, oldBase, oldHead } = makeRebase();
 

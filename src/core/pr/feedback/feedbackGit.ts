@@ -1,15 +1,16 @@
+import { devNull } from 'node:os';
 import { join } from 'node:path';
 
 import { exitedWithStatusOne } from '../../git.ts';
 import type { RunGit } from '../../git.ts';
 
-// A push sends the objects themselves, so no read may see their replacements.
-const runWithoutReplacements = (gitArguments: string[], runGit: RunGit): string =>
-  runGit(['--no-replace-objects', ...gitArguments]);
+// A push sends the original objects and history, so reads must ignore replacements and grafts.
+const readGit = (gitArguments: string[], runGit: RunGit): string =>
+  runGit(['--no-replace-objects', ...gitArguments], { GIT_GRAFT_FILE: devNull });
 
 // Every worktree of a repository shares this folder, so they share the lock of a pull request too.
 export const findLockFolder = (runGit: RunGit): string => {
-  const output = runGit(['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  const output = readGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], runGit);
 
   // git ends its answer with one line feed. Any other space at an end belongs to the name.
   const gitFolder = output.replace(/\n$/u, '');
@@ -19,7 +20,7 @@ export const findLockFolder = (runGit: RunGit): string => {
 
 const resolveObject = (revision: string, runGit: RunGit): string | undefined => {
   try {
-    const output = runWithoutReplacements(
+    const output = readGit(
       ['rev-parse', '--verify', '--quiet', '--end-of-options', revision],
       runGit,
     );
@@ -43,7 +44,7 @@ export const isTagObject = (sha: string, runGit: RunGit): boolean =>
 
 export const isAncestor = (ancestor: string, descendant: string, runGit: RunGit): boolean => {
   try {
-    runWithoutReplacements(['merge-base', '--is-ancestor', ancestor, descendant], runGit);
+    readGit(['merge-base', '--is-ancestor', ancestor, descendant], runGit);
 
     return true;
   } catch (error) {
@@ -57,14 +58,14 @@ export const isAncestor = (ancestor: string, descendant: string, runGit: RunGit)
 
 // The commits that `head` holds and `base` lacks, the oldest first.
 export const listCommits = (base: string, head: string, runGit: RunGit): string[] =>
-  runWithoutReplacements(['rev-list', '--reverse', `${base}..${head}`], runGit)
+  readGit(['rev-list', '--reverse', `${base}..${head}`], runGit)
     .split('\n')
     .filter((commit) => commit !== '');
 
 // Every path that a commit adds, changes or removes. Without rename detection a rename is one path
 // removed and one added, so both are listed. A merge commit is compared with each of its parents.
 export const listTouchedPaths = (commit: string, runGit: RunGit): string[] =>
-  runWithoutReplacements(
+  readGit(
     [
       'diff-tree',
       '-r',
