@@ -4,12 +4,8 @@ import { makeAuthorKinds } from './feedbackAuthors.ts';
 import type { AuthorKind } from './feedbackAuthors.ts';
 import { isAncestor, listCommits, listTouchedPaths, resolveCommit } from './feedbackGit.ts';
 import { findGuardedKind } from './feedbackPaths.ts';
+import type { PreflightEffects } from './feedbackPreflight.ts';
 import type { PlannedWrites } from './feedbackWrites.ts';
-
-export interface GateEffects {
-  runGh: RunGh;
-  runGit: RunGit;
-}
 
 interface GateChecks {
   isForcePush: boolean;
@@ -131,7 +127,7 @@ export const findRefusals = (
   writes: PlannedWrites,
   details: PullRequestDetails,
   checks: GateChecks,
-  effects: GateEffects,
+  effects: PreflightEffects,
 ): string[] => {
   const { runGh, runGit } = effects;
   const plannedHead = writes.push?.sha ?? writes.pullRequest.headRefOid;
