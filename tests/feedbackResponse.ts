@@ -49,6 +49,7 @@ export const reviewSummary = (id: string, author: JsonRecord | null, body: strin
 export const conversationComment = (id: string, author: JsonRecord | null): JsonRecord => ({
   id,
   author,
+  body: `Body of ${id}`,
   lastEditedAt: null,
 });
 

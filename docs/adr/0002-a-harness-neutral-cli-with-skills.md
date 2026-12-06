@@ -282,7 +282,7 @@ pullRequest: number, id, url, state <open|merged|closed>, isDraft, author, viewe
 threads[]: id, path, line, isResolved, isOutdated, lastCommentAuthor,
            comments[]: id, author, authorKind <bot|admin|write|other|unknown>, body, createdAt, lastEditedAt
 reviews[]: id, author, authorKind, state, body, lastEditedAt
-comments[]: id, author, lastEditedAt
+comments[]: id, author, body, lastEditedAt
 failingChecks[]: kind <actions|other>, name, link
   actions adds: workflowId, runId, jobId, attempt, headSha, event, log, base
   log: state available, tail, isCut, path | state unavailable, reason

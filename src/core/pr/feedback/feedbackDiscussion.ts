@@ -40,6 +40,7 @@ export interface FeedbackReview {
 export interface FeedbackComment {
   id: string;
   author: string | null;
+  body: string;
   lastEditedAt: string | null;
 }
 
@@ -85,6 +86,7 @@ const describeReview = (review: ReviewSummary, findKind: FindAuthorKind): Feedba
 const describeComment = (comment: ConversationComment): FeedbackComment => ({
   id: comment.id,
   author: comment.author ?? null,
+  body: comment.body,
   lastEditedAt: comment.lastEditedAt ?? null,
 });
 

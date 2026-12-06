@@ -87,8 +87,13 @@ describe('readConversationComments', () => {
     expect({ cursors: calls.map((ghArguments) => ghArguments.at(-3)), comments }).toEqual({
       cursors: ['number=30', 'cursor=next'],
       comments: [
-        { id: 'comment-1', author: 'sQVe', lastEditedAt: undefined },
-        { id: 'comment-2', author: undefined, lastEditedAt: 'edit-time' },
+        { id: 'comment-1', author: 'sQVe', body: 'Body of comment-1', lastEditedAt: undefined },
+        {
+          id: 'comment-2',
+          author: undefined,
+          body: 'Body of comment-2',
+          lastEditedAt: 'edit-time',
+        },
       ],
     });
   });

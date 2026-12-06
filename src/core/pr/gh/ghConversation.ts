@@ -17,6 +17,7 @@ export interface ReviewSummary {
 export interface ConversationComment {
   id: string;
   author: string | undefined;
+  body: string;
   lastEditedAt: string | undefined;
 }
 
@@ -49,7 +50,7 @@ const commentsQuery = `query($owner: String!, $name: String!, $number: Int!, $cu
     pullRequest(number: $number) {
       comments(first: 100, after: $cursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { id author { __typename login } lastEditedAt }
+        nodes { id author { __typename login } body lastEditedAt }
       }
     }
   }
@@ -58,6 +59,7 @@ const commentsQuery = `query($owner: String!, $name: String!, $number: Int!, $cu
 const readComment = (node: JsonRecord): ConversationComment => ({
   id: readString(node, 'id'),
   author: readAuthor(node)?.login,
+  body: readString(node, 'body'),
   lastEditedAt: readOptionalString(node, 'lastEditedAt'),
 });
 

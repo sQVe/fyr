@@ -98,7 +98,9 @@ describe('readFeedback', () => {
           lastEditedAt: null,
         },
       ],
-      comments: [{ id: 'comment-3', author: 'octocat', lastEditedAt: null }],
+      comments: [
+        { id: 'comment-3', author: 'octocat', body: 'Body of comment-3', lastEditedAt: null },
+      ],
       failingChecks: [{ kind: 'other', name: 'Scan', link: 'https://checks.example/Scan' }],
     });
   });
