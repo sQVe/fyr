@@ -17,10 +17,7 @@ export const findLockFolder = (runGit: RunGit): string => {
   return join(gitFolder, 'fyr', 'pr-feedback');
 };
 
-// The full SHA of the commit that `name` names, when the repository holds one.
-export const resolveCommit = (name: string, runGit: RunGit): string | undefined => {
-  const revision = `${name}^{commit}`;
-
+const resolveObject = (revision: string, runGit: RunGit): string | undefined => {
   try {
     const output = runWithoutReplacements(
       ['rev-parse', '--verify', '--quiet', '--end-of-options', revision],
@@ -36,6 +33,13 @@ export const resolveCommit = (name: string, runGit: RunGit): string | undefined 
     throw error;
   }
 };
+
+// The full SHA of the commit that `name` names, when the repository holds one.
+export const resolveCommit = (name: string, runGit: RunGit): string | undefined =>
+  resolveObject(`${name}^{commit}`, runGit);
+
+export const isTagObject = (sha: string, runGit: RunGit): boolean =>
+  resolveObject(`${sha}^{tag}`, runGit) === sha;
 
 export const isAncestor = (ancestor: string, descendant: string, runGit: RunGit): boolean => {
   try {

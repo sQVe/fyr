@@ -533,6 +533,19 @@ describe('checkPlan, when it cannot check', () => {
     );
   });
 
+  test('names a tag object as such when it points to a tree', () => {
+    const { repository, runGit, head: pullRequestHead } = makeHistory();
+
+    repository.runGit(['tag', '-a', 'annotated-tree', '-m', 'annotated tree', 'HEAD^{tree}']);
+
+    const tag = repository.runGit(['rev-parse', 'annotated-tree']).trim();
+    const gitHub = { details: { headRefOid: pullRequestHead } };
+
+    expect(() => check({ push: tag }, gitHub, gitHub, runGit)).toThrow(
+      new Error(`plan.push names ${tag}, which is a tag object; name the commit itself`),
+    );
+  });
+
   test('refuses to push a commit that the repository lacks', () => {
     const { runGit, head: pullRequestHead } = makeHistory();
     const gitHub = { details: { headRefOid: pullRequestHead } };

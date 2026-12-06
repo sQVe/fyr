@@ -3,7 +3,7 @@ import { readJob, readLatestAttempt, readRunJobs } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
 import type { BaselineCheck, BaselineComment, BaselineThread } from './feedbackBaseline.ts';
 import { findRefusals } from './feedbackGate.ts';
-import { isAncestor, resolveCommit } from './feedbackGit.ts';
+import { isAncestor, isTagObject, resolveCommit } from './feedbackGit.ts';
 import { readLive } from './feedbackLive.ts';
 import type { LivePullRequest } from './feedbackLive.ts';
 import type { PlannedWrites } from './feedbackWrites.ts';
@@ -92,14 +92,12 @@ const checkPush = (
     return undefined;
   }
 
-  const resolvedPush = resolveCommit(push.sha, runGit);
+  if (resolveCommit(push.sha, runGit) !== push.sha) {
+    if (isTagObject(push.sha, runGit)) {
+      throw new Error(`plan.push names ${push.sha}, which is a tag object; name the commit itself`);
+    }
 
-  if (resolvedPush === undefined) {
     throw new Error(`plan.push names ${push.sha}, which is no commit in this repository`);
-  }
-
-  if (resolvedPush !== push.sha) {
-    throw new Error(`plan.push names ${push.sha}, which is a tag object; name the commit itself`);
   }
 
   if (resolveCommit(baselineHead, runGit) === undefined) {
