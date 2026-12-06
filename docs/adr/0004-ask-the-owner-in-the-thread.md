@@ -62,8 +62,8 @@ stages:
 
 The owner grants it in the chat, in their own words, at the start of a task. fyr records the words
 and the scope. A grant never comes from a brief, delegates never inherit it, and it never covers
-Linear writes. It applies only while PR read-back shows a passing check on the head, fresh review
-coverage and nothing unverified. Any miss falls back to asking.
+Linear writes. It applies only while PR read-back shows a passing check on the head and nothing
+unverified, and a complete review report covers the head. Any miss falls back to asking.
 
 ## Consequences
 

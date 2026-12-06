@@ -29,9 +29,9 @@ fyr adds no guard that refuses an agent's command or report. Skills say what to 
 to keep. Destructive commands stay blocked by an existing safety package, which fyr installs for
 every harness it packages, Pi included.
 
-Where a harness supports hooks, fyr may add advisory nudges, such as a note that no review covers
-the current head. A nudge never refuses anything. Skills alone get skipped, and other workflow
-packages found that a nudge is what made agents run their reviews.
+Where a harness supports hooks, fyr may add advisory nudges, such as a reminder to run a review
+before a PR. A nudge never refuses anything. Skills alone get skipped, and other workflow packages
+found that a nudge is what made agents run their reviews.
 
 ### Checks on the receiving side
 
@@ -41,8 +41,7 @@ packages found that a nudge is what made agents run their reviews.
 - **Reviews:** a review saves a report named after the full commit IDs of its range. The `review`
   and `pr` skills read those names to judge whether a review still matches the code and whether the
   reviews together cover the whole PR range.
-- **Publishing:** after a PR is published, fyr reads it back and compares it with what was intended,
-  and with the head the review saw.
+- **Publishing:** after a PR is published, fyr reads it back and compares it with what was intended.
 
 ### Records
 
@@ -98,8 +97,8 @@ Add fyr commands that record the tree each review saw, count its rounds and deci
 skills stop judging it from report names. Rejected because no observed failure needed it: the known
 gaps were rated low harm, report names hold full commit IDs, and the review helpers change no code.
 The commands would add a record format, rewrites of four skills and calls that agents must remember
-each round. Revisit when a review is found stale, or a wrong coverage call lets unreviewed code into
-a PR.
+each round. Revisit when a PR publishes on a review that no longer matched its code, or a wrong
+coverage call lets unreviewed code into a PR.
 
 ### Record each test run
 
