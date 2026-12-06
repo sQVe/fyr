@@ -1,4 +1,4 @@
-import { isSilentFailure, readCurrentBranch } from '../core/git.ts';
+import { exitedWithStatusOne, readCurrentBranch } from '../core/git.ts';
 import type { RunGit } from '../core/git.ts';
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
@@ -450,13 +450,13 @@ const runPrWaitCommand = (
     : runPrWait(request, output, effects);
 };
 
-const commitId = /^[0-9a-f]+$/v;
+const commitIdPattern = /^[0-9a-f]+$/v;
 
 const readRevision = (name: string, runGit: RunGit): string | undefined => {
   try {
     return runGit(['rev-parse', '--verify', '--quiet', '--end-of-options', name]).trim();
   } catch (error) {
-    if (isSilentFailure(error)) {
+    if (exitedWithStatusOne(error)) {
       return undefined;
     }
 
@@ -469,11 +469,11 @@ const readRevision = (name: string, runGit: RunGit): string | undefined => {
 const resolveCommit = (name: string, runGit: RunGit): string | undefined => {
   const objectId = readRevision(name, runGit);
 
-  if (!commitId.test(objectId ?? '')) {
+  if (objectId === undefined || !commitIdPattern.test(objectId)) {
     return undefined;
   }
 
-  const peeled = runGit(['rev-parse', '--verify', '--end-of-options', `${String(objectId)}^{}`]);
+  const peeled = runGit(['rev-parse', '--verify', '--end-of-options', `${objectId}^{}`]);
   const commit = peeled.trim();
   const objectType = runGit(['cat-file', '-t', commit]).trim();
 
@@ -512,7 +512,11 @@ const runPrRebased = (commits: string[], output: CliOutput, runGit: RunGit): num
   }
 };
 
-const runPrRebasedCommand = (rebasedArguments: string[], output: CliOutput, runGit: RunGit) => {
+const runPrRebasedCommand = (
+  rebasedArguments: string[],
+  output: CliOutput,
+  runGit: RunGit,
+): number => {
   if (rebasedArguments.length !== rebasedCommitCount) {
     return rejectPrArguments('pr rebased needs four commits', output);
   }

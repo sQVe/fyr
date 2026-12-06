@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 
 import type { RunGit } from '../src/core/git.ts';
+import { CommandFailureError } from '../src/core/process.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 interface Repository {
@@ -22,6 +23,7 @@ interface Rebase {
 
 // Git sets `GIT_` variables while a hook runs, and they would point every call at the repository of
 // the hook. The owner's global config, such as `rebase.updateRefs`, would change what a rebase moves.
+// A fixed author date keeps two commits made in different seconds the same.
 const withoutGitVariables = Object.entries(process.env).filter(
   ([name]) => !name.startsWith('GIT_'),
 );
@@ -32,6 +34,7 @@ const gitEnvironment = {
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_AUTHOR_NAME: 'Fyr Test',
   GIT_AUTHOR_EMAIL: 'fyr@example.invalid',
+  GIT_AUTHOR_DATE: '1700000000 +0000',
   GIT_COMMITTER_NAME: 'Fyr Test',
   GIT_COMMITTER_EMAIL: 'fyr@example.invalid',
 };
@@ -45,8 +48,16 @@ const runGitIn =
       encoding: 'utf8',
     });
 
+    if (result.error !== undefined) {
+      throw new Error(`git could not start: ${result.error.message}`);
+    }
+
     if (result.status !== 0) {
-      throw new Error(result.stderr.trim() || `git exited with status ${String(result.status)}`);
+      const detail = result.stderr.trim() || `git exited with status ${String(result.status)}`;
+
+      throw result.status === null
+        ? new Error(detail)
+        : new CommandFailureError(detail, result.status);
     }
 
     return result.stdout;

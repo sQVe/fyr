@@ -1,11 +1,11 @@
-import { runCommand } from './process.ts';
+import { CommandFailureError, runCommand } from './process.ts';
 
 export type RunGit = (gitArguments: string[]) => string;
 
-// A git call that fails without a message, as `--verify --quiet` does for a missing name and
-// `merge-tree` does for a conflict, reaches the caller as this text. Any other failure is an error.
-export const isSilentFailure = (error: unknown): boolean =>
-  error instanceof Error && error.message === 'git exited with status 1';
+// Exit status 1 is an answer for some calls: `--verify --quiet` finds no object, and `merge-tree`
+// finds a conflict. Git exits with another status on an error.
+export const exitedWithStatusOne = (error: unknown): boolean =>
+  error instanceof CommandFailureError && error.exitStatus === 1;
 
 export const runGitProcess: RunGit = (gitArguments) => runCommand('git', gitArguments);
 

@@ -52,6 +52,17 @@ export const writeNow = (fileDescriptor: number, text: string, effects: WriteEff
   }
 };
 
+// Carries the exit status, because a status such as 1 can be an answer and not an error.
+export class CommandFailureError extends Error {
+  readonly exitStatus: number;
+
+  constructor(message: string, exitStatus: number) {
+    super(message);
+    this.name = 'CommandFailureError';
+    this.exitStatus = exitStatus;
+  }
+}
+
 const maxOutputBytes = 1_073_741_824;
 
 export const runCommand = (command: string, commandArguments: string[]): string => {
@@ -67,7 +78,9 @@ export const runCommand = (command: string, commandArguments: string[]): string 
   if (result.status !== 0) {
     const detail = result.stderr.trim() || `${command} exited with status ${result.status}`;
 
-    throw new Error(detail);
+    throw result.status === null
+      ? new Error(detail)
+      : new CommandFailureError(detail, result.status);
   }
 
   return result.stdout;

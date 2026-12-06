@@ -175,6 +175,16 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual([]);
   });
 
+  test('accepts the fyr pr rebased command', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr rebased main layer main rebased`.'),
+      ),
+    ).toEqual([]);
+  });
+
   test('rejects a fyr pr subcommand that does not exist', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr stats 30`.')),

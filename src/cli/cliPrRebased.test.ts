@@ -238,11 +238,11 @@ describe('fyr pr rebased', () => {
 
   test('exits 2 and names the cause when git fails to read a commit', () => {
     const result = run(['pr', 'rebased', 'a', 'b', 'c', 'd'], (gitArguments) => {
-      if (gitArguments.includes('--verify')) {
-        throw new Error('fatal: loose object 1234 is corrupt');
+      if (gitArguments.includes('--quiet')) {
+        return `${'e'.repeat(40)}\n`;
       }
 
-      return '.git\n';
+      throw new Error('fatal: loose object 1234 is corrupt');
     });
 
     expect(result).toEqual({

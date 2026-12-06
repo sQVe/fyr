@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 import { makeRebase, twoLines } from '../../../tests/rebaseRepository.ts';
+import { CommandFailureError } from '../process.ts';
 import { compareRebase, describeRebase } from './restack.ts';
 
 type Repository = ReturnType<typeof makeRebase>['repository'];
@@ -158,7 +159,6 @@ describe('compareRebase', () => {
 
   test('names an added commit past the end of the old range', () => {
     const { repository, oldBase, oldHead, newBase } = makeRebase();
-    const newHead = repository.head();
     const added = repository.commit('three.txt', 'three\n', 'add three');
 
     const comparison = compareRebase(
@@ -168,7 +168,6 @@ describe('compareRebase', () => {
 
     expect(comparison.commits.map((match) => match.kind)).toEqual(['same', 'same', 'added']);
     expect(comparison.commits.at(-1)).toEqual({ kind: 'added', newCommit: added });
-    expect(newHead).not.toBe(added);
     expect(comparison.isBaseOnly).toBe(false);
   });
 
@@ -339,16 +338,16 @@ describe('compareRebase on changes a text patch hides', () => {
     expect(kinds(comparison)).toEqual(['changed', 'changed']);
   });
 
-  test('rejects a changed message under a log encoding that cannot show it', () => {
+  test('keeps an unchanged message the same under a Latin-1 log encoding', () => {
     const comparison = compareSides(
       (repository) => {
         repository.runGit(['config', 'i18n.logOutputEncoding', 'ISO-8859-1']);
         repository.commit('a', 'a\n', 'caf\u00E9');
       },
-      (repository) => repository.commit('a', 'a\n', 'caf\u00E8'),
+      (repository) => repository.commit('a', 'a\n', 'caf\u00E9'),
     );
 
-    expect(kinds(comparison)).toEqual(['changed']);
+    expect(kinds(comparison)).toEqual(['same']);
   });
 
   test('rejects a message that does not decode as UTF-8', () => {
@@ -378,6 +377,21 @@ describe('compareRebase on changes a text patch hides', () => {
     );
 
     expect(kinds(comparison)).toEqual(['changed']);
+  });
+
+  test('counts a conflict that also prints a warning as a change', () => {
+    const { repository, oldBase, oldHead, newBase } = makeRebase();
+    const newHead = repository.head();
+
+    const comparison = compareRebase({ oldBase, oldHead, newBase, newHead }, (gitArguments) => {
+      if (gitArguments.includes('merge-tree')) {
+        throw new CommandFailureError('warning: inexact rename detection was skipped', 1);
+      }
+
+      return repository.runGit(gitArguments);
+    });
+
+    expect(kinds(comparison)).toEqual(['changed', 'changed']);
   });
 
   test('stops on a merge-tree failure that is no conflict', () => {

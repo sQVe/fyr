@@ -1,4 +1,4 @@
-import { isSilentFailure } from '../git.ts';
+import { exitedWithStatusOne } from '../git.ts';
 import type { RunGit } from '../git.ts';
 
 export interface RebaseRanges {
@@ -55,7 +55,7 @@ const replayOldCommit = (oldCommit: string, newCommit: string, runGit: RunGit) =
 
     return output.split('\n')[0];
   } catch (error) {
-    if (isSilentFailure(error)) {
+    if (exitedWithStatusOne(error)) {
       return undefined;
     }
 
