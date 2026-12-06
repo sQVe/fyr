@@ -14,7 +14,8 @@ unclear. Skip it when the owner has already agreed on a design.
 
 ## Hard rules
 
-- Until the owner agrees to the design, write only the design file: no code, tickets or PRs.
+- Until the owner agrees to the design, write only the design file and probes in a scratch folder
+  outside the repository: no code, tickets or PRs.
 - Ask the owner only about priorities, preferences and constraints. Find facts yourself: read the
   code, run the command, check the data.
 - Before you ask the owner or end a turn, save the design with the decisions so far, the findings
@@ -54,9 +55,10 @@ unclear. Skip it when the owner has already agreed on a design.
    credible failure into a question or an open risk in the design.
 
 7. First take each open risk that would change the recommended approach. Write the result that would
-   change it, then run the cheapest probe that could show that result, and record what it showed in
-   the design. Prefer a probe that only reads. A probe that needs a write others see becomes the
-   first piece of work.
+   change it, then run the cheapest probe that could show that result. A probe may read, or write in
+   a scratch folder outside the repository, and nothing else. Record what it showed in the design,
+   and revise the recommendation when the result changes it. When no such probe can run, keep the
+   risk under open risks with what would settle it, and name it when you ask.
 
    Ask the owner to agree to the design or ask for changes, and say that agreeing starts the first
    piece of work. When the owner agrees, write `Agreed: <date>` on the line under the design's
