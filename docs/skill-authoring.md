@@ -28,8 +28,8 @@ agent goes wrong. Keep only what changes what the agent decides or does. The ful
 Every harness loads the same skill text.
 
 - Name actions, never a harness's tools. Write "read the file", not the name of a read tool.
-- For a choice, end the turn with the options and your recommendation. Do not hold a question prompt
-  open for it.
+- For a choice, ask the owner with the options and your recommendation. The reply rules decide its
+  form.
 - For an approval, ask with the harness's question prompt and show the exact write. A write that
   changes after the approval needs a new approval.
 - Name a check by its role in the [check rules](../rules/checks.md), never by a script name.

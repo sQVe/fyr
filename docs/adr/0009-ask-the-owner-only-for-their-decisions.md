@@ -37,8 +37,8 @@ on waits for the next reply that needs the owner anyway, so it never stops the w
 ### Approvals look different from choices
 
 An approval leads with its effects in plain words, such as "rewrites #42's history", before the
-exact write. Its answers are "Publish" or "Change something", never the choice block with its
-recommended mark. A real choice inside an approval, such as ready or draft, stays an option.
+exact write. Its answers are "Publish" or "Change something", never with a recommended mark. A real
+choice inside an approval, such as ready or draft, stays an option.
 
 ### Published exceptions
 

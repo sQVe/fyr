@@ -33,18 +33,18 @@ unclear. Skip it when the owner has already agreed on a design.
    the change needs first. Look at how other projects solved the same problem when the answer is not
    obvious. Hand wide reading to a helper agent when the harness can start one.
 
-3. End the turn with a few questions whose prerequisites are settled, and present the findings that
-   led to them. Hold back a question that depends on an open one, or on a fact you have not found
-   yet. Record each answer in the decisions table with its reason. When the owner asks for research
-   or questions a premise, answer that first. Keep every answer already given, and ask again only
-   about the choices the new facts change.
+3. Ask the owner a few questions whose prerequisites are settled, and present the findings that led
+   to them. Hold back a question that depends on an open one, or on a fact you have not found yet.
+   Record each answer in the decisions table with its reason. When the owner asks for research or
+   questions a premise, answer that first. Keep every answer already given, and ask again only about
+   the choices the new facts change.
 
 4. When the requirements are settled, write three to six criteria the design must meet. Trace each
    to a finding or a decision. A criterion that fits any project, such as "maintainable", means this
    step was skipped. Grade two or three approaches against the criteria, recommend one and say why,
-   and offer the [council](../council/SKILL.md) before you end the turn. If the owner accepts, ask
-   the council members to grade the approaches against the same criteria on their own. Show the
-   grades side by side and update your recommendation if the evidence warrants it.
+   and offer the [council](../council/SKILL.md) when you ask the owner to pick. If the owner
+   accepts, ask the council members to grade the approaches against the same criteria on their own.
+   Show the grades side by side and update your recommendation if the evidence warrants it.
 
 5. Write the full design in the shape of the [design template](templates/design.md), and end the
    turn for the owner to review it.
