@@ -15,14 +15,14 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 - Push, create or edit a PR, or change its draft status only after the owner approves a preview of
   that exact publication. Any change after the approval needs a new preview, unless the owner's
-  answer named that exact change.
+  answer named that exact change. A `pr-feedback` run in step 10 follows that skill's own rules.
 - Force-push only when the preview shows the force-push.
 - Never commit, stash or discard changes that are not part of the task. List them in the report.
 - On an update, keep title and body text you did not write in this session. Change only facts that
   are wrong or missing, and show each change in the preview.
 - If a push or a PR write fails, stop and report what landed. Read the remote branch and the PR
   before you retry, because a failed write may still have landed.
-- Do not merge, wait for CI, or request reviewers.
+- Do not merge or request reviewers.
 
 ## Procedure
 
@@ -119,3 +119,22 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 9. Read the PR back with `gh pr view` and compare its title, body, base, head commit and draft
    status with what was approved. Check that no local artifact path is left in the body. Report each
    difference and the PR URL.
+
+10. When step 8 created the PR as ready or marked it ready, watch it until its checks pass. Skip the
+    watch when step 4 found that the repository has no CI or that CI skips this head.
+    - Note the repository that `gh repo view --json nameWithOwner` prints. Before each later wait or
+      round, stop when it prints another one.
+    - Run `fyr pr wait <pr> --until green --timeout <minutes>` in the background when the harness
+      can, and wait for it to end. Give it what is left of 30 minutes since the first wait started,
+      rounded up to a whole minute.
+    - A round is one run of the `pr-feedback` skill with this PR as the PR the owner names. Wait
+      again after each round while time is left. After 2 rounds, stop at the next exit 1 instead of
+      a round.
+    - On exit 1, stop when `gh pr view <pr> --json state` shows the PR is not open, or when the wait
+      printed no `Check: failed`, `Comment`, `Review` or `Reply` line, because `pr-feedback` does
+      not act on a conflict alone. Otherwise run a round.
+    - Stop on exit 0, 2 or 3, or when the 30 minutes are up.
+    - Before you stop with the PR open, run a round when none ran yet, unless the stop came from
+      exit 2 or a changed repository. The first wait treats a review that landed before it started
+      as already seen.
+    - Report why the watch ended, with the last event lines.
