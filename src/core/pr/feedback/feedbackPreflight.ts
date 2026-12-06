@@ -134,30 +134,47 @@ const checkBody = (writes: PlannedWrites, live: LivePullRequest): Checked[] => {
   return [{ kind: 'body', state: findState(liveBody === to), from, to }];
 };
 
-// Whether the job of the check ran again in `attempt`. A new attempt also lists the jobs that did
-// not run again, and each job names the attempt that it ran in.
-const ranIn = (check: BaselineCheck, attempt: number, live: LivePullRequest, runGh: RunGh) => {
-  const { repository } = live.details;
-  const jobs = readRunJobs(repository, { runId: check.runId, attempt }, runGh);
-  const job = jobs.find((candidate) => candidate.name === check.name);
+const rerunDrift = (check: BaselineCheck, latest: number): Drift =>
+  drift(
+    `the run ${check.runId} is at attempt ${latest}, and the document has attempt ${check.attempt}`,
+  );
 
-  return job !== undefined && readJob(repository, job.id, runGh).attempt === attempt;
+// A new attempt also lists jobs that did not run again. Each job names the attempt it ran in.
+const checkRerunReplay = (
+  check: BaselineCheck,
+  attempt: number,
+  live: LivePullRequest,
+  runGh: RunGh,
+): Checked => {
+  const { repository } = live.details;
+  const { runId, name } = check;
+  const jobs = readRunJobs(repository, { runId, attempt }, runGh);
+  const [job, sibling] = jobs.filter((candidate) => candidate.name === name);
+
+  if (sibling !== undefined) {
+    return drift(`the run ${runId} has more than one job named ${name} in attempt ${attempt}`);
+  }
+
+  if (job !== undefined && readJob(repository, job.id, runGh).attempt === attempt) {
+    return { kind: 'rerun', state: 'already', check };
+  }
+
+  return rerunDrift(check, attempt);
 };
 
 const checkRerun = (check: BaselineCheck, live: LivePullRequest, runGh: RunGh): Checked => {
   const { runId, attempt } = check;
   const latest = readLatestAttempt(live.details.repository, runId, runGh);
-  const isNextAttempt = latest === attempt + 1;
-  const isRerun = isNextAttempt && ranIn(check, latest, live, runGh);
-  const isKnownAttempt = latest === attempt || isRerun;
 
-  if (!isKnownAttempt) {
-    return drift(
-      `the run ${runId} is at attempt ${latest}, and the document has attempt ${attempt}`,
-    );
+  if (latest === attempt) {
+    return { kind: 'rerun', state: 'planned', check };
   }
 
-  return { kind: 'rerun', state: findState(isRerun), check };
+  if (latest === attempt + 1) {
+    return checkRerunReplay(check, latest, live, runGh);
+  }
+
+  return rerunDrift(check, latest);
 };
 
 const isSameComment = (known: BaselineComment, live: LiveComment | undefined): boolean => {

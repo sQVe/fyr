@@ -474,6 +474,17 @@ describe('checkPlan, for a rerun', () => {
     });
   });
 
+  test('reports drift when the next attempt has two jobs of the planned job name', () => {
+    const after = rerunWith(
+      [runJob(laterJobId, 'Check', null), runJob(jobId, 'Check', 'failure')],
+      3,
+    );
+
+    expect(check({ reruns }, failing, after)).toEqual(
+      drift(`the run ${runId} has more than one job named Check in attempt 3`),
+    );
+  });
+
   test.each<[string, FeedbackGitHub, number]>([
     ['the run is two attempts on', { ...failing, runAttempts: { [runId]: 4 } }, 4],
     [

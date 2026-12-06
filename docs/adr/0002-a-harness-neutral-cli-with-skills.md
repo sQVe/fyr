@@ -360,7 +360,8 @@ send the writes, and exits 2.
     may hold one more: the planned reply, by the signed-in account, as the last comment. It is
     resolved as in the document, or resolved by the plan after the planned reply.
   - A run is at the attempt of the document. It may be one attempt on when the job of the check ran
-    in that attempt, which is the state after the rerun.
+    in that attempt, which is the state after the rerun. More than one job with the check's name in
+    the new attempt is drift, because job IDs can change between attempts.
   - The summary comment is in place when a top-level comment that the document does not hold has the
     planned body and is by the signed-in account. Any other new top-level comment is no drift,
     because the plan answers threads and not those comments.
