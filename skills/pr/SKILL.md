@@ -120,16 +120,21 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    status with what was approved. Check that no local artifact path is left in the body. Report each
    difference and the PR URL.
 
-10. When step 8 created the PR as ready or marked it ready, watch it until its checks pass.
+10. When step 8 created the PR as ready or marked it ready, watch it until its checks pass. Skip the
+    watch when step 4 found that the repository has no CI or that CI skips this head.
+    - Note the repository that `gh repo view --json nameWithOwner` prints. Before each later wait or
+      round, stop when it prints another one.
     - Run `fyr pr wait <pr> --until green --timeout <minutes>` in the background when the harness
       can, and wait for it to end. Give it what is left of 30 minutes since the first wait started,
       rounded up to a whole minute.
     - A round is one run of the `pr-feedback` skill with this PR as the PR the owner names. Wait
-      again after each round. After 2 rounds, stop at the next exit 1 instead of a round.
+      again after each round while time is left. After 2 rounds, stop at the next exit 1 instead of
+      a round.
     - On exit 1, stop when `gh pr view <pr> --json state` shows the PR is not open, or when the wait
-      printed only `Merge state` lines, because `pr-feedback` does not act on a conflict alone.
-      Otherwise run a round.
-    - On exit 0 from the first wait with the PR open, run a round anyway, because the first wait
-      treats a review that landed before it started as already seen.
-    - Stop on any other exit, or when the 30 minutes are up. Report why the watch ended, with the
-      last event lines.
+      printed no `Check: failed`, `Comment`, `Review` or `Reply` line, because `pr-feedback` does
+      not act on a conflict alone. Otherwise run a round.
+    - Stop on exit 0, 2 or 3, or when the 30 minutes are up.
+    - Before you stop with the PR open, run a round when none ran yet, unless the stop came from
+      exit 2 or a changed repository. The first wait treats a review that landed before it started
+      as already seen.
+    - Report why the watch ended, with the last event lines.
