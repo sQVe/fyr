@@ -92,8 +92,14 @@ const checkPush = (
     return undefined;
   }
 
-  if (resolveCommit(push.sha, runGit) === undefined) {
+  const resolvedPush = resolveCommit(push.sha, runGit);
+
+  if (resolvedPush === undefined) {
     throw new Error(`plan.push names ${push.sha}, which is no commit in this repository`);
+  }
+
+  if (resolvedPush !== push.sha) {
+    throw new Error(`plan.push names ${push.sha}, which is a tag object; name the commit itself`);
   }
 
   if (resolveCommit(baselineHead, runGit) === undefined) {

@@ -265,6 +265,19 @@ describe('findRefusals, for a reply', () => {
     );
   };
 
+  test('refuses a hex branch name that does not match the SHA of its commit', () => {
+    const { repository, runGit, head: pullRequestHead } = makeHistory();
+
+    repository.runGit(['branch', 'deadbeef', pullRequestHead]);
+
+    const gitHub = { details: { headRefOid: pullRequestHead }, threads: [thread] };
+    const plan = { replies: [{ threadId: 'thread-1', body: 'Fixed in `deadbeef`.' }] };
+
+    expect(refuse(plan, gitHub, runGit)).toEqual([
+      'the reply in the thread thread-1 names deadbeef, which is not the SHA of the resolved commit',
+    ]);
+  });
+
   const wrongShape = 'the reply in the thread thread-1 is not "Fixed in `<sha>`."';
 
   test.each([

@@ -84,6 +84,12 @@ const refuseReply = (
     ];
   }
 
+  if (!commit.startsWith(sha)) {
+    return [
+      `the reply in the thread ${threadId} names ${sha}, which is not the SHA of the resolved commit`,
+    ];
+  }
+
   if (!isAncestor(commit, head, runGit)) {
     return [`the reply in the thread ${threadId} names ${sha}, which is not on the head ${head}`];
   }
