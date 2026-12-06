@@ -465,7 +465,7 @@ const readRevision = (name: string, runGit: RunGit): string | undefined => {
 const resolveCommit = (name: string, runGit: RunGit): string | undefined => {
   const objectId = readRevision(name, runGit);
 
-  if (objectId === undefined || !commitId.test(objectId)) {
+  if (!commitId.test(objectId ?? '')) {
     return undefined;
   }
 
