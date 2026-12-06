@@ -30,6 +30,7 @@ Code holds only what text cannot guarantee:
 - review capture, freshness and coverage;
 - PR read-back;
 - PR status for the ready gate;
+- the read of the feedback on a PR: its threads, review summaries and failing checks;
 - the PRs a task covers, with their stack;
 - PR wait, which reports what changes on a pull request;
 - resumable Linear slice writes.
@@ -218,6 +219,71 @@ Ready: ready | Ready: not ready: <reason>; <reason>
 ```
 
 `Check`, `Bot review` and `Changes requested by` repeat, one line per item, sorted as text.
+
+### PR feedback
+
+`fyr pr feedback <pr> --json` reads one pull request and prints one JSON document with what the
+`pr-feedback` skill judges: the pull request, its unresolved threads, its review summaries, its
+top-level comments and its failing checks. An agent that gathers these by hand can stop at a first
+page or misread an author, and no test catches it. `--json` is required, so a later output for
+people can become the default.
+
+- **Repository:** the first read asks `gh` which repository it uses, in the same call that reads the
+  pull request. Every later read names that repository, so one document is about one repository.
+- **Paging:** the command reads every list to its end with cursors: threads, the comments of each
+  thread, reviews, top-level comments and checks. A thread comes with its first 100 comments, and
+  the command reads the rest by the node ID of the thread. `fyr pr status` exits 2 past one page.
+  This command reads on instead, because a missed thread goes unanswered and a missed check goes
+  unjudged.
+- **Threads and reviews:** the document holds each unresolved thread with every comment, and names
+  the author of the last comment. It leaves out resolved threads. It holds a review only when the
+  review has a body, because GitHub makes a review without one for comments in threads.
+- **Author kinds:** an author is a `bot` when GitHub types it as `Bot`. Any other author gets the
+  permission on the base repository from the collaborator permission endpoint: `admin`, `write`, or
+  `other` for less. GitHub reports the maintain role as `write` there. The command asks once per
+  login in a run. A deleted account has no login and is `other`, and so is a login that GitHub does
+  not know as a user.
+- **Failing checks:** a check fails when `gh pr checks` puts it in the bucket `fail` or `cancel`: a
+  check run that ended as `FAILURE`, `TIMED_OUT`, `ACTION_REQUIRED` or `CANCELLED`, or a commit
+  status in the state `ERROR` or `FAILURE`. A rerun leaves the earlier run on the head, so per check
+  name, app, workflow and event only the run with the highest ID counts. A check has the kind
+  `actions` when it is a job of a GitHub Actions workflow run, and `other` otherwise.
+- **Logs:** for an `actions` check the command reads the log of the failed steps of the job. The
+  document holds the last 200 lines, a flag that says whether lines were cut, and the path of a file
+  with the full log. A full log can be megabytes, and its cause can sit above the last lines. The
+  files of one read share a new folder in the temporary folder of the system. When `gh` cannot serve
+  a log, as for a job whose run still runs, the log has the state `unavailable` with the message of
+  `gh`, and the command reads on.
+- **Base run:** for an `actions` check the command finds the latest completed run on the base branch
+  of the same workflow, started by the same event, and in it the job of the same name. The document
+  holds the conclusion of that job, and its failed log when it failed or was cancelled. It says
+  `no-run` when the base branch has no such run, and `no-job` when the run has no job of that name.
+- **Exit codes:** 0 after a read, and 2 for bad input, an unknown PR or a failed `gh` call. The
+  command prints the message of `gh`.
+- **Limits:**
+  - A workflow that runs on `pull_request` for a pull request and on `push` for the base branch has
+    no run of the same event on the base branch, so its checks get `no-run`.
+  - The command reads the lists one after another, so a change between two reads can show in one
+    list and not in another.
+  - `gh pr checks` puts a check run that ended as `STARTUP_FAILURE` or `STALE` in neither bucket, so
+    the document leaves it out, while `fyr pr status` counts it as failed.
+
+The `pr-feedback` skill reads these keys, so a change to them is a change to this ADR. A value that
+GitHub does not have is `null`:
+
+```text
+pullRequest: number, id, url, state <open|merged|closed>, isDraft, author, viewer, baseRefName,
+             baseHead, headRefName, headRefOid, headRepositoryUrl, isCrossRepository, mergeable, body
+threads[]: id, path, line, isOutdated, lastCommentAuthor,
+           comments[]: id, author, authorKind <bot|admin|write|other>, body, createdAt, lastEditedAt
+reviews[]: id, author, authorKind, state, body, lastEditedAt
+comments[]: id, author, lastEditedAt
+failingChecks[]: kind <actions|other>, name, link
+  actions adds: workflowId, runId, jobId, attempt, headSha, event, log, base
+  log: state available, tail, isCut, path | state unavailable, reason
+  base: state no-run | state no-job, runId, attempt, headSha, link
+        | state found, runId, jobId, attempt, headSha, link, conclusion, log <log|null>
+```
 
 ### PR stack
 
