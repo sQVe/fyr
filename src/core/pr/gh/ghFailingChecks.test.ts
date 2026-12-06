@@ -55,7 +55,7 @@ describe('readFailingChecks', () => {
     expect(checks).toEqual([]);
   });
 
-  test('counts only the latest run of a check per name and app, as fyr pr status does', () => {
+  test('counts only the latest run of a check per name, app, workflow and event', () => {
     const workflowRun = { databaseId: 5, event: 'pull_request', workflow: { databaseId: 9 } };
     const checkSuite = { app: { databaseId: 15_368 }, workflowRun };
     const pushed = { ...checkSuite, workflowRun: { ...workflowRun, event: 'push' } };
@@ -85,6 +85,8 @@ describe('readFailingChecks', () => {
     expect(checks.map((check) => [check.name, 'jobId' in check ? check.jobId : undefined])).toEqual(
       [
         ['Rerun failed', 22],
+        ['Shared name', 31],
+        ['Shared name', 32],
         ['Shared name', 33],
       ],
     );

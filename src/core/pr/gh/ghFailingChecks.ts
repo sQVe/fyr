@@ -134,8 +134,18 @@ const readCheck = (node: JsonRecord): ReportedCheck => {
   throw new Error(`gh returned an unknown kind of check: '${kind}'`);
 };
 
-const identifyRun = ({ name, checkRun }: ReportedCheck): RunIdentity | undefined =>
-  checkRun === undefined ? undefined : { name, appId: checkRun.appId, runId: checkRun.id };
+// Two workflows, or one workflow on two events, can each report a check of one name, and a passing
+// one must not hide a failing one.
+const identifyRun = ({ name, checkRun }: ReportedCheck): RunIdentity | undefined => {
+  if (checkRun === undefined) {
+    return undefined;
+  }
+
+  const { workflowId, event } = checkRun.workflowRun ?? {};
+  const source = JSON.stringify([workflowId, event]);
+
+  return { name, appId: checkRun.appId, runId: checkRun.id, source };
+};
 
 const describeCheck = (check: ReportedCheck): FailingCheck => {
   const { name, link, checkRun } = check;

@@ -248,10 +248,10 @@ people can become the default.
   push access, the author is `unknown`, and the read goes on.
 - **Failing checks:** a check fails by the rules of `fyr pr status`: a check run that ended as
   `FAILURE`, `TIMED_OUT`, `CANCELLED`, `ACTION_REQUIRED`, `STARTUP_FAILURE` or `STALE`, or a commit
-  status in the state `ERROR` or `FAILURE`. Per check name and app only the run with the highest ID
-  counts, as there. One rule serves both commands, so the ready gate never reports a failed check
-  that the document leaves out. A check has the kind `actions` when it is a job of a GitHub Actions
-  workflow run, and `other` otherwise.
+  status in the state `ERROR` or `FAILURE`. One rule serves both commands. Per check name, app,
+  workflow and event only the run with the highest ID counts, so a passing check of another workflow
+  or event never hides a failing one. A check has the kind `actions` when it is a job of a GitHub
+  Actions workflow run, and `other` otherwise.
 - **Logs:** for an `actions` check the command reads the log of the failed steps of the job. The
   document holds the last 200 lines, a flag that says whether lines were cut, and the path of a file
   with the full log. A full log can be megabytes, and its cause can sit above the last lines. The

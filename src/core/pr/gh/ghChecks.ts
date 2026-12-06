@@ -45,6 +45,8 @@ export interface RunIdentity {
   name: string;
   appId: number | undefined;
   runId: number;
+  // What else tells two checks of one name and app apart, such as their workflow and event.
+  source?: string;
 }
 
 interface BaseBranch {
@@ -133,10 +135,11 @@ const readCheck = (node: JsonRecord): ReportedCheck => {
   throw new Error(`gh returned an unknown kind of check: '${kind}'`);
 };
 
-const nameRun = ({ name, appId }: RunIdentity): string => JSON.stringify([name, appId]);
+const nameRun = ({ name, appId, source }: RunIdentity): string =>
+  JSON.stringify([name, appId, source]);
 
 // A rerun leaves the earlier run of the check on the head, and the later run has the higher ID. So
-// the run with the highest ID per name and app says how the check stands. A commit status has no
+// the run with the highest ID per name, app and source says how the check stands. A commit status has no
 // run ID, and each one is kept.
 export const keepLatestRuns = <Reported>(
   checks: Reported[],
