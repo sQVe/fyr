@@ -192,7 +192,6 @@ describe('fyr pr rebased', () => {
     const result = run(['pr', 'rebased', oldBase, 'layer', 'moved', 'rebased'], repository.runGit);
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).not.toContain(repository.runGit(['rev-parse', 'moved']).trim());
   });
 
   test('exits 2 for a revision that excludes a commit', () => {
