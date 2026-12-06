@@ -134,7 +134,8 @@ someone else's PR, and it does not wait for checks to finish.
    - Never restate the reviewer's point, thank, praise or sign off.
 
 9. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
-   `gh run view <runId> --json status,conclusion,attempt,url`, because a rerun that runs or passed
-   leaves `failingChecks`. Check that the validated fixes and approved writes landed as planned.
-   Report what you published, each thread's outcome, each check's outcome or its rerun's link and
-   current state, and anything left open with the reason.
+   `gh run view <runId> --json attempt,url,jobs`, and take the status and conclusion of the job of
+   the rerun's name in that attempt, because a rerun that runs or passed leaves `failingChecks`, and
+   the run's own conclusion also counts the jobs that did not rerun. Check that the validated fixes
+   and approved writes landed as planned. Report what you published, each thread's outcome, each
+   check's outcome or its rerun's link and current state, and anything left open with the reason.
