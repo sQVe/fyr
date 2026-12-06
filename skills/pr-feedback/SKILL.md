@@ -92,9 +92,9 @@ someone else's PR, and it does not wait for checks to finish.
      effect the reviewer would not expect.
    - Reread the PR with `fyr pr feedback <pr> --json` before each write. Before a push or reply,
      return to step 1 if the PR closed, the head differs from the expected head, or an affected
-     thread has other comments or is resolved. Stop unless the checkout is clean at the checked
-     head. Expect the original head before the push and the checked head afterward. After the push,
-     keep the Fixed verdicts of the pushed fixes, and judge only the new comments.
+     thread's comments or `isResolved` changed since step 1. Stop unless the checkout is clean at
+     the checked head. Expect the original head before the push and the checked head afterward.
+     After the push, keep the Fixed verdicts of the pushed fixes, and judge only the new comments.
    - Push only the branch, with no tags, to `pullRequest.headRepositoryUrl`, with an explicit lease
      on the head you reread, as `HEAD:<headRefName>` from a detached worktree. The checked head must
      be a fast-forward.
@@ -133,6 +133,8 @@ someone else's PR, and it does not wait for checks to finish.
    - Points from review summaries: one PR comment that covers them. None for a bot's summary.
    - Never restate the reviewer's point, thank, praise or sign off.
 
-9. Read back the PR with `fyr pr feedback <pr> --json`. Check that the validated fixes and approved
-   writes landed as planned. Report what you published, each thread's outcome, each check's outcome
-   or its rerun's link and current state, and anything left open with the reason.
+9. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
+   `gh run view <runId> --json status,conclusion,attempt,url`, because a rerun that runs or passed
+   leaves `failingChecks`. Check that the validated fixes and approved writes landed as planned.
+   Report what you published, each thread's outcome, each check's outcome or its rerun's link and
+   current state, and anything left open with the reason.
