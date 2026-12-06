@@ -31,7 +31,7 @@ others see and no published exception covers. The agent decides everything else 
   results others see or that cost real work to undo. Also every write others see that no published
   exception covers.
 
-A skill's offer, such as a council or a premortem, stays an offer. A choice the work does not depend
+A skill's offer, such as a huddle or a premortem, stays an offer. A choice the work does not depend
 on waits for the next reply that needs the owner anyway, so it never stops the work alone.
 
 ### Approvals look different from choices

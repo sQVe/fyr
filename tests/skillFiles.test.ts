@@ -19,8 +19,8 @@ const modelsRulePath = fileURLToPath(new URL('../rules/models.md', import.meta.u
 
 const roleNames: ReadonlySet<string> = new Set([
   'review-finder',
-  'council-member-claude',
-  'council-member-openai',
+  'huddle-member-claude',
+  'huddle-member-openai',
 ]);
 
 const skillNames: ReadonlySet<string> = new Set(['example', 'review']);
@@ -465,24 +465,24 @@ describe('brief headers', () => {
   });
 
   test('accepts a brief with both council roles', () => {
-    const document = brief('`size: L, role: council-member-claude, council-member-openai`');
+    const document = brief('`size: L, role: huddle-member-claude, huddle-member-openai`');
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([]);
   });
 
   test('rejects an unlisted role after a listed role', () => {
-    const document = brief('`size: L, role: council-member-claude, council-member-other`');
+    const document = brief('`size: L, role: huddle-member-claude, huddle-member-other`');
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
-      'names the role "council-member-other", which rules/models.md does not list',
+      'names the role "huddle-member-other", which rules/models.md does not list',
     ]);
   });
 
   test('rejects an unlisted role before a listed role', () => {
-    const document = brief('`size: L, role: council-member-other, council-member-claude`');
+    const document = brief('`size: L, role: huddle-member-other, huddle-member-claude`');
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
-      'names the role "council-member-other", which rules/models.md does not list',
+      'names the role "huddle-member-other", which rules/models.md does not list',
     ]);
   });
 

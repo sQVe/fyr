@@ -43,15 +43,15 @@ unclear. Skip it when the owner has already agreed on a design.
 4. When the requirements are settled, write three to six criteria the design must meet. Trace each
    to a finding or a decision. A criterion that fits any project, such as "maintainable", means this
    step was skipped. Grade two or three approaches against the criteria, recommend one and say why,
-   and offer the [council](../council/SKILL.md) when you ask the owner to pick. If the owner
-   accepts, ask the council members to grade the approaches against the same criteria on their own.
-   Show the grades side by side and update your recommendation if the evidence warrants it.
+   and offer the [huddle](../huddle/SKILL.md) when you ask the owner to pick. If the owner accepts,
+   ask the huddle members to grade the approaches against the same criteria on their own. Show the
+   grades side by side and update your recommendation if the evidence warrants it.
 
 5. Write the full design in the shape of the [design template](templates/design.md).
 
 6. For a design that is hard to undo, offer a premortem. When the owner accepts, give the design to
-   the [council](../council/SKILL.md). Ask the members to assume the design shipped and failed, and
-   to say how. If no member can run or answer, write the premortem yourself and say so. Turn each
+   the [huddle](../huddle/SKILL.md). Ask the members to assume the design shipped and failed, and to
+   say how. If no member can run or answer, write the premortem yourself and say so. Turn each
    credible failure into a question or an open risk in the design.
 
 7. First take each open risk that would change the recommended approach. Write the result that would

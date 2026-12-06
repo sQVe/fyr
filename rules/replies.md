@@ -26,7 +26,7 @@ under "Decided without asking", one line each with the alternative, so the owner
 List only choices with a real alternative. Never ask whether to continue with a step that the owner
 or the agreed plan already set.
 
-- A skill's offer, such as a council or a premortem, stays an offer.
+- A skill's offer, such as a huddle or a premortem, stays an offer.
 - When the work does not depend on a choice, keep working. Add the choice to the next reply that
   needs the owner anyway.
 
