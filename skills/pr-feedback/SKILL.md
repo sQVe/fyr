@@ -121,8 +121,8 @@ someone else's PR, and it does not wait for checks to finish.
 
 8. Publish exactly what was approved.
    - First reread the PR with `fyr pr feedback <pr> --json`, and look at the checkout again. If the
-     PR closed, or the head, the base, the draft status, the body, a thread, an attempt or the
-     checkout changed since the preview, go back to step 1.
+     PR closed, or the head, the base, the draft status, the body, a thread, a review summary, a
+     top-level comment, an attempt or the checkout changed since the preview, go back to step 1.
    - Push, edit the body, start each rerun, then post each reply. Reread the PR before you resolve a
      thread, and leave it open if anything but your reply changed.
    - A fixed thread: "Fixed in `<sha>`.", with a commit on the pushed head, plus a clause only for a
