@@ -48,12 +48,22 @@ describe('measureInstructionWords', () => {
     });
   });
 
-  test('skips files that are not Markdown and files at the top of skills', () => {
+  test('counts every file in a skill folder but only Markdown in rules', () => {
     const root = makeTemporaryFolder('fyr-words-');
 
     writeFile(join(root, 'skills', 'pr', 'SKILL.md'), 'one two');
     writeFile(join(root, 'skills', 'pr', 'templates', 'body.txt'), 'three four');
-    writeFile(join(root, 'skills', 'README.md'), 'five');
+    writeFile(join(root, 'rules', 'writing.md'), 'one');
+    writeFile(join(root, 'rules', 'notes.txt'), 'two three');
+
+    expect(measureInstructionWords(root)).toEqual({ rules: 1, 'skills/pr': 4 });
+  });
+
+  test('skips files at the top of skills', () => {
+    const root = makeTemporaryFolder('fyr-words-');
+
+    writeFile(join(root, 'skills', 'pr', 'SKILL.md'), 'one two');
+    writeFile(join(root, 'skills', 'README.md'), 'three');
     writeFile(join(root, 'rules', 'writing.md'), 'one');
 
     expect(measureInstructionWords(root)).toEqual({ rules: 1, 'skills/pr': 2 });
@@ -68,13 +78,17 @@ describe('parseRecordedWords', () => {
     });
   });
 
+  test('reads a count of zero', () => {
+    expect(parseRecordedWords('{"skills/empty": 0}')).toEqual({ 'skills/empty': 0 });
+  });
+
   test('rejects a count that is not a whole number', () => {
     expect(() => parseRecordedWords('{"rules": "3"}')).toThrow(
       'tests/instructionWords.json must map each folder to a whole number of words',
     );
   });
 
-  test.each(['[3]', 'null', '3', '{"rules": 3, "skills/pr": 2.5}'])(
+  test.each(['[3]', 'null', '3', '{"rules": 3, "skills/pr": 2.5}', '{"rules": -1}'])(
     'rejects the record %s',
     (text) => {
       expect(() => parseRecordedWords(text)).toThrow(
@@ -105,6 +119,12 @@ describe('findInstructionWordProblems', () => {
     expect(findInstructionWordProblems({}, { 'skills/new': 9 })).toEqual([
       'skills/new has 9 words, and tests/instructionWords.json does not record it; record 9',
     ]);
+  });
+
+  test('rejects a record key named after an object member', () => {
+    expect(findInstructionWordProblems({ constructor: 1 }, { rules: 3 })).toContain(
+      'tests/instructionWords.json records constructor, which does not exist; remove it',
+    );
   });
 
   test('rejects a record for a folder that no longer exists', () => {

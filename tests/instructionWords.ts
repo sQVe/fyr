@@ -9,9 +9,13 @@ export const countWords = (text: string): number => {
   return text.match(/\S+/g)?.length ?? 0;
 };
 
-const countFolderWords = (folder: string): number => {
+const isMarkdown = (fileName: string): boolean => fileName.endsWith('.md');
+
+const isAnyFile = (): boolean => true;
+
+const countFolderWords = (folder: string, isCounted: (fileName: string) => boolean): number => {
   return readdirSync(folder, { withFileTypes: true, recursive: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .filter((entry) => entry.isFile() && isCounted(entry.name))
     .map((entry) => countWords(readFileSync(join(entry.parentPath, entry.name), 'utf8')))
     .reduce((total, words) => total + words, 0);
 };
@@ -25,11 +29,11 @@ export const measureInstructionWords = (repositoryRoot: string): WordCounts => {
 
   const skillCounts = skillNames.map((name): [string, number] => [
     `skills/${name}`,
-    countFolderWords(join(skillsFolder, name)),
+    countFolderWords(join(skillsFolder, name), isAnyFile),
   ]);
 
   return Object.fromEntries([
-    ['rules', countFolderWords(join(repositoryRoot, 'rules'))],
+    ['rules', countFolderWords(join(repositoryRoot, 'rules'), isMarkdown)],
     ...skillCounts,
   ]);
 };
@@ -37,7 +41,9 @@ export const measureInstructionWords = (repositoryRoot: string): WordCounts => {
 const isWordCounts = (value: unknown): value is WordCounts => {
   const isRecord = typeof value === 'object' && value !== null && !Array.isArray(value);
 
-  return isRecord && Object.values(value).every((words) => Number.isInteger(words));
+  return (
+    isRecord && Object.values(value).every((words) => Number.isInteger(words) && Number(words) >= 0)
+  );
 };
 
 export const parseRecordedWords = (text: string): WordCounts => {
@@ -72,7 +78,7 @@ export const findInstructionWordProblems = (recorded: WordCounts, actual: WordCo
     }
   }
 
-  for (const folder of Object.keys(recorded).filter((name) => !(name in actual))) {
+  for (const folder of Object.keys(recorded).filter((name) => !Object.hasOwn(actual, name))) {
     problems.push(`${recordName} records ${folder}, which does not exist; remove it`);
   }
 
