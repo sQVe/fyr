@@ -175,15 +175,40 @@ describe('takeLock', () => {
     writeFileSync(join(folder, lockName), String(findEndedProcess()));
 
     const { files, actions } = watchFiles();
+    const staleRemovals: string[] = [];
 
     actions.set('beforeFirstChange', () => {
       rmSync(join(folder, lockName));
     });
 
+    actions.set('beforeStaleRemoval', () => {
+      staleRemovals.push(lockName);
+    });
+
     const lock = takeLock(folder, pullRequestId, files);
 
     expect(lock.outcome).toBe('taken');
+    expect(staleRemovals).toEqual([]);
     expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+  });
+
+  test('takes over when the stale lock disappears during removal', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const lockPath = join(folder, lockName);
+
+    writeFileSync(lockPath, String(findEndedProcess()));
+
+    const { files, actions } = watchFiles();
+
+    actions.set('beforeStaleRemoval', () => {
+      rmSync(lockPath);
+    });
+
+    const lock = takeLock(folder, pullRequestId, files);
+
+    expect(lock.outcome).toBe('taken');
+    expect(readdirSync(folder)).toEqual([lockName]);
+    expect(readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
   });
 
   test('passes on a failure to read the lock, and changes nothing', () => {
