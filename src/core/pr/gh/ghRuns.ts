@@ -7,7 +7,7 @@ import {
   readString,
 } from './ghJson.ts';
 import type { JsonRecord } from './ghJson.ts';
-import { GhExitError } from './ghProcess.ts';
+import { hasGhExitStatus } from './ghProcess.ts';
 import type { RunGh } from './ghProcess.ts';
 import type { Repository } from './ghRepository.ts';
 
@@ -133,9 +133,7 @@ export const readFailedLog = (repository: Repository, jobId: number, runGh: RunG
 
     return { outcome: 'read', text };
   } catch (error) {
-    const hasExitStatus = error instanceof GhExitError && error.exitStatus !== null;
-
-    if (!hasExitStatus) {
+    if (!hasGhExitStatus(error)) {
       throw error;
     }
 

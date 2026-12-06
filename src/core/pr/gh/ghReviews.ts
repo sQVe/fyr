@@ -1,3 +1,5 @@
+import { readAuthor } from './ghAuthor.ts';
+import type { Author } from './ghAuthor.ts';
 import { readLatestNodes, readNodes, readOptionalRecord, readString } from './ghJson.ts';
 import type { JsonRecord } from './ghJson.ts';
 
@@ -14,28 +16,13 @@ export type Activity =
   | { kind: 'comment' | 'reply'; id: string; login: string }
   | { kind: 'review'; id: string; login: string; state: string };
 
-interface ReviewAuthor {
-  login: string;
-  isBot: boolean;
-}
-
 interface Review {
   id: string;
   state: string;
   body: string;
-  author: ReviewAuthor | undefined;
+  author: Author | undefined;
   commit: string | undefined;
 }
-
-const readAuthor = (review: JsonRecord): ReviewAuthor | undefined => {
-  const author = readOptionalRecord(review, 'author');
-
-  if (author === undefined) {
-    return undefined;
-  }
-
-  return { login: readString(author, 'login'), isBot: readString(author, '__typename') === 'Bot' };
-};
 
 const readReview = (review: JsonRecord): Review => {
   const commit = readOptionalRecord(review, 'commit');
