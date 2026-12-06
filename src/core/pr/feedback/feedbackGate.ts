@@ -1,9 +1,8 @@
 import type { RunGit } from '../../git.ts';
-import type { RunGh } from '../gh/gh.ts';
+import type { PullRequestDetails, Repository, ReviewThread, RunGh } from '../gh/gh.ts';
 import { makeAuthorKinds } from './feedbackAuthors.ts';
 import type { AuthorKind } from './feedbackAuthors.ts';
 import { isAncestor, listCommits, listTouchedPaths, resolveCommit } from './feedbackGit.ts';
-import type { LivePullRequest } from './feedbackLive.ts';
 import { findGuardedKind } from './feedbackPaths.ts';
 import type { PlannedWrites } from './feedbackWrites.ts';
 
@@ -12,8 +11,13 @@ export interface GateEffects {
   runGit: RunGit;
 }
 
-const refuseAuthor = (live: LivePullRequest): string[] => {
-  const { author, viewer } = live.details;
+interface GateChecks {
+  isForcePush: boolean;
+  answeredThreads: ReviewThread[];
+}
+
+const refuseAuthor = (details: PullRequestDetails): string[] => {
+  const { author, viewer } = details;
 
   if (author === viewer) {
     return [];
@@ -95,22 +99,23 @@ const trustedKinds: ReadonlySet<AuthorKind> = new Set(['bot', 'write', 'admin'])
 
 // A comment is text that the fix was judged from, so each commenter of an answered thread must be
 // one that may push to the repository, or a bot. A kind that GitHub hides proves neither.
-const refuseCommenters = (writes: PlannedWrites, live: LivePullRequest, runGh: RunGh): string[] => {
-  const findKind = makeAuthorKinds(live.details.repository, runGh);
+const refuseCommenters = (
+  threads: ReviewThread[],
+  repository: Repository,
+  runGh: RunGh,
+): string[] => {
+  const findKind = makeAuthorKinds(repository, runGh);
 
-  const refusals = writes.replies.flatMap(({ thread }) => {
-    const liveThread = live.threads.find((candidate) => candidate.id === thread.id);
-    const comments = liveThread?.comments ?? [];
-
-    return comments.flatMap((comment) => {
+  const refusals = threads.flatMap((thread) =>
+    thread.comments.flatMap((comment) => {
       const kind = findKind(comment.author);
       const name = comment.author?.login ?? 'a deleted account';
 
       return trustedKinds.has(kind)
         ? []
         : [`the thread ${thread.id} holds a comment by ${name}, whose kind is ${kind}`];
-    });
-  });
+    }),
+  );
 
   return [...new Set(refusals)];
 };
@@ -124,19 +129,19 @@ const refuseResolves = (writes: PlannedWrites): string[] =>
 // the pull request as it is now, not as the document has it.
 export const findRefusals = (
   writes: PlannedWrites,
-  live: LivePullRequest,
-  isForcePush: boolean,
+  details: PullRequestDetails,
+  checks: GateChecks,
   effects: GateEffects,
 ): string[] => {
   const { runGh, runGit } = effects;
   const plannedHead = writes.push?.sha ?? writes.pullRequest.headRefOid;
 
   return [
-    ...refuseAuthor(live),
+    ...refuseAuthor(details),
     ...refuseOtherWrites(writes),
-    ...refusePush(writes, isForcePush, runGit),
+    ...refusePush(writes, checks.isForcePush, runGit),
     ...writes.replies.flatMap((reply) => refuseReply(reply, plannedHead, runGit)),
-    ...refuseCommenters(writes, live, runGh),
+    ...refuseCommenters(checks.answeredThreads, details.repository, runGh),
     ...refuseResolves(writes),
   ];
 };

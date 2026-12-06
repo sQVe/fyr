@@ -57,6 +57,11 @@ interface ThreadState {
   isResolved: boolean;
 }
 
+interface CheckedThread {
+  liveThread: LiveThread | undefined;
+  state: ThreadState | Drift;
+}
+
 export interface PreflightEffects {
   runGh: RunGh;
   runGit: RunGit;
@@ -201,15 +206,18 @@ const isResolvedByPlan = (
 const describeResolution = (isResolved: boolean): string => (isResolved ? 'resolved' : 'open');
 
 // A thread holds its baseline when its comments hold and nobody but the plan resolved or opened it.
-const readThreadState = (target: ThreadTarget, live: LivePullRequest): ThreadState | Drift => {
+const readThreadState = (
+  target: ThreadTarget,
+  liveThread: LiveThread | undefined,
+  viewer: string,
+): ThreadState | Drift => {
   const { thread } = target;
-  const liveThread = live.threads.find((candidate) => candidate.id === thread.id);
 
   if (liveThread === undefined) {
     return drift(`the thread ${thread.id} is gone`);
   }
 
-  const isReplied = findReply(target, liveThread, live.details.viewer);
+  const isReplied = findReply(target, liveThread, viewer);
 
   if (isReplied === undefined) {
     return drift(`the comments of the thread ${thread.id} changed since the document was read`);
@@ -229,29 +237,53 @@ const readThreadState = (target: ThreadTarget, live: LivePullRequest): ThreadSta
 };
 
 const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
-  const findTarget = (thread: BaselineThread): ThreadTarget => ({
-    thread,
-    reply: writes.replies.find((reply) => reply.thread.id === thread.id)?.body,
-    resolves: writes.resolves.some((resolved) => resolved.id === thread.id),
-  });
+  const replyBodies = new Map(writes.replies.map(({ thread, body }) => [thread.id, body]));
+  const resolvedIds = new Set(writes.resolves.map(({ id }) => id));
+  const checkedThreads = new Map<string, CheckedThread>();
+
+  const checkThread = (thread: BaselineThread): CheckedThread => {
+    const checked = checkedThreads.get(thread.id);
+
+    if (checked !== undefined) {
+      return checked;
+    }
+
+    const reply = replyBodies.get(thread.id);
+    const resolves = resolvedIds.has(thread.id);
+    const liveThread = live.threads.find((candidate) => candidate.id === thread.id);
+    const state = readThreadState({ thread, reply, resolves }, liveThread, live.details.viewer);
+    const result = { liveThread, state };
+
+    checkedThreads.set(thread.id, result);
+
+    return result;
+  };
+
+  const answeredThreads: LiveThread[] = [];
 
   const replies = writes.replies.map(({ thread, body }): Checked => {
-    const state = readThreadState(findTarget(thread), live);
+    const { liveThread, state } = checkThread(thread);
+
+    if (liveThread !== undefined) {
+      answeredThreads.push(liveThread);
+    }
 
     return 'kind' in state
       ? state
       : { kind: 'reply', state: findState(state.isReplied), thread, body };
   });
 
-  const resolves = writes.resolves.map((thread): Checked => {
-    const state = readThreadState(findTarget(thread), live);
+  const resolves = writes.resolves.flatMap((thread): Checked[] => {
+    const { state } = checkThread(thread);
 
-    return 'kind' in state
-      ? state
-      : { kind: 'resolve', state: findState(state.isResolved), thread };
+    if ('kind' in state) {
+      return replyBodies.has(thread.id) ? [] : [state];
+    }
+
+    return [{ kind: 'resolve', state: findState(state.isResolved), thread }];
   });
 
-  return { replies, resolves };
+  return { replies, resolves, answeredThreads };
 };
 
 // The summary comment is in place when a comment that the document does not know holds the planned
@@ -275,12 +307,6 @@ const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Chec
 };
 
 const isDrift = (checked: Checked): checked is Drift => checked.kind === 'drift';
-
-// A thread that the plan answers and resolves names its drift once.
-const dropRepeats = (problems: Drift[]): Drift[] =>
-  problems.filter(
-    (problem, index) => problems.findIndex((earlier) => earlier.text === problem.text) === index,
-  );
 
 // Reads the pull request and checks every target of the plan before anything is written. A target
 // must hold the state of the document, or the state that its planned write leaves.
@@ -311,11 +337,19 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
 
   const refusals =
     writes.mode === 'validated' && pushCheck?.kind !== 'drift'
-      ? findRefusals(writes, live, pushCheck?.isForcePush ?? false, effects)
+      ? findRefusals(
+          writes,
+          live.details,
+          {
+            isForcePush: pushCheck?.isForcePush ?? false,
+            answeredThreads: threads.answeredThreads,
+          },
+          effects,
+        )
       : [];
 
   const problems = [
-    ...dropRepeats(checked.filter(isDrift)),
+    ...checked.filter(isDrift),
     ...refusals.map((text): Problem => ({ kind: 'refused', text })),
   ];
 
