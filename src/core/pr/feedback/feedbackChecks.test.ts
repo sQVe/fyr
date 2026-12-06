@@ -173,15 +173,20 @@ describe('readFeedbackChecks', () => {
   });
 
   test('compares the failing checks of one workflow with one base run', () => {
+    const calls: string[][] = [];
+
     const lint = actionsCheckRun('Lint', 'FAILURE', {
       databaseId: 2,
       detailsUrl: `https://github.com/sQVe/fyr/actions/runs/${runId}/job/2`,
     });
 
-    const answer = makeFeedbackGh({
-      checks: [actionsCheckRun('Check', 'FAILURE'), lint],
-      runJobs: { 47: [runJob(3, 'Check', 'success'), runJob(4, 'Lint', 'success')] },
-    });
+    const answer = makeFeedbackGh(
+      {
+        checks: [actionsCheckRun('Check', 'FAILURE'), lint],
+        runJobs: { 47: [runJob(3, 'Check', 'success'), runJob(4, 'Lint', 'success')] },
+      },
+      calls,
+    );
 
     let runsReads = 0;
 
@@ -208,7 +213,58 @@ describe('readFeedbackChecks', () => {
       (check) => 'base' in check && 'runId' in check.base && check.base.runId,
     );
 
+    const jobsPaths = calls.flatMap((call) => call.filter(isJobsPath));
+
     expect(baseRuns).toEqual([47, 47]);
+    expect(jobsPaths).toEqual(['repos/sQVe/fyr/actions/runs/47/attempts/1/jobs?per_page=100']);
+  });
+
+  test('reads separate base runs for checks of the same workflow on different events', () => {
+    const events: string[] = [];
+
+    const lint = actionsCheckRun('Lint', 'FAILURE', {
+      databaseId: 2,
+      detailsUrl: `https://github.com/sQVe/fyr/actions/runs/${runId}/job/2`,
+      checkSuite: {
+        app: { databaseId: 15_368 },
+        workflowRun: {
+          databaseId: runId,
+          event: 'merge_group',
+          workflow: { databaseId: ciWorkflowId },
+        },
+      },
+    });
+
+    const answer = makeFeedbackGh({
+      checks: [actionsCheckRun('Check', 'FAILURE'), lint],
+      runJobs: { 47: [runJob(3, 'Check', 'success')], 48: [runJob(4, 'Lint', 'success')] },
+    });
+
+    const runGh: RunGh = (ghArguments) => {
+      if (!isRunsCall(ghArguments)) {
+        return answer(ghArguments);
+      }
+
+      const event = ghArguments.find((argument) => argument.startsWith('event=')) ?? '';
+      const latestRunId = event === 'event=push' ? 47 : 48;
+
+      events.push(event);
+
+      return makeRunsResponse([workflowRun(latestRunId)]);
+    };
+
+    const checks = readFeedbackChecks(base, {
+      runGh,
+      makeLogFolder: () => '/logs',
+      writeFile: () => undefined,
+    });
+
+    const baseRuns = checks.map(
+      (check) => 'base' in check && 'runId' in check.base && check.base.runId,
+    );
+
+    expect(events).toEqual(['event=push', 'event=merge_group']);
+    expect(baseRuns).toEqual([47, 48]);
   });
 
   test('reads a base run for each workflow of the failing checks', () => {
