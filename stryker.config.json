@@ -5,7 +5,13 @@
     "related": true
   },
   "coverageAnalysis": "perTest",
-  "mutate": ["src/**/*.ts", "scripts/**/*.ts", "tests/skillFiles.ts", "!**/*.test.ts"],
+  "mutate": [
+    "src/**/*.ts",
+    "scripts/**/*.ts",
+    "tests/skillFiles.ts",
+    "tests/instructionWords.ts",
+    "!**/*.test.ts"
+  ],
   "checkers": [],
   "plugins": ["@stryker-mutator/vitest-runner"],
   "concurrency": "25%",
