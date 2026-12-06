@@ -63,8 +63,9 @@ findings, report that and stop.
    - When the checks pass, mark each fixed finding **Fixed**, with its commit.
 
 6. Report each finding with its verdict and evidence, and the commit for each Fixed one. List the
-   findings held by the budget apart, as open risks, with no choice. End the report with each other
-   Blocked finding that needs a design choice as a choice: the options and your recommendation. When
-   a skill started triage, hand this report back to that skill instead, which puts the choices to
-   the owner. When the findings came from a `review` or `structure` report, also add each verdict,
-   with its evidence and its commit, to that report's Triage section, so the next round reads them.
+   findings held by the budget apart, as open risks, with no choice. Put each other Blocked finding
+   that needs a design choice as a choice right after the report's opening line: the options and
+   your recommendation. When a skill started triage, hand this report back to that skill instead,
+   which puts the choices to the owner. When the findings came from a `review` or `structure`
+   report, also add each verdict, with its evidence and its commit, to that report's Triage section,
+   so the next round reads them.
