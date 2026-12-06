@@ -16,6 +16,7 @@ export const maximumDescriptionWords = 40;
 
 const fyrCommands: ReadonlySet<string> = new Set([
   'install',
+  'pr feedback',
   'pr rebased',
   'pr stack',
   'pr status',

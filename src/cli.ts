@@ -4,6 +4,7 @@ import {
   existsSync,
   linkSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -11,7 +12,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -63,6 +64,7 @@ if (isEntryPoint(process.argv[1])) {
       runGh: runGhProcess,
       runGit: runGitProcess,
       ghRepository: process.env.GH_REPO,
+      makeLogFolder: () => mkdtempSync(join(tmpdir(), 'fyr-pr-feedback-')),
       sleep: sleepProcess,
       now: () => performance.now(),
       findStateFolder: () => findStateFolder(process.cwd(), process.env),

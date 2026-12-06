@@ -9,7 +9,16 @@ core = "src/core"
 [modules.cli]
 entry = "src/cli/cli.ts"
 public = []
-imports = ["git", "install", "pr/gh", "pr/restack", "pr/stack", "pr/status", "pr/wait"]
+imports = [
+  "git",
+  "install",
+  "pr/feedback",
+  "pr/gh",
+  "pr/restack",
+  "pr/stack",
+  "pr/status",
+  "pr/wait",
+]
 
 [modules.cliLauncher]
 entry = "src/cli.ts"

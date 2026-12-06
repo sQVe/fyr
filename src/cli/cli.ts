@@ -2,6 +2,8 @@ import { exitedWithStatusOne, readCurrentBranch } from '../core/git.ts';
 import type { RunGit } from '../core/git.ts';
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
+import { readFeedback } from '../core/pr/feedback/feedback.ts';
+import type { FeedbackEffects } from '../core/pr/feedback/feedback.ts';
 import { findBranchPullRequest, readPullRequest } from '../core/pr/gh/gh.ts';
 import type { RunGh } from '../core/pr/gh/gh.ts';
 import { compareRebase, describeRebase } from '../core/pr/restack.ts';
@@ -15,6 +17,8 @@ import type { WaitCondition, WaitEffects, WaitOutcome, WaitRequest } from '../co
 interface CliEffects extends WaitEffects {
   runGit: RunGit;
   ghRepository: string | undefined;
+  // Makes a new folder for the full logs of one `pr feedback` read and returns its path.
+  makeLogFolder: () => string;
 }
 
 interface CliOutput {
@@ -45,6 +49,7 @@ const usage = [
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',
   '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
+  '       fyr pr feedback <pr> --json',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
   '         exits 3 when the timeout passes first',
   '',
@@ -540,6 +545,66 @@ const runPrRebasedCommand = (
   return runPrRebased(resolved.commits, output, runGit);
 };
 
+const runPrFeedback = (number: number, output: CliOutput, effects: FeedbackEffects): number => {
+  try {
+    const document = readFeedback(number, effects);
+
+    output.stdout(`${JSON.stringify(document, null, 2)}\n`);
+
+    return 0;
+  } catch (error) {
+    output.stderr(`fyr: pr feedback stopped: ${describeError(error)}\n`);
+
+    return 2;
+  }
+};
+
+// The document is the only output for now, so `--json` is required and a later output can become
+// the default.
+const parseFeedbackArguments = (feedbackArguments: string[]): ParsedNumber => {
+  const others = feedbackArguments.filter((argument) => argument !== '--json');
+  const [number, extraArgument] = others;
+  const unknownOption = others.find((argument) => argument.startsWith('-'));
+
+  if (unknownOption !== undefined) {
+    return { problem: `unknown option '${unknownOption}' for pr feedback` };
+  }
+
+  if (number === undefined) {
+    return { problem: 'pr feedback needs a pull request number' };
+  }
+
+  if (extraArgument !== undefined) {
+    return { problem: `unexpected argument '${extraArgument}' for pr feedback` };
+  }
+
+  if (!feedbackArguments.includes('--json')) {
+    return { problem: 'pr feedback needs --json' };
+  }
+
+  return parsePullRequestNumber(number);
+};
+
+const runPrFeedbackCommand = (
+  feedbackArguments: string[],
+  output: CliOutput,
+  effects: CliEffects,
+): number => {
+  const parsed = parseFeedbackArguments(feedbackArguments);
+
+  if ('problem' in parsed) {
+    return rejectPrArguments(parsed.problem, output);
+  }
+
+  return runPrFeedback(parsed.number, output, {
+    runGh: effects.runGh,
+    makeLogFolder: effects.makeLogFolder,
+    writeFile: (path, text) => {
+      effects.files.writeFileSync(path, text);
+    },
+  });
+};
+
 const runPrCommand = (prArguments: string[], output: CliOutput, effects: CliEffects): number => {
   const [command, ...commandArguments] = prArguments;
 
@@ -557,6 +622,10 @@ const runPrCommand = (prArguments: string[], output: CliOutput, effects: CliEffe
 
   if (command === 'rebased') {
     return runPrRebasedCommand(commandArguments, output, effects.runGit);
+  }
+
+  if (command === 'feedback') {
+    return runPrFeedbackCommand(commandArguments, output, effects);
   }
 
   if (command === 'wait') {
