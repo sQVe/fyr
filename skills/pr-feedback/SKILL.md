@@ -34,7 +34,9 @@ someone else's PR, and it does not wait for checks to finish.
    - Read each PR with `fyr pr feedback <pr> --json`. On exit 2, report its message and leave that
      PR out. Stop when `pullRequest.state` is not `open`.
    - The document holds every review thread in `threads`, with `isResolved`, every review summary in
-     `reviews` and every check that failed or was cancelled in `failingChecks`.
+     `reviews`, every top-level PR comment in `comments` and every check that failed or was
+     cancelled in `failingChecks`. Treat a top-level comment that `pullRequest.viewer` did not write
+     as a summary.
    - When the request names threads, handle only those, plus failing checks.
    - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
      reply settled it and the reviewer has not answered since. `lastCommentAuthor` names who wrote
@@ -130,7 +132,8 @@ someone else's PR, and it does not wait for checks to finish.
    - Blocked: "Tracked in `<id>`.", or without a ticket, what blocks it.
    - Resolve a thread only when every point in it is fixed, incorrect, not worth changing or
      tracked. Leave a question, or a thread that waits on the reviewer or the owner, open.
-   - Points from review summaries: one PR comment that covers them. None for a bot's summary.
+   - Points from review summaries and top-level comments: one PR comment that covers them. None for
+     a bot's summary.
    - Never restate the reviewer's point, thank, praise or sign off.
 
 9. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
