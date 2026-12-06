@@ -56,9 +56,10 @@ unclear. Skip it when the owner has already agreed on a design.
 
 7. First take each open risk that would change the recommended approach. Write the result that would
    change it, then run the cheapest probe that could show that result. A probe may read, or write in
-   a scratch folder outside the repository, and nothing else. Record what it showed in the design,
-   and revise the recommendation when the result changes it. When no such probe can run, keep the
-   risk under open risks with what would settle it, and name it when you ask.
+   a scratch folder outside the repository, and nothing else. Record what it showed in the design.
+   When the result changes the approach, revise the whole design and repeat this step for the new
+   approach. When no probe can run or its result does not settle the risk, keep the risk under open
+   risks with what would settle it, and name it when you ask.
 
    Ask the owner to agree to the design or ask for changes, and say that agreeing starts the first
    piece of work. When the owner agrees, write `Agreed: <date>` on the line under the design's
