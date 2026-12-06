@@ -10,7 +10,8 @@ import {
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import { readReviewThreads } from './gh.ts';
+import { GhExitError, readReviewThreads } from './gh.ts';
+import type { RunGh } from './gh.ts';
 
 const target = { repository, number: 30 };
 
@@ -153,6 +154,47 @@ describe('readReviewThreads', () => {
       ],
       ids: [['comment-1', 'comment-2', 'comment-3']],
     });
+  });
+
+  test('leaves out a thread deleted before its later comments are read', () => {
+    const threads = readReviewThreads(target, (ghArguments) => {
+      if (ghArguments.includes('id=thread-1')) {
+        throw new GhExitError(
+          "gh: Could not resolve to a node with the global id of 'thread-1'",
+          1,
+        );
+      }
+
+      return makeThreadsResponse(
+        page([
+          reviewThread('thread-1', page([reviewComment('comment-1', account('sQVe'))], 'second')),
+          reviewThread('thread-2', page([reviewComment('comment-2', account('sQVe'))])),
+        ]),
+      );
+    });
+
+    expect(threads.map((thread) => thread.id)).toEqual(['thread-2']);
+  });
+
+  test('stops on any other failed read of later comments', () => {
+    const threads = page([
+      reviewThread('thread-1', page([reviewComment('comment-1', account('sQVe'))], 'second')),
+    ]);
+
+    const runGh: RunGh = (ghArguments) => {
+      if (ghArguments.includes('id=thread-1')) {
+        throw new GhExitError(
+          "gh: Could not resolve to a node with the global id of 'thread-9'",
+          1,
+        );
+      }
+
+      return makeThreadsResponse(threads);
+    };
+
+    expect(() => readReviewThreads(target, runGh)).toThrow(
+      "gh: Could not resolve to a node with the global id of 'thread-9'",
+    );
   });
 
   test('refuses an edit time that is neither text nor null', () => {
