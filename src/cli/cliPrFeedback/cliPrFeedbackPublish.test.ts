@@ -121,6 +121,47 @@ describe('fyr pr feedback publish --sha256', () => {
     expect(readdirSync(join(repository.folder, '.git/fyr/pr-feedback'))).toEqual([]);
   });
 
+  test('sends no write when only the last planned target drifted', () => {
+    const { runGit, head, fix } = makeHistory();
+    const details = { headRefOid: head };
+    const plan = { push: fix, replies: [reply], resolves: ['thread-2'] };
+
+    const lastThread = reviewThread(
+      'thread-2',
+      page([reviewComment('comment-2', account('octocat'))]),
+    );
+
+    const before = { details, threads: [thread, lastThread] };
+    const { planPath, digest: previewed } = writePlan(plan, before);
+    const gitWrites: string[][] = [];
+    const ghCalls: string[][] = [];
+
+    const readGit = (gitArguments: string[]): string => {
+      const gitCommand =
+        gitArguments[0] === '--no-replace-objects' ? gitArguments[1] : gitArguments[0];
+
+      if (gitCommand === 'rev-parse' || gitCommand === 'merge-base') {
+        return runGit(gitArguments);
+      }
+
+      gitWrites.push(gitArguments);
+
+      return refuseGit(gitArguments);
+    };
+
+    const runGh = makeFeedbackGh({ details, threads: [thread] }, ghCalls);
+    const result = run([planPath, '--sha256', previewed], runGh, readGit);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: 'Drift: the thread thread-2 is gone\n',
+      stderr: 'fyr: pr feedback publish wrote nothing\n',
+    });
+
+    expect(gitWrites).toEqual([]);
+    expect(ghCalls.filter((call) => !isReadCall(call))).toEqual([]);
+  });
+
   test('reports head drift and exits 1 when a validated push names a missing commit', () => {
     const { repository, runGit, head, rebasedHead } = makeHistory();
 
