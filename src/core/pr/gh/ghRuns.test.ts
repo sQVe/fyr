@@ -73,6 +73,25 @@ describe('readLatestCompletedRun', () => {
 });
 
 describe('readRunJobs', () => {
+  test.each([
+    ['failure', true],
+    ['timed_out', true],
+    ['action_required', true],
+    ['cancelled', true],
+    ['startup_failure', true],
+    ['stale', true],
+    ['success', false],
+    ['skipped', false],
+    ['neutral', false],
+    [null, false],
+  ])('says whether a job that ended as %s failed', (conclusion, hasFailed) => {
+    const jobs = readRunJobs(repository, 47, () =>
+      makeRunJobsResponse([[runJob(1, 'Check', conclusion)]]),
+    );
+
+    expect(jobs.map((job) => job.hasFailed)).toEqual([hasFailed]);
+  });
+
   test('reads the jobs of every page of a run', () => {
     const calls: string[][] = [];
 
@@ -92,18 +111,21 @@ describe('readRunJobs', () => {
           id: 1,
           name: 'Check',
           conclusion: 'failure',
+          hasFailed: true,
           link: 'https://github.com/sQVe/fyr/actions/runs/1/job/1',
         },
         {
           id: 2,
           name: 'Lint',
           conclusion: 'success',
+          hasFailed: false,
           link: 'https://github.com/sQVe/fyr/actions/runs/1/job/2',
         },
         {
           id: 3,
           name: 'Deploy',
           conclusion: undefined,
+          hasFailed: false,
           link: 'https://github.com/sQVe/fyr/actions/runs/1/job/3',
         },
       ],

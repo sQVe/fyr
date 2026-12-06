@@ -54,14 +54,6 @@ interface CheckReads {
 
 type ActionsFailingCheck = Extract<FailingCheck, { kind: 'actions' }>;
 
-// The results of a job that leave a failed log to read, as the REST API spells them.
-const failedConclusions: ReadonlySet<string | undefined> = new Set([
-  'failure',
-  'timed_out',
-  'action_required',
-  'cancelled',
-]);
-
 // A base branch never runs a workflow for a pull request. The push to it runs the same workflow.
 const pullRequestEvents: ReadonlySet<string> = new Set(['pull_request', 'pull_request_target']);
 
@@ -88,7 +80,7 @@ const readBaseRun = (check: ActionsFailingCheck, reads: CheckReads): BaseRun => 
     return { state: 'no-job', runId: run.id, attempt, headSha, link: run.link };
   }
 
-  const log = failedConclusions.has(job.conclusion) ? reads.readLog(job.id) : null;
+  const log = job.hasFailed ? reads.readLog(job.id) : null;
 
   return {
     state: 'found',

@@ -33,6 +33,8 @@ export interface RunJob {
   id: number;
   name: string;
   conclusion: string | undefined;
+  // Whether the job ended as a failure, by the rule that `fyr pr status` uses for a check run.
+  hasFailed: boolean;
   link: string;
 }
 
@@ -89,12 +91,27 @@ export const readLatestCompletedRun = (
   };
 };
 
-const readRunJob = (job: JsonRecord): RunJob => ({
-  id: readNumber(job, 'id'),
-  name: readString(job, 'name'),
-  conclusion: readOptionalString(job, 'conclusion'),
-  link: readString(job, 'html_url'),
-});
+// The conclusions of a failed job, as the REST API spells them.
+const failedConclusions: ReadonlySet<string | undefined> = new Set([
+  'failure',
+  'timed_out',
+  'action_required',
+  'cancelled',
+  'startup_failure',
+  'stale',
+]);
+
+const readRunJob = (job: JsonRecord): RunJob => {
+  const conclusion = readOptionalString(job, 'conclusion');
+
+  return {
+    id: readNumber(job, 'id'),
+    name: readString(job, 'name'),
+    conclusion,
+    hasFailed: failedConclusions.has(conclusion),
+    link: readString(job, 'html_url'),
+  };
+};
 
 // Reads the jobs of the latest attempt of a run. gh follows the pages of the answer to the end.
 export const readRunJobs = (repository: Repository, runId: number, runGh: RunGh): RunJob[] => {
