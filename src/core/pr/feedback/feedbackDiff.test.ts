@@ -42,6 +42,19 @@ const countShared = (before: string[], after: string[]): number => {
 };
 
 describe('diffLines', () => {
+  test('shows a large body diff as a whole removal and addition', () => {
+    const shared = Array.from({ length: 1_200 }, () => 'shared line');
+    const before = ['old', ...shared];
+    const after = ['new', ...shared];
+
+    const diff = diffLines(before.join('\n'), after.join('\n'));
+    const removed = before.map((line) => `-${line}`);
+    const added = after.map((line) => `+${line}`);
+
+    expect(diff.slice(0, removed.length)).toEqual(removed);
+    expect(diff.slice(removed.length)).toEqual(added);
+  });
+
   test('marks a changed line as removed and added, and keeps the lines around it', () => {
     const diff = diffLines(
       'Adds the read.\n\nCloses #1.',

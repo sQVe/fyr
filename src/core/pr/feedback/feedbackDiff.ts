@@ -1,3 +1,5 @@
+const maximumLinePairs = 1_000_000;
+
 // The length of the longest run of lines that the two texts share, for each pair of starts: the
 // entry at `[from][to]` is for the lines of `before` from `from` on and those of `after` from `to`
 // on. A start past the end of a text has no entry, and shares nothing.
@@ -23,10 +25,15 @@ const measureSharedLines = (before: string[], after: string[]): number[][] => {
 };
 
 // Lists every line of both texts once: a shared line after a space, a line only in `from` after
-// `-`, and a line only in `to` after `+`. It marks as few lines as the texts differ by.
+// `-`, and a line only in `to` after `+`.
 export const diffLines = (from: string, to: string): string[] => {
   const before = from.split('\n');
   const after = to.split('\n');
+
+  if (before.length * after.length > maximumLinePairs) {
+    return [...before.map((line) => `-${line}`), ...after.map((line) => `+${line}`)];
+  }
+
   const lengths = measureSharedLines(before, after);
   const lines: string[] = [];
   let fromIndex = 0;
