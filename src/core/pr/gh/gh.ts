@@ -6,15 +6,28 @@ import type { PullRequestFacts } from './ghPullRequest.ts';
 import { nameRepository, repositoryOfGh } from './ghRepository.ts';
 import type { Repository } from './ghRepository.ts';
 
+export type { Author } from './ghAuthor.ts';
 export { listBaseChanges } from './ghBaseChanges.ts';
 export type { BaseChanges } from './ghBaseChanges.ts';
 export type { CheckState } from './ghChecks.ts';
+export { readConversationComments, readReviews } from './ghConversation.ts';
+export type { ConversationComment, ReviewSummary } from './ghConversation.ts';
+export { readPullRequestDetails } from './ghDetails.ts';
+export type { PullRequestDetails } from './ghDetails.ts';
+export { readFailingChecks } from './ghFailingChecks.ts';
+export type { FailingCheck } from './ghFailingChecks.ts';
+export type { PullRequestTarget } from './ghPages.ts';
+export { readPermission } from './ghPermission.ts';
+export type { Permission } from './ghPermission.ts';
 export { GhExitError, runGhProcess } from './ghProcess.ts';
 export type { RunGh } from './ghProcess.ts';
 export type { PullRequestFacts, PullRequestState } from './ghPullRequest.ts';
 export { findRepository } from './ghRepository.ts';
 export type { Repository } from './ghRepository.ts';
 export type { Activity, BotReview } from './ghReviews.ts';
+export { readFailedLog, readJob, readLatestCompletedRun, readRunJobs } from './ghRuns.ts';
+export { readReviewThreads } from './ghThreads.ts';
+export type { ReviewThread } from './ghThreads.ts';
 
 export type ListenResult =
   | { outcome: 'event' }

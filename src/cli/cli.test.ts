@@ -43,6 +43,10 @@ const refuseGh: RunGh = () => {
   throw new Error('this command must not run gh');
 };
 
+const refuseLogFolder = (): string => {
+  throw new Error('this command must not make a folder for logs');
+};
+
 const refuseWait: Omit<WaitEffects, 'runGh'> = {
   sleep: () => {
     throw new Error('this command must not sleep');
@@ -71,7 +75,7 @@ const runWith = (cliArguments: string[], paths: InstallPaths, effects: WaitEffec
       },
     },
     paths,
-    { ...effects, runGit: refuseGit, ghRepository: undefined },
+    { ...effects, runGit: refuseGit, ghRepository: undefined, makeLogFolder: refuseLogFolder },
   );
 
   return { exitCode, stdout, stderr };
@@ -89,6 +93,7 @@ const usage = [
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',
   '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
+  '       fyr pr feedback <pr> --json',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
   '         exits 3 when the timeout passes first',
   '',

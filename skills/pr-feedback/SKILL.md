@@ -31,17 +31,14 @@ someone else's PR, and it does not wait for checks to finish.
    the other lines, and keep this list for the whole run. On exit 2, also report the problem and say
    the list may miss PRs. Stop and ask when no PR is open, or when a thread the request names cannot
    be found.
-   - The PR, with `gh pr view <pr> --json`
-     `number,url,state,isDraft,author,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,mergeable,body`.
-     Stop when the state is not `OPEN`.
-   - With `gh api graphql`, every review thread's node `id`, `isResolved`, `isOutdated`, `path`,
-     `line` and comments, including `author { login __typename }`, and every review's summary body,
-     paged to the end.
-   - The failing checks: `bucket` `fail` or `cancel` in `gh pr checks <pr> --json name,bucket,link`.
+   - Read each PR with `fyr pr feedback <pr> --json`. On exit 2, report its message and leave that
+     PR out. Stop when `pullRequest.state` is not `open`.
+   - The document holds every review thread in `threads`, with `isResolved`, every review summary in
+     `reviews` and every check that failed or was cancelled in `failingChecks`.
    - When the request names threads, handle only those, plus failing checks.
    - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
-     reply settled it and the reviewer has not answered since. Skip empty summaries and bot
-     boilerplate. When nothing is left on any PR, report and stop.
+     reply settled it and the reviewer has not answered since. `lastCommentAuthor` names who wrote
+     last in a thread. Skip bot boilerplate. When nothing is left on any PR, report and stop.
 
 2. Run steps 2 to 6 once per PR with something left after step 1. A stop or a return to step 1
    applies to that PR only. Only a PR the owner named, or the PR with source `current`, may publish
@@ -58,14 +55,17 @@ someone else's PR, and it does not wait for checks to finish.
 3. Split a comment that holds several points, and read the code even for an outdated thread. A
    question gets an answer, not a verdict. Every other point is a finding for step 5.
 
-4. Judge each failing check from its log.
-   - A GitHub Actions check links to `.../actions/runs/<run>/job/<job>`. Read it with
-     `gh run view <run> --job <job> --log-failed`. Report any other check whose log you cannot read.
-   - It is the PR's to fix when its cause is in the PR's own commits. A failure in the base branch's
-     latest run of the same check clears the PR only when its log shows the same cause.
+4. Judge each entry of `failingChecks` from its log.
+   - A check of kind `actions` holds the end of its failed log in `log.tail`. When `log.isCut` is
+     true and the tail does not show the cause, read the full log in the file `log.path`. Report a
+     check of kind `other`, or one whose `log.state` is `unavailable`, as a check whose log you
+     cannot read.
+   - It is the PR's to fix when its cause is in the PR's own commits. `base` holds the job of the
+     same name in the base branch's latest completed run of the same workflow. A failure there
+     clears the PR only when its log shows the same cause.
    - When a log line shows a cause outside the PR, such as a network timeout, plan one rerun with
-     `gh run rerun <run> --job <job>`, unless `gh run view <run> --json attempt` shows it was rerun.
-     Never rerun a check outside GitHub Actions.
+     `gh run rerun <runId> --job <jobId>`, unless the check's `attempt` is above 1. Never rerun a
+     check outside GitHub Actions.
    - Report any other failure as unexplained.
 
 5. Fix what is the PR's.
@@ -82,28 +82,29 @@ someone else's PR, and it does not wait for checks to finish.
 
 6. Publish validated fixes without approval when they meet these rules. Preview all other writes in
    step 7, including when evidence is missing.
-   - Match the PR author to the owner's signed-in account on the PR's host.
-   - Check the author of each finding's comment. Require GitHub's `Bot` type or "write" or "admin"
-     permission on the PR's base repository.
+   - Require that `pullRequest.author` is `pullRequest.viewer`, the owner's signed-in account on the
+     PR's host.
+   - Check the author of each finding's comment. Require the `authorKind` "bot", "write" or "admin".
+     An `unknown` kind is missing evidence.
    - Check the paths of every outgoing commit locally, including both paths of a rename. Each commit
      must contain only eligible fixes that `triage` marked Fixed. Preview any fix that touches
      workflows, check scripts or their configs, dependency manifests or lockfiles, or has a side
      effect the reviewer would not expect.
-   - Reread the PR and affected threads before each write. Before a push or reply, return to step 1
-     if the PR closed, the head differs from the expected head, or thread comments or resolution
-     state changed. Stop unless the checkout is clean at the checked head. Expect the original head
-     before the push and the checked head afterward. After the push, keep the Fixed verdicts of the
-     pushed fixes, and judge only the new comments.
-   - Push only the branch, with no tags, to the HTTPS URL of the PR's head repository, with an
-     explicit lease on the head you reread, as `HEAD:<headRefName>` from a detached worktree. The
-     checked head must be a fast-forward.
+   - Reread the PR with `fyr pr feedback <pr> --json` before each write. Before a push or reply,
+     return to step 1 if the PR closed, the head differs from the expected head, or an affected
+     thread's comments or `isResolved` changed since step 1. Stop unless the checkout is clean at
+     the checked head. Expect the original head before the push and the checked head afterward.
+     After the push, keep the Fixed verdicts of the pushed fixes, and judge only the new comments.
+   - Push only the branch, with no tags, to `pullRequest.headRepositoryUrl`, with an explicit lease
+     on the head you reread, as `HEAD:<headRefName>` from a detached worktree. The checked head must
+     be a fast-forward.
    - Reply "Fixed in `<sha>`." only when every point in the thread is Fixed by validated commits on
      the pushed head. Name a commit on that head with all its fixes.
    - Resolve only when the PR is still open on the pushed head and your reply is the thread's only
      change. Otherwise leave it open and return to step 1.
    - Start a rerun that step 4 planned when the owner wrote the PR, the PR is still open, this run
-     pushes no new head, and the head still equals the one step 4 judged. First check with
-     `gh run view <run> --json attempt,headSha` that the run is for that head and was not rerun.
+     pushes no new head, and the head still equals the one step 4 judged. First check in the reread
+     that the check's `headSha` is that head and its `attempt` is the one step 4 judged.
 
 7. Preview only the remaining writes and ask for approval. Dismissals, answers to questions, the
    summary comment, PR body edits, force-pushes and writes that miss step 6 all need approval. Drop
@@ -117,11 +118,11 @@ someone else's PR, and it does not wait for checks to finish.
    - the PR body changes, as the `pr` skill says for an update.
 
 8. Publish exactly what was approved.
-   - First read the PR, the touched threads, the reruns' attempts and the checkout again. If the PR
-     closed, or the head, the base, the draft status, the body, a thread, an attempt or the checkout
-     changed since the preview, go back to step 1.
-   - Push, edit the body, start each rerun, then post each reply. Read each thread again before you
-     resolve it, and leave it open if anything but your reply changed.
+   - First reread the PR with `fyr pr feedback <pr> --json`, and look at the checkout again. If the
+     PR closed, or the head, the base, the draft status, the body, a thread, an attempt or the
+     checkout changed since the preview, go back to step 1.
+   - Push, edit the body, start each rerun, then post each reply. Reread the PR before you resolve a
+     thread, and leave it open if anything but your reply changed.
    - A fixed thread: "Fixed in `<sha>`.", with a commit on the pushed head, plus a clause only for a
      side effect the reviewer would not expect.
    - Incorrect or not worth changing: the reason in one or two sentences, with the source that
@@ -132,6 +133,9 @@ someone else's PR, and it does not wait for checks to finish.
    - Points from review summaries: one PR comment that covers them. None for a bot's summary.
    - Never restate the reviewer's point, thank, praise or sign off.
 
-9. Read back the PR and its threads. Check that the validated fixes and approved writes landed as
-   planned. Report what you published, each thread's outcome, each check's outcome or its rerun's
-   link and current state, and anything left open with the reason.
+9. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
+   `gh run view <runId> --json attempt,url,jobs`, and take the status and conclusion of the job of
+   the rerun's name in that attempt, because a rerun that runs or passed leaves `failingChecks`, and
+   the run's own conclusion also counts the jobs that did not rerun. Check that the validated fixes
+   and approved writes landed as planned. Report what you published, each thread's outcome, each
+   check's outcome or its rerun's link and current state, and anything left open with the reason.

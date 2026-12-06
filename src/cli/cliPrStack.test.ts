@@ -38,6 +38,9 @@ const refuseWait = {
   findStateFolder: () => {
     throw new Error('this command must not look for the state folder');
   },
+  makeLogFolder: () => {
+    throw new Error('this command must not make a folder for logs');
+  },
   files: storeFiles,
 };
 
@@ -74,6 +77,7 @@ const usage = [
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',
   '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
+  '       fyr pr feedback <pr> --json',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
   '         exits 3 when the timeout passes first',
   '',

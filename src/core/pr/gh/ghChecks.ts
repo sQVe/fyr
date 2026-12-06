@@ -41,6 +41,14 @@ interface RequiredCheck {
   appId: number | undefined;
 }
 
+export interface RunIdentity {
+  name: string;
+  appId: number | undefined;
+  runId: number;
+  // What else tells two checks of one name and app apart, such as their workflow and event.
+  source?: string;
+}
+
 interface BaseBranch {
   head: string | undefined;
   requiredChecks: RequiredCheck[];
@@ -67,7 +75,7 @@ const commitStatusStates = new Map<string, CheckState>([
   ['EXPECTED', 'pending'],
 ]);
 
-const readCheckRunState = (node: JsonRecord): CheckState => {
+export const readCheckRunState = (node: JsonRecord): CheckState => {
   if (readString(node, 'status') !== 'COMPLETED') {
     return 'pending';
   }
@@ -82,7 +90,7 @@ const readCheckRunState = (node: JsonRecord): CheckState => {
   return state;
 };
 
-const readCommitStatusState = (node: JsonRecord): CheckState => {
+export const readCommitStatusState = (node: JsonRecord): CheckState => {
   const reported = readString(node, 'state');
   const state = commitStatusStates.get(reported);
 
@@ -127,22 +135,37 @@ const readCheck = (node: JsonRecord): ReportedCheck => {
   throw new Error(`gh returned an unknown kind of check: '${kind}'`);
 };
 
+const nameRun = ({ name, appId, source }: RunIdentity): string =>
+  JSON.stringify([name, appId, source]);
+
 // A rerun leaves the earlier run of the check on the head, and the later run has the higher ID. So
-// the run with the highest ID per name and app says how the check stands. A commit status has no
+// the run with the highest ID per name, app and source says how the check stands. A commit status has no
 // run ID, and each one is kept.
-const keepLatestRuns = (checks: ReportedCheck[]): ReportedCheck[] => {
-  const runs = checks.filter((check) => check.kind === 'run');
-  const statuses = checks.filter((check) => check.kind === 'status');
-  const latestRuns = new Map<string, ReportedRun>();
+export const keepLatestRuns = <Reported>(
+  checks: Reported[],
+  identifyRun: (check: Reported) => RunIdentity | undefined,
+): Reported[] => {
+  const latestIds = new Map<string, number>();
 
-  for (const run of runs.toSorted((left, right) => left.runId - right.runId)) {
-    const key = JSON.stringify([run.name, run.appId]);
+  for (const check of checks) {
+    const run = identifyRun(check);
 
-    latestRuns.set(key, run);
+    if (run !== undefined) {
+      const key = nameRun(run);
+
+      latestIds.set(key, Math.max(run.runId, latestIds.get(key) ?? 0));
+    }
   }
 
-  return [...latestRuns.values(), ...statuses];
+  return checks.filter((check) => {
+    const run = identifyRun(check);
+
+    return run === undefined || latestIds.get(nameRun(run)) === run.runId;
+  });
 };
+
+const identifyReportedRun = (check: ReportedCheck): RunIdentity | undefined =>
+  check.kind === 'run' ? check : undefined;
 
 export const readChecks = (pullRequest: JsonRecord): ReportedCheck[] => {
   const rollup = readOptionalRecord(pullRequest, 'statusCheckRollup');
@@ -153,7 +176,7 @@ export const readChecks = (pullRequest: JsonRecord): ReportedCheck[] => {
 
   const checks = readNodes(rollup, 'contexts').map(readCheck);
 
-  return keepLatestRuns(checks);
+  return keepLatestRuns(checks, identifyReportedRun);
 };
 
 const readRulesetChecks = (rule: JsonRecord): RequiredCheck[] => {

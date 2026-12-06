@@ -143,7 +143,7 @@ const pullRequestStates = new Map<string, PullRequestState>([
   ['CLOSED', 'closed'],
 ]);
 
-const readState = (pullRequest: JsonRecord): PullRequestState => {
+export const readPullRequestState = (pullRequest: JsonRecord): PullRequestState => {
   const reported = readString(pullRequest, 'state');
   const state = pullRequestStates.get(reported);
 
@@ -171,7 +171,7 @@ export const parsePullRequest = (output: string, reader: Reader): PullRequestFac
   const pullRequest = readRecord(repository, 'pullRequest');
   const viewer = readRecord(data, 'viewer');
   const head = readString(pullRequest, 'headRefOid');
-  const state = readState(pullRequest);
+  const state = readPullRequestState(pullRequest);
   const mayLackBase = reader === 'watcher' && state !== 'open';
   const baseBranch = readBaseBranch(pullRequest, mayLackBase);
   const { requiredChecks, requiresUpToDateBranch } = baseBranch;

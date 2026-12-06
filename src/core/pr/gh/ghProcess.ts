@@ -12,6 +12,11 @@ export class GhExitError extends Error {
   }
 }
 
+// gh exits with a status of its own when GitHub refuses a request. Any other error means gh did not
+// run to the end.
+export const hasGhExitStatus = (error: unknown): error is GhExitError =>
+  error instanceof GhExitError && error.exitStatus !== null;
+
 const maxOutputBytes = 1_073_741_824;
 
 export const runGhProcess: RunGh = (ghArguments) => {
