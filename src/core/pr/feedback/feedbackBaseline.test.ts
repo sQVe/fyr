@@ -118,6 +118,7 @@ describe('parseBaseline', () => {
     [change(['threads', 0, 'path'], null), 'document.threads[0].path is not a string'],
     [change(['threads', 0, 'line'], '12'), 'document.threads[0].line is not a number'],
     [change(['threads', 0, 'isResolved'], 'no'), 'document.threads[0].isResolved is not a boolean'],
+    [change(['threads', 0, 'isResolved'], undefined), 'document.threads[0].isResolved is missing'],
     [change(['threads', 0, 'comments'], null), 'document.threads[0].comments is not a list'],
     [
       change(['threads', 0, 'comments', 1, 'id'], null),
@@ -134,6 +135,7 @@ describe('parseBaseline', () => {
     [change(['comments'], undefined), 'document.comments is missing'],
     [change(['comments', 1, 'id'], 5), 'document.comments[1].id is not a string'],
     [change(['failingChecks'], 'none'), 'document.failingChecks is not a list'],
+    [change(['failingChecks', 0, 'kind'], undefined), 'document.failingChecks[0].kind is missing'],
     [
       change(['failingChecks', 1, 'kind'], 'status'),
       'document.failingChecks[1].kind is not actions or other',

@@ -71,6 +71,11 @@ describe('parsePlan', () => {
       'plan.document.path is missing',
     ],
     [
+      'a document without a digest',
+      { ...fullPlan, document: { path: '/x' } },
+      'plan.document.sha256 is missing',
+    ],
+    [
       'a document path that is no text',
       { ...fullPlan, document: { path: 7, sha256: documentDigest } },
       'plan.document.path is not a string',

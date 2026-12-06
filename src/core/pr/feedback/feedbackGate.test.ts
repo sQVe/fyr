@@ -109,6 +109,24 @@ describe('findRefusals', () => {
     ]);
   });
 
+  test('lets a plan resolve each of two threads that it answers', () => {
+    const gitHub = { threads: [threadBy('thread-1', bot('copilot')), threadBy('thread-2')] };
+    const { runGit, head: pullRequestHead } = makeHistory();
+    const body = `Fixed in \`${pullRequestHead}\`.`;
+
+    const plan = {
+      replies: [
+        { threadId: 'thread-1', body },
+        { threadId: 'thread-2', body },
+      ],
+      resolves: ['thread-1', 'thread-2'],
+    };
+
+    const refusals = refuse(plan, { ...gitHub, details: { headRefOid: pullRequestHead } }, runGit);
+
+    expect(refusals).toEqual([]);
+  });
+
   test('refuses to resolve a thread that the plan does not answer', () => {
     const gitHub = { threads: [threadBy('thread-1', bot('copilot')), threadBy('thread-2')] };
     const { runGit, head: pullRequestHead } = makeHistory();
@@ -319,6 +337,17 @@ describe('findRefusals, for the commenters of an answered thread', () => {
     expect(asked).toEqual([
       'repos/sQVe/fyr/collaborators/mallory/permission',
       'repos/sQVe/fyr/collaborators/octocat/permission',
+    ]);
+  });
+
+  test('reads the commenters of the answered thread, not those of the first thread', () => {
+    const gitHub = {
+      threads: [threadBy('thread-1', bot('copilot')), threadBy('thread-2', account('eve'))],
+    };
+
+    expect(refuse({ replies: [answer('thread-2')] }, gitHub, runGit)).toEqual([
+      shape('thread-2'),
+      'the thread thread-2 holds a comment by eve, whose kind is other',
     ]);
   });
 

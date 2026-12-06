@@ -178,6 +178,16 @@ describe('publishFeedback', () => {
     );
   });
 
+  test('refuses a plan file that is no JSON, whatever digest is given', () => {
+    const { planPath, digest } = writePlan({}, {});
+
+    writeFileSync(planPath, '{"mode":');
+
+    expect(() => publishFeedback(planPath, digest, effectsWith(refuseGh))).toThrow(
+      new Error(`the plan ${planPath} is not JSON`),
+    );
+  });
+
   test('refuses a plan with the given digest whose document changed', () => {
     const { planPath, documentPath, digest } = writePlan({ replies: [reply] }, gitHub);
 

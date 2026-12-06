@@ -61,6 +61,8 @@ describe('findGuardedKind', () => {
     'src/config.ts',
     'src/app.configuration.ts',
     'docs/scripts.md',
+    'docs/scripts',
+    '.github',
     'src/scriptsRunner/run.ts',
     'README.md',
     'requirements.md',

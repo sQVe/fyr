@@ -180,6 +180,18 @@ describe('checkPlan', () => {
     );
   });
 
+  test('names each target that changed', () => {
+    const after = { details: { headRefOid: earlierHead, body: 'Adds the read. Closes #1.' } };
+
+    expect(check({ body: 'Adds the read and the publish.' }, {}, after)).toEqual({
+      outcome: 'stopped',
+      problems: [
+        { kind: 'drift', text: `the head is ${earlierHead}, and the document has ${head}` },
+        { kind: 'drift', text: 'the body of the pull request changed since the document was read' },
+      ],
+    });
+  });
+
   test('leaves a changed body alone when the plan does not edit it', () => {
     const after = { ...open, details: { body: 'Adds the read. Closes #1.' } };
 
@@ -202,6 +214,13 @@ describe('checkPlan, for a thread', () => {
       { replies },
       open,
       threadWith([{ ...point, lastEditedAt: '2026-12-06T08:00:00Z' }]),
+      changed,
+    ],
+    [
+      'another comment with the same text took the place of a comment',
+      { replies },
+      open,
+      threadWith([{ ...point, id: 'comment-7' }]),
       changed,
     ],
     [
@@ -353,6 +372,44 @@ describe('checkPlan, for a thread', () => {
   });
 });
 
+describe('checkPlan, for two threads', () => {
+  const other = reviewComment('comment-2', account('octocat'));
+  const second = reviewThread('thread-2', page([other]));
+  const before = { threads: [reviewThread('thread-1', page([point])), second] };
+
+  test('knows the reply in each thread as the one that the plan holds for that thread', () => {
+    const otherReply = 'Not worth changing.';
+    const landed = { ...reviewComment('comment-8', account('sQVe')), body: otherReply };
+
+    const after = {
+      threads: [
+        reviewThread('thread-1', page([point])),
+        reviewThread('thread-2', page([other, landed])),
+      ],
+    };
+
+    const plan = { replies: [...replies, { threadId: 'thread-2', body: otherReply }] };
+
+    expect(check(plan, before, after)).toMatchObject({
+      outcome: 'clear',
+      writes: [
+        { kind: 'reply', state: 'planned', thread: { id: 'thread-1' } },
+        { kind: 'reply', state: 'already', thread: { id: 'thread-2' } },
+      ],
+    });
+  });
+
+  test('stops for a resolved thread that the plan answers and does not resolve', () => {
+    const after = {
+      threads: [reviewThread('thread-1', page([point, ownReply]), { isResolved: true }), second],
+    };
+
+    expect(check({ replies, resolves: ['thread-2'] }, before, after)).toEqual(
+      drift('the thread thread-1 is resolved now, and the document has it open'),
+    );
+  });
+});
+
 describe('checkPlan, for the summary comment', () => {
   const summaryComment = 'Both points are fixed.';
   const known = { ...conversationComment('comment-4', account('sQVe')), body: summaryComment };
@@ -419,6 +476,11 @@ describe('checkPlan, for a rerun', () => {
 
   test.each<[string, FeedbackGitHub, number]>([
     ['the run is two attempts on', { ...failing, runAttempts: { [runId]: 4 } }, 4],
+    [
+      'the run is two attempts on, and the job ran in the last one',
+      { ...rerunWith([runJob(laterJobId, 'Check', null)], 4), runAttempts: { [runId]: 4 } },
+      4,
+    ],
     ['the run is an attempt back', { ...failing, runAttempts: { [runId]: 1 } }, 1],
     ['the next attempt holds no job of that name', rerunWith([runJob(1, 'Lint', null)], 3), 3],
     [

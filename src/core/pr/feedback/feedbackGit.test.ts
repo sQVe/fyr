@@ -24,6 +24,12 @@ describe('findLockFolder', () => {
 
     expect(fromWorktree).toBe(join(repository.folder, '.git/fyr/pr-feedback'));
   });
+
+  test('drops only the line feed that ends the answer of git', () => {
+    const folder = findLockFolder(() => '/tmp/odd\nname/.git\n');
+
+    expect(folder).toBe('/tmp/odd\nname/.git/fyr/pr-feedback');
+  });
 });
 
 describe('resolveCommit', () => {

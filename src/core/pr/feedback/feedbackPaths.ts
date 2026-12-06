@@ -52,9 +52,8 @@ const checkConfigPattern =
 
 // Says what kind of guarded file a path of the repository names, if any.
 export const findGuardedKind = (path: string): GuardedKind | undefined => {
-  const segments = path.split('/');
-  const folders = segments.slice(0, -1);
-  const name = segments.at(-1) ?? '';
+  const folders = path.split('/').slice(0, -1);
+  const name = path.slice(path.lastIndexOf('/') + 1);
 
   if (folders[0] === '.github') {
     return 'a workflow';

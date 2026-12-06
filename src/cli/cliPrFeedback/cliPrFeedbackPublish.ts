@@ -21,7 +21,7 @@ type ParsedDigest = { digest: string | undefined } | { problem: string };
 const digestPattern = /^[0-9a-f]{64}$/u;
 
 const isDigestAt = (publishArguments: string[], index: number): boolean =>
-  index > 0 && publishArguments[index - 1] === '--sha256';
+  publishArguments[index - 1] === '--sha256';
 
 const parseDigest = (publishArguments: string[]): ParsedDigest => {
   const [first, repeat] = publishArguments.flatMap((argument, index) =>

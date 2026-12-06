@@ -61,7 +61,7 @@ const refusePush = (writes: PlannedWrites, runGit: RunGit): string[] => {
   return listCommits(head, push.sha, runGit).flatMap((commit) => refuseCommit(commit, runGit));
 };
 
-const fixedReplyPattern = /^Fixed in `(?<sha>[0-9a-f]{7,40})`\.$/u;
+const fixedReplyPattern = /^Fixed in `([0-9a-f]{7,40})`\.$/u;
 
 // The only reply that needs no approval names a commit that the head holds once the plan is out.
 const refuseReply = (
@@ -70,7 +70,7 @@ const refuseReply = (
   runGit: RunGit,
 ): string[] => {
   const threadId = reply.thread.id;
-  const sha = fixedReplyPattern.exec(reply.body)?.groups?.sha;
+  const sha = fixedReplyPattern.exec(reply.body)?.[1];
 
   if (sha === undefined) {
     return [`the reply in the thread ${threadId} is not "Fixed in \`<sha>\`."`];

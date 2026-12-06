@@ -1,24 +1,25 @@
 // The length of the longest run of lines that the two texts share, for each pair of starts: the
 // entry at `[from][to]` is for the lines of `before` from `from` on and those of `after` from `to`
-// on. One more row and column, all zero, stand for the end of each text.
+// on. A start past the end of a text has no entry, and shares nothing.
 const measureSharedLines = (before: string[], after: string[]): number[][] => {
-  const lengths = Array.from({ length: before.length + 1 }, () =>
-    Array.from({ length: after.length + 1 }, () => 0),
-  );
+  const rows: number[][] = [];
+  let below: number[] = [];
 
-  for (let from = before.length - 1; from >= 0; from -= 1) {
-    for (let to = after.length - 1; to >= 0; to -= 1) {
-      const sharedHere = 1 + (lengths[from + 1]?.[to + 1] ?? 0);
-      const sharedLater = Math.max(lengths[from + 1]?.[to] ?? 0, lengths[from]?.[to + 1] ?? 0);
-      const row = lengths[from];
+  for (const line of before.toReversed()) {
+    const row: number[] = [];
 
-      if (row !== undefined) {
-        row[to] = before[from] === after[to] ? sharedHere : sharedLater;
-      }
+    for (const [to, afterLine] of [...after.entries()].toReversed()) {
+      const sharedHere = 1 + (below[to + 1] ?? 0);
+      const sharedLater = Math.max(below[to] ?? 0, row[to + 1] ?? 0);
+
+      row[to] = line === afterLine ? sharedHere : sharedLater;
     }
+
+    rows.unshift(row);
+    below = row;
   }
 
-  return lengths;
+  return rows;
 };
 
 // Lists every line of both texts once: a shared line after a space, a line only in `from` after
@@ -36,14 +37,13 @@ export const diffLines = (from: string, to: string): string[] => {
     const added = after[toIndex];
     const sharedAfterRemoval = lengths[fromIndex + 1]?.[toIndex] ?? 0;
     const sharedAfterAddition = lengths[fromIndex]?.[toIndex + 1] ?? 0;
-    const isShared = removed !== undefined && removed === added;
-    const removesNext = added === undefined || sharedAfterRemoval >= sharedAfterAddition;
+    const removesNext = removed !== undefined && sharedAfterRemoval >= sharedAfterAddition;
 
-    if (isShared) {
-      lines.push(` ${removed}`);
+    if (removed === added) {
+      lines.push(` ${String(removed)}`);
       fromIndex += 1;
       toIndex += 1;
-    } else if (removed !== undefined && removesNext) {
+    } else if (removesNext) {
       lines.push(`-${removed}`);
       fromIndex += 1;
     } else {

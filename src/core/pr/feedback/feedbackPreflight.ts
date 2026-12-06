@@ -19,18 +19,20 @@ export type CheckedWrite =
   | { kind: 'summaryComment'; state: WriteState; body: string }
   | { kind: 'resolve'; state: WriteState; thread: BaselineThread };
 
-// `drift` says that a target left the state of the document. `refused` says that a validated plan
-// holds a write that needs the owner's approval.
-export interface Problem {
-  kind: 'drift' | 'refused';
+// A target that left the state of the document.
+interface Drift {
+  kind: 'drift';
   text: string;
 }
+
+// `refused` says that a validated plan holds a write that needs the owner's approval.
+export type Problem = Drift | { kind: 'refused'; text: string };
 
 export type Preflight =
   | { outcome: 'clear'; writes: CheckedWrite[] }
   | { outcome: 'stopped'; problems: Problem[] };
 
-type Checked = CheckedWrite | Problem;
+type Checked = CheckedWrite | Drift;
 
 type LiveThread = LivePullRequest['threads'][number];
 
@@ -53,7 +55,7 @@ export interface PreflightEffects {
   runGit: RunGit;
 }
 
-const drift = (text: string): Problem => ({ kind: 'drift', text });
+const drift = (text: string): Drift => ({ kind: 'drift', text });
 
 const findState = (isInPlace: boolean): WriteState => (isInPlace ? 'already' : 'planned');
 
@@ -190,7 +192,7 @@ const isResolvedByPlan = (
 const describeResolution = (isResolved: boolean): string => (isResolved ? 'resolved' : 'open');
 
 // A thread holds its baseline when its comments hold and nobody but the plan resolved or opened it.
-const readThreadState = (target: ThreadTarget, live: LivePullRequest): ThreadState | Problem => {
+const readThreadState = (target: ThreadTarget, live: LivePullRequest): ThreadState | Drift => {
   const { thread } = target;
   const liveThread = live.threads.find((candidate) => candidate.id === thread.id);
 
@@ -263,11 +265,10 @@ const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Chec
   return [{ kind: 'summaryComment', state: findState(isPosted), body }];
 };
 
-const isProblem = (checked: Checked): checked is Problem =>
-  checked.kind === 'drift' || checked.kind === 'refused';
+const isDrift = (checked: Checked): checked is Drift => checked.kind === 'drift';
 
 // A thread that the plan answers and resolves names its drift once.
-const dropRepeats = (problems: Problem[]): Problem[] =>
+const dropRepeats = (problems: Drift[]): Drift[] =>
   problems.filter(
     (problem, index) => problems.findIndex((earlier) => earlier.text === problem.text) === index,
   );
@@ -297,7 +298,7 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
   const refusals = writes.mode === 'validated' ? findRefusals(writes, live, effects) : [];
 
   const problems = [
-    ...dropRepeats(checked.filter(isProblem)),
+    ...dropRepeats(checked.filter(isDrift)),
     ...refusals.map((text): Problem => ({ kind: 'refused', text })),
   ];
 
@@ -305,5 +306,5 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
     return { outcome: 'stopped', problems };
   }
 
-  return { outcome: 'clear', writes: checked.filter((write) => !isProblem(write)) };
+  return { outcome: 'clear', writes: checked.filter((write) => !isDrift(write)) };
 };

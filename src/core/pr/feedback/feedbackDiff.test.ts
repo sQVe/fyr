@@ -2,12 +2,13 @@ import { describe, expect, test } from 'vitest';
 
 import { diffLines } from './feedbackDiff.ts';
 
-// A small generator with a fixed seed, so a failing case shows up again on the next run.
+// A small generator with a fixed seed, so a failing case shows up again on the next run. Each
+// product stays below 2 ** 53, so no step loses digits.
 const makeRandom = (seed: number) => {
   let state = seed;
 
   return (limit: number): number => {
-    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    state = (state * 48_271) % 2_147_483_647;
 
     return state % limit;
   };
@@ -21,6 +22,24 @@ const keep = (diff: string[], dropped: string): string =>
     .filter((line) => !line.startsWith(dropped))
     .map((line) => line.slice(1))
     .join('\n');
+
+// The number of lines that two texts share in order, found by trying every choice.
+const countShared = (before: string[], after: string[]): number => {
+  const [first, ...rest] = before;
+
+  if (first === undefined) {
+    return 0;
+  }
+
+  const position = after.indexOf(first);
+  const withoutFirst = countShared(rest, after);
+
+  if (position === -1) {
+    return withoutFirst;
+  }
+
+  return Math.max(withoutFirst, 1 + countShared(rest, after.slice(position + 1)));
+};
 
 describe('diffLines', () => {
   test('marks a changed line as removed and added, and keeps the lines around it', () => {
@@ -63,6 +82,26 @@ describe('diffLines', () => {
 
       expect({ from: keep(diff, '+'), to: keep(diff, '-') }).toEqual({ from, to });
     }
+  });
+
+  test('keeps as many lines as the two texts share, whatever they are', () => {
+    const random = makeRandom(11);
+
+    for (let round = 0; round < 500; round += 1) {
+      const from = makeText(random);
+      const to = makeText(random);
+      const kept = diffLines(from, to).filter((line) => line.startsWith(' '));
+
+      expect({ from, to, kept: kept.length }).toEqual({
+        from,
+        to,
+        kept: countShared(from.split('\n'), to.split('\n')),
+      });
+    }
+  });
+
+  test('adds a line before it removes one when that keeps more lines', () => {
+    expect(diffLines('b\na', 'a\nb\na')).toEqual(['+a', ' b', ' a']);
   });
 
   test('marks no more lines than the two texts differ by', () => {
