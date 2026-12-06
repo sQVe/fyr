@@ -42,6 +42,15 @@ const countShared = (before: string[], after: string[]): number => {
 };
 
 describe('diffLines', () => {
+  test('keeps shared lines at the body diff limit', () => {
+    const shared = Array.from({ length: 999 }, () => 'shared line').join('\n');
+
+    const diff = diffLines(`old\n${shared}`, `new\n${shared}`);
+    const kept = diff.filter((line) => line === ' shared line');
+
+    expect(kept).toHaveLength(999);
+  });
+
   test('shows a large body diff as a whole removal and addition', () => {
     const shared = Array.from({ length: 1_200 }, () => 'shared line');
     const before = ['old', ...shared];
