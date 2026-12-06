@@ -61,7 +61,8 @@ Try each model on each place once.
 
 ## Record
 
-For each helper, report the model the harness says ran, and the place and effort you requested,
-labelled "requested". Name any fallback or switch. When the harness returns no model, label the
-model "requested" too. When the model that ran differs from the one you asked for, say so before you
-use the helper's findings.
+For each helper, use the model the harness says ran. When every helper ran the requested model with
+no fallback, write one line that says so and names each model, place and effort. Otherwise give each
+helper a table row: role, model that ran, place and effort labelled "requested", and any fallback or
+switch. When the harness returns no model, label the model "requested" too. When the model that ran
+differs from the one you asked for, say so before you use the helper's findings.
