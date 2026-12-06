@@ -10,15 +10,15 @@ import {
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import { readUnresolvedThreads } from './gh.ts';
+import { readReviewThreads } from './gh.ts';
 
 const target = { repository, number: 30 };
 
-describe('readUnresolvedThreads', () => {
-  test('reads each unresolved thread with its comments', () => {
+describe('readReviewThreads', () => {
+  test('reads each thread, resolved or not, with its comments', () => {
     const edited = { ...reviewComment('comment-2', account('sQVe')), lastEditedAt: 'edit-time' };
 
-    const threads = readUnresolvedThreads(target, () =>
+    const threads = readReviewThreads(target, () =>
       makeThreadsResponse(
         page([
           reviewThread('thread-1', page([reviewComment('comment-1', bot('copilot')), edited])),
@@ -39,6 +39,7 @@ describe('readUnresolvedThreads', () => {
         id: 'thread-1',
         path: 'src/cli.ts',
         line: 12,
+        isResolved: false,
         isOutdated: false,
         comments: [
           {
@@ -58,9 +59,26 @@ describe('readUnresolvedThreads', () => {
         ],
       },
       {
+        id: 'thread-2',
+        path: 'src/cli.ts',
+        line: 12,
+        isResolved: true,
+        isOutdated: false,
+        comments: [
+          {
+            id: 'comment-3',
+            author: { login: 'octocat', isBot: false },
+            body: 'Body of comment-3',
+            createdAt: '2026-12-06T07:53:15Z',
+            lastEditedAt: undefined,
+          },
+        ],
+      },
+      {
         id: 'thread-3',
         path: 'src/main.ts',
         line: undefined,
+        isResolved: false,
         isOutdated: true,
         comments: [
           {
@@ -83,7 +101,7 @@ describe('readUnresolvedThreads', () => {
       page([reviewThread('thread-2', page([reviewComment('comment-2', account('sQVe'))]))]),
     ];
 
-    const threads = readUnresolvedThreads(target, (ghArguments) => {
+    const threads = readReviewThreads(target, (ghArguments) => {
       calls.push(ghArguments);
 
       return makeThreadsResponse(pages[calls.length - 1] ?? page([]));
@@ -108,7 +126,7 @@ describe('readUnresolvedThreads', () => {
       page([reviewComment('comment-3', account('sQVe'))]),
     ];
 
-    const threads = readUnresolvedThreads(target, (ghArguments) => {
+    const threads = readReviewThreads(target, (ghArguments) => {
       calls.push(ghArguments);
 
       return calls.length === 1
@@ -141,7 +159,7 @@ describe('readUnresolvedThreads', () => {
     const comment = { ...reviewComment('comment-1', account('sQVe')), lastEditedAt: 7 };
     const threads = page([reviewThread('thread-1', page([comment]))]);
 
-    expect(() => readUnresolvedThreads(target, () => makeThreadsResponse(threads))).toThrow(
+    expect(() => readReviewThreads(target, () => makeThreadsResponse(threads))).toThrow(
       "gh returned an unexpected response: 'lastEditedAt' is not a string or null",
     );
   });

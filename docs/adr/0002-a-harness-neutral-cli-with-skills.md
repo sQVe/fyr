@@ -223,7 +223,7 @@ Ready: ready | Ready: not ready: <reason>; <reason>
 ### PR feedback
 
 `fyr pr feedback <pr> --json` reads one pull request and prints one JSON document with what the
-`pr-feedback` skill judges: the pull request, its unresolved threads, its review summaries, its
+`pr-feedback` skill judges: the pull request, its review threads, its review summaries, its
 top-level comments and its failing checks. An agent that gathers these by hand can stop at a first
 page or misread an author, and no test catches it. `--json` is required, so a later output for
 people can become the default.
@@ -235,9 +235,10 @@ people can become the default.
   the command reads the rest by the node ID of the thread. `fyr pr status` exits 2 past one page.
   This command reads on instead, because a missed thread goes unanswered and a missed check goes
   unjudged.
-- **Threads and reviews:** the document holds each unresolved thread with every comment, and names
-  the author of the last comment. It leaves out resolved threads. It holds a review only when the
-  review has a body, because GitHub makes a review without one for comments in threads.
+- **Threads and reviews:** the document holds each thread with every comment, says whether it is
+  resolved, and names the author of the last comment. It keeps resolved threads, because a reviewer
+  can answer in a thread that was resolved. It holds a review only when the review has a body,
+  because GitHub makes a review without one for comments in threads.
 - **Author kinds:** an author is a `bot` when GitHub types it as `Bot`. Any other author gets the
   permission on the base repository from the collaborator permission endpoint: `admin`, `write`, or
   `other` for less. GitHub reports the maintain role as `write` there. The command asks once per
@@ -276,7 +277,7 @@ GitHub does not have is `null`:
 ```text
 pullRequest: number, id, url, state <open|merged|closed>, isDraft, author, viewer, baseRefName,
              baseHead, headRefName, headRefOid, headRepositoryUrl, isCrossRepository, mergeable, body
-threads[]: id, path, line, isOutdated, lastCommentAuthor,
+threads[]: id, path, line, isResolved, isOutdated, lastCommentAuthor,
            comments[]: id, author, authorKind <bot|admin|write|other>, body, createdAt, lastEditedAt
 reviews[]: id, author, authorKind, state, body, lastEditedAt
 comments[]: id, author, lastEditedAt

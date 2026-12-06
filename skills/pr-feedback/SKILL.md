@@ -33,12 +33,12 @@ someone else's PR, and it does not wait for checks to finish.
    be found.
    - Read each PR with `fyr pr feedback <pr> --json`. On exit 2, report its message and leave that
      PR out. Stop when `pullRequest.state` is not `open`.
-   - The document holds every unresolved thread in `threads`, every review summary in `reviews` and
-     every check that failed or was cancelled in `failingChecks`. It leaves out resolved threads.
+   - The document holds every review thread in `threads`, with `isResolved`, every review summary in
+     `reviews` and every check that failed or was cancelled in `failingChecks`.
    - When the request names threads, handle only those, plus failing checks.
-   - Skip a summary point, or a thread that waits on the reviewer, when our earlier reply settled it
-     and the reviewer has not answered since. `lastCommentAuthor` names who wrote last in a thread.
-     Skip bot boilerplate. When nothing is left on any PR, report and stop.
+   - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
+     reply settled it and the reviewer has not answered since. `lastCommentAuthor` names who wrote
+     last in a thread. Skip bot boilerplate. When nothing is left on any PR, report and stop.
 
 2. Run steps 2 to 6 once per PR with something left after step 1. A stop or a return to step 1
    applies to that PR only. Only a PR the owner named, or the PR with source `current`, may publish
@@ -91,10 +91,9 @@ someone else's PR, and it does not wait for checks to finish.
      effect the reviewer would not expect.
    - Reread the PR with `fyr pr feedback <pr> --json` before each write. Before a push or reply,
      return to step 1 if the PR closed, the head differs from the expected head, or an affected
-     thread has other comments or is gone from `threads`, which means it was resolved. Stop unless
-     the checkout is clean at the checked head. Expect the original head before the push and the
-     checked head afterward. After the push, keep the Fixed verdicts of the pushed fixes, and judge
-     only the new comments.
+     thread has other comments or is resolved. Stop unless the checkout is clean at the checked
+     head. Expect the original head before the push and the checked head afterward. After the push,
+     keep the Fixed verdicts of the pushed fixes, and judge only the new comments.
    - Push only the branch, with no tags, to `pullRequest.headRepositoryUrl`, with an explicit lease
      on the head you reread, as `HEAD:<headRefName>` from a detached worktree. The checked head must
      be a fast-forward.

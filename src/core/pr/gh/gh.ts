@@ -26,7 +26,7 @@ export { findRepository } from './ghRepository.ts';
 export type { Repository } from './ghRepository.ts';
 export type { Activity, BotReview } from './ghReviews.ts';
 export { readFailedLog, readJob, readLatestCompletedRun, readRunJobs } from './ghRuns.ts';
-export { readUnresolvedThreads } from './ghThreads.ts';
+export { readReviewThreads } from './ghThreads.ts';
 export type { ReviewThread } from './ghThreads.ts';
 
 export type ListenResult =

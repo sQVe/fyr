@@ -24,6 +24,7 @@ export interface ReviewThread {
   id: string;
   path: string;
   line: number | undefined;
+  isResolved: boolean;
   isOutdated: boolean;
   comments: ThreadComment[];
 }
@@ -86,6 +87,7 @@ const readThread = (node: JsonRecord, runGh: RunGh): ReviewThread => {
     id,
     path: readString(node, 'path'),
     line: readOptionalNumber(node, 'line'),
+    isResolved: readBoolean(node, 'isResolved'),
     isOutdated: readBoolean(node, 'isOutdated'),
     comments: comments.map(readComment),
   };
@@ -94,7 +96,7 @@ const readThread = (node: JsonRecord, runGh: RunGh): ReviewThread => {
 const pickThreads = (pullRequest: JsonRecord): JsonRecord =>
   readRecord(pullRequest, 'reviewThreads');
 
-export const readUnresolvedThreads = (target: PullRequestTarget, runGh: RunGh): ReviewThread[] =>
-  readPullRequestNodes(target, threadsQuery, pickThreads, runGh)
-    .filter((thread) => !readBoolean(thread, 'isResolved'))
-    .map((thread) => readThread(thread, runGh));
+export const readReviewThreads = (target: PullRequestTarget, runGh: RunGh): ReviewThread[] =>
+  readPullRequestNodes(target, threadsQuery, pickThreads, runGh).map((thread) =>
+    readThread(thread, runGh),
+  );

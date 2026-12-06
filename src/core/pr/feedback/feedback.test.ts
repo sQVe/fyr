@@ -65,6 +65,7 @@ describe('readFeedback', () => {
           id: 'thread-1',
           path: 'src/cli.ts',
           line: 12,
+          isResolved: false,
           isOutdated: false,
           lastCommentAuthor: 'sQVe',
           comments: [
@@ -100,6 +101,22 @@ describe('readFeedback', () => {
       comments: [{ id: 'comment-3', author: 'octocat', lastEditedAt: null }],
       failingChecks: [{ kind: 'other', name: 'Scan', link: 'https://checks.example/Scan' }],
     });
+  });
+
+  test('keeps a resolved thread and says that it is resolved', () => {
+    const comments = page([reviewComment('comment-1', account('octocat'))]);
+
+    const document = read({
+      threads: [
+        reviewThread('thread-1', comments),
+        reviewThread('thread-2', comments, { isResolved: true }),
+      ],
+    });
+
+    expect(document.threads.map((thread) => [thread.id, thread.isResolved])).toEqual([
+      ['thread-1', false],
+      ['thread-2', true],
+    ]);
   });
 
   test('reads a deleted author as null with the kind other, also for the last comment', () => {

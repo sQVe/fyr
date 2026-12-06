@@ -1,4 +1,4 @@
-import { readConversationComments, readReviewSummaries, readUnresolvedThreads } from '../gh/gh.ts';
+import { readConversationComments, readReviewSummaries, readReviewThreads } from '../gh/gh.ts';
 import type {
   ConversationComment,
   PullRequestTarget,
@@ -21,6 +21,7 @@ export interface FeedbackThread {
   id: string;
   path: string;
   line: number | null;
+  isResolved: boolean;
   isOutdated: boolean;
   // The login behind the last comment, which says whose turn it is in the thread.
   lastCommentAuthor: string | null;
@@ -56,6 +57,7 @@ const describeThread = (thread: ReviewThread, findKind: FindAuthorKind): Feedbac
     id: thread.id,
     path: thread.path,
     line: thread.line ?? null,
+    isResolved: thread.isResolved,
     isOutdated: thread.isOutdated,
     lastCommentAuthor: comments.at(-1)?.author ?? null,
     comments,
@@ -82,7 +84,7 @@ export const readFeedbackThreads = (
   findKind: FindAuthorKind,
   runGh: RunGh,
 ): FeedbackThread[] =>
-  readUnresolvedThreads(target, runGh).map((thread) => describeThread(thread, findKind));
+  readReviewThreads(target, runGh).map((thread) => describeThread(thread, findKind));
 
 export const readFeedbackReviews = (
   target: PullRequestTarget,
