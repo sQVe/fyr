@@ -273,6 +273,10 @@ people can become the default.
     `no-run`.
   - The command reads the lists one after another, so a change between two reads can show in one
     list and not in another.
+  - Two jobs of one workflow run with the same display name, such as matrix legs whose `name:`
+    leaves out the matrix values, look like one job and its rerun. Only the one with the higher ID
+    counts, and the base run gives the first job of that name. GitHub's list of the latest check
+    runs makes the same choice.
 
 The `pr-feedback` skill reads these keys, so a change to them is a change to this ADR. A value that
 GitHub does not have is `null`:
