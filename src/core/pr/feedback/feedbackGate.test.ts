@@ -118,6 +118,32 @@ describe('findRefusals', () => {
     });
   });
 
+  test('checks every original commenter after the planned reply landed', () => {
+    const { runGit, head: pullRequestHead } = makeHistory();
+    const details = { headRefOid: pullRequestHead };
+    const threadId = 'thread-1';
+    const body = `Fixed in \`${pullRequestHead}\`.`;
+
+    const original = [
+      reviewComment('first', bot('copilot')),
+      reviewComment('second', account('mallory')),
+    ];
+
+    const landed = { ...reviewComment('landed', account('sQVe')), body };
+    const before = { details, threads: [reviewThread(threadId, page(original))] };
+    const plan = { replies: [{ threadId, body }], resolves: [threadId] };
+
+    const runGh = makeFeedbackGh({
+      details,
+      threads: [reviewThread(threadId, page([...original, landed]))],
+      permissions: { mallory: 'read', sQVe: 'read' },
+    });
+
+    expect(refuse(plan, before, runGit, runGh)).toEqual([
+      'the thread thread-1 holds a comment by mallory, whose kind is other',
+    ]);
+  });
+
   test('lets a plan with no write pass', () => {
     expect(refuse({}, {})).toEqual([]);
   });
