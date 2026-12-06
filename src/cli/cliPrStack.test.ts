@@ -8,7 +8,7 @@ import {
 import { storeFiles } from '../../tests/storeFiles.ts';
 import type { RunGit } from '../core/git.ts';
 import type { InstallPaths } from '../core/install/install.ts';
-import type { RunGh } from '../core/pr/gh.ts';
+import type { RunGh } from '../core/pr/gh/gh.ts';
 import { runCli } from './cli.ts';
 
 interface CliResult {

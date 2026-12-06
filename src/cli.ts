@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 import { runCli } from './cli/cli.ts';
 import { runGitProcess } from './core/git.ts';
-import { runGhProcess } from './core/pr/gh.ts';
+import { runGhProcess } from './core/pr/gh/gh.ts';
 import { findStateFolder } from './core/pr/wait/wait.ts';
 import { sleepProcess, writeNow } from './core/process.ts';
 

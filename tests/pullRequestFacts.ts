@@ -1,5 +1,12 @@
-import type { BotReview, PullRequestFacts } from '../src/core/pr/gh.ts';
-import { baseHead, head, pullRequestId, pullRequestUrl } from './pullRequestResponse.ts';
+import { readPullRequest } from '../src/core/pr/gh/gh.ts';
+import type { BotReview, PullRequestFacts } from '../src/core/pr/gh/gh.ts';
+import {
+  baseHead,
+  head,
+  makePullRequestResponse,
+  pullRequestId,
+  pullRequestUrl,
+} from './pullRequestResponse.ts';
 
 // A bot and the state of its review. A bot that reviewed the head has one review of it, unless
 // `reviewIdsOnHead` names its reviews.
@@ -34,3 +41,7 @@ export const readyFacts: PullRequestFacts = {
   requiresUpToDateBranch: false,
   activityByOthers: [],
 };
+
+// The facts of the pull request of the fixture, with `changes` laid over its response.
+export const read = (changes: Record<string, unknown> = {}): PullRequestFacts =>
+  readPullRequest(30, () => makePullRequestResponse(changes));

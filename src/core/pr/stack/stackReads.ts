@@ -1,4 +1,4 @@
-import type { RunGh } from '../gh.ts';
+import type { RunGh } from '../gh/gh.ts';
 import {
   readBoolean,
   readData,

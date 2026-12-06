@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { botReview, readyFacts } from '../../../tests/pullRequestFacts.ts';
 import { head } from '../../../tests/pullRequestResponse.ts';
-import type { PullRequestFacts } from './gh.ts';
+import type { PullRequestFacts } from './gh/gh.ts';
 import { describeStatus, isGreen, listCountedChecks } from './status.ts';
 
 const linesOf = (changes: Partial<PullRequestFacts>): string[] => {

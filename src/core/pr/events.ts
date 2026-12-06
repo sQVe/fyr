@@ -1,4 +1,10 @@
-import type { Activity, BaseChanges, BotReview, PullRequestFacts, PullRequestState } from './gh.ts';
+import type {
+  Activity,
+  BaseChanges,
+  BotReview,
+  PullRequestFacts,
+  PullRequestState,
+} from './gh/gh.ts';
 import { listCountedChecks, onOneLine } from './status.ts';
 import type { CheckRow } from './status.ts';
 
