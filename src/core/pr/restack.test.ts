@@ -256,6 +256,16 @@ describe('compareRebase on changes a text patch hides', () => {
     expect(comparison.isBaseOnly).toBe(false);
   });
 
+  test('rejects a commit whose replay conflicts, even when the rebase resolved it', () => {
+    const comparison = compareSides(
+      (repository) => repository.commit('main.txt', 'mine\n', 'add main'),
+      (repository) => repository.commit('main.txt', 'mine\n', 'add main'),
+    );
+
+    expect(kinds(comparison)).toEqual(['changed']);
+    expect(comparison.isBaseOnly).toBe(false);
+  });
+
   test('rejects a commit whose message alone changed', () => {
     const comparison = compareSides(
       (repository) => repository.commit('a', 'a\n', 'add a'),
