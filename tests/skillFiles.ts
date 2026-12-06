@@ -12,30 +12,71 @@ export interface SkillDocument {
   kind: 'skill' | 'brief' | 'other';
 }
 
+interface FyrInvocation {
+  commandName: string;
+  flags: string[];
+}
+
 export const maximumSkillLines = 150;
 
 export const maximumDescriptionWords = 40;
 
+// A square-bracket group or a placeholder such as `<pr>` is one token, so a `|` or `>` inside it is
+// usage notation. Anywhere else `;`, `&`, `|` and `>` are shell operators.
+const readTokens = (text: string): string[] =>
+  [...text.matchAll(/\[[^\]]*\]|<[^>]*>|[;&|>]|[^\s;&|>]+/g)].map((match) => match[0]);
+
+const isShellOperator = (token: string): boolean => /^[;&|>]/.test(token);
+
+const readShellCommands = (text: string): string[][] => {
+  const commands: string[][] = [];
+  let command: string[] = [];
+
+  for (const token of readTokens(text)) {
+    if (isShellOperator(token)) {
+      commands.push(command);
+      command = [];
+    } else {
+      command.push(token);
+    }
+  }
+
+  commands.push(command);
+
+  return commands;
+};
+
+const isArgument = (token: string): boolean => /^[-[<]/.test(token);
+
 // `pr` only groups commands, so the word after it is part of the command name.
 const readCommandName = (words: string[]): string => {
-  const [first = '', second = ''] = words;
+  const argumentIndex = words.findIndex(isArgument);
+  const commandWords = argumentIndex === -1 ? words : words.slice(0, argumentIndex);
+  const [first = '', second = ''] = commandWords;
 
   return first === 'pr' ? `pr ${second}`.trim() : first;
 };
 
+const readFlags = (words: string[]): string[] =>
+  words
+    .flatMap((word) => (word.startsWith('[') ? word.slice(1, -1).split(/[\s|]/) : [word]))
+    .flatMap((word) => /^-[\w-]+/.exec(word) ?? []);
+
+const readFyrInvocations = (text: string): FyrInvocation[] =>
+  readShellCommands(text)
+    .filter(([program]) => program === 'fyr')
+    .map(([, ...words]) => ({ commandName: readCommandName(words), flags: readFlags(words) }));
+
 const readFyrCommandFlags = (usageText: string): ReadonlyMap<string, ReadonlySet<string>> => {
   const commandFlags = new Map<string, Set<string>>();
 
-  for (const match of usageText.matchAll(/^(?:Usage:)?\s*fyr\s+([a-z].*)$/gm)) {
-    const line = match[1] ?? '';
-    const commandName = readCommandName(line.split(/\s+/));
-    const flags = commandFlags.get(commandName) ?? new Set<string>();
+  for (const line of usageText.split('\n')) {
+    for (const { commandName, flags } of readFyrInvocations(line.replace(/^Usage:/, ''))) {
+      const knownFlags = commandFlags.get(commandName) ?? new Set<string>();
 
-    for (const flag of line.matchAll(/--[\w-]+/g)) {
-      flags.add(flag[0]);
+      flags.forEach((flag) => knownFlags.add(flag));
+      commandFlags.set(commandName, knownFlags);
     }
-
-    commandFlags.set(commandName, flags);
   }
 
   return commandFlags;
@@ -161,29 +202,20 @@ const findToolNameProblems = (text: string): string[] => {
   return problems;
 };
 
-// A shell operator ends the fyr command, but `|` and `>` inside a word belong to the usage notation.
-const readFyrInvocations = (text: string): string[] =>
-  [...text.matchAll(/`fyr\s+([^`]*)`/g)].map(
-    (match) => (match[1] ?? '').split(/;|\s[|&>]/)[0] ?? '',
-  );
-
 const findFyrCommandProblems = (text: string): string[] => {
   const problems: string[] = [];
+  const codeSpans = [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
 
-  for (const invocation of readFyrInvocations(text)) {
-    const words = invocation.split(/\s+/).map((word) => word.replace(/[^\w-].*/, ''));
-    const commandName = readCommandName(words);
-    const flags = fyrCommandFlags.get(commandName);
+  for (const { commandName, flags } of codeSpans.flatMap(readFyrInvocations)) {
+    const knownFlags = fyrCommandFlags.get(commandName);
 
-    if (flags === undefined) {
+    if (knownFlags === undefined) {
       problems.push(`names the fyr command "${commandName}", which does not exist`);
 
       continue;
     }
 
-    const namedFlags = [...invocation.matchAll(/--[\w-]+/g)].map((flag) => flag[0]);
-
-    for (const flag of namedFlags.filter((namedFlag) => !flags.has(namedFlag))) {
+    for (const flag of flags.filter((namedFlag) => !knownFlags.has(namedFlag))) {
       problems.push(
         `names the flag "${flag}" for "fyr ${commandName}", which the command does not take`,
       );

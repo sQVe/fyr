@@ -67,7 +67,7 @@ const run = (cliArguments: string[], runGit = refuseGit): CliResult => {
 
 const usage = [
   'Usage: fyr [--help]',
-  '       fyr install [--dry-run | --check]',
+  '       fyr install [--dry-run | --check | --help]',
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',

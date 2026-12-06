@@ -305,6 +305,100 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual([]);
   });
 
+  test('rejects a flag after a spaced alternative in square brackets', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr install [--dry-run | --chekc]`.'),
+      ),
+    ).toEqual(['names the flag "--chekc" for "fyr install", which the command does not take']);
+  });
+
+  test('rejects a short flag that a fyr command does not take', () => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr stack -h`.')),
+    ).toEqual(['names the flag "-h" for "fyr pr stack", which the command does not take']);
+  });
+
+  test('rejects a flag of a fyr command in a padded code span', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run ` fyr pr stack --onyl 12 `.'),
+      ),
+    ).toEqual(['names the flag "--onyl" for "fyr pr stack", which the command does not take']);
+  });
+
+  test('rejects a fyr command name followed by punctuation', () => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr status.json`.')),
+    ).toEqual(['names the fyr command "pr status.json", which does not exist']);
+  });
+
+  test('rejects a flag of a second fyr command in one code span', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr feedback 30 --json && fyr pr wait 30 --untill green`.'),
+      ),
+    ).toEqual(['names the flag "--untill" for "fyr pr wait", which the command does not take']);
+  });
+
+  test('accepts an argument with a double dash inside it', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr rebased main feature/release--candidate main rebased`.'),
+      ),
+    ).toEqual([]);
+  });
+
+  test('ignores a flag of a command piped from fyr with no space', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr feedback 30 --json|jq --raw-output`.'),
+      ),
+    ).toEqual([]);
+  });
+
+  test.each(['fyr --help', 'fyr install --help'])('accepts `%s`', (use) => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument(`Run \`${use}\`.`)),
+    ).toEqual([]);
+  });
+
+  test('rejects a flag after a placeholder in a fyr command', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr feedback <pr> --jsn`.'),
+      ),
+    ).toEqual(['names the flag "--jsn" for "fyr pr feedback", which the command does not take']);
+  });
+
+  test('rejects a fyr command name with a hyphen in it', () => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr status-all`.')),
+    ).toEqual(['names the fyr command "pr status-all", which does not exist']);
+  });
+
+  test('rejects a flag of a fyr command before a shell operator', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr stack --onyl 12 && echo done`.'),
+      ),
+    ).toEqual(['names the flag "--onyl" for "fyr pr stack", which the command does not take']);
+  });
+
   test('rejects a link to a missing file', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('See [it](missing.md).')),
