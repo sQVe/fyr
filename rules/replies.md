@@ -5,7 +5,6 @@ itself. Follow explicit user instructions and repository requirements over these
 
 ## Make work easy to follow
 
-- When a reply needs nothing from the reader, say so in its first line.
 - Number user steps, one bounded action each.
 - When you resume interrupted work, state what is done and what remains. Do not repeat state every
   turn.
