@@ -9,12 +9,12 @@ import {
   reviewSummary,
 } from '../../../../tests/feedbackResponse.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import { readConversationComments, readReviewSummaries } from './gh.ts';
+import { readConversationComments, readReviews } from './gh.ts';
 
 const target = { repository, number: 30 };
 
-describe('readReviewSummaries', () => {
-  test('reads each review that has a summary, from every page', () => {
+describe('readReviews', () => {
+  test('reads every review, from every page', () => {
     const calls: string[][] = [];
 
     const pages = [
@@ -34,7 +34,7 @@ describe('readReviewSummaries', () => {
       ]),
     ];
 
-    const reviews = readReviewSummaries(target, (ghArguments) => {
+    const reviews = readReviews(target, (ghArguments) => {
       calls.push(ghArguments);
 
       return makeListResponse('reviews', pages[calls.length - 1] ?? page([]));
@@ -48,6 +48,13 @@ describe('readReviewSummaries', () => {
           author: { login: 'copilot', isBot: true },
           state: 'COMMENTED',
           body: 'Two points.',
+          lastEditedAt: undefined,
+        },
+        {
+          id: 'review-2',
+          author: { login: 'octocat', isBot: false },
+          state: 'COMMENTED',
+          body: '',
           lastEditedAt: undefined,
         },
         {

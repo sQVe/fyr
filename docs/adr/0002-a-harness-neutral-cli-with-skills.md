@@ -237,8 +237,9 @@ people can become the default.
   unjudged.
 - **Threads and reviews:** the document holds each thread with every comment, says whether it is
   resolved, and names the author of the last comment. It keeps resolved threads, because a reviewer
-  can answer in a thread that was resolved. It holds a review only when the review has a body,
-  because GitHub makes a review without one for comments in threads.
+  can answer in a thread that was resolved. It holds a review only when the review is submitted and
+  has a body that is not blank. Only its author sees a review that is not submitted, and GitHub
+  makes a review without a body for comments in threads.
 - **Author kinds:** an author is a `bot` when GitHub types it as `Bot`. Any other author gets the
   permission on the base repository from the collaborator permission endpoint: `admin`, `write`, or
   `other` for less. GitHub reports the maintain role as `write` there. The command asks once per

@@ -10,7 +10,7 @@ export type { Author } from './ghAuthor.ts';
 export { listBaseChanges } from './ghBaseChanges.ts';
 export type { BaseChanges } from './ghBaseChanges.ts';
 export type { CheckState } from './ghChecks.ts';
-export { readConversationComments, readReviewSummaries } from './ghConversation.ts';
+export { readConversationComments, readReviews } from './ghConversation.ts';
 export type { ConversationComment, ReviewSummary } from './ghConversation.ts';
 export { readPullRequestDetails } from './ghDetails.ts';
 export type { PullRequestDetails } from './ghDetails.ts';

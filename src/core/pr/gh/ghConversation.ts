@@ -41,12 +41,8 @@ const readReview = (node: JsonRecord): ReviewSummary => ({
 
 const pickReviews = (pullRequest: JsonRecord): JsonRecord => readRecord(pullRequest, 'reviews');
 
-// GitHub makes a review with an empty body for comments in threads, and such a review says
-// nothing beside its threads.
-export const readReviewSummaries = (target: PullRequestTarget, runGh: RunGh): ReviewSummary[] =>
-  readPullRequestNodes(target, reviewsQuery, pickReviews, runGh)
-    .map(readReview)
-    .filter((review) => review.body !== '');
+export const readReviews = (target: PullRequestTarget, runGh: RunGh): ReviewSummary[] =>
+  readPullRequestNodes(target, reviewsQuery, pickReviews, runGh).map(readReview);
 
 const commentsQuery = `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {

@@ -1,4 +1,4 @@
-import { readConversationComments, readReviewSummaries, readReviewThreads } from '../gh/gh.ts';
+import { readConversationComments, readReviews, readReviewThreads } from '../gh/gh.ts';
 import type {
   ConversationComment,
   PullRequestTarget,
@@ -64,6 +64,15 @@ const describeThread = (thread: ReviewThread, findKind: FindAuthorKind): Feedbac
   };
 };
 
+// Only its author sees a review that is not submitted yet. GitHub makes a review with an empty body
+// for comments in threads, and such a review says nothing beside its threads.
+const hasSummary = (review: ReviewSummary): boolean => {
+  const isSubmitted = review.state !== 'PENDING';
+  const hasBody = review.body.trim() !== '';
+
+  return isSubmitted && hasBody;
+};
+
 const describeReview = (review: ReviewSummary, findKind: FindAuthorKind): FeedbackReview => ({
   id: review.id,
   author: review.author?.login ?? null,
@@ -91,7 +100,9 @@ export const readFeedbackReviews = (
   findKind: FindAuthorKind,
   runGh: RunGh,
 ): FeedbackReview[] =>
-  readReviewSummaries(target, runGh).map((review) => describeReview(review, findKind));
+  readReviews(target, runGh)
+    .filter(hasSummary)
+    .map((review) => describeReview(review, findKind));
 
 export const readFeedbackComments = (target: PullRequestTarget, runGh: RunGh): FeedbackComment[] =>
   readConversationComments(target, runGh).map(describeComment);

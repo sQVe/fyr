@@ -103,6 +103,19 @@ describe('readFeedback', () => {
     });
   });
 
+  test('keeps only the submitted reviews that have a summary', () => {
+    const document = read({
+      reviews: [
+        reviewSummary('review-1', account('octocat'), 'Two points.'),
+        reviewSummary('review-2', account('octocat'), ''),
+        reviewSummary('review-3', account('octocat'), ' \n '),
+        { ...reviewSummary('review-4', account('sQVe'), 'A draft.'), state: 'PENDING' },
+      ],
+    });
+
+    expect(document.reviews.map((review) => review.id)).toEqual(['review-1']);
+  });
+
   test('keeps a resolved thread and says that it is resolved', () => {
     const comments = page([reviewComment('comment-1', account('octocat'))]);
 
