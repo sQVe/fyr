@@ -53,6 +53,16 @@ describe('readPermission', () => {
     expect(permission).toBe('unknown');
   });
 
+  test('passes on a rate limit, which GitHub also answers with 403', () => {
+    const failure = new GhExitError('gh: API rate limit exceeded for user ID 1. (HTTP 403)', 1);
+
+    expect(() =>
+      readPermission(repository, 'octocat', () => {
+        throw failure;
+      }),
+    ).toThrow(failure);
+  });
+
   test('passes on any other failure of gh', () => {
     const failure = new GhExitError('gh: Bad credentials (HTTP 401)', 1);
 

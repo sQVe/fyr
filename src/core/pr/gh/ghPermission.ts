@@ -16,9 +16,14 @@ const permissions = new Map<string, Permission>([
 const isUnknownUser = (error: unknown): boolean =>
   error instanceof GhExitError && error.message.includes('(HTTP 404)');
 
-// GitHub answers 403 to an account without push access to the repository.
-const isHidden = (error: unknown): boolean =>
-  error instanceof GhExitError && error.message.includes('(HTTP 403)');
+// GitHub answers 403 to an account without push access to the repository. It also answers 403 for a
+// rate limit, which says nothing about the permission.
+const isHidden = (error: unknown): boolean => {
+  const isRefused = error instanceof GhExitError && error.message.includes('(HTTP 403)');
+  const isRateLimit = error instanceof Error && /rate limit/iu.test(error.message);
+
+  return isRefused && !isRateLimit;
+};
 
 export const readPermission = (repository: Repository, login: string, runGh: RunGh): Permission => {
   const path = `repos/${repository.owner}/${repository.name}/collaborators/${login}/permission`;
