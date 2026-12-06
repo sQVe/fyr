@@ -1,9 +1,10 @@
-import { readCurrentBranch } from '../core/git.ts';
+import { exitedWithStatusOne, readCurrentBranch } from '../core/git.ts';
 import type { RunGit } from '../core/git.ts';
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
 import { findBranchPullRequest, readPullRequest } from '../core/pr/gh/gh.ts';
 import type { RunGh } from '../core/pr/gh/gh.ts';
+import { compareRebase, describeRebase } from '../core/pr/restack.ts';
 import { describeStack, planStack } from '../core/pr/stack.ts';
 import type { StackInput, StackPlan } from '../core/pr/stack.ts';
 import { readOpenPullRequests, readPullRequestSummary } from '../core/pr/stack/stackReads.ts';
@@ -31,7 +32,11 @@ interface GivenOption {
 
 type ParsedCondition = { condition: WaitCondition } | { problem: string };
 
+type ResolvedCommits = { commits: string[] } | { problem: string };
+
 type ParsedTimeout = { timeoutMinutes: number | undefined } | { problem: string };
+
+const rebasedCommitCount = 4;
 
 const usage = [
   'Usage: fyr [--help]',
@@ -39,6 +44,7 @@ const usage = [
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',
+  '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
   '         exits 3 when the timeout passes first',
   '',
@@ -444,6 +450,96 @@ const runPrWaitCommand = (
     : runPrWait(request, output, effects);
 };
 
+const commitIdPattern = /^[0-9a-f]+$/v;
+
+const readRevision = (name: string, runGit: RunGit): string | undefined => {
+  try {
+    return runGit(['rev-parse', '--verify', '--quiet', '--end-of-options', name]).trim();
+  } catch (error) {
+    if (exitedWithStatusOne(error)) {
+      return undefined;
+    }
+
+    throw error;
+  }
+};
+
+// `--verify` also accepts a revision such as `^<commit>` and prints it with its `^`, so only a bare
+// object ID passes on. `^{}` peels a tag, and peels nothing else.
+const resolveCommit = (name: string, runGit: RunGit): string | undefined => {
+  const objectId = readRevision(name, runGit);
+
+  if (objectId === undefined || !commitIdPattern.test(objectId)) {
+    return undefined;
+  }
+
+  const peeled = runGit(['rev-parse', '--verify', '--end-of-options', `${objectId}^{}`]);
+  const commit = peeled.trim();
+  const objectType = runGit(['cat-file', '-t', commit]).trim();
+
+  return objectType === 'commit' ? commit : undefined;
+};
+
+const resolveCommits = (names: string[], runGit: RunGit): ResolvedCommits => {
+  const commits: string[] = [];
+
+  for (const name of names) {
+    const commit = resolveCommit(name, runGit);
+
+    if (commit === undefined) {
+      return { problem: `'${name}' is not a commit` };
+    }
+
+    commits.push(commit);
+  }
+
+  return { commits };
+};
+
+const runPrRebased = (commits: string[], output: CliOutput, runGit: RunGit): number => {
+  const [oldBase = '', oldHead = '', newBase = '', newHead = ''] = commits;
+
+  try {
+    const comparison = compareRebase({ oldBase, oldHead, newBase, newHead }, runGit);
+
+    output.stdout(describeRebase(comparison));
+
+    return comparison.isBaseOnly ? 0 : 1;
+  } catch (error) {
+    output.stderr(`fyr: pr rebased stopped: ${describeError(error)}\n`);
+
+    return 2;
+  }
+};
+
+const runPrRebasedCommand = (
+  rebasedArguments: string[],
+  output: CliOutput,
+  runGit: RunGit,
+): number => {
+  if (rebasedArguments.length !== rebasedCommitCount) {
+    return rejectPrArguments('pr rebased needs four commits', output);
+  }
+
+  let resolved: ResolvedCommits;
+
+  try {
+    resolved = resolveCommits(rebasedArguments, runGit);
+  } catch (error) {
+    output.stderr(`fyr: pr rebased stopped: ${describeError(error)}\n`);
+
+    return 2;
+  }
+
+  if ('problem' in resolved) {
+    output.stderr(`fyr: pr rebased: ${resolved.problem}\n`);
+
+    return 2;
+  }
+
+  return runPrRebased(resolved.commits, output, runGit);
+};
+
 const runPrCommand = (prArguments: string[], output: CliOutput, effects: CliEffects): number => {
   const [command, ...commandArguments] = prArguments;
 
@@ -457,6 +553,10 @@ const runPrCommand = (prArguments: string[], output: CliOutput, effects: CliEffe
 
   if (command === 'stack') {
     return runPrStackCommand(commandArguments, output, effects);
+  }
+
+  if (command === 'rebased') {
+    return runPrRebasedCommand(commandArguments, output, effects.runGit);
   }
 
   if (command === 'wait') {

@@ -1,6 +1,11 @@
-import { runCommand } from './process.ts';
+import { CommandFailureError, runCommand } from './process.ts';
 
 export type RunGit = (gitArguments: string[]) => string;
+
+// Exit status 1 is an answer for some calls: `--verify --quiet` finds no object, and `merge-tree`
+// finds a conflict. Git exits with another status on an error.
+export const exitedWithStatusOne = (error: unknown): boolean =>
+  error instanceof CommandFailureError && error.exitStatus === 1;
 
 export const runGitProcess: RunGit = (gitArguments) => runCommand('git', gitArguments);
 

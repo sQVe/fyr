@@ -9,7 +9,7 @@ core = "src/core"
 [modules.cli]
 entry = "src/cli/cli.ts"
 public = []
-imports = ["git", "install", "pr/gh", "pr/stack", "pr/status", "pr/wait"]
+imports = ["git", "install", "pr/gh", "pr/restack", "pr/stack", "pr/status", "pr/wait"]
 
 [modules.cliLauncher]
 entry = "src/cli.ts"
@@ -55,6 +55,11 @@ imports = ["pr/gh", "pr/status"]
 entry = "src/core/pr/gh/gh.ts"
 public = ["src/core/pr/gh/ghJson.ts"]
 imports = []
+
+[modules."pr/restack"]
+entry = "src/core/pr/restack.ts"
+public = []
+imports = ["git"]
 
 [modules."pr/stack"]
 entry = "src/core/pr/stack.ts"
