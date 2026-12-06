@@ -163,4 +163,58 @@ describe('fyr pr rebased', () => {
       stderr: 'fyr: pr rebased stopped: fatal: range-diff failed\n',
     });
   });
+
+  test('resolves a commit named by a message search', () => {
+    const { repository, oldBase } = makeRebase();
+
+    const result = run(
+      ['pr', 'rebased', oldBase, 'layer', ':/^move main', 'rebased'],
+      repository.runGit,
+    );
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+  });
+
+  test('exits 2 for a revision that excludes a commit', () => {
+    const { repository, oldBase } = makeRebase();
+
+    const result = run(
+      ['pr', 'rebased', `^${oldBase}`, 'layer', 'main', 'rebased'],
+      repository.runGit,
+    );
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: pr rebased: '^${oldBase}' is not a commit\n`,
+    });
+  });
+
+  test('exits 2 for an object that is a tree', () => {
+    const { repository, oldBase } = makeRebase();
+
+    const result = run(
+      ['pr', 'rebased', `${oldBase}^{tree}`, 'layer', 'main', 'rebased'],
+      repository.runGit,
+    );
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: pr rebased: '${oldBase}^{tree}' is not a commit\n`,
+    });
+  });
+
+  test('exits 2 and names the cause when git cannot read the repository', () => {
+    const result = run(['pr', 'rebased', 'a', 'b', 'c', 'd'], () => {
+      throw new Error('fatal: not a git repository');
+    });
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: 'fyr: pr rebased stopped: fatal: not a git repository\n',
+    });
+  });
 });

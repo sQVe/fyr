@@ -450,23 +450,39 @@ const runPrWaitCommand = (
     : runPrWait(request, output, effects);
 };
 
+const commitId = /^[0-9a-f]+$/v;
+
+const readRevision = (name: string, runGit: RunGit): string | undefined => {
+  try {
+    return runGit(['rev-parse', '--verify', '--quiet', '--end-of-options', name]).trim();
+  } catch {
+    return undefined;
+  }
+};
+
+// `--verify` also accepts a revision such as `^<commit>` and prints it with its `^`, so only a bare
+// object ID passes on to be peeled to a commit.
+const resolveCommit = (name: string, runGit: RunGit): string | undefined => {
+  const objectId = readRevision(name, runGit);
+
+  if (objectId === undefined || !commitId.test(objectId)) {
+    return undefined;
+  }
+
+  return readRevision(`${objectId}^{commit}`, runGit);
+};
+
 const resolveCommits = (names: string[], runGit: RunGit): ResolvedCommits => {
   const commits: string[] = [];
 
   for (const name of names) {
-    try {
-      const output = runGit([
-        'rev-parse',
-        '--verify',
-        '--quiet',
-        '--end-of-options',
-        `${name}^{commit}`,
-      ]);
+    const commit = resolveCommit(name, runGit);
 
-      commits.push(output.trim());
-    } catch {
+    if (commit === undefined) {
       return { problem: `'${name}' is not a commit` };
     }
+
+    commits.push(commit);
   }
 
   return { commits };
@@ -491,6 +507,16 @@ const runPrRebased = (commits: string[], output: CliOutput, runGit: RunGit): num
 const runPrRebasedCommand = (rebasedArguments: string[], output: CliOutput, runGit: RunGit) => {
   if (rebasedArguments.length !== rebasedCommitCount) {
     return rejectPrArguments('pr rebased needs four commits', output);
+  }
+
+  // `--verify --quiet` fails silently for a missing name and for a repository git cannot read, so a
+  // first call keeps the cause of the second.
+  try {
+    runGit(['rev-parse', '--git-dir']);
+  } catch (error) {
+    output.stderr(`fyr: pr rebased stopped: ${describeError(error)}\n`);
+
+    return 2;
   }
 
   const resolved = resolveCommits(rebasedArguments, runGit);
