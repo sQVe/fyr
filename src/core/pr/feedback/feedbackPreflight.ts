@@ -265,7 +265,10 @@ const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
     const { liveThread, state } = checkThread(thread);
 
     if (liveThread !== undefined) {
-      answeredThreads.push(liveThread);
+      const hasPlannedReply = !('kind' in state) && state.isReplied;
+      const comments = hasPlannedReply ? liveThread.comments.slice(0, -1) : liveThread.comments;
+
+      answeredThreads.push({ ...liveThread, comments });
     }
 
     return 'kind' in state

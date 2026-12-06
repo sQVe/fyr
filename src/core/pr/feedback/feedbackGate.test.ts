@@ -88,6 +88,36 @@ describe('findRefusals', () => {
     expect(refuse(plan, gitHub, runGit)).toEqual([]);
   });
 
+  test('lets a fork author resolve a thread after the planned reply landed', () => {
+    const { runGit, head: pullRequestHead } = makeHistory();
+    const details = { headRefOid: pullRequestHead };
+    const threadId = 'thread-1';
+    const body = `Fixed in \`${pullRequestHead}\`.`;
+    const original = reviewComment('original', bot('copilot'));
+    const landed = { ...reviewComment('landed', account('sQVe')), body };
+    const before = { details, threads: [reviewThread(threadId, page([original]))] };
+    const baseline = parseBaseline(JSON.parse(readDocumentText(before)));
+
+    const writes = planWrites(
+      { ...validatedPlan, replies: [{ threadId, body }], resolves: [threadId] },
+      baseline,
+    );
+
+    const runGh = makeFeedbackGh({
+      details,
+      threads: [reviewThread(threadId, page([original, landed]))],
+      permissions: { sQVe: 'read' },
+    });
+
+    expect(checkPlan(writes, { runGh, runGit })).toMatchObject({
+      outcome: 'clear',
+      writes: [
+        { kind: 'reply', state: 'already' },
+        { kind: 'resolve', state: 'planned' },
+      ],
+    });
+  });
+
   test('lets a plan with no write pass', () => {
     expect(refuse({}, {})).toEqual([]);
   });
