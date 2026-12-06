@@ -349,7 +349,8 @@ send the writes, and exits 2.
 - **Lock:** one publish at a time may run for a pull request, because two would both send each
   write. The lock is the one of `fyr pr wait`: a file named by the node ID of the pull request that
   holds the process ID of its holder. It lives in its own folder, `fyr/pr-feedback` in the git
-  folder that the worktrees share, so a watcher of the pull request does not block a publish. The
+  folder that the worktrees share, so a watcher of the pull request does not block a publish. A
+  taker holds a separate recovery lock while it checks again that a stale lock can be removed. The
   preflight runs after the lock is taken.
 - **Preflight:** the command reads the live pull request, its threads and its top-level comments. It
   exits 2 when `gh` reads another pull request than the one of the document, by the node ID. The

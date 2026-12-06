@@ -78,12 +78,15 @@ const releaseLock = (lockFile: string, files: LockFiles): void => {
   }
 };
 
-// Takes the lock of one pull request in `folder`. One process at a time holds it.
-export const takeLock = (folder: string, id: string, files: LockFiles): LockResult => {
-  const lockFile = findLockFile(folder, id);
+const removeStaleLock = (lockFile: string, files: LockFiles): void => {
+  const content = readLock(lockFile, files);
 
-  files.mkdirSync(folder, { recursive: true });
+  if (content !== undefined && findHolder(content) === undefined) {
+    files.rmSync(lockFile, { force: true });
+  }
+};
 
+const takeFileLock = (lockFile: string, files: LockFiles): LockResult => {
   const content = readLock(lockFile, files);
   const holder = content === undefined ? undefined : findHolder(content);
 
@@ -91,15 +94,25 @@ export const takeLock = (folder: string, id: string, files: LockFiles): LockResu
     return { outcome: 'held', pid: holder };
   }
 
-  const isLeftBehind = content !== undefined;
+  if (content !== undefined) {
+    // A competing taker can replace the stale file before recovery starts. Read it again while
+    // holding the recovery lock, so another taker cannot replace it between the read and removal.
+    const recovery = takeFileLock(`${lockFile}.recovery`, files);
 
-  if (isLeftBehind) {
-    files.rmSync(lockFile, { force: true });
+    if (recovery.outcome === 'held') {
+      return recovery;
+    }
+
+    try {
+      removeStaleLock(lockFile, files);
+    } finally {
+      recovery.release();
+    }
   }
 
   // Another process made the lock since the look above, so the next look finds its holder.
   if (!makeLock(lockFile, files)) {
-    return takeLock(folder, id, files);
+    return takeFileLock(lockFile, files);
   }
 
   return {
@@ -108,4 +121,13 @@ export const takeLock = (folder: string, id: string, files: LockFiles): LockResu
       releaseLock(lockFile, files);
     },
   };
+};
+
+// Takes the lock of one pull request in `folder`. One process at a time holds it.
+export const takeLock = (folder: string, id: string, files: LockFiles): LockResult => {
+  const lockFile = findLockFile(folder, id);
+
+  files.mkdirSync(folder, { recursive: true });
+
+  return takeFileLock(lockFile, files);
 };

@@ -10,10 +10,10 @@ import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import { takeLock } from './lock.ts';
 import type { LockFiles } from './lock.ts';
 
-type Moment = 'beforeFirstChange' | 'beforeLink';
+type Moment = 'beforeFirstChange' | 'beforeLink' | 'beforeStaleRemoval';
 
 // Files on which another watcher acts while `takeLock` runs: once for each moment, right before
-// `takeLock` first changes the lock, or right before it makes its own.
+// `takeLock` first changes a file, links its own lock, or removes a stale lock.
 const watchFiles = (): { files: LockFiles; actions: Map<Moment, () => void> } => {
   const actions = new Map<Moment, () => void>();
 
@@ -27,18 +27,28 @@ const watchFiles = (): { files: LockFiles; actions: Map<Moment, () => void> } =>
   const removeAfterWatcher: LockFiles['rmSync'] = (path, options) => {
     if (String(path).endsWith('.lock')) {
       act('beforeFirstChange');
+      act('beforeStaleRemoval');
     }
 
     rmSync(path, options);
   };
 
-  const linkAfterWatcher: LockFiles['linkSync'] = (existingPath, newPath) => {
+  const writeAfterWatcher: LockFiles['writeFileSync'] = (path, data, options) => {
     act('beforeFirstChange');
+    writeFileSync(path, data, options);
+  };
+
+  const linkAfterWatcher: LockFiles['linkSync'] = (existingPath, newPath) => {
     act('beforeLink');
     linkSync(existingPath, newPath);
   };
 
-  const files = { ...storeFiles, rmSync: removeAfterWatcher, linkSync: linkAfterWatcher };
+  const files = {
+    ...storeFiles,
+    rmSync: removeAfterWatcher,
+    linkSync: linkAfterWatcher,
+    writeFileSync: writeAfterWatcher,
+  };
 
   return { files, actions };
 };
@@ -135,6 +145,29 @@ describe('takeLock', () => {
     expect(lock.outcome).toBe('taken');
     expect(readdirSync(folder)).toEqual([lockName]);
     expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+  });
+
+  test.each([
+    { moment: 'beforeFirstChange', description: 'after the first taker reads it' },
+    { moment: 'beforeStaleRemoval', description: 'as the first taker removes it' },
+  ] as const)('gives a stale lock to only one taker $description', ({ moment }) => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const lockPath = join(folder, lockName);
+
+    writeFileSync(lockPath, String(findEndedProcess()));
+
+    const { files, actions } = watchFiles();
+    const competingOutcomes: string[] = [];
+
+    actions.set(moment, () => {
+      competingOutcomes.push(takeLock(folder, pullRequestId, storeFiles).outcome);
+    });
+
+    const first = takeLock(folder, pullRequestId, files);
+
+    expect([first.outcome, ...competingOutcomes].toSorted()).toEqual(['held', 'taken']);
+    expect(readdirSync(folder)).toEqual([lockName]);
+    expect(readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
   });
 
   test('takes over the lock of an ended process that another watcher removes first', () => {
