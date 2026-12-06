@@ -151,17 +151,35 @@ describe('parseRecordedWords', () => {
     expect(parseRecordedWords('{"skills/empty": 0}')).toEqual({ 'skills/empty': 0 });
   });
 
-  test('rejects a count that is not a whole number', () => {
-    expect(() => parseRecordedWords('{"rules": "3"}')).toThrow(
-      'tests/instructionWords.json must map each folder to a whole number of words',
+  test('rejects a record that is not valid JSON, and keeps the parse error', () => {
+    let thrown: unknown;
+
+    try {
+      parseRecordedWords('{"rules": 3,}');
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect(String(thrown)).toContain('tests/instructionWords.json is not valid JSON:');
+    expect(thrown instanceof Error && thrown.cause).toBeInstanceOf(SyntaxError);
+  });
+
+  test.each(['[3]', 'null', '3'])('rejects the record %s, which is not an object', (text) => {
+    expect(() => parseRecordedWords(text)).toThrow(
+      'tests/instructionWords.json must be an object that maps each folder to its words',
     );
   });
 
-  test.each(['[3]', 'null', '3', '{"rules": 3, "skills/pr": 2.5}', '{"rules": -1}'])(
-    'rejects the record %s',
-    (text) => {
+  test.each([
+    ['{"rules": "3"}', 'rules', '"3"'],
+    ['{"rules": 3, "skills/pr": 2.5}', 'skills/pr', '2.5'],
+    ['{"rules": -1}', 'rules', '-1'],
+  ])(
+    'rejects the record %s, which holds a count that is not a whole number',
+    (text, folder, value) => {
       expect(() => parseRecordedWords(text)).toThrow(
-        'tests/instructionWords.json must map each folder to a whole number of words',
+        `tests/instructionWords.json records ${folder} as ${value}, which is not a whole number of words`,
       );
     },
   );

@@ -24,16 +24,16 @@ const findInstructionGroup = (path: string): string | undefined => {
 
 // Only tracked files count, so a local leftover such as an editor backup does not change the count.
 export const measureInstructionWords = (repositoryRoot: string, runGit: RunGit): WordCounts => {
-  const trackedPaths = runGit(['ls-files', '-z', '--', 'skills', 'rules'])
-    .split('\0')
-    .filter((path) => existsSync(join(repositoryRoot, path)));
+  const trackedPaths = runGit(['ls-files', '-z', '--', 'skills', 'rules']).split('\0');
 
   const counts: Record<string, number> = {};
 
   for (const path of trackedPaths) {
     const group = findInstructionGroup(path);
 
-    if (group !== undefined) {
+    // Only a path that belongs to a group may reach the file system, so the empty entry after the last
+    // NUL never names the repository root.
+    if (group !== undefined && existsSync(join(repositoryRoot, path))) {
       counts[group] =
         (counts[group] ?? 0) + countWords(readFileSync(join(repositoryRoot, path), 'utf8'));
     }
@@ -42,22 +42,39 @@ export const measureInstructionWords = (repositoryRoot: string, runGit: RunGit):
   return counts;
 };
 
-const isWordCounts = (value: unknown): value is WordCounts => {
-  const isRecord = typeof value === 'object' && value !== null && !Array.isArray(value);
+const isWholeNumber = (value: unknown): boolean => Number.isInteger(value) && Number(value) >= 0;
 
-  return (
-    isRecord && Object.values(value).every((words) => Number.isInteger(words) && Number(words) >= 0)
-  );
+const parseRecordJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+
+    throw new Error(`${recordName} is not valid JSON: ${detail}`, { cause: error });
+  }
 };
 
 export const parseRecordedWords = (text: string): WordCounts => {
-  const parsed: unknown = JSON.parse(text);
+  const parsed = parseRecordJson(text);
+  const isObject = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
 
-  if (!isWordCounts(parsed)) {
-    throw new Error(`${recordName} must map each folder to a whole number of words`);
+  if (!isObject) {
+    throw new Error(`${recordName} must be an object that maps each folder to its words`);
   }
 
-  return parsed;
+  const counts: Record<string, number> = {};
+
+  for (const [folder, words] of Object.entries(parsed)) {
+    if (!isWholeNumber(words)) {
+      throw new Error(
+        `${recordName} records ${folder} as ${JSON.stringify(words)}, which is not a whole number of words`,
+      );
+    }
+
+    counts[folder] = Number(words);
+  }
+
+  return counts;
 };
 
 const describeChange = (folder: string, recordedWords: number, actualWords: number): string => {
