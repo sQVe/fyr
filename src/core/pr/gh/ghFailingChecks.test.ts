@@ -55,7 +55,7 @@ describe('readFailingChecks', () => {
     expect(checks).toEqual([]);
   });
 
-  test('counts only the latest run of a check in one workflow and event', () => {
+  test('counts only the latest run of a check per name and app, as fyr pr status does', () => {
     const workflowRun = { databaseId: 5, event: 'pull_request', workflow: { databaseId: 9 } };
     const checkSuite = { app: { databaseId: 15_368 }, workflowRun };
     const pushed = { ...checkSuite, workflowRun: { ...workflowRun, event: 'push' } };
@@ -85,21 +85,19 @@ describe('readFailingChecks', () => {
     expect(checks.map((check) => [check.name, 'jobId' in check ? check.jobId : undefined])).toEqual(
       [
         ['Rerun failed', 22],
-        ['Shared name', 31],
-        ['Shared name', 32],
         ['Shared name', 33],
       ],
     );
   });
 
-  test.each(['FAILURE', 'TIMED_OUT', 'ACTION_REQUIRED', 'CANCELLED'])(
+  test.each(['FAILURE', 'TIMED_OUT', 'ACTION_REQUIRED', 'CANCELLED', 'STARTUP_FAILURE', 'STALE'])(
     'counts a check run that ended as %s as failing',
     (conclusion) => {
       expect(readNames([appCheckRun('Scan', conclusion)])).toEqual(['Scan']);
     },
   );
 
-  test.each(['SUCCESS', 'SKIPPED', 'NEUTRAL', 'STARTUP_FAILURE', 'STALE', null])(
+  test.each(['SUCCESS', 'SKIPPED', 'NEUTRAL', null])(
     'does not count a check run with the conclusion %s as failing',
     (conclusion) => {
       expect(readNames([appCheckRun('Scan', conclusion)])).toEqual([]);

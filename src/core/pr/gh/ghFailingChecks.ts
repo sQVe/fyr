@@ -1,3 +1,5 @@
+import { keepLatestRuns, readCheckRunState, readCommitStatusState } from './ghChecks.ts';
+import type { RunIdentity } from './ghChecks.ts';
 import {
   readNumber,
   readOptionalNumber,
@@ -81,16 +83,6 @@ const checksQuery = `query($owner: String!, $name: String!, $number: Int!, $curs
   }
 }`;
 
-// The results that `gh pr checks` puts in its buckets `fail` and `cancel`.
-const failingConclusions: ReadonlySet<string | undefined> = new Set([
-  'FAILURE',
-  'TIMED_OUT',
-  'ACTION_REQUIRED',
-  'CANCELLED',
-]);
-
-const failingStatusStates: ReadonlySet<string> = new Set(['ERROR', 'FAILURE']);
-
 const readWorkflowRun = (checkSuite: JsonRecord): WorkflowRun | undefined => {
   const workflowRun = readOptionalRecord(checkSuite, 'workflowRun');
 
@@ -112,7 +104,7 @@ const readCheckRun = (node: JsonRecord): ReportedCheck => {
   return {
     name: readString(node, 'name'),
     link: readOptionalString(node, 'detailsUrl'),
-    isFailing: failingConclusions.has(readOptionalString(node, 'conclusion')),
+    isFailing: readCheckRunState(node) === 'failed',
     checkRun: {
       id: readNumber(node, 'databaseId'),
       appId: app === undefined ? undefined : readOptionalNumber(app, 'databaseId'),
@@ -124,7 +116,7 @@ const readCheckRun = (node: JsonRecord): ReportedCheck => {
 const readCommitStatus = (node: JsonRecord): ReportedCheck => ({
   name: readString(node, 'context'),
   link: readOptionalString(node, 'targetUrl'),
-  isFailing: failingStatusStates.has(readString(node, 'state')),
+  isFailing: readCommitStatusState(node) === 'failed',
   checkRun: undefined,
 });
 
@@ -142,32 +134,8 @@ const readCheck = (node: JsonRecord): ReportedCheck => {
   throw new Error(`gh returned an unknown kind of check: '${kind}'`);
 };
 
-// Two workflows, two events and two apps can each report a check of one name.
-const nameCheck = (name: string, checkRun: CheckRun): string => {
-  const { workflowId, event } = checkRun.workflowRun ?? {};
-
-  return JSON.stringify([name, checkRun.appId, workflowId, event]);
-};
-
-// A rerun leaves the earlier run of the check on the head, and the later run has the higher ID. A
-// commit status has no run, and each one is kept.
-const keepLatestRuns = (checks: ReportedCheck[]): ReportedCheck[] => {
-  const latestIds = new Map<string, number>();
-
-  for (const { name, checkRun } of checks) {
-    if (checkRun !== undefined) {
-      const key = nameCheck(name, checkRun);
-      const latestId = Math.max(checkRun.id, latestIds.get(key) ?? 0);
-
-      latestIds.set(key, latestId);
-    }
-  }
-
-  return checks.filter(
-    ({ name, checkRun }) =>
-      checkRun === undefined || latestIds.get(nameCheck(name, checkRun)) === checkRun.id,
-  );
-};
+const identifyRun = ({ name, checkRun }: ReportedCheck): RunIdentity | undefined =>
+  checkRun === undefined ? undefined : { name, appId: checkRun.appId, runId: checkRun.id };
 
 const describeCheck = (check: ReportedCheck): FailingCheck => {
   const { name, link, checkRun } = check;
@@ -191,7 +159,7 @@ const pickContexts = (pullRequest: JsonRecord): JsonRecord => {
 export const readFailingChecks = (target: PullRequestTarget, runGh: RunGh): FailingCheck[] => {
   const checks = readPullRequestNodes(target, checksQuery, pickContexts, runGh).map(readCheck);
 
-  return keepLatestRuns(checks)
+  return keepLatestRuns(checks, identifyRun)
     .filter((check) => check.isFailing)
     .map(describeCheck);
 };
