@@ -30,6 +30,7 @@ Code holds only what text cannot guarantee:
 - PR read-back;
 - PR status for the ready gate;
 - the read of the feedback on a PR: its threads, review summaries and failing checks;
+- PR feedback publish: the check of a plan of writes to a PR against the live PR, before any write;
 - the PRs a task covers, with their stack;
 - PR wait, which reports what changes on a pull request;
 - resumable Linear slice writes.
@@ -295,6 +296,108 @@ failingChecks[]: kind <actions|other>, name, link
   base: state no-run | state no-job, runId, attempt, headSha, link
         | state found, runId, jobId, attempt, headSha, link, conclusion, log <log|null>
 ```
+
+### PR feedback publish
+
+`fyr pr feedback publish <plan>` takes the writes that the `pr-feedback` skill decided on as one
+plan file and checks them against the live pull request. A skill that sends these writes by hand can
+push over a head that moved, answer a thread twice after a failure, or publish in `validated` mode
+what needs the owner. The command sends no write yet. It parses the plan, prints it with `--dry-run`
+and runs the preflight. With `--sha256` it stops after a preflight that passed, says that it cannot
+send the writes, and exits 2.
+
+- **Plan:** a JSON file with the decisions of one publish. It holds no state of the pull request.
+  That state comes from the read document that the plan names, so the plan and the judgment share
+  one baseline. A key that the command does not know is refused, because a misspelled key would drop
+  a write without a word. The three lists are required, so an empty list is written out.
+
+  ```text
+  document: path <absolute>, sha256 <64 lowercase hex digits>
+  mode: validated | approved
+  push: <full commit SHA, 40 lowercase hex digits>, optional
+  body: <the new body of the pull request>, optional
+  reruns[]: runId, jobId
+  replies[]: threadId, body
+  summaryComment: <body>, optional
+  resolves[]: <thread ID>
+  ```
+
+  The plan takes one rerun per run, one reply per thread and one resolve per thread. A reply and a
+  summary comment need text, and an empty `body` clears the body of the pull request. A plan with
+  `push` holds no rerun, because the push replaces the head that the jobs ran for. `push` must
+  differ from the head in the document.
+
+- **Targets:** each write names its target in the document: a rerun names a failing `actions` check
+  by its run and its job, and a reply or a resolve names a thread. A plan that names a target the
+  document does not hold is bad input, and so is a rerun of a job that ran for another head.
+- **Digest:** the digest of a plan is the SHA-256 of the bytes of its file. `--dry-run` prints it
+  last, and `--sha256 <digest>` runs only the plan that has it, so a plan that was edited after its
+  preview is refused. The command compares the digest before it reads the plan further. It then
+  compares the SHA-256 of the document with the one that the plan names, so the writes rest on the
+  document that was judged.
+- **Dry run:** `--dry-run` reads the live pull request, runs the whole preflight and prints each
+  write in the order that publish sends them: the push, the body, the reruns, the replies, the
+  summary comment and the resolves. It prints the `git push` arguments with the lease and says
+  whether the push is a fast-forward or a force-push. It prints the body as a diff of its lines, and
+  each reply and the summary comment in full. Each write is `planned`, or `already` when its target
+  holds the planned state. A dry run takes no lock, because it writes nothing.
+- **Push:** the push names the head repository and the head branch of the document, and its lease
+  names the head of the document. So it reaches the branch of the pull request whatever the remotes
+  of the checkout are, and GitHub refuses it when the head moved after the preflight. It passes
+  `--no-follow-tags`, so it sends one branch and no tag.
+- **Lock:** one publish at a time may run for a pull request, because two would both send each
+  write. The lock is the one of `fyr pr wait`: a file named by the node ID of the pull request that
+  holds the process ID of its holder. It lives in its own folder, `fyr/pr-feedback` in the git
+  folder that the worktrees share, so a watcher of the pull request does not block a publish. The
+  preflight runs after the lock is taken.
+- **Preflight:** the command reads the live pull request, its threads and its top-level comments. It
+  exits 2 when `gh` reads another pull request than the one of the document, by the node ID. The
+  pull request must be open and have the head of the document or the pushed head. Each target must
+  then hold the state of the document, or the state that its planned write leaves. Anything else is
+  drift, the command names each drift, and nothing is written.
+  - The body is the one of the document or the planned one.
+  - A thread holds the comments of the document, each with its ID, its body and its edit time. It
+    may hold one more: the planned reply, by the signed-in account, as the last comment. It is
+    resolved as in the document, or resolved by the plan after the planned reply.
+  - A run is at the attempt of the document. It may be one attempt on when the job of the check ran
+    in that attempt, which is the state after the rerun.
+  - The summary comment is in place when a top-level comment that the document does not hold has the
+    planned body and is by the signed-in account. Any other new top-level comment is no drift,
+    because the plan answers threads and not those comments.
+- **Validated mode:** a `validated` plan goes out without the owner's approval, so the command
+  refuses what the skill's exception does not cover. Each refusal has its own message:
+  - the author of the pull request is not the signed-in account;
+  - the plan edits the body or posts a summary comment;
+  - the push is no fast-forward of the head in the document;
+  - a pushed commit touches a guarded path;
+  - a reply is not "Fixed in `<sha>`." with 7 to 40 hex digits, or its commit is not on the head
+    that the pull request has after the plan;
+  - a commenter of an answered thread is not `bot`, `write` or `admin`, read from the live thread;
+  - the plan resolves a thread that it does not answer.
+- **Guarded paths:** a path is guarded when it can change what a check runs or what code a build
+  pulls in. The command reads the paths of each pushed commit by itself and without rename
+  detection, so a rename shows both of its paths, and a file that one commit changes and a later one
+  restores still counts. A merge commit counts the paths against each of its parents. The kinds are:
+  - a workflow: any file under `.github`;
+  - a lockfile: `go.sum`, `npm-shrinkwrap.json`, and a name that ends in `.lock`, `.lockb`,
+    `-lock.json` or `-lock.yaml`;
+  - a dependency manifest: such as `package.json`, `pnpm-workspace.yaml`, `Cargo.toml`, `go.mod`,
+    `pyproject.toml`, `mise.toml` and `requirements*.txt`;
+  - a check script or its config: any file in a folder named `scripts`, `.husky` or `.vite-hooks`,
+    and a config by its name, such as `*.config.*`, `tsconfig*.json`, a dot file that ends in `rc`,
+    `Makefile`, `knip.json` and `stomme.toml`.
+- **Git reads:** each read of a commit passes `--no-replace-objects`, so a replace ref of the
+  checkout cannot show the command another history than the one that the push sends.
+- **Exit codes:** 0 after a dry run whose preflight passed. 1 on drift or a refusal of a `validated`
+  plan, with each problem on its own line. 2 for bad input, a digest that differs, a lock that
+  another publish holds, and a failed `gh` or `git` call.
+- **Limits:**
+  - The list of guarded paths is a list of names. A check script under another name, such as a
+    `tools/verify.sh` that a workflow calls, is not guarded.
+  - The rule for a rerun that is in place was not tested against a live rerun on GitHub.
+  - The command does not compare the base branch or the draft state with the document.
+  - A dry run and the run after it read the pull request apart, so a change between them shows only
+    in the second one.
 
 ### PR stack
 
