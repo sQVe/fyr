@@ -245,6 +245,66 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual(['names the fyr command "launch", which does not exist']);
   });
 
+  test('accepts the flags that a fyr command takes', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr wait 30 --until green --timeout 10`.'),
+      ),
+    ).toEqual([]);
+  });
+
+  test('rejects a flag that a fyr command does not take', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr stack --onyl 12`.'),
+      ),
+    ).toEqual(['names the flag "--onyl" for "fyr pr stack", which the command does not take']);
+  });
+
+  test('rejects a flag that only another fyr command takes', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr status --json`.'),
+      ),
+    ).toEqual(['names the flag "--json" for "fyr pr status", which the command does not take']);
+  });
+
+  test('rejects a flag with a value that a fyr command does not take', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr wait 30 --untill=green`.'),
+      ),
+    ).toEqual(['names the flag "--untill" for "fyr pr wait", which the command does not take']);
+  });
+
+  test('rejects an optional flag that a fyr command does not take', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr wait [<pr>] [--untill green]`.'),
+      ),
+    ).toEqual(['names the flag "--untill" for "fyr pr wait", which the command does not take']);
+  });
+
+  test('ignores a flag after a shell operator in a fyr command', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr feedback 30 --json | jq --raw-output`.'),
+      ),
+    ).toEqual([]);
+  });
+
   test('rejects a link to a missing file', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('See [it](missing.md).')),

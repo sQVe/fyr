@@ -42,7 +42,7 @@ type ParsedTimeout = { timeoutMinutes: number | undefined } | { problem: string 
 
 const rebasedCommitCount = 4;
 
-const usage = [
+export const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check]',
   '       fyr pr status [<pr>]',

@@ -3,6 +3,8 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { parse } from 'yaml';
 
+import { usage } from '../src/cli/cli.ts';
+
 export interface SkillDocument {
   skillName: string;
   path: string;
@@ -14,14 +16,32 @@ export const maximumSkillLines = 150;
 
 export const maximumDescriptionWords = 40;
 
-const fyrCommands: ReadonlySet<string> = new Set([
-  'install',
-  'pr feedback',
-  'pr rebased',
-  'pr stack',
-  'pr status',
-  'pr wait',
-]);
+// `pr` only groups commands, so the word after it is part of the command name.
+const readCommandName = (words: string[]): string => {
+  const [first = '', second = ''] = words;
+
+  return first === 'pr' ? `pr ${second}`.trim() : first;
+};
+
+const readFyrCommandFlags = (usageText: string): ReadonlyMap<string, ReadonlySet<string>> => {
+  const commandFlags = new Map<string, Set<string>>();
+
+  for (const match of usageText.matchAll(/^(?:Usage:)?\s*fyr\s+([a-z].*)$/gm)) {
+    const line = match[1] ?? '';
+    const commandName = readCommandName(line.split(/\s+/));
+    const flags = commandFlags.get(commandName) ?? new Set<string>();
+
+    for (const flag of line.matchAll(/--[\w-]+/g)) {
+      flags.add(flag[0]);
+    }
+
+    commandFlags.set(commandName, flags);
+  }
+
+  return commandFlags;
+};
+
+const fyrCommandFlags = readFyrCommandFlags(usage);
 
 // Names that only ever mean a harness tool, so any mention is a mistake.
 const distinctiveToolNames = [
@@ -141,15 +161,36 @@ const findToolNameProblems = (text: string): string[] => {
   return problems;
 };
 
-// `pr` only groups commands, so the word after it is part of the command name.
-const findFyrCommandProblems = (text: string): string[] => {
-  const commandNames = [...text.matchAll(/`fyr\s+(?:pr\s+)?[\w-]+/g)].map((match) =>
-    match[0].slice('`fyr'.length).trim().replaceAll(/\s+/g, ' '),
+// A shell operator ends the fyr command, but `|` and `>` inside a word belong to the usage notation.
+const readFyrInvocations = (text: string): string[] =>
+  [...text.matchAll(/`fyr\s+([^`]*)`/g)].map(
+    (match) => (match[1] ?? '').split(/;|\s[|&>]/)[0] ?? '',
   );
 
-  return commandNames
-    .filter((commandName) => !fyrCommands.has(commandName))
-    .map((commandName) => `names the fyr command "${commandName}", which does not exist`);
+const findFyrCommandProblems = (text: string): string[] => {
+  const problems: string[] = [];
+
+  for (const invocation of readFyrInvocations(text)) {
+    const words = invocation.split(/\s+/).map((word) => word.replace(/[^\w-].*/, ''));
+    const commandName = readCommandName(words);
+    const flags = fyrCommandFlags.get(commandName);
+
+    if (flags === undefined) {
+      problems.push(`names the fyr command "${commandName}", which does not exist`);
+
+      continue;
+    }
+
+    const namedFlags = [...invocation.matchAll(/--[\w-]+/g)].map((flag) => flag[0]);
+
+    for (const flag of namedFlags.filter((namedFlag) => !flags.has(namedFlag))) {
+      problems.push(
+        `names the flag "${flag}" for "fyr ${commandName}", which the command does not take`,
+      );
+    }
+  }
+
+  return problems;
 };
 
 const findBrokenLinkProblems = (document: SkillDocument): string[] => {
