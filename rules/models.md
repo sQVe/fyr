@@ -18,17 +18,18 @@ short list. Pin the exact ID before you start the helper. `gpt-*` models are one
 
 ## Table
 
-A role row wins over a size row.
+A role row wins over a size row. Fable and Astra run only in the council rows or when the user names
+them. Never pick either for implementation or review.
 
-| Key                     | Model | Effort | Fallback     |
-| ----------------------- | ----- | ------ | ------------ |
-| `review-finder`         | Sol   | high   | Opus, high   |
-| `review-checker`        | Opus  | high   | Sol, high    |
-| `council-member-claude` | Fable | high   | Opus, high   |
-| `council-member-openai` | Astra | high   | Sol, high    |
-| size `L`                | Fable | high   | Astra, high  |
-| size `M`                | Sol   | high   | Sonnet, high |
-| size `S`                | Luna  | low    | Sonnet, low  |
+| Key                     | Model | Effort | Fallback    |
+| ----------------------- | ----- | ------ | ----------- |
+| `review-finder`         | Sol   | high   | Opus, high  |
+| `review-checker`        | Opus  | high   | Sol, high   |
+| `council-member-claude` | Fable | high   | Opus, high  |
+| `council-member-openai` | Astra | high   | Sol, high   |
+| size `L`                | Opus  | high   | Sol, high   |
+| size `M`                | Sol   | high   | Opus, high  |
+| size `S`                | Luna  | low    | Sonnet, low |
 
 ## Choose
 
