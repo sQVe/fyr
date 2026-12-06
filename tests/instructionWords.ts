@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 export type WordCounts = Readonly<Record<string, number>>;
 
@@ -13,10 +13,19 @@ const isMarkdown = (fileName: string): boolean => fileName.endsWith('.md');
 
 const isAnyFile = (): boolean => true;
 
+// Skip hidden files, such as editor swap files, so a local file Git does not track keeps the count.
+const isHidden = (folder: string, path: string): boolean => {
+  return relative(folder, path)
+    .split(sep)
+    .some((segment) => segment.startsWith('.'));
+};
+
 const countFolderWords = (folder: string, isCounted: (fileName: string) => boolean): number => {
   return readdirSync(folder, { withFileTypes: true, recursive: true })
     .filter((entry) => entry.isFile() && isCounted(entry.name))
-    .map((entry) => countWords(readFileSync(join(entry.parentPath, entry.name), 'utf8')))
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((path) => !isHidden(folder, path))
+    .map((path) => countWords(readFileSync(path, 'utf8')))
     .reduce((total, words) => total + words, 0);
 };
 

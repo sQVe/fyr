@@ -59,6 +59,18 @@ describe('measureInstructionWords', () => {
     expect(measureInstructionWords(root)).toEqual({ rules: 1, 'skills/pr': 4 });
   });
 
+  test('skips hidden files and hidden folders', () => {
+    const root = makeTemporaryFolder('fyr-words-');
+
+    writeFile(join(root, 'skills', 'pr', 'SKILL.md'), 'one two');
+    writeFile(join(root, 'skills', 'pr', '.SKILL.md.swp'), 'three');
+    writeFile(join(root, 'skills', 'pr', '.cache', 'notes.md'), 'four');
+    writeFile(join(root, 'rules', 'writing.md'), 'one');
+    writeFile(join(root, 'rules', '.drafts', 'checks.md'), 'two');
+
+    expect(measureInstructionWords(root)).toEqual({ rules: 1, 'skills/pr': 2 });
+  });
+
   test('skips files at the top of skills', () => {
     const root = makeTemporaryFolder('fyr-words-');
 
