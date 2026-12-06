@@ -1,82 +1,10 @@
 import { describe, expect, test } from 'vitest';
 
+import { refuseGit, runCliWith, unusedPaths, usage } from '../../tests/cliHarness.ts';
 import { makeRebase, twoLines } from '../../tests/rebaseRepository.ts';
-import { storeFiles } from '../../tests/storeFiles.ts';
-import type { RunGit } from '../core/git.ts';
-import type { InstallPaths } from '../core/install/install.ts';
-import type { RunGh } from '../core/pr/gh/gh.ts';
-import { runCli } from './cli.ts';
 
-interface CliResult {
-  exitCode: number;
-  stdout: string;
-  stderr: string;
-}
-
-const unusedPaths: InstallPaths = {
-  home: '/nonexistent/home',
-  source: '/nonexistent/source',
-  claudeHome: '/nonexistent/home/.claude',
-  codexHome: '/nonexistent/home/.codex',
-};
-
-const refuseGh: RunGh = () => {
-  throw new Error('this command must not run gh');
-};
-
-const refuseGit: RunGit = () => {
-  throw new Error('this command must not run git');
-};
-
-const refuseWait = {
-  sleep: () => {
-    throw new Error('this command must not sleep');
-  },
-  now: () => {
-    throw new Error('this command must not read the clock');
-  },
-  findStateFolder: () => {
-    throw new Error('this command must not look for the state folder');
-  },
-  makeLogFolder: () => {
-    throw new Error('this command must not make a folder for logs');
-  },
-  files: storeFiles,
-};
-
-const run = (cliArguments: string[], runGit = refuseGit): CliResult => {
-  let stdout = '';
-  let stderr = '';
-
-  const exitCode = runCli(
-    cliArguments,
-    {
-      stdout: (text) => {
-        stdout += text;
-      },
-      stderr: (text) => {
-        stderr += text;
-      },
-    },
-    unusedPaths,
-    { ...refuseWait, runGh: refuseGh, runGit, ghRepository: undefined },
-  );
-
-  return { exitCode, stdout, stderr };
-};
-
-const usage = [
-  'Usage: fyr [--help]',
-  '       fyr install [--dry-run | --check | --help]',
-  '       fyr pr status [<pr>]',
-  '       fyr pr stack [<pr>...]',
-  '       fyr pr stack --only <pr>...',
-  '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
-  '       fyr pr feedback <pr> --json',
-  '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
-  '         exits 3 when the timeout passes first',
-  '',
-].join('\n');
+const run = (cliArguments: string[], runGit = refuseGit) =>
+  runCliWith(cliArguments, unusedPaths, { runGit });
 
 describe('fyr pr rebased', () => {
   test('exits 0 for a base-only rebase, and prints full commit IDs for names it was given', () => {

@@ -1,86 +1,33 @@
 import { describe, expect, test } from 'vitest';
 
+import { refuseGh, runCliWith, unusedPaths, usage } from '../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../tests/feedbackGh.ts';
 import type { FeedbackGitHub } from '../../tests/feedbackGh.ts';
 import { actionsCheckRun } from '../../tests/feedbackResponse.ts';
 import { storeFiles } from '../../tests/storeFiles.ts';
-import type { InstallPaths } from '../core/install/install.ts';
 import { GhExitError } from '../core/pr/gh/gh.ts';
-import type { RunGh } from '../core/pr/gh/gh.ts';
-import { runCli } from './cli.ts';
 
 interface WrittenFile {
   path: unknown;
   text: unknown;
 }
 
-const unusedPaths: InstallPaths = {
-  home: '/nonexistent/home',
-  source: '/nonexistent/source',
-  claudeHome: '/nonexistent/home/.claude',
-  codexHome: '/nonexistent/home/.codex',
-};
-
-const refuseGh: RunGh = () => {
-  throw new Error('this command must not run gh');
-};
-
 const run = (cliArguments: string[], runGh = refuseGh) => {
   const files: WrittenFile[] = [];
-  let stdout = '';
-  let stderr = '';
 
-  const exitCode = runCli(
-    cliArguments,
-    {
-      stdout: (text) => {
-        stdout += text;
-      },
-      stderr: (text) => {
-        stderr += text;
+  const result = runCliWith(cliArguments, unusedPaths, {
+    runGh,
+    makeLogFolder: () => '/logs',
+    files: {
+      ...storeFiles,
+      writeFileSync: (path, text) => {
+        files.push({ path, text });
       },
     },
-    unusedPaths,
-    {
-      runGh,
-      runGit: () => {
-        throw new Error('this command must not run git');
-      },
-      ghRepository: undefined,
-      sleep: () => {
-        throw new Error('this command must not sleep');
-      },
-      now: () => {
-        throw new Error('this command must not read the clock');
-      },
-      findStateFolder: () => {
-        throw new Error('this command must not look for the state folder');
-      },
-      makeLogFolder: () => '/logs',
-      files: {
-        ...storeFiles,
-        writeFileSync: (path, text) => {
-          files.push({ path, text });
-        },
-      },
-    },
-  );
+  });
 
-  return { exitCode, stdout, stderr, files };
+  return { ...result, files };
 };
-
-const usage = [
-  'Usage: fyr [--help]',
-  '       fyr install [--dry-run | --check | --help]',
-  '       fyr pr status [<pr>]',
-  '       fyr pr stack [<pr>...]',
-  '       fyr pr stack --only <pr>...',
-  '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
-  '       fyr pr feedback <pr> --json',
-  '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
-  '         exits 3 when the timeout passes first',
-  '',
-].join('\n');
 
 const jobId = 146_144_666_842;
 
