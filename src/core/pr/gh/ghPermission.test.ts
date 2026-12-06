@@ -1,0 +1,54 @@
+import { describe, expect, test } from 'vitest';
+
+import { repository } from '../../../../tests/pullRequestResponse.ts';
+import { GhExitError, readPermission } from './gh.ts';
+
+const answer = (permission: string, roleName: string): string =>
+  JSON.stringify({ permission, role_name: roleName, user: { login: 'octocat' } });
+
+describe('readPermission', () => {
+  test('counts the maintain role as write access to the named repository', () => {
+    const calls: string[][] = [];
+
+    const permission = readPermission(repository, 'octocat', (ghArguments) => {
+      calls.push(ghArguments);
+
+      return answer('write', 'maintain');
+    });
+
+    expect({ calls, permission }).toEqual({
+      calls: [['api', 'repos/sQVe/fyr/collaborators/octocat/permission']],
+      permission: 'write',
+    });
+  });
+
+  test.each([
+    ['admin', 'admin', 'admin'],
+    ['write', 'write', 'write'],
+    ['read', 'triage', 'other'],
+    ['read', 'read', 'other'],
+    ['none', '', 'other'],
+  ])('reads the permission %s with the role %s as %s', (permission, roleName, expected) => {
+    expect(readPermission(repository, 'octocat', () => answer(permission, roleName))).toBe(
+      expected,
+    );
+  });
+
+  test('reads a login that GitHub does not know as a user as other', () => {
+    const permission = readPermission(repository, 'ghost-writer', () => {
+      throw new GhExitError('gh: ghost-writer is not a user (HTTP 404)', 1);
+    });
+
+    expect(permission).toBe('other');
+  });
+
+  test('passes on any other failure of gh', () => {
+    const failure = new GhExitError('gh: Bad credentials (HTTP 401)', 1);
+
+    expect(() =>
+      readPermission(repository, 'octocat', () => {
+        throw failure;
+      }),
+    ).toThrow(failure);
+  });
+});

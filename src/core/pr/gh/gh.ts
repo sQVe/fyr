@@ -9,12 +9,18 @@ import type { Repository } from './ghRepository.ts';
 export { listBaseChanges } from './ghBaseChanges.ts';
 export type { BaseChanges } from './ghBaseChanges.ts';
 export type { CheckState } from './ghChecks.ts';
+export { readConversationComments, readReviewSummaries } from './ghConversation.ts';
+export { readFailingChecks } from './ghFailingChecks.ts';
+export { readPermission } from './ghPermission.ts';
 export { GhExitError, runGhProcess } from './ghProcess.ts';
 export type { RunGh } from './ghProcess.ts';
 export type { PullRequestFacts, PullRequestState } from './ghPullRequest.ts';
+export { readPullRequestDetails } from './ghDetails.ts';
 export { findRepository } from './ghRepository.ts';
 export type { Repository } from './ghRepository.ts';
 export type { Activity, BotReview } from './ghReviews.ts';
+export { readFailedLog, readJob, readLatestCompletedRun, readRunJobs } from './ghRuns.ts';
+export { readUnresolvedThreads } from './ghThreads.ts';
 
 export type ListenResult =
   | { outcome: 'event' }
