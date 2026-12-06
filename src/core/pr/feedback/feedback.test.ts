@@ -178,4 +178,16 @@ describe('readFeedback', () => {
 
     expect(branches).toEqual(['branch=release/1.x']);
   });
+
+  test('names the author of the last of three comments as the last author of a thread', () => {
+    const comments = page([
+      reviewComment('comment-1', account('octocat')),
+      reviewComment('comment-2', account('sQVe')),
+      reviewComment('comment-3', bot('copilot')),
+    ]);
+
+    const document = read({ threads: [reviewThread('thread-1', comments)] });
+
+    expect(document.threads.map((thread) => thread.lastCommentAuthor)).toEqual(['copilot']);
+  });
 });

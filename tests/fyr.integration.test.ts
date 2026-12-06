@@ -1,11 +1,28 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 
+import {
+  actionsCheckRun,
+  makeChecksResponse,
+  makeDetailsResponse,
+  makeJobResponse,
+  makeListResponse,
+  makeRunsResponse,
+  makeThreadsResponse,
+  page,
+} from './feedbackResponse.ts';
 import { answerRepositoryLookup, makeGhExecutable } from './ghExecutable.ts';
 import {
   baseTarget,
@@ -51,6 +68,9 @@ const makeRepository = (): string => {
 
   return repository;
 };
+
+// The body of a `case` branch in a `gh` script that prints `response`.
+const answerWith = (response: string): string => `/bin/cat <<'JSON'\n${response}\nJSON\n;;`;
 
 test('runs fyr through a link to the original executable path', () => {
   const binDirectory = makeTemporaryFolder('fyr-bin-');
@@ -229,6 +249,44 @@ describe('the fyr command', () => {
       status: 0,
       stdout: 'PR: open 89 given base=main head=tutor oid=oid89\n',
       stderr: '',
+    });
+  });
+
+  test('prints the feedback document and writes the failed log to a new temporary folder', () => {
+    const temporaryFolder = makeTemporaryFolder('fyr-cli-feedback-');
+    const failingCheck = page([actionsCheckRun('Check', 'FAILURE')]);
+
+    const ghFolder = makeGhExecutable(
+      [
+        'case "$*" in',
+        `*reviewThreads*) ${answerWith(makeThreadsResponse(page([])))}`,
+        `*reviews\\(*) ${answerWith(makeListResponse('reviews', page([])))}`,
+        `*statusCheckRollup*) ${answerWith(makeChecksResponse(failingCheck))}`,
+        `*comments\\(*) ${answerWith(makeListResponse('comments', page([])))}`,
+        `*graphql*) ${answerWith(makeDetailsResponse())}`,
+        `*actions/jobs/*) ${answerWith(makeJobResponse())}`,
+        `*workflows/*/runs*) ${answerWith(makeRunsResponse([]))}`,
+        `run\\ view*) echo 'Check\tTest\tAssertionError' ;;`,
+        '*) echo "unexpected gh call: $*" >&2; exit 1 ;;',
+        'esac',
+      ].join('\n'),
+    );
+
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'feedback', '30', '--json'], {
+      encoding: 'utf8',
+      env: { ...childEnv, PATH: ghFolder, TMPDIR: temporaryFolder, NODE_NO_WARNINGS: '1' },
+    });
+
+    const [logFolder] = readdirSync(temporaryFolder);
+    const logFile = join(temporaryFolder, logFolder ?? '', 'job-146144666842.log');
+
+    expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: '' });
+    expect(logFolder).toMatch(/^fyr-pr-feedback-/u);
+    expect(readFileSync(logFile, 'utf8')).toBe('Check\tTest\tAssertionError\n');
+
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      pullRequest: { number: 30 },
+      failingChecks: [{ name: 'Check', log: { state: 'available', path: logFile } }],
     });
   });
 

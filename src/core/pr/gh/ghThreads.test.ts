@@ -136,4 +136,13 @@ describe('readUnresolvedThreads', () => {
       ids: [['comment-1', 'comment-2', 'comment-3']],
     });
   });
+
+  test('refuses an edit time that is neither text nor null', () => {
+    const comment = { ...reviewComment('comment-1', account('sQVe')), lastEditedAt: 7 };
+    const threads = page([reviewThread('thread-1', page([comment]))]);
+
+    expect(() => readUnresolvedThreads(target, () => makeThreadsResponse(threads))).toThrow(
+      "gh returned an unexpected response: 'lastEditedAt' is not a string or null",
+    );
+  });
 });
