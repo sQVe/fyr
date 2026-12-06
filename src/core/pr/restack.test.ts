@@ -1,7 +1,64 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, test } from 'vitest';
 
 import { makeRebase, twoLines } from '../../../tests/rebaseRepository.ts';
 import { compareRebase, describeRebase } from './restack.ts';
+
+type Repository = ReturnType<typeof makeRebase>['repository'];
+
+// Builds one branch on the old base and one on the new base, each with its own commits, and
+// compares them as the branch before and after a rebase.
+const compareSides = (
+  writeOld: (repository: Repository) => void,
+  writeNew: (repository: Repository) => void,
+) => {
+  const { repository, oldBase, newBase } = makeRebase();
+
+  repository.runGit(['switch', '--quiet', '--create', 'old-side', oldBase]);
+  writeOld(repository);
+  const oldHead = repository.head();
+
+  repository.runGit(['switch', '--quiet', '--create', 'new-side', newBase]);
+  writeNew(repository);
+  const newHead = repository.head();
+
+  return compareRebase({ oldBase, oldHead, newBase, newHead }, repository.runGit);
+};
+
+const commitExecutable = (repository: Repository, file: string, text: string) => {
+  writeFileSync(join(repository.folder, file), text);
+  repository.runGit(['add', file]);
+  repository.runGit(['update-index', '--chmod=+x', file]);
+  repository.runGit(['commit', '--quiet', '-m', `add ${file}`]);
+};
+
+const commitWithoutMessage = (repository: Repository, file: string, text: string) => {
+  writeFileSync(join(repository.folder, file), text);
+  repository.runGit(['add', file]);
+  repository.runGit(['commit', '--quiet', '--allow-empty-message', '-m', '']);
+};
+
+const block = ['sec\n', 'a\n', 'b\n', 'c\n', 'TARGET\n', 'd\n', 'e\n', 'f\n', 'g\n'];
+
+const twoBlocks = (first: string, second: string) => {
+  const lines = [...block, ...block].map((line, index) => {
+    if (line !== 'TARGET\n') {
+      return line;
+    }
+
+    return index < block.length ? first : second;
+  });
+
+  return lines.join('');
+};
+
+const addBlocks = (repository: Repository) =>
+  repository.commit('f', twoBlocks('TARGET\n', 'TARGET\n'), 'add blocks');
+
+const kinds = (comparison: ReturnType<typeof compareRebase>) =>
+  comparison.commits.map((match) => match.kind);
 
 describe('compareRebase', () => {
   test('finds a rebase that only moved the base', () => {
@@ -32,7 +89,7 @@ describe('compareRebase', () => {
     expect(comparison.commits.map((match) => match.kind)).toEqual(['same', 'changed']);
   });
 
-  test('rejects a new range that holds a merge commit, which range-diff leaves out', () => {
+  test('rejects a new range that holds a merge commit', () => {
     const { repository, oldBase, oldHead, newBase } = makeRebase();
     const rebasedHead = repository.head();
 
@@ -80,12 +137,9 @@ describe('compareRebase', () => {
     expect(comparison.isBaseOnly).toBe(false);
   });
 
-  test('names a dropped and an added commit', () => {
+  test('names an added commit past the end of the old range', () => {
     const { repository, oldBase, oldHead, newBase } = makeRebase();
-    const dropped = repository.runGit(['rev-parse', `${oldHead}~1`]).trim();
-
-    repository.runGit(['switch', '--quiet', '--create', 'reshaped', newBase]);
-    repository.runGit(['cherry-pick', oldHead]);
+    const newHead = repository.head();
     const added = repository.commit('three.txt', 'three\n', 'add three');
 
     const comparison = compareRebase(
@@ -93,8 +147,9 @@ describe('compareRebase', () => {
       repository.runGit,
     );
 
-    expect(comparison.commits).toContainEqual({ kind: 'dropped', oldCommit: dropped });
-    expect(comparison.commits).toContainEqual({ kind: 'added', newCommit: added });
+    expect(comparison.commits.map((match) => match.kind)).toEqual(['same', 'same', 'added']);
+    expect(comparison.commits.at(-1)).toEqual({ kind: 'added', newCommit: added });
+    expect(newHead).not.toBe(added);
     expect(comparison.isBaseOnly).toBe(false);
   });
 
@@ -127,6 +182,107 @@ describe('compareRebase', () => {
     expect(comparison.problems).toContain(
       `the old base ${newBase} is not an ancestor of the old head ${oldHead}`,
     );
+
+    expect(comparison.isBaseOnly).toBe(false);
+  });
+});
+
+describe('compareRebase on changes a text patch hides', () => {
+  test('rejects a binary file whose contents changed', () => {
+    const comparison = compareSides(
+      (repository) => repository.commit('bin.dat', '\u0000\u0001AAAA', 'add bin'),
+      (repository) => repository.commit('bin.dat', '\u0000\u0001BBBB', 'add bin'),
+    );
+
+    expect(kinds(comparison)).toEqual(['changed']);
+    expect(comparison.isBaseOnly).toBe(false);
+  });
+
+  test('rejects a file that became executable', () => {
+    const comparison = compareSides(
+      (repository) => repository.commit('a', 'a\n', 'add a'),
+      (repository) => {
+        commitExecutable(repository, 'a', 'a\n');
+      },
+    );
+
+    expect(kinds(comparison)).toEqual(['changed']);
+    expect(comparison.isBaseOnly).toBe(false);
+  });
+
+  test('rejects an edit that moved to an identical block', () => {
+    const comparison = compareSides(
+      (repository) => {
+        addBlocks(repository);
+        repository.commit('f', twoBlocks('EDITED\n', 'TARGET\n'), 'edit');
+      },
+      (repository) => {
+        addBlocks(repository);
+        repository.commit('f', twoBlocks('TARGET\n', 'EDITED\n'), 'edit');
+      },
+    );
+
+    expect(kinds(comparison)).toEqual(['same', 'changed']);
+    expect(comparison.isBaseOnly).toBe(false);
+  });
+
+  test('rejects commits that changed their order', () => {
+    const comparison = compareSides(
+      (repository) => {
+        repository.commit('a', 'a\n', 'add a');
+        repository.commit('b', 'b\n', 'add b');
+      },
+      (repository) => {
+        repository.commit('b', 'b\n', 'add b');
+        repository.commit('a', 'a\n', 'add a');
+      },
+    );
+
+    expect(kinds(comparison)).toEqual(['changed', 'changed']);
+    expect(comparison.isBaseOnly).toBe(false);
+  });
+
+  test('rejects a changed commit that has no message', () => {
+    const comparison = compareSides(
+      (repository) => {
+        commitWithoutMessage(repository, 'a', 'a\n');
+      },
+      (repository) => {
+        commitWithoutMessage(repository, 'a', 'DIFFERENT\n');
+      },
+    );
+
+    expect(kinds(comparison)).toEqual(['changed']);
+    expect(comparison.isBaseOnly).toBe(false);
+  });
+
+  test('rejects a commit whose message alone changed', () => {
+    const comparison = compareSides(
+      (repository) => repository.commit('a', 'a\n', 'add a'),
+      (repository) => repository.commit('a', 'a\n', 'add the a file'),
+    );
+
+    expect(kinds(comparison)).toEqual(['changed']);
+    expect(comparison.isBaseOnly).toBe(false);
+  });
+
+  test('names every commit as dropped when the new range is empty', () => {
+    const { repository, oldBase, oldHead, newBase } = makeRebase();
+
+    const [first = '', second = ''] = repository
+      .runGit(['rev-list', '--reverse', `${oldBase}..${oldHead}`])
+      .trim()
+      .split('\n');
+
+    const comparison = compareRebase(
+      { oldBase, oldHead, newBase, newHead: newBase },
+      repository.runGit,
+    );
+
+    expect(comparison.commits).toEqual([
+      { kind: 'dropped', oldCommit: first },
+      { kind: 'dropped', oldCommit: second },
+    ]);
 
     expect(comparison.isBaseOnly).toBe(false);
   });

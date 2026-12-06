@@ -257,21 +257,27 @@ PR: <open|merged|closed> <number> <given|current|stack> base=<branch> head=<bran
 
 `fyr pr rebased <old-base> <old-head> <new-base> <new-head>` tells whether a rebase only moved a
 branch onto a new base. A skill uses it before a force-push that may skip the owner's preview, so
-the decision rests on a tested check, not on reading `git range-diff` by eye. The caller pins the
-four commits before the rebase moves any ref: the old head is the remote head the push will replace.
+the decision rests on a tested check, not on reading a diff by eye. The caller pins the four commits
+before the rebase moves any ref: the old head is the remote head the push will replace.
 
-- **Base-only:** every commit of `<old-base>..<old-head>` pairs with an unchanged commit of
-  `<new-base>..<new-head>` in `git range-diff`, and no commit is added or dropped. A changed commit
-  message counts as a change.
-- **Merges:** `git range-diff` leaves merge commits out, so a merge commit in either range makes the
-  rebase changed. A base-only rebase is a linear series.
+- **Base-only:** the two ranges hold the same number of commits, and each new commit is the same as
+  the old commit at its position. A commit is the same when its author name, author email and
+  message match, and its tree is what `git merge-tree` gives for a clean replay of the old commit
+  onto the new commit's parent. A replay that conflicts makes the commit changed. A base that did
+  not move with an unchanged head is base-only too, because the push then changes nothing.
+- **Why not `git range-diff`:** it compares text patches. It ignores file modes, binary contents,
+  the position of a hunk and the order of the commits, so a rebase that changed any of them would
+  pass. Commits are paired by position for the same reason: a reorder is a change.
+- **Merges:** a merge commit in either range makes the rebase changed, and the pairs leave it out. A
+  base-only rebase is a linear series.
 - **Ancestry:** each base must be an ancestor of its head. Otherwise the range holds the right
   commits on the wrong base.
 - **Exit codes:** 0 for base-only, 1 for changed, and 2 for bad input or a failed `git` call. Each
-  argument must name a commit, and the command checks that before it compares anything.
+  argument must name one commit, and the command checks that before it compares anything. A revision
+  that names a range or excludes a commit, such as `^<commit>`, is no commit.
 
-It prints one line per commit in the order of the ranges, then one line per problem, and the verdict
-last. A state comes before a name:
+It prints one line per commit position, then one line per problem, and the verdict last. A commit
+past the end of the shorter range is dropped or added. A state comes before a name:
 
 ```text
 Commit: <same|changed> <old sha> <new sha>

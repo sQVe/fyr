@@ -18,45 +18,69 @@ export interface RebaseComparison {
   isBaseOnly: boolean;
 }
 
-// `--abbrev=40` prints full commit IDs. A line pairs an old commit with a new one, or with a run of
-// dashes when that side has none.
-const rangeDiffLine =
-  /^\s*(?:\d+|-):\s+([0-9a-f]{40}|-+)\s+([=!<>])\s+(?:\d+|-):\s+([0-9a-f]{40}|-+)\s/v;
+// Merge commits are named as problems, so the pairs hold only the linear commits.
+const readCommits = (base: string, head: string, runGit: RunGit): string[] =>
+  runGit(['rev-list', '--no-merges', '--reverse', `${base}..${head}`])
+    .split('\n')
+    .filter((commit) => commit !== '');
 
-const readMatch = (line: string): CommitMatch | undefined => {
-  const parts = rangeDiffLine.exec(line);
+const readAuthorAndMessage = (commit: string, runGit: RunGit): string =>
+  runGit(['show', '--no-patch', '--no-show-signature', '--format=%an%n%ae%n%B', commit]);
 
-  if (parts === null) {
+// `git merge-tree` exits 1 on a conflict, and `RunGit` throws on any exit but 0. A conflict means
+// the rebase had to resolve it, so the commit changed.
+const replayOldCommit = (oldCommit: string, newCommit: string, runGit: RunGit) => {
+  try {
+    const output = runGit([
+      'merge-tree',
+      '--write-tree',
+      '--no-messages',
+      `--merge-base=${oldCommit}^`,
+      `${newCommit}^`,
+      oldCommit,
+    ]);
+
+    return output.split('\n')[0];
+  } catch {
     return undefined;
   }
-
-  const [, oldCommit = '', marker, newCommit = ''] = parts;
-
-  if (marker === '<') {
-    return { kind: 'dropped', oldCommit };
-  }
-
-  if (marker === '>') {
-    return { kind: 'added', newCommit };
-  }
-
-  return { kind: marker === '=' ? 'same' : 'changed', oldCommit, newCommit };
 };
 
-const readMatches = (ranges: RebaseRanges, runGit: RunGit): CommitMatch[] => {
-  const output = runGit([
-    'range-diff',
-    '--no-color',
-    '--no-patch',
-    '--abbrev=40',
-    `${ranges.oldBase}..${ranges.oldHead}`,
-    `${ranges.newBase}..${ranges.newHead}`,
-  ]);
+// A commit is the same when it is the clean replay of the old commit onto the new parent, as a
+// rebase makes it, with the same author and message.
+const isSameCommit = (oldCommit: string, newCommit: string, runGit: RunGit): boolean => {
+  const oldIdentity = readAuthorAndMessage(oldCommit, runGit);
+  const newIdentity = readAuthorAndMessage(newCommit, runGit);
 
-  return output
-    .split('\n')
-    .map(readMatch)
-    .filter((match) => match !== undefined);
+  if (oldIdentity !== newIdentity) {
+    return false;
+  }
+
+  const newTree = runGit(['rev-parse', `${newCommit}^{tree}`]).trim();
+
+  return replayOldCommit(oldCommit, newCommit, runGit) === newTree;
+};
+
+const pairCommits = (oldCommits: string[], newCommits: string[], runGit: RunGit) => {
+  const matches: CommitMatch[] = [];
+  const length = Math.max(oldCommits.length, newCommits.length);
+
+  for (let index = 0; index < length; index += 1) {
+    const oldCommit = oldCommits[index];
+    const newCommit = newCommits[index];
+
+    if (newCommit === undefined) {
+      matches.push({ kind: 'dropped', oldCommit: String(oldCommit) });
+    } else if (oldCommit === undefined) {
+      matches.push({ kind: 'added', newCommit });
+    } else {
+      const kind = isSameCommit(oldCommit, newCommit, runGit) ? 'same' : 'changed';
+
+      matches.push({ kind, oldCommit, newCommit });
+    }
+  }
+
+  return matches;
 };
 
 const readMerges = (side: 'old' | 'new', base: string, head: string, runGit: RunGit): string[] =>
@@ -75,14 +99,17 @@ const readDetachedBase = (side: 'old' | 'new', base: string, head: string, runGi
 };
 
 export const compareRebase = (ranges: RebaseRanges, runGit: RunGit): RebaseComparison => {
-  const commits = readMatches(ranges, runGit);
-
   const problems = [
     ...readDetachedBase('old', ranges.oldBase, ranges.oldHead, runGit),
     ...readDetachedBase('new', ranges.newBase, ranges.newHead, runGit),
     ...readMerges('old', ranges.oldBase, ranges.oldHead, runGit),
     ...readMerges('new', ranges.newBase, ranges.newHead, runGit),
   ];
+
+  const oldCommits = readCommits(ranges.oldBase, ranges.oldHead, runGit);
+  const newCommits = readCommits(ranges.newBase, ranges.newHead, runGit);
+
+  const commits = pairCommits(oldCommits, newCommits, runGit);
 
   const isUnchanged = commits.every((match) => match.kind === 'same');
   const isBaseOnly = isUnchanged && problems.length === 0;
