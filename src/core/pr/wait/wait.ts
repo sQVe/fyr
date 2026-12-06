@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
-import { listEvents, listProblems, takeNextSnapshot, takeSnapshot } from '../events.ts';
-import type { PullRequestEvent, Snapshot } from '../events.ts';
+import { reportRead, takeNextSnapshot, takeStartSnapshot } from '../events.ts';
+import type { ReadReport, Snapshot } from '../events.ts';
 import {
   findBranchPullRequestOf,
   findRepository,
@@ -83,24 +83,18 @@ export const findStateFolder = (workingFolder: string, environment: NodeJS.Proce
   return join(gitFolder, 'fyr', 'pr-wait');
 };
 
-const holds = (
-  condition: WaitCondition,
-  facts: PullRequestFacts,
-  events: PullRequestEvent[],
-): boolean => {
+const holds = (condition: WaitCondition, facts: PullRequestFacts, report: ReadReport): boolean => {
   if (condition === 'ready') {
     return describeStatus(facts).isReady;
   }
 
-  return condition === 'green' ? isGreen(facts) : events.length > 0;
+  return condition === 'green' ? isGreen(facts) : report.hasEvents;
 };
 
-// A problem needs action for as long as it lasts, so it counts on every read. A comment, review or
-// reply needs action once, as the event of the read that finds it.
 const findOutcome = (
   condition: WaitCondition,
   facts: PullRequestFacts,
-  events: PullRequestEvent[],
+  report: ReadReport,
 ): WaitOutcome | undefined => {
   if (facts.state === 'merged') {
     return 'merged';
@@ -110,33 +104,11 @@ const findOutcome = (
     return 'closed';
   }
 
-  const hasProblem = listProblems(facts).length > 0;
-
-  if (hasProblem || events.some((event) => event.needsAction)) {
+  if (report.needsAction) {
     return 'needs-action';
   }
 
-  return holds(condition, facts, events) ? 'met' : undefined;
-};
-
-// The lines of one read: its events, then each problem that none of its events names. Two checks
-// can share the text of a line, so an event names one problem of its text and no more.
-const listLines = (facts: PullRequestFacts, events: PullRequestEvent[]): string[] => {
-  const eventLines = events.map((event) => event.line);
-  const unmatchedLines = [...eventLines];
-  const otherProblems: string[] = [];
-
-  for (const problem of listProblems(facts)) {
-    const index = unmatchedLines.indexOf(problem);
-
-    if (index === -1) {
-      otherProblems.push(problem);
-    } else {
-      unmatchedLines.splice(index, 1);
-    }
-  }
-
-  return [...eventLines, ...otherProblems];
+  return holds(condition, facts, report) ? 'met' : undefined;
 };
 
 const listen = (
@@ -188,8 +160,6 @@ const sleepUntilRead = (deadline: number | undefined, effects: WaitEffects): voi
   }
 };
 
-// A first watcher has no earlier read to compare with, so it starts from what it reads now. It
-// still reports a pull request that is no longer open.
 const findStartSnapshot = (
   watch: Watch,
   facts: PullRequestFacts,
@@ -197,7 +167,7 @@ const findStartSnapshot = (
 ): Snapshot => {
   const saved = loadSnapshot(watch.folder, watch.id, effects.files);
 
-  return saved ?? { ...takeSnapshot(facts), state: 'open' };
+  return saved ?? takeStartSnapshot(facts);
 };
 
 // A name can go to another repository during a run, as when the watched one is renamed and a new
@@ -225,16 +195,16 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
     listBaseChanges(watch.repository, earlierHead, head, effects.runGh);
 
   for (;;) {
-    const events = listEvents(snapshot, facts, compareBaseHeads);
+    const report = reportRead(snapshot, facts, compareBaseHeads);
 
-    for (const line of listLines(facts, events)) {
+    for (const line of report.lines) {
       output.line(line);
     }
 
     snapshot = takeNextSnapshot(snapshot, facts);
     saveSnapshot(watch.folder, watch.id, snapshot, effects.files);
 
-    const outcome = findOutcome(watch.condition, facts, events);
+    const outcome = findOutcome(watch.condition, facts, report);
 
     if (outcome !== undefined) {
       return outcome;

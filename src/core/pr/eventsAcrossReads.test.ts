@@ -1,8 +1,14 @@
 import { describe, expect, test } from 'vitest';
 
 import { readyFacts } from '../../../tests/pullRequestFacts.ts';
-import { listEvents, listProblems, takeNextSnapshot, takeSnapshot } from './events.ts';
-import type { PullRequestEvent } from './events.ts';
+import {
+  listEvents,
+  reportRead,
+  takeNextSnapshot,
+  takeSnapshot,
+  takeStartSnapshot,
+} from './events.ts';
+import type { ReadReport, Snapshot } from './events.ts';
 import type { Activity, BaseChanges, BotReview, CheckState, PullRequestFacts } from './gh.ts';
 import { listCountedChecks } from './status.ts';
 import type { CheckRow } from './status.ts';
@@ -15,6 +21,19 @@ interface SubmittedBotReview {
   id: string;
   login: string;
   head: string;
+}
+
+// What a model of the watcher keeps between two reads: the facts of the read before, and the
+// reviews of its head that count as shown.
+interface ModelWatcher {
+  earlier: PullRequestFacts;
+  shownReviewIds: string[];
+}
+
+// A watcher before one of its reads, and the model of it.
+interface Watcher {
+  snapshot: Snapshot;
+  model: ModelWatcher;
 }
 
 // Each seed makes one run of reads, so a failure names the seed that repeats it.
@@ -213,6 +232,15 @@ const makeReads = (seed: number): PullRequestFacts[] => {
 
 const isActivityLine = (line: string): boolean => /^(?:Comment|Review|Reply): /u.test(line);
 
+// A line of a failed check, a conflict or an update that a rule wants.
+const isProblemLine = (line: string, facts: PullRequestFacts): boolean => {
+  const isBehind = line === 'Merge state: BEHIND';
+  const needsUpdate = isBehind && facts.requiresUpToDateBranch;
+  const isFailureOrConflict = /^(?:Check: failed |Merge state: DIRTY$)/u.test(line);
+
+  return isFailureOrConflict || needsUpdate;
+};
+
 const listFinishedCheckLines = (facts: PullRequestFacts): string[] =>
   listCountedChecks(facts)
     .filter((row) => finishedStates.has(row.state))
@@ -238,7 +266,7 @@ const listResultLines = (rows: CheckRow[], knownResults: string[] = []): string[
 };
 
 // What a watcher prints when it reads each of `reads` in turn, after a first read of `reads[0]`.
-const watch = (reads: PullRequestFacts[]): PullRequestEvent[][] => {
+const watch = (reads: PullRequestFacts[]): string[][] => {
   let snapshot = takeSnapshot(reads[0] ?? readyFacts);
 
   return reads.slice(1).map((facts) => {
@@ -304,6 +332,136 @@ const isTrueOf = (
   return isTrueOfActivity(line, lines, listNewActivity(earlier, facts));
 };
 
+const when = (holds: boolean, line: string): string[] => (holds ? [line] : []);
+
+const allFinished = (rows: CheckRow[]): boolean =>
+  rows.length > 0 && rows.every((row) => finishedStates.has(row.state));
+
+const hasMergeProblem = (facts: PullRequestFacts): boolean => {
+  const needsUpdate = facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
+
+  return facts.mergeState === 'DIRTY' || needsUpdate;
+};
+
+// A first watcher has read nothing before, so its model starts from the read itself, as of a pull
+// request that is open.
+const startModel = (facts: PullRequestFacts): ModelWatcher => ({
+  earlier: { ...facts, state: 'open' },
+  shownReviewIds: facts.botReviews.flatMap((review) => review.reviewIdsOnHead),
+});
+
+const listShownReviewIds = (watcher: ModelWatcher, facts: PullRequestFacts): string[] =>
+  watcher.earlier.head === facts.head ? watcher.shownReviewIds : [];
+
+const listFinishedReviews = (facts: PullRequestFacts): BotReview[] =>
+  facts.botReviews.filter((review) => review.state === 'this-head');
+
+const stepModel = (watcher: ModelWatcher, facts: PullRequestFacts): ModelWatcher => {
+  const finishedIds = listFinishedReviews(facts).flatMap((review) => review.reviewIdsOnHead);
+
+  return {
+    earlier: facts,
+    shownReviewIds: [...listShownReviewIds(watcher, facts), ...finishedIds],
+  };
+};
+
+// The checks of the read before count only on the head that they ran on.
+const listEarlierRows = (watcher: ModelWatcher, facts: PullRequestFacts): CheckRow[] =>
+  watcher.earlier.head === facts.head ? listCountedChecks(watcher.earlier) : [];
+
+const modelBotLines = (watcher: ModelWatcher, facts: PullRequestFacts): string[] => {
+  const shownReviewIds = listShownReviewIds(watcher, facts);
+
+  const lines = listFinishedReviews(facts).flatMap((review) => {
+    const newIds = review.reviewIdsOnHead.filter((id) => !shownReviewIds.includes(id));
+
+    return newIds.map(() => `Bot review: this-head ${review.login}`);
+  });
+
+  return lines.toSorted();
+};
+
+const namesMergeState = (watcher: ModelWatcher, facts: PullRequestFacts): boolean => {
+  const changed = watcher.earlier.mergeState !== facts.mergeState;
+
+  return changed && ['BEHIND', 'DIRTY'].includes(facts.mergeState);
+};
+
+// The events that the model expects of a read: what its facts show and the facts of the read
+// before did not.
+const modelEvents = (watcher: ModelWatcher, facts: PullRequestFacts): string[] => {
+  const { earlier } = watcher;
+  const rows = listCountedChecks(facts);
+  const earlierRows = listEarlierRows(watcher, facts);
+  const finishedNow = allFinished(rows) && !allFinished(earlierRows);
+  const ended = facts.state !== 'open' && earlier.state !== facts.state;
+
+  return [
+    ...when(earlier.head !== facts.head, `Head: ${facts.head}`),
+    ...listResultLines(rows, earlierRows.map(nameResult)),
+    ...when(finishedNow, 'Checks: finished'),
+    ...modelBotLines(watcher, facts),
+    ...listNewActivity(earlier, facts).map(describeActivity),
+    ...describeBaseMove(earlier, facts),
+    ...when(namesMergeState(watcher, facts), `Merge state: ${facts.mergeState}`),
+    ...when(ended, `State: ${facts.state}`),
+  ];
+};
+
+// The problems of an open pull request that the model expects after the events of a read: each
+// failed result that the read before showed too, and a merge state that did not change.
+const modelLastingProblems = (watcher: ModelWatcher, facts: PullRequestFacts): string[] => {
+  if (facts.state !== 'open') {
+    return [];
+  }
+
+  const earlierRows = listEarlierRows(watcher, facts);
+  const earlierResults = new Set(earlierRows.map(nameResult));
+  const failedRows = listCountedChecks(facts).filter((row) => row.state === 'failed');
+  const lastingRows = failedRows.filter((row) => earlierResults.has(nameResult(row)));
+  const mergeStateLasts = hasMergeProblem(facts) && !namesMergeState(watcher, facts);
+
+  return [
+    ...listResultLines(lastingRows),
+    ...when(mergeStateLasts, `Merge state: ${facts.mergeState}`),
+  ];
+};
+
+const modelNeedsAction = (watcher: ModelWatcher, facts: PullRequestFacts): boolean => {
+  const hasFailedCheck = listCountedChecks(facts).some((row) => row.state === 'failed');
+  const hasNewActivity = listNewActivity(watcher.earlier, facts).length > 0;
+  const hasCause = hasFailedCheck || hasMergeProblem(facts) || hasNewActivity;
+
+  return facts.state === 'open' && hasCause;
+};
+
+const modelRead = (watcher: ModelWatcher, facts: PullRequestFacts): ReadReport => {
+  const events = modelEvents(watcher, facts);
+
+  return {
+    lines: [...events, ...modelLastingProblems(watcher, facts)],
+    hasEvents: events.length > 0,
+    needsAction: modelNeedsAction(watcher, facts),
+  };
+};
+
+// A first watcher before each of `reads`, which it reads in turn from the first one on.
+const followFirstWatcher = (reads: PullRequestFacts[]): Watcher[] => {
+  const first = reads[0] ?? readyFacts;
+  let watcher: Watcher = { snapshot: takeStartSnapshot(first), model: startModel(first) };
+
+  return reads.map((facts) => {
+    const before = watcher;
+
+    watcher = {
+      snapshot: takeNextSnapshot(before.snapshot, facts),
+      model: stepModel(before.model, facts),
+    };
+
+    return before;
+  });
+};
+
 describe('listEvents across reads', () => {
   test('reports nothing when a read finds what the read before it found', () => {
     for (const seed of seeds) {
@@ -319,10 +477,9 @@ describe('listEvents across reads', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
 
-      for (const [index, events] of watch(reads).entries()) {
+      for (const [index, lines] of watch(reads).entries()) {
         const earlier = reads[index] ?? readyFacts;
         const facts = reads[index + 1] ?? readyFacts;
-        const lines = events.map((event) => event.line);
         const untrue = lines.filter((line) => !isTrueOf(line, lines, earlier, facts));
 
         expect(untrue, `seed ${seed}, read ${index + 1}`).toEqual([]);
@@ -337,14 +494,9 @@ describe('listEvents across reads', () => {
       const last = reads.at(-1) ?? readyFacts;
       const newCount = last.activityByOthers.length - first.activityByOthers.length;
 
-      const stepLines = watch(reads)
-        .flat()
-        .map((event) => event.line)
-        .filter(isActivityLine);
-
-      const restartLines = listEvents(takeSnapshot(first), last, listBaseChanges)
-        .map((event) => event.line)
-        .filter(isActivityLine);
+      const stepLines = watch(reads).flat().filter(isActivityLine);
+      const restartEvents = listEvents(takeSnapshot(first), last, listBaseChanges);
+      const restartLines = restartEvents.filter(isActivityLine);
 
       expect(stepLines, `seed ${seed}`).toHaveLength(newCount);
       expect(restartLines, `seed ${seed}`).toEqual(stepLines);
@@ -379,9 +531,7 @@ describe('listEvents across reads', () => {
           reportedIds.add(id);
         }
 
-        const botLines = events
-          .map((event) => event.line)
-          .filter((line) => line.startsWith('Bot review: '));
+        const botLines = events.filter((line) => line.startsWith('Bot review: '));
 
         expect(botLines, `seed ${seed}, read ${index + 1}`).toEqual(expected);
       }
@@ -401,8 +551,8 @@ describe('listEvents across reads', () => {
           reported.clear();
         }
 
-        for (const event of events) {
-          reported.add(event.line);
+        for (const line of events) {
+          reported.add(line);
         }
 
         const unreported = listFinishedCheckLines(facts).filter((line) => !reported.has(line));
@@ -422,9 +572,7 @@ describe('listEvents across reads', () => {
         const earlierRows = earlier.head === facts.head ? listCountedChecks(earlier) : [];
         const expected = listResultLines(listCountedChecks(facts), earlierRows.map(nameResult));
 
-        const checkLines = events
-          .map((event) => event.line)
-          .filter((line) => line.startsWith('Check: '));
+        const checkLines = events.filter((line) => line.startsWith('Check: '));
 
         expect(checkLines, `seed ${seed}, read ${index + 1}`).toEqual(expected);
       }
@@ -440,11 +588,38 @@ describe('listEvents across reads', () => {
         const facts = reads[index + 1] ?? readyFacts;
         const expected = describeBaseMove(earlier, facts);
 
-        const baseLines = events
-          .map((event) => event.line)
-          .filter((line) => line.startsWith('Base: '));
+        const baseLines = events.filter((line) => line.startsWith('Base: '));
 
         expect(baseLines, `seed ${seed}, read ${index + 1}`).toEqual(expected);
+      }
+    }
+  });
+});
+
+describe('reportRead across reads', () => {
+  test('reports each read of a first watcher as a model of its facts does', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+
+      for (const [index, watcher] of followFirstWatcher(reads).entries()) {
+        const facts = reads[index] ?? readyFacts;
+        const report = reportRead(watcher.snapshot, facts, listBaseChanges);
+
+        expect(report, `seed ${seed}, read ${index}`).toEqual(modelRead(watcher.model, facts));
+      }
+    }
+  });
+
+  test('reports the read after a restart as the model does, whatever reads the watcher missed', () => {
+    for (const seed of seeds) {
+      const reads = makeReads(seed);
+      const last = reads.at(-1) ?? readyFacts;
+      const restarts = followFirstWatcher(reads).slice(1, -1);
+
+      for (const [index, watcher] of restarts.entries()) {
+        const report = reportRead(watcher.snapshot, last, listBaseChanges);
+
+        expect(report, `seed ${seed}, restart ${index}`).toEqual(modelRead(watcher.model, last));
       }
     }
   });
@@ -453,21 +628,17 @@ describe('listEvents across reads', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
 
-      for (const [index, events] of watch(reads).entries()) {
-        const facts = reads[index + 1] ?? readyFacts;
+      for (const [index, watcher] of followFirstWatcher(reads).entries()) {
+        const facts = reads[index] ?? readyFacts;
+        const report = reportRead(watcher.snapshot, facts, listBaseChanges);
 
-        const expected = events.map((event) => {
-          const isBehind = event.line === 'Merge state: BEHIND';
-          const needsUpdate = isBehind && facts.requiresUpToDateBranch;
-          const isProblem = /^(?:Check: failed |Merge state: DIRTY$)/u.test(event.line);
+        const hasCause = report.lines.some(
+          (line) => isProblemLine(line, facts) || isActivityLine(line),
+        );
 
-          return isProblem || needsUpdate || isActivityLine(event.line);
-        });
+        const expected = facts.state === 'open' && hasCause;
 
-        expect(
-          events.map((event) => event.needsAction),
-          `seed ${seed}, read ${index + 1}`,
-        ).toEqual(expected);
+        expect(report.needsAction, `seed ${seed}, read ${index}`).toBe(expected);
       }
     }
   });
@@ -477,12 +648,12 @@ describe('listEvents across reads', () => {
       const reads = makeReads(seed);
 
       for (const [index, events] of watch(reads).entries()) {
-        const facts = reads[index + 1] ?? readyFacts;
-        const problems = listProblems({ ...facts, state: 'open' });
+        const facts: PullRequestFacts = { ...(reads[index + 1] ?? readyFacts), state: 'open' };
+        const start = reportRead(takeStartSnapshot(facts), facts, listBaseChanges);
 
         const unlisted = events
-          .filter((event) => event.needsAction && /^(?:Check|Merge state): /u.test(event.line))
-          .filter((event) => !problems.includes(event.line));
+          .filter((line) => isProblemLine(line, facts))
+          .filter((line) => !start.lines.includes(line));
 
         expect(unlisted, `seed ${seed}, read ${index + 1}`).toEqual([]);
       }
@@ -496,9 +667,24 @@ describe('listEvents across reads', () => {
 
       const failedRows = listCountedChecks(last).filter((row) => row.state === 'failed');
       const expected = last.state === 'open' ? listResultLines(failedRows) : [];
-      const checkProblems = listProblems(last).filter((line) => line.startsWith('Check: '));
+      const snapshots = [takeStartSnapshot(last)];
 
-      expect(checkProblems, `seed ${seed}`).toEqual(expected);
+      // A closed or merged pull request can still report newly failed checks as events.
+      if (last.state === 'open') {
+        for (const watcher of followFirstWatcher(reads).slice(1)) {
+          snapshots.push(watcher.snapshot);
+        }
+      }
+
+      for (const [index, previous] of snapshots.entries()) {
+        const report = reportRead(previous, last, listBaseChanges);
+
+        const failedCheckLines = report.lines
+          .filter((line) => line.startsWith('Check: failed '))
+          .toSorted();
+
+        expect(failedCheckLines, `seed ${seed}, snapshot ${index}`).toEqual(expected);
+      }
     }
   });
 });

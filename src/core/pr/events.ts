@@ -14,8 +14,13 @@ export interface Snapshot {
 
 export type ListBaseChanges = (earlierHead: string, head: string) => BaseChanges;
 
-export interface PullRequestEvent {
-  line: string;
+export interface ReadReport {
+  // The events of the read, then each problem that none of its events names.
+  lines: string[];
+  hasEvents: boolean;
+  // A problem needs action for as long as it lasts, so it counts on every read. A comment, review
+  // or reply needs action once, as the event of the read that finds it. A pull request that merged
+  // or closed needs no action.
   needsAction: boolean;
 }
 
@@ -31,6 +36,13 @@ export const takeSnapshot = (facts: PullRequestFacts): Snapshot => ({
   checks: listCountedChecks(facts),
   botReviewIds: facts.botReviews.flatMap((review) => review.reviewIdsOnHead),
   activityIds: facts.activityByOthers.map((entry) => entry.id),
+});
+
+// A first watcher has no earlier read to compare with, so it starts from what it reads now. It
+// still reports a pull request that is no longer open.
+export const takeStartSnapshot = (facts: PullRequestFacts): Snapshot => ({
+  ...takeSnapshot(facts),
+  state: 'open',
 });
 
 // A bot that is asked has not finished its review. A review that it first shows while it is asked
@@ -52,8 +64,8 @@ const isFinished = (row: CheckRow): boolean => !unfinishedStates.has(row.state);
 
 const allFinished = (rows: CheckRow[]): boolean => rows.length > 0 && rows.every(isFinished);
 
-const listHeadEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] =>
-  previous.head === facts.head ? [] : [{ line: `Head: ${facts.head}`, needsAction: false }];
+const listHeadEvents = (previous: Snapshot, facts: PullRequestFacts): string[] =>
+  previous.head === facts.head ? [] : [`Head: ${facts.head}`];
 
 const describeCheck = (row: CheckRow): string => onOneLine(`Check: ${row.state} ${row.name}`);
 
@@ -68,25 +80,24 @@ const describeResults = (rows: CheckRow[]): string[] => {
   return [...linesByResult.values()].toSorted();
 };
 
-const listCheckEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequestEvent[] => {
+const listNewRows = (earlierRows: CheckRow[], rows: CheckRow[]): CheckRow[] => {
   const earlierResults = new Set(earlierRows.map(nameResult));
-  const newRows = rows.filter((row) => isFinished(row) && !earlierResults.has(nameResult(row)));
 
-  return describeResults(newRows).map((line) => ({
-    line,
-    needsAction: line.startsWith('Check: failed '),
-  }));
+  return rows.filter((row) => isFinished(row) && !earlierResults.has(nameResult(row)));
 };
 
-const listFinishedEvents = (earlierRows: CheckRow[], rows: CheckRow[]): PullRequestEvent[] => {
+const listCheckEvents = (earlierRows: CheckRow[], rows: CheckRow[]): string[] =>
+  describeResults(listNewRows(earlierRows, rows));
+
+const listFinishedEvents = (earlierRows: CheckRow[], rows: CheckRow[]): string[] => {
   const finishedNow = allFinished(rows) && !allFinished(earlierRows);
 
-  return finishedNow ? [{ line: 'Checks: finished', needsAction: false }] : [];
+  return finishedNow ? ['Checks: finished'] : [];
 };
 
 // A bot that is asked again keeps its earlier review of the head, and only a review that the read
 // before did not show says that it finished again. Each such review gets its own line.
-const listBotEvents = (earlierReviewIds: string[], botReviews: BotReview[]): PullRequestEvent[] => {
+const listBotEvents = (earlierReviewIds: string[], botReviews: BotReview[]): string[] => {
   const finishedReviews = botReviews.filter((review) => review.state === 'this-head');
 
   const loginsOfNewReviews = finishedReviews.flatMap((review) => {
@@ -95,9 +106,7 @@ const listBotEvents = (earlierReviewIds: string[], botReviews: BotReview[]): Pul
     return newIds.map(() => review.login);
   });
 
-  return loginsOfNewReviews
-    .toSorted()
-    .map((login) => ({ line: `Bot review: this-head ${login}`, needsAction: false }));
+  return loginsOfNewReviews.toSorted().map((login) => `Bot review: this-head ${login}`);
 };
 
 const describeActivity = (entry: Activity): string => {
@@ -108,10 +117,14 @@ const describeActivity = (entry: Activity): string => {
   return entry.kind === 'comment' ? `Comment: ${entry.login}` : `Reply: ${entry.login}`;
 };
 
-const listActivityEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] =>
-  facts.activityByOthers
-    .filter((entry) => !previous.activityIds.includes(entry.id))
-    .map((entry) => ({ line: describeActivity(entry), needsAction: true }));
+const listNewActivity = (previous: Snapshot, facts: PullRequestFacts): Activity[] => {
+  const earlierIds = new Set(previous.activityIds);
+
+  return facts.activityByOthers.filter((entry) => !earlierIds.has(entry.id));
+};
+
+const listActivityEvents = (previous: Snapshot, facts: PullRequestFacts): string[] =>
+  listNewActivity(previous, facts).map((entry) => describeActivity(entry));
 
 const unknownMoveLine = 'Base: moved';
 
@@ -135,7 +148,7 @@ const listBaseEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
   listBaseChanges: ListBaseChanges,
-): PullRequestEvent[] => {
+): string[] => {
   const earlierHead = previous.baseHead;
   const head = facts.baseHead;
 
@@ -152,13 +165,13 @@ const listBaseEvents = (
   // Without the files of the pull request, the files of the move decide nothing, so none are asked
   // for.
   if (changedFiles === undefined) {
-    return [{ line: unknownMoveLine, needsAction: false }];
+    return [unknownMoveLine];
   }
 
   const baseChanges = listBaseChanges(earlierHead, head);
   const line = describeBaseMove(changedFiles, baseChanges);
 
-  return line === undefined ? [] : [{ line, needsAction: false }];
+  return line === undefined ? [] : [line];
 };
 
 // A branch that is behind its base needs an update only when a rule asks for one.
@@ -170,31 +183,36 @@ const hasMergeProblem = (facts: PullRequestFacts): boolean => {
 
 const describeMergeState = (facts: PullRequestFacts): string => `Merge state: ${facts.mergeState}`;
 
-const listMergeEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] => {
+const listMergeEvents = (previous: Snapshot, facts: PullRequestFacts): string[] => {
   const changed = previous.mergeState !== facts.mergeState;
 
   if (!changed || !reportedMergeStates.has(facts.mergeState)) {
     return [];
   }
 
-  return [{ line: describeMergeState(facts), needsAction: hasMergeProblem(facts) }];
+  return [describeMergeState(facts)];
 };
 
-const listStateEvents = (previous: Snapshot, facts: PullRequestFacts): PullRequestEvent[] => {
+const listStateEvents = (previous: Snapshot, facts: PullRequestFacts): string[] => {
   const ended = facts.state !== 'open' && previous.state !== facts.state;
 
-  return ended ? [{ line: `State: ${facts.state}`, needsAction: false }] : [];
+  return ended ? [`State: ${facts.state}`] : [];
 };
 
 // Checks and bot reviews belong to one head, so on a new head each of them counts as new.
+const listEarlierRows = (previous: Snapshot, facts: PullRequestFacts): CheckRow[] =>
+  previous.head === facts.head ? previous.checks : [];
+
+const listEarlierReviewIds = (previous: Snapshot, facts: PullRequestFacts): string[] =>
+  previous.head === facts.head ? previous.botReviewIds : [];
+
 export const listEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
   listBaseChanges: ListBaseChanges,
-): PullRequestEvent[] => {
-  const isSameHead = previous.head === facts.head;
-  const earlierRows = isSameHead ? previous.checks : [];
-  const earlierReviewIds = isSameHead ? previous.botReviewIds : [];
+): string[] => {
+  const earlierRows = listEarlierRows(previous, facts);
+  const earlierReviewIds = listEarlierReviewIds(previous, facts);
   const rows = listCountedChecks(facts);
 
   return [
@@ -209,15 +227,44 @@ export const listEvents = (
   ];
 };
 
-// Each problem has the line an event prints for it. A pull request that merged or closed needs no
-// action.
-export const listProblems = (facts: PullRequestFacts): string[] => {
+const listFailedRows = (facts: PullRequestFacts): CheckRow[] =>
+  listCountedChecks(facts).filter((row) => row.state === 'failed');
+
+// The problems of an open pull request that no event of the read names: each failed check that
+// did not fail since the read before, and a merge state that did not change.
+const listLastingProblems = (previous: Snapshot, facts: PullRequestFacts): string[] => {
   if (facts.state !== 'open') {
     return [];
   }
 
-  const failedRows = listCountedChecks(facts).filter((row) => row.state === 'failed');
-  const mergeLines = hasMergeProblem(facts) ? [describeMergeState(facts)] : [];
+  const earlierRows = listEarlierRows(previous, facts);
+  const newRows = listNewRows(earlierRows, listCountedChecks(facts));
+  const newResults = new Set(newRows.map(nameResult));
+  const lastingRows = listFailedRows(facts).filter((row) => !newResults.has(nameResult(row)));
+  const mergeStateLasts = hasMergeProblem(facts) && listMergeEvents(previous, facts).length === 0;
+  const mergeLines = mergeStateLasts ? [describeMergeState(facts)] : [];
 
-  return [...describeResults(failedRows), ...mergeLines];
+  return [...describeResults(lastingRows), ...mergeLines];
+};
+
+const isActionNeeded = (previous: Snapshot, facts: PullRequestFacts): boolean => {
+  const hasProblem = listFailedRows(facts).length > 0 || hasMergeProblem(facts);
+  const hasNewActivity = listNewActivity(previous, facts).length > 0;
+  const hasCause = hasProblem || hasNewActivity;
+
+  return facts.state === 'open' && hasCause;
+};
+
+export const reportRead = (
+  previous: Snapshot,
+  facts: PullRequestFacts,
+  listBaseChanges: ListBaseChanges,
+): ReadReport => {
+  const events = listEvents(previous, facts, listBaseChanges);
+
+  return {
+    lines: [...events, ...listLastingProblems(previous, facts)],
+    hasEvents: events.length > 0,
+    needsAction: isActionNeeded(previous, facts),
+  };
 };
