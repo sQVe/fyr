@@ -31,7 +31,8 @@ and code comment. Follow explicit user instructions and repository requirements 
 
 - Use headings only when they help readers find information. Use sentence case.
 - Use a table when three or more items share the same fields, such as findings with a status or
-  choices with an alternative. Keep cells to a few words. Use a list when each item is one line.
+  choices with an alternative. Keep cells to a few words. Use a list for fewer items, or for items
+  with no shared fields.
 - Use numbered lists for steps.
 - Use bold sparingly. Avoid bold labels that repeat the text beside them.
 - Use straight quotes. Avoid decorative emojis, em dashes, and arrow chains in prose. Split a

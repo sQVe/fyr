@@ -21,7 +21,7 @@ itself. Follow explicit user instructions and repository requirements over these
   short heading.
 - Give each count once, in a table or one sentence, not spread across the reply.
 - Report what differed from the plan. Leave out steps that went as planned, such as a read-back that
-  matched or a check skipped by design.
+  matched. Keep each result another rule or skill asks you to report, such as an unverified check.
 
 ## Decide what to ask
 
