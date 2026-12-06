@@ -32,7 +32,8 @@ findings, report that and stop.
 
 2. Check each claim against the current code, its callers and its tests. Run a test when that
    settles it. Do not judge by how sure the finding sounds.
-   - **Incorrect:** the claim does not hold. Note the `file:line` or the run that shows it.
+   - **Incorrect:** the claim does not hold. First write the best case that the finding is right,
+     then note the `file:line` or the run that beats it.
    - **Not worth changing:** the claim holds, but the fix costs more than the harm it prevents, or a
      repository rule says to keep the code. Give the reason.
    - Any other finding goes to step 3.
