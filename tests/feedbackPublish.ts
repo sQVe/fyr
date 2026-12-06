@@ -100,6 +100,34 @@ const apiOptionsWithValues = new Set([
 const apiOption = /^(--[^=]+|-[A-Za-z])(?:=?([\s\S]+))?$/u;
 const graphqlQuery = /^(?:[\s,]|#[^\r\n]*)*(?:query\b|\{)/u;
 
+const graphqlToken =
+  /#[^\r\n]*|"""(?:\\"""|(?!""")[\s\S])*"""|"(?:\\[\s\S]|[^"\\])*"|[_A-Za-z][_0-9A-Za-z]*|[{}()]/gu;
+
+const hasGraphqlMutation = (query: string): boolean => {
+  let atDefinitionStart = true;
+  let depth = 0;
+
+  for (const [token] of query.matchAll(graphqlToken)) {
+    if (token.startsWith('#')) {
+      continue;
+    }
+
+    if (atDefinitionStart && token === 'mutation') {
+      return true;
+    }
+
+    if (token === '{' || token === '(') {
+      depth += 1;
+    } else if (token === '}' || token === ')') {
+      depth -= 1;
+    }
+
+    atDefinitionStart = token === '}' && depth === 0;
+  }
+
+  return false;
+};
+
 // GraphQL sends its query in the request body, so the HTTP method only identifies REST writes.
 export const isReadCall = (ghArguments: string[]): boolean => {
   if (ghArguments[0] !== 'api') {
@@ -145,7 +173,7 @@ export const isReadCall = (ghArguments: string[]): boolean => {
   }
 
   if (endpoint === 'graphql') {
-    return query !== undefined && graphqlQuery.test(query);
+    return query !== undefined && graphqlQuery.test(query) && !hasGraphqlMutation(query);
   }
 
   return method === undefined ? !hasBody : method === 'GET';

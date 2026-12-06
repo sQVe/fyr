@@ -62,4 +62,23 @@ describe('isReadCall', () => {
 
     expect(calls.map(isReadCall)).toEqual([true, true, false, false, false]);
   });
+
+  test.each([
+    'query A { x } mutation B { y }',
+    '{ x } fragment Fields on Viewer { login } mutation B { y }',
+    'query A($input: Input = { value: 1 }) { x } # the write follows\nmutation B { y }',
+  ])('classifies a GraphQL document with a later mutation as a write: %s', (query) => {
+    expect(isReadCall(['api', 'graphql', '-f', `query=${query}`, '-f', 'operationName=B'])).toBe(
+      false,
+    );
+  });
+
+  test.each([
+    'query mutation { mutation }',
+    '# mutation B { y }\n{ x }',
+    '{ x(value: "} mutation B { y }") }',
+    '{ x(value: """escaped \\""" and } mutation B { y }""") }',
+  ])('classifies a GraphQL query with mutation text as a read: %s', (query) => {
+    expect(isReadCall(['api', 'graphql', '-f', `query=${query}`])).toBe(true);
+  });
 });

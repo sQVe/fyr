@@ -9,9 +9,24 @@ import type { FeedbackGitHub } from '../../../tests/feedbackGh.ts';
 import { isReadCall, makeHistory, writePlan } from '../../../tests/feedbackPublish.ts';
 import { account, page, reviewComment, reviewThread } from '../../../tests/feedbackResponse.ts';
 import { pullRequestUrl } from '../../../tests/pullRequestResponse.ts';
+import type { RunGit } from '../../core/git.ts';
 
 const run = (publishArguments: string[], runGh = refuseGh, runGit = refuseGit) =>
   runCliWith(['pr', 'feedback', 'publish', ...publishArguments], unusedPaths, { runGh, runGit });
+
+const recordGitWrites =
+  (runGit: RunGit, writes: string[][]): RunGit =>
+  (gitArguments) => {
+    const command = gitArguments[0] === '--no-replace-objects' ? gitArguments[1] : gitArguments[0];
+
+    if (command === 'rev-parse' || command === 'merge-base') {
+      return runGit(gitArguments);
+    }
+
+    writes.push(gitArguments);
+
+    return refuseGit(gitArguments);
+  };
 
 const thread = reviewThread('thread-1', page([reviewComment('comment-1', account('octocat'))]));
 const gitHub: FeedbackGitHub = { threads: [thread], permissions: { octocat: 'write' } };
@@ -136,18 +151,7 @@ describe('fyr pr feedback publish --sha256', () => {
     const gitWrites: string[][] = [];
     const ghCalls: string[][] = [];
 
-    const readGit = (gitArguments: string[]): string => {
-      const gitCommand =
-        gitArguments[0] === '--no-replace-objects' ? gitArguments[1] : gitArguments[0];
-
-      if (gitCommand === 'rev-parse' || gitCommand === 'merge-base') {
-        return runGit(gitArguments);
-      }
-
-      gitWrites.push(gitArguments);
-
-      return refuseGit(gitArguments);
-    };
+    const readGit = recordGitWrites(runGit, gitWrites);
 
     const runGh = makeFeedbackGh({ details, threads: [thread] }, ghCalls);
     const result = run([planPath, '--sha256', previewed], runGh, readGit);
@@ -155,6 +159,33 @@ describe('fyr pr feedback publish --sha256', () => {
     expect(result).toEqual({
       exitCode: 1,
       stdout: 'Drift: the thread thread-2 is gone\n',
+      stderr: 'fyr: pr feedback publish wrote nothing\n',
+    });
+
+    expect(gitWrites).toEqual([]);
+    expect(ghCalls.filter((call) => !isReadCall(call))).toEqual([]);
+  });
+
+  test('refuses a validated reply to a commenter without write access and sends no writes', () => {
+    const { runGit, head } = makeHistory();
+
+    const live = { ...gitHub, details: { headRefOid: head }, permissions: { octocat: 'read' } };
+    const fixed = { threadId: 'thread-1', body: `Fixed in \`${head}\`.` };
+
+    const { planPath, digest: previewed } = writePlan(
+      { mode: 'validated', replies: [fixed] },
+      live,
+    );
+
+    const gitWrites: string[][] = [];
+    const ghCalls: string[][] = [];
+    const readGit = recordGitWrites(runGit, gitWrites);
+
+    const result = run([planPath, '--sha256', previewed], makeFeedbackGh(live, ghCalls), readGit);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: 'Refused: the thread thread-1 holds a comment by octocat, whose kind is other\n',
       stderr: 'fyr: pr feedback publish wrote nothing\n',
     });
 
