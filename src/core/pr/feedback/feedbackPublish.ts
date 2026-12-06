@@ -33,7 +33,6 @@ export type PreviewResult = ({ outcome: 'clear' } & Preview) | Stopped;
 const loadWrites = (plan: PublishPlan, readFile: ReadFile): PlannedWrites => {
   const { path, sha256 } = plan.document;
   const file = readJsonFile(path, 'the document', readFile);
-  const value = file.parse();
 
   if (file.digest !== sha256) {
     throw new Error(
@@ -41,7 +40,7 @@ const loadWrites = (plan: PublishPlan, readFile: ReadFile): PlannedWrites => {
     );
   }
 
-  return planWrites(plan, parseBaseline(value));
+  return planWrites(plan, parseBaseline(file.parse()));
 };
 
 // Checks a plan against the pull request and writes nothing. The digest in its answer names this
@@ -64,8 +63,8 @@ export const previewPublish = (planPath: string, effects: PublishEffects): Previ
   };
 };
 
-// Publishes the plan file that has `digest`, which is the one that was previewed. One publish at a
-// time may run on a pull request, so each check of a target is still true when its write goes out.
+// Publishes the plan file that has `digest`, which is the one that was previewed. The lock allows
+// one publish per pull request among checkouts that share the same Git common folder.
 export const publishFeedback = (
   planPath: string,
   digest: string,

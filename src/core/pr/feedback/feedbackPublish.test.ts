@@ -203,6 +203,23 @@ describe('publishFeedback', () => {
     );
   });
 
+  test.each([
+    ['truncated JSON', Buffer.from('{"pullRequest":')],
+    ['invalid UTF-8', Buffer.from([0x7b, 0xff, 0x7d])],
+  ])('reports document digest drift before parsing %s', (_name, broken) => {
+    const { planPath, documentPath, digest } = writePlan({}, gitHub);
+    const named = readPlan(planPath).document.sha256;
+    const editedDigest = createHash('sha256').update(broken).digest('hex');
+
+    writeFileSync(documentPath, broken);
+
+    expect(() => publishFeedback(planPath, digest, effectsWith(refuseGh))).toThrow(
+      new Error(
+        `the document ${documentPath} has the digest ${editedDigest}, and the plan names ${named}`,
+      ),
+    );
+  });
+
   test('stops with the drift, sends nothing and gives the lock back', () => {
     const { repository, runGit } = makeHistory();
     const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
@@ -236,6 +253,7 @@ describe('publishFeedback', () => {
 
     expect(locksDuringReads.length).toBeGreaterThan(0);
     expect(new Set(locksDuringReads.flat())).toEqual(new Set([lockName]));
+    expect(locksDuringReads).toEqual(locksDuringReads.map(() => [lockName]));
   });
 
   test('refuses while another process publishes on the pull request, and reads nothing of it', () => {
