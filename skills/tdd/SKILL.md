@@ -34,7 +34,7 @@ name, which its development guide or `AGENTS.md` gives.
    what may repeat, and what must always hold. Test each with the call order that would break it. A
    test that passes at once defends behavior the change keeps. Break that behavior on purpose, see
    the test fail, restore it, and then test the changed behavior red. A test that passes against a
-   stub defends nothing yet: change the placeholder result until the test fails on its assertion.
+   stub defends nothing yet: change the stub until the test fails on its assertion.
 
 2. Run only that test, by file and name. Confirm the summary shows exactly that test failing, and
    read the failure message. If it fails for another reason than the missing behavior, fix the test
