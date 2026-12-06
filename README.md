@@ -3,8 +3,8 @@
 fyr guides coding agents from an idea to a merged pull request, whatever harness runs them. It
 replaces Tau, which did this as extensions for Pi.
 
-fyr gives agents skills and short rules for the workflow, and a small CLI that keeps the evidence
-work rests on: review coverage and what was published. It works in Claude Code, Codex and Pi, and
+fyr gives agents skills and short rules for the workflow, and a small CLI for the facts text cannot
+guarantee, such as a PR's status, feedback and checks. It works in Claude Code, Codex and Pi, and
 leaves orchestration to the harness.
 
 - [Documentation](docs/README.md)

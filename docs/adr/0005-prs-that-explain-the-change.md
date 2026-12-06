@@ -41,8 +41,7 @@ it is made on the owner's machine.
 
 ### What fyr owns
 
-Skills hold the PR template and how to capture proof. fyr's code checks only what it already
-records: reviews and the published PR.
+Skills hold the PR template and how to capture proof. fyr's code checks only the published PR.
 
 The PR title and body rules live in one file next to the `pr` skill. T3 Code's create PR UI writes
 PRs with its own model call, so `pnpm run t3:sync-writing-style` copies that file into T3's custom
