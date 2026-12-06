@@ -61,6 +61,21 @@ const commitEmpty = (repository: Repository, extraArguments: string[]) => {
   repository.runGit(['commit', '--quiet', '--allow-empty', '-m', 'empty', ...extraArguments]);
 };
 
+// `git commit` turns a message that is not UTF-8 into UTF-8, so this writes the commit object
+// itself, with the message bytes unchanged.
+const commitMessageBytes = (repository: Repository, message: Uint8Array) => {
+  const tree = repository.runGit(['rev-parse', 'HEAD^{tree}']).trim();
+  const parent = repository.head();
+  const person = 'Fyr Test <fyr@example.invalid> 1700000000 +0000';
+  const header = `tree ${tree}\nparent ${parent}\nauthor ${person}\ncommitter ${person}\n\n`;
+  const objectFile = join(repository.folder, 'commit.bin');
+
+  writeFileSync(objectFile, Buffer.concat([Buffer.from(header), message]));
+  const commit = repository.runGit(['hash-object', '-t', 'commit', '-w', objectFile]).trim();
+
+  repository.runGit(['reset', '--quiet', '--hard', commit]);
+};
+
 const kinds = (comparison: ReturnType<typeof compareRebase>) =>
   comparison.commits.map((match) => match.kind);
 
@@ -331,6 +346,19 @@ describe('compareRebase on changes a text patch hides', () => {
         repository.commit('a', 'a\n', 'caf\u00E9');
       },
       (repository) => repository.commit('a', 'a\n', 'caf\u00E8'),
+    );
+
+    expect(kinds(comparison)).toEqual(['changed']);
+  });
+
+  test('rejects a message that does not decode as UTF-8', () => {
+    const comparison = compareSides(
+      (repository) => {
+        commitMessageBytes(repository, Uint8Array.of(0x63, 0x61, 0x66, 0xe9));
+      },
+      (repository) => {
+        commitMessageBytes(repository, Uint8Array.of(0x63, 0x61, 0x66, 0xe8));
+      },
     );
 
     expect(kinds(comparison)).toEqual(['changed']);
