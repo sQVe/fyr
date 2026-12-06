@@ -13,6 +13,16 @@ itself. Follow explicit user instructions and repository requirements over these
 - For a failure, state what failed and what the evidence shows. Name a cause only when evidence
   supports it. If it is unknown, say so and name the next diagnostic step.
 
+## Shape a long reply
+
+- Open with one line: the outcome, or where the work stands.
+- Put what the owner must do next right after that line.
+- Group the rest by kind, such as open items, changes, decisions and helpers. Give each group a
+  short heading.
+- Give each count once, in a table or one sentence, not spread across the reply.
+- Report what differed from the plan. Leave out steps that went as planned, such as a read-back that
+  matched. Keep each result another rule or skill asks you to report, such as an unverified check.
+
 ## Decide what to ask
 
 Ask the owner for a choice only when all three hold:
@@ -53,8 +63,7 @@ owner. A skill's own format wins, but its choices still go in the prompt.
   "you" or "we", because the reader answers and the pronouns flip.
 
 When the harness has no question prompt, or the answer is a value with no options or a manual step,
-end the reply with this block instead, after all status and evidence. This order wins over leading
-with the first action:
+put this block instead right after the reply's opening line:
 
 ```markdown
 ***

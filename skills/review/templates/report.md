@@ -13,10 +13,8 @@ Author: <you, or the name of whoever wrote the change>
 
 ## Helpers
 
-- Finder: <the model that ran>, on <the requested place>, <the requested effort>. <Any fallback,
-  switch or lost independence, and why.>
-- Checker: <the model that ran>, on <the requested place>, <the requested effort>. <Any fallback,
-  switch or lost independence, and why.>
+<The finder and the checker, as the model rules say to record helpers. Add any lost independence,
+and why.>
 
 ## Findings
 
