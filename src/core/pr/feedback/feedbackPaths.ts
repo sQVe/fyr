@@ -47,8 +47,7 @@ const checkNames: ReadonlySet<string> = new Set([
 
 // A config file by its name: `vite.config.ts`, `tsconfig.build.json`, `.eslintrc` or
 // `.oxlintrc.json`.
-const checkConfigPattern =
-  /(?:\.config\.[^.]+|^tsconfig(?:\.[^.]+)?\.json|^\.[^.]+rc(?:\.[^.]+)?)$/u;
+const checkConfigPattern = /(?:\.config\.[\s\S]+|^tsconfig[\s\S]*\.json|^\.[^.]+rc(?:\.[^.]+)?)$/u;
 
 // Says what kind of guarded file a path of the repository names, if any.
 export const findGuardedKind = (path: string): GuardedKind | undefined => {

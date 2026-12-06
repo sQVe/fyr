@@ -50,6 +50,18 @@ describe('findGuardedKind', () => {
     expect(findGuardedKind(path)).toBe(kind);
   });
 
+  test('guards config names with multiple suffix segments', () => {
+    const paths = [
+      'webpack.config.dev.js',
+      'jest.config.base.js',
+      'eslint.config.d.ts',
+      'tsconfig.app.build.json',
+      'tsconfig-web.json',
+    ];
+
+    expect(paths.map(findGuardedKind)).toEqual(paths.map(() => 'a check script or its config'));
+  });
+
   test.each([
     'src/cli.ts',
     'src/core/pr/lock.ts',
