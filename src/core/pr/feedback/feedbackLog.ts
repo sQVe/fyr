@@ -14,7 +14,7 @@ export interface LogEffects {
   writeFile: (path: string, text: string) => void;
 }
 
-export type ReadLog = (jobId: number) => FeedbackLog;
+export type ReadLog = (jobId: number, attempt: number) => FeedbackLog;
 
 const splitLines = (text: string): string[] => {
   const body = text.endsWith('\n') ? text.slice(0, -1) : text;
@@ -31,8 +31,8 @@ const tailLineCount = 200;
 export const makeLogReader = (repository: Repository, effects: LogEffects): ReadLog => {
   let folder: string | undefined;
 
-  return (jobId) => {
-    const log = readFailedLog(repository, jobId, effects.runGh);
+  return (jobId, attempt) => {
+    const log = readFailedLog(repository, { jobId, attempt }, effects.runGh);
 
     if (log.outcome === 'unavailable') {
       return { state: 'unavailable', reason: log.message };

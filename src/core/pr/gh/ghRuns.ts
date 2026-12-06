@@ -38,6 +38,18 @@ export interface RunJob {
   link: string;
 }
 
+// One attempt of a workflow run, or one job of it. Each read names the attempt, because without it
+// GitHub answers for the latest attempt, which a rerun can change between two reads.
+interface RunAttempt {
+  runId: number;
+  attempt: number;
+}
+
+interface JobAttempt {
+  jobId: number;
+  attempt: number;
+}
+
 export type FailedLog =
   | { outcome: 'read'; text: string }
   | { outcome: 'unavailable'; message: string };
@@ -113,9 +125,13 @@ const readRunJob = (job: JsonRecord): RunJob => {
   };
 };
 
-// Reads the jobs of the latest attempt of a run. gh follows the pages of the answer to the end.
-export const readRunJobs = (repository: Repository, runId: number, runGh: RunGh): RunJob[] => {
-  const path = `${nameApi(repository)}/runs/${runId}/jobs?per_page=100`;
+// Reads the jobs of one attempt of a run. gh follows the pages of the answer to the end.
+export const readRunJobs = (
+  repository: Repository,
+  { runId, attempt }: RunAttempt,
+  runGh: RunGh,
+): RunJob[] => {
+  const path = `${nameApi(repository)}/runs/${runId}/attempts/${attempt}/jobs?per_page=100`;
   const output = runGh(['api', '--paginate', '--slurp', path]);
 
   return readResponsePages(output)
@@ -125,11 +141,16 @@ export const readRunJobs = (repository: Repository, runId: number, runGh: RunGh)
 
 // gh exits with a status of its own when GitHub cannot serve the log, as for a job whose run still
 // runs or whose log has expired. The log stays unknown, so the failure is an answer.
-export const readFailedLog = (repository: Repository, jobId: number, runGh: RunGh): FailedLog => {
+export const readFailedLog = (
+  repository: Repository,
+  { jobId, attempt }: JobAttempt,
+  runGh: RunGh,
+): FailedLog => {
   const address = `${repository.owner}/${repository.name}`;
+  const job = ['--job', String(jobId), '--attempt', String(attempt)];
 
   try {
-    const text = runGh(['run', 'view', '--repo', address, '--job', String(jobId), '--log-failed']);
+    const text = runGh(['run', 'view', '--repo', address, ...job, '--log-failed']);
 
     return { outcome: 'read', text };
   } catch (error) {

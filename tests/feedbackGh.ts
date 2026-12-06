@@ -56,7 +56,7 @@ const answerQuery = (query: string, gitHub: FeedbackGitHub): string => {
 const answerRest = (path: string, gitHub: FeedbackGitHub): string => {
   const permission = /\/collaborators\/(?<login>[^/]+)\/permission$/u.exec(path);
   const job = /\/actions\/jobs\/(?<id>\d+)$/u.exec(path);
-  const runJobs = /\/actions\/runs\/(?<id>\d+)\/jobs/u.exec(path);
+  const runJobs = /\/actions\/runs\/(?<id>\d+)\/attempts\/\d+\/jobs/u.exec(path);
 
   if (permission?.groups?.login !== undefined) {
     return JSON.stringify({ permission: gitHub.permissions?.[permission.groups.login] ?? 'read' });

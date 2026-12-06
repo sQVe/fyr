@@ -73,14 +73,14 @@ const readBaseRun = (check: ActionsFailingCheck, reads: CheckReads): BaseRun => 
   }
 
   const { attempt, headSha } = run;
-  const jobs = readRunJobs(repository, run.id, runGh);
+  const jobs = readRunJobs(repository, { runId: run.id, attempt }, runGh);
   const job = jobs.find((candidate) => candidate.name === check.name);
 
   if (job === undefined) {
     return { state: 'no-job', runId: run.id, attempt, headSha, link: run.link };
   }
 
-  const log = job.hasFailed ? reads.readLog(job.id) : null;
+  const log = job.hasFailed ? reads.readLog(job.id, attempt) : null;
 
   return {
     state: 'found',
@@ -113,7 +113,7 @@ const describeCheck = (check: FailingCheck, reads: CheckReads): FeedbackCheck =>
     attempt: job.attempt,
     headSha: job.headSha,
     event: check.event,
-    log: reads.readLog(check.jobId),
+    log: reads.readLog(check.jobId, job.attempt),
     base: readBaseRun(check, reads),
   };
 };

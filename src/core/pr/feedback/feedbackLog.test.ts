@@ -38,7 +38,7 @@ describe('makeLogReader', () => {
     const text = `${tail}\n`;
     const { readLog, files } = makeReader({ logs: { 7: text } });
 
-    const log = readLog(7);
+    const log = readLog(7, 1);
 
     expect({ log, files }).toEqual({
       log: {
@@ -56,7 +56,7 @@ describe('makeLogReader', () => {
     const tail = numberLines(201).slice(1).join('\n');
     const { readLog, files } = makeReader({ logs: { 7: text } });
 
-    const log = readLog(7);
+    const log = readLog(7, 1);
 
     expect({ log, files }).toEqual({
       log: {
@@ -72,7 +72,7 @@ describe('makeLogReader', () => {
   test('reports a log that gh cannot serve with the message of gh, and writes nothing', () => {
     const { readLog, files, countFolders } = makeReader({});
 
-    const log = readLog(7);
+    const log = readLog(7, 1);
 
     expect({ log, files, folders: countFolders() }).toEqual({
       log: { state: 'unavailable', reason: 'failed to get job: HTTP 404: Not Found (job 7)' },
@@ -84,8 +84,8 @@ describe('makeLogReader', () => {
   test('writes every log of a read to one folder', () => {
     const { readLog, files, countFolders } = makeReader({ logs: { 7: 'first', 8: 'second' } });
 
-    readLog(7);
-    readLog(8);
+    readLog(7, 1);
+    readLog(8, 1);
 
     expect({ paths: files.map((file) => file.path), folders: countFolders() }).toEqual({
       paths: ['/logs-1/job-7.log', '/logs-1/job-8.log'],

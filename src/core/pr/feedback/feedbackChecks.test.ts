@@ -26,6 +26,12 @@ const readChecks = (gitHub: FeedbackGitHub, calls: string[][] = []) =>
 
 const failingCheck = { checks: [actionsCheckRun('Check', 'FAILURE')] };
 
+const isJobsPath = (argument: string): boolean => argument.includes('/jobs?');
+
+// The attempt of a log read follows `--attempt`; the attempt of a jobs read is in its path.
+const isAttemptValue = (argument: string, index: number, ghArguments: string[]): boolean =>
+  ghArguments[index - 1] === '--attempt' || isJobsPath(argument);
+
 describe('readFeedbackChecks', () => {
   test('describes a failing check outside GitHub Actions by its name and link', () => {
     const checks = readChecks({
@@ -139,6 +145,31 @@ describe('readFeedbackChecks', () => {
     expect(eventFilters).toEqual([`event=${baseEvent}`]);
   });
 
+  test('reads each log and the base jobs from the attempt that the document names', () => {
+    const calls: string[][] = [];
+
+    readChecks(
+      {
+        ...failingCheck,
+        jobs: { [jobId]: { run_attempt: 2 } },
+        logs: { [jobId]: 'PR log', 3: 'Base log' },
+        baseRuns: [workflowRun(47, { run_attempt: 4 })],
+        runJobs: { 47: [runJob(3, 'Check', 'failure')] },
+      },
+      calls,
+    );
+
+    const reads = calls
+      .filter((ghArguments) => ghArguments[0] === 'run' || ghArguments.some(isJobsPath))
+      .map((ghArguments) => ghArguments.find(isAttemptValue));
+
+    expect(reads).toEqual([
+      '2',
+      'repos/sQVe/fyr/actions/runs/47/attempts/4/jobs?per_page=100',
+      '4',
+    ]);
+  });
+
   test('says which base run has no job of the same name', () => {
     const checks = readChecks({
       ...failingCheck,
@@ -196,7 +227,9 @@ describe('readFeedbackChecks', () => {
         calls,
       );
 
-      const logCalls = calls.filter((ghArguments) => ghArguments.includes('2'));
+      const logCalls = calls.filter(
+        (ghArguments) => ghArguments[ghArguments.indexOf('--job') + 1] === '2',
+      );
 
       expect({ base: checks.map((check) => 'base' in check && check.base), logCalls }).toEqual({
         base: [expect.objectContaining({ conclusion, log: null })],
