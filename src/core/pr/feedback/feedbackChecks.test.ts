@@ -7,10 +7,12 @@ import {
   appCheckRun,
   ciWorkflowId,
   commitStatus,
+  makeRunsResponse,
   runJob,
   workflowRun,
 } from '../../../../tests/feedbackResponse.ts';
 import { baseHead, head, repository } from '../../../../tests/pullRequestResponse.ts';
+import type { RunGh } from '../gh/gh.ts';
 import { readFeedbackChecks } from './feedbackChecks.ts';
 
 const jobId = 146_144_666_842;
@@ -167,6 +169,69 @@ describe('readFeedbackChecks', () => {
       '2',
       'repos/sQVe/fyr/actions/runs/47/attempts/4/jobs?per_page=100',
       '4',
+    ]);
+  });
+
+  test('compares the failing checks of one workflow with one base run', () => {
+    const lint = actionsCheckRun('Lint', 'FAILURE', {
+      databaseId: 2,
+      detailsUrl: `https://github.com/sQVe/fyr/actions/runs/${runId}/job/2`,
+    });
+
+    const answer = makeFeedbackGh({
+      checks: [actionsCheckRun('Check', 'FAILURE'), lint],
+      runJobs: { 47: [runJob(3, 'Check', 'success'), runJob(4, 'Lint', 'success')] },
+    });
+
+    let runsReads = 0;
+
+    // The base branch gets a newer completed run after the first read of its runs.
+    const runGh: RunGh = (ghArguments) => {
+      if (!isRunsCall(ghArguments)) {
+        return answer(ghArguments);
+      }
+
+      runsReads += 1;
+
+      const latestRunId = runsReads === 1 ? 47 : 48;
+
+      return makeRunsResponse([workflowRun(latestRunId)]);
+    };
+
+    const checks = readFeedbackChecks(base, {
+      runGh,
+      makeLogFolder: () => '/logs',
+      writeFile: () => undefined,
+    });
+
+    const baseRuns = checks.map(
+      (check) => 'base' in check && 'runId' in check.base && check.base.runId,
+    );
+
+    expect(baseRuns).toEqual([47, 47]);
+  });
+
+  test('reads a base run for each workflow of the failing checks', () => {
+    const calls: string[][] = [];
+
+    const release = actionsCheckRun('Release', 'FAILURE', {
+      databaseId: 2,
+      detailsUrl: `https://github.com/sQVe/fyr/actions/runs/${runId}/job/2`,
+      checkSuite: {
+        app: { databaseId: 15_368 },
+        workflowRun: { databaseId: runId, event: 'pull_request', workflow: { databaseId: 9 } },
+      },
+    });
+
+    readChecks({ checks: [actionsCheckRun('Check', 'FAILURE'), release] }, calls);
+
+    const workflowPaths = calls
+      .filter(isRunsCall)
+      .map((call) => call.find((argument) => argument.endsWith('/runs')));
+
+    expect(workflowPaths).toEqual([
+      `repos/sQVe/fyr/actions/workflows/${ciWorkflowId}/runs`,
+      'repos/sQVe/fyr/actions/workflows/9/runs',
     ]);
   });
 

@@ -1,5 +1,5 @@
 import { readFailingChecks, readJob, readLatestCompletedRun, readRunJobs } from '../gh/gh.ts';
-import type { FailingCheck, Repository, RunGh } from '../gh/gh.ts';
+import type { FailingCheck, Repository, RunGh, RunJob, WorkflowRun } from '../gh/gh.ts';
 import { makeLogReader } from './feedbackLog.ts';
 import type { FeedbackLog, LogEffects, ReadLog } from './feedbackLog.ts';
 
@@ -45,35 +45,70 @@ interface CheckedPullRequest {
   baseRefName: string;
 }
 
-interface CheckReads {
-  repository: Repository;
-  baseRefName: string;
-  readLog: ReadLog;
-  runGh: RunGh;
+type ActionsFailingCheck = Extract<FailingCheck, { kind: 'actions' }>;
+
+interface BaseRunJobs {
+  run: WorkflowRun;
+  jobs: RunJob[];
 }
 
-type ActionsFailingCheck = Extract<FailingCheck, { kind: 'actions' }>;
+type ReadBaseRunJobs = (check: ActionsFailingCheck) => BaseRunJobs | undefined;
+
+interface CheckReads {
+  repository: Repository;
+  readLog: ReadLog;
+  readBaseRunJobs: ReadBaseRunJobs;
+  runGh: RunGh;
+}
 
 // A base branch never runs a workflow for a pull request. The push to it runs the same workflow.
 const pullRequestEvents: ReadonlySet<string> = new Set(['pull_request', 'pull_request_target']);
 
 const findBaseEvent = (event: string): string => (pullRequestEvents.has(event) ? 'push' : event);
 
-// Finds what the check does on the base branch: the job of the same name in the latest completed
-// run of the same workflow on the base branch's event. A failure there with the same cause is not
-// the pull request's to fix.
-const readBaseRun = (check: ActionsFailingCheck, reads: CheckReads): BaseRun => {
-  const { repository, runGh } = reads;
-  const event = findBaseEvent(check.event);
-  const filter = { workflowId: check.workflowId, branch: reads.baseRefName, event };
-  const run = readLatestCompletedRun(repository, filter, runGh);
+// Reads the latest completed run of the check's workflow on the base branch's event, with its jobs.
+// Checks of one workflow and event share this read, so they compare with one base run.
+const makeBaseRunReader = (
+  repository: Repository,
+  baseRefName: string,
+  runGh: RunGh,
+): ReadBaseRunJobs => {
+  const readRuns = new Map<string, BaseRunJobs | undefined>();
 
-  if (run === undefined) {
+  const readOnce = (workflowId: number, event: string): BaseRunJobs | undefined => {
+    const filter = { workflowId, branch: baseRefName, event };
+    const run = readLatestCompletedRun(repository, filter, runGh);
+
+    if (run === undefined) {
+      return undefined;
+    }
+
+    return { run, jobs: readRunJobs(repository, { runId: run.id, attempt: run.attempt }, runGh) };
+  };
+
+  return (check) => {
+    const event = findBaseEvent(check.event);
+    const key = JSON.stringify([check.workflowId, event]);
+
+    if (!readRuns.has(key)) {
+      readRuns.set(key, readOnce(check.workflowId, event));
+    }
+
+    return readRuns.get(key);
+  };
+};
+
+// Finds what the check does on the base branch: the job of the same name in the base run. A
+// failure there with the same cause is not the pull request's to fix.
+const readBaseRun = (check: ActionsFailingCheck, reads: CheckReads): BaseRun => {
+  const baseRunJobs = reads.readBaseRunJobs(check);
+
+  if (baseRunJobs === undefined) {
     return { state: 'no-run' };
   }
 
+  const { run, jobs } = baseRunJobs;
   const { attempt, headSha } = run;
-  const jobs = readRunJobs(repository, { runId: run.id, attempt }, runGh);
   const job = jobs.find((candidate) => candidate.name === check.name);
 
   if (job === undefined) {
@@ -124,7 +159,13 @@ export const readFeedbackChecks = (
 ): FeedbackCheck[] => {
   const { repository, baseRefName } = pullRequest;
   const { runGh } = effects;
-  const reads = { repository, baseRefName, readLog: makeLogReader(repository, effects), runGh };
+
+  const reads = {
+    repository,
+    readLog: makeLogReader(repository, effects),
+    readBaseRunJobs: makeBaseRunReader(repository, baseRefName, runGh),
+    runGh,
+  };
 
   return readFailingChecks(pullRequest, runGh).map((check) => describeCheck(check, reads));
 };

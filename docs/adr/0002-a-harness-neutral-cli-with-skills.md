@@ -233,7 +233,8 @@ people can become the default.
   thread, reviews, top-level comments and checks. A thread comes with its first 100 comments, and
   the command reads the rest by the node ID of the thread. `fyr pr status` exits 2 past one page.
   This command reads on instead, because a missed thread goes unanswered and a missed check goes
-  unjudged.
+  unjudged. A thread deleted before its later comments are read is left out, because nobody can
+  answer it.
 - **Threads and reviews:** the document holds each thread with every comment, says whether it is
   resolved, and names the author of the last comment. It keeps resolved threads, because a reviewer
   can answer in a thread that was resolved. It holds a review only when the review is submitted and
@@ -264,7 +265,8 @@ people can become the default.
   except that a check of a `pull_request` or `pull_request_target` run matches a `push` run, because
   a base branch gets no run for a pull request. The document holds the conclusion of that job, and
   its failed log when it failed or was cancelled. It says `no-run` when the base branch has no such
-  run, and `no-job` when the run has no job of that name.
+  run, and `no-job` when the run has no job of that name. Checks of one workflow and event share one
+  read of the base run, so they compare with the same run.
 - **Exit codes:** 0 after a read, and 2 for bad input, an unknown PR or a failed `gh` call. The
   command prints the message of `gh`.
 - **Limits:**
