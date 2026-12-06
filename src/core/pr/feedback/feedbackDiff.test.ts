@@ -42,6 +42,20 @@ const countShared = (before: string[], after: string[]): number => {
 };
 
 describe('diffLines', () => {
+  test('keeps shared lines in an uneven large diff', () => {
+    const removed = Array.from({ length: 65_535 }, (_, index) => `old line ${index}`);
+    const before = ['first shared line', ...removed, 'last shared line'].join('\n');
+    const after = 'new line\nfirst shared line\nlast shared line';
+    const removals = removed.map((line) => `-${line}`);
+
+    expect(diffLines(before, after)).toEqual([
+      '+new line',
+      ' first shared line',
+      ...removals,
+      ' last shared line',
+    ]);
+  });
+
   test('keeps shared lines at the body diff limit', () => {
     const shared = Array.from({ length: 999 }, () => 'shared line').join('\n');
 

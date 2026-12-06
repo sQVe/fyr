@@ -17,11 +17,11 @@ const measureSharedLines = (before: string[], after: string[]): number[][] => {
       row[to] = line === afterLine ? sharedHere : sharedLater;
     }
 
-    rows.unshift(row);
+    rows.push(row);
     below = row;
   }
 
-  return rows;
+  return rows.toReversed();
 };
 
 // Lists every line of both texts once: a shared line after a space, a line only in `from` after
