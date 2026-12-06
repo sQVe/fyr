@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { makeGhExecutable } from '../../../tests/ghExecutable.ts';
+import { makeGhExecutable } from '../../../../tests/ghExecutable.ts';
 import {
   actionsAppId,
   appChecksRule,
@@ -26,8 +26,8 @@ import {
   thread,
   threadComment,
   upToDateRule,
-} from '../../../tests/pullRequestResponse.ts';
-import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
+} from '../../../../tests/pullRequestResponse.ts';
+import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import {
   findBranchPullRequest,
   findBranchPullRequestOf,

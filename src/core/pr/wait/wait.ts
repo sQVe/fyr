@@ -9,8 +9,8 @@ import {
   listBaseChanges,
   listenForEvents,
   readWatchedPullRequest,
-} from '../gh.ts';
-import type { BaseChanges, PullRequestFacts, Repository, RunGh } from '../gh.ts';
+} from '../gh/gh.ts';
+import type { BaseChanges, PullRequestFacts, Repository, RunGh } from '../gh/gh.ts';
 import { describeStatus, isGreen } from '../status.ts';
 import { loadSnapshot, saveSnapshot, takeLock } from './waitStore.ts';
 import type { StoreFiles } from './waitStore.ts';

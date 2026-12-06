@@ -32,7 +32,7 @@ Keep the table below in sync with that file.
 | `install`        | `src/core/install/install.ts` | none                              | none                                                          |
 | `main`           | `src/main.ts`                 | none                              | none                                                          |
 | `pr/events`      | `src/core/pr/events.ts`       | none                              | `pr/gh`, `pr/status`                                          |
-| `pr/gh`          | `src/core/pr/gh.ts`           | `src/core/pr/gh/ghJson.ts`        | none                                                          |
+| `pr/gh`          | `src/core/pr/gh/gh.ts`        | `src/core/pr/gh/ghJson.ts`        | none                                                          |
 | `pr/stack`       | `src/core/pr/stack.ts`        | `src/core/pr/stack/stackReads.ts` | `pr/gh`                                                       |
 | `pr/status`      | `src/core/pr/status.ts`       | none                              | `pr/gh`                                                       |
 | `pr/wait`        | `src/core/pr/wait/wait.ts`    | none                              | `pr/events`, `pr/gh`, `pr/status`, `process`                  |

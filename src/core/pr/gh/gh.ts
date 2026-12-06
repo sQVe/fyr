@@ -12,8 +12,8 @@ import {
   readResponse,
   readString,
   unexpected,
-} from './gh/ghJson.ts';
-import type { JsonRecord } from './gh/ghJson.ts';
+} from './ghJson.ts';
+import type { JsonRecord } from './ghJson.ts';
 
 export type RunGh = (ghArguments: string[]) => string;
 

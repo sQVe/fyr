@@ -10,7 +10,7 @@ import {
   takeStartSnapshot,
 } from './events.ts';
 import type { ReadReport } from './events.ts';
-import type { Activity, BotReview, PullRequestFacts } from './gh.ts';
+import type { Activity, BotReview, PullRequestFacts } from './gh/gh.ts';
 
 type Changes = Partial<PullRequestFacts>;
 
