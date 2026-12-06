@@ -258,7 +258,8 @@ people can become the default.
   a flag that says whether lines were cut, and the path of a file with the full log. A full log can
   be megabytes, and its cause can sit above the last lines. The files of one read share a new folder
   in the temporary folder of the system. When `gh` cannot serve a log, as for a job whose run still
-  runs, the log has the state `unavailable` with the message of `gh`, and the command reads on.
+  runs, the log has the state `unavailable` with the message of `gh`, and the command reads on. `gh`
+  prints no failed steps for a cancelled or stale job, and such an empty log is `unavailable` too.
 - **Base run:** for an `actions` check the command finds the latest completed run on the base branch
   of the same workflow, and in it the job of the same name. The run must come from the same event,
   except that a check of a `pull_request` or `pull_request_target` run matches a `push` run, because

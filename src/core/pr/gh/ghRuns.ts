@@ -139,6 +139,10 @@ export const readRunJobs = (
     .map(readRunJob);
 };
 
+// gh prints the failed steps of a job that failed, timed out, needs action or did not start. For
+// any other job, such as one that was cancelled, it prints nothing and exits 0.
+const noFailedStepLog = 'gh printed no log of a failed step, as for a job that was cancelled';
+
 // gh exits with a status of its own when GitHub cannot serve the log, as for a job whose run still
 // runs or whose log has expired. The log stays unknown, so the failure is an answer.
 export const readFailedLog = (
@@ -151,6 +155,10 @@ export const readFailedLog = (
 
   try {
     const text = runGh(['run', 'view', '--repo', address, ...job, '--log-failed']);
+
+    if (text.trim() === '') {
+      return { outcome: 'unavailable', message: noFailedStepLog };
+    }
 
     return { outcome: 'read', text };
   } catch (error) {

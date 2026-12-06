@@ -185,6 +185,15 @@ describe('readFailedLog', () => {
     });
   });
 
+  test.each(['', '\n'])('reports an empty log %j as unavailable', (text) => {
+    const log = readFailedLog(repository, { jobId: 7, attempt: 2 }, () => text);
+
+    expect(log).toEqual({
+      outcome: 'unavailable',
+      message: 'gh printed no log of a failed step, as for a job that was cancelled',
+    });
+  });
+
   test('passes on the error when gh could not run', () => {
     const failure = new Error('gh could not start: spawnSync gh ENOENT');
 
