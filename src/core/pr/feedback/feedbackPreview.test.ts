@@ -74,6 +74,42 @@ describe('describePreview', () => {
     );
   });
 
+  test('shows control characters in body diffs, replies and summaries', () => {
+    const text = describePreview({
+      url: pullRequestUrl,
+      mode: 'approved',
+      digest,
+      writes: [
+        {
+          kind: 'body',
+          state: 'planned',
+          from: 'Before\r\n\tSame\t\u0000',
+          to: 'After\u001b text\n\tSame\t\u0000',
+        },
+        { kind: 'reply', state: 'planned', thread, body: 'First\u0007\n\tSecond\u007f' },
+        { kind: 'summaryComment', state: 'planned', body: 'Summary\u0085\u009f.' },
+      ],
+    });
+
+    expect(text).toBe(
+      [
+        `Pull request: ${pullRequestUrl}`,
+        'Mode: approved',
+        'Body: planned',
+        '  -Before\\u000d',
+        '  +After\\u001b text',
+        '   \tSame\t\\u0000',
+        'Reply: planned thread-1 src/cli.ts:12',
+        '  First\\u0007',
+        '  \tSecond\\u007f',
+        'Summary comment: planned',
+        '  Summary\\u0085\\u009f.',
+        `Digest: ${digest}`,
+        '',
+      ].join('\n'),
+    );
+  });
+
   test('names a push that only adds commits, and a thread on a file without a line', () => {
     const text = describePreview({
       url: pullRequestUrl,

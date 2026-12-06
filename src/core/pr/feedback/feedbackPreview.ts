@@ -11,6 +11,9 @@ export interface Preview {
   digest: string;
 }
 
+const hexadecimalRadix = 16;
+const unicodeEscapeWidth = 4;
+
 const indent = (lines: string[]): string[] => lines.map((line) => `  ${line}`);
 
 const placeThread = (thread: BaselineThread): string => {
@@ -59,7 +62,14 @@ export const describePreview = (preview: Preview): string => {
     `Digest: ${preview.digest}`,
   ];
 
-  return `${lines.join('\n')}\n`;
+  const text = `${lines.join('\n')}\n`;
+
+  return text.replaceAll(/(?![\n\t])\p{Cc}/gu, (character) => {
+    const code = character.charCodeAt(0);
+    const hex = code.toString(hexadecimalRadix).padStart(unicodeEscapeWidth, '0');
+
+    return `\\u${hex}`;
+  });
 };
 
 const problemLabels: Record<Problem['kind'], string> = { drift: 'Drift', refused: 'Refused' };

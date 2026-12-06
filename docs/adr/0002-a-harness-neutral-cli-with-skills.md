@@ -340,8 +340,9 @@ send the writes, and exits 2.
   summary comment and the resolves. It prints the `git push` arguments with the lease and says
   whether the push is a fast-forward or a force-push. It prints the body as a diff of its lines.
   When the two line counts multiply to more than 1,000,000, it prints the full removal and addition.
-  It prints each reply and the summary comment in full. Each write is `planned`, or `already` when
-  its target holds the planned state. A dry run takes no lock, because it writes nothing.
+  It prints each reply and the summary comment in full. It shows control characters as Unicode
+  escapes, apart from line feeds and tabs. Each write is `planned`, or `already` when its target
+  holds the planned state. A dry run takes no lock, because it writes nothing.
 - **Push:** the push names the head repository and the head branch of the document, and its lease
   names the head of the document. So it reaches the branch of the pull request whatever the remotes
   of the checkout are, and GitHub refuses it when the head moved after the preflight. It passes
