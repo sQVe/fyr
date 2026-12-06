@@ -91,7 +91,8 @@ the change is not independent.
 
 8. When the scope is a range and its branch has an earlier range report, run a follow-up round from
    the latest one, the previous report: steps 1 to 7 with these changes. When no report names the
-   branch, the previous report is the latest one whose head is a commit in this range.
+   branch, the previous report is the latest one whose head is a commit in this range. A
+   `structure-` report is never a previous report.
    - Whole range: review the whole range when the owner asks for it, when the scope includes
      uncommitted changes, or when the previous report is incomplete, is `-dirty`, has another base,
      or has a head that is no ancestor of the new head, as after a rebase.
