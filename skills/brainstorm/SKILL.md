@@ -53,7 +53,12 @@ unclear. Skip it when the owner has already agreed on a design.
    to say how. If no member can run or answer, write the premortem yourself and say so. Turn each
    credible failure into a question or an open risk in the design.
 
-7. Ask the owner to agree to the design or ask for changes, and say that agreeing starts the first
+7. First take each open risk that would change the recommended approach. Write the result that would
+   change it, then run the cheapest probe that could show that result, and record what it showed in
+   the design. Prefer a probe that only reads. A probe that needs a write others see becomes the
+   first piece of work.
+
+   Ask the owner to agree to the design or ask for changes, and say that agreeing starts the first
    piece of work. When the owner agrees, write `Agreed: <date>` on the line under the design's
    title, and remove it when a later change reopens a decision. Then report where the design is
    saved, and start the first piece of work unless the owner said to wait.
