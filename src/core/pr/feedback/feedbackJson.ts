@@ -7,7 +7,7 @@ export type ReadFile = (path: string) => Uint8Array;
 // A JSON file that publish was handed, with the SHA-256 digest of its bytes.
 interface JsonFile {
   digest: string;
-  value: unknown;
+  parse: () => unknown;
 }
 
 const isRecord = (value: unknown): value is JsonRecord =>
@@ -102,10 +102,10 @@ const parseJson = (text: string, name: string): unknown => {
 // The digest covers the bytes of the file, so any change to the file changes it.
 export const readJsonFile = (path: string, name: string, readFile: ReadFile): JsonFile => {
   const bytes = readFile(path);
-  const text = decodeText(bytes, `${name} ${path}`);
+  const label = `${name} ${path}`;
 
   return {
     digest: createHash('sha256').update(bytes).digest('hex'),
-    value: parseJson(text, `${name} ${path}`),
+    parse: () => parseJson(decodeText(bytes, label), label),
   };
 };

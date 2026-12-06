@@ -33,6 +33,7 @@ export type PreviewResult = ({ outcome: 'clear' } & Preview) | Stopped;
 const loadWrites = (plan: PublishPlan, readFile: ReadFile): PlannedWrites => {
   const { path, sha256 } = plan.document;
   const file = readJsonFile(path, 'the document', readFile);
+  const value = file.parse();
 
   if (file.digest !== sha256) {
     throw new Error(
@@ -40,14 +41,14 @@ const loadWrites = (plan: PublishPlan, readFile: ReadFile): PlannedWrites => {
     );
   }
 
-  return planWrites(plan, parseBaseline(file.value));
+  return planWrites(plan, parseBaseline(value));
 };
 
 // Checks a plan against the pull request and writes nothing. The digest in its answer names this
 // exact plan file to a later publish.
 export const previewPublish = (planPath: string, effects: PublishEffects): PreviewResult => {
   const file = readJsonFile(planPath, 'the plan', effects.readFile);
-  const writes = loadWrites(parsePlan(file.value), effects.readFile);
+  const writes = loadWrites(parsePlan(file.parse()), effects.readFile);
   const preflight = checkPlan(writes, effects);
 
   if (preflight.outcome === 'stopped') {
@@ -79,7 +80,7 @@ export const publishFeedback = (
     );
   }
 
-  const writes = loadWrites(parsePlan(file.value), effects.readFile);
+  const writes = loadWrites(parsePlan(file.parse()), effects.readFile);
   const { id, url } = writes.pullRequest;
   const lock = takeLock(findLockFolder(effects.runGit), id, effects.files);
 

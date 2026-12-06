@@ -178,13 +178,18 @@ describe('publishFeedback', () => {
     );
   });
 
-  test('refuses a plan file that is no JSON, whatever digest is given', () => {
+  test('reports the digest mismatch when the edited plan is invalid JSON', () => {
     const { planPath, digest } = writePlan({}, {});
+    const broken = '{"mode":';
+    const editedDigest = createHash('sha256').update(broken).digest('hex');
 
-    writeFileSync(planPath, '{"mode":');
+    writeFileSync(planPath, broken);
 
     expect(() => publishFeedback(planPath, digest, effectsWith(refuseGh))).toThrow(
-      new Error(`the plan ${planPath} is not JSON`),
+      new Error(
+        `the plan ${planPath} has the digest ${editedDigest}, and the given digest is ${digest}; ` +
+          'preview the plan again',
+      ),
     );
   });
 
