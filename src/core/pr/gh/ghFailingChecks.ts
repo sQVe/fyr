@@ -36,24 +36,19 @@ interface WorkflowRun {
   event: string;
 }
 
-interface ReportedRun {
-  kind: 'run';
-  name: string;
-  link: string | undefined;
-  isFailing: boolean;
-  checkRunId: number;
+interface CheckRun {
+  id: number;
   appId: number | undefined;
   workflowRun: WorkflowRun | undefined;
 }
 
-interface ReportedStatus {
-  kind: 'status';
+interface ReportedCheck {
   name: string;
   link: string | undefined;
   isFailing: boolean;
+  // A commit status has no check run.
+  checkRun: CheckRun | undefined;
 }
-
-type ReportedCheck = ReportedRun | ReportedStatus;
 
 const checksQuery = `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {
@@ -110,26 +105,27 @@ const readWorkflowRun = (checkSuite: JsonRecord): WorkflowRun | undefined => {
   };
 };
 
-const readCheckRun = (node: JsonRecord): ReportedRun => {
+const readCheckRun = (node: JsonRecord): ReportedCheck => {
   const checkSuite = readRecord(node, 'checkSuite');
   const app = readOptionalRecord(checkSuite, 'app');
 
   return {
-    kind: 'run',
     name: readString(node, 'name'),
     link: readOptionalString(node, 'detailsUrl'),
     isFailing: failingConclusions.has(readOptionalString(node, 'conclusion')),
-    checkRunId: readNumber(node, 'databaseId'),
-    appId: app === undefined ? undefined : readOptionalNumber(app, 'databaseId'),
-    workflowRun: readWorkflowRun(checkSuite),
+    checkRun: {
+      id: readNumber(node, 'databaseId'),
+      appId: app === undefined ? undefined : readOptionalNumber(app, 'databaseId'),
+      workflowRun: readWorkflowRun(checkSuite),
+    },
   };
 };
 
-const readCommitStatus = (node: JsonRecord): ReportedStatus => ({
-  kind: 'status',
+const readCommitStatus = (node: JsonRecord): ReportedCheck => ({
   name: readString(node, 'context'),
   link: readOptionalString(node, 'targetUrl'),
   isFailing: failingStatusStates.has(readString(node, 'state')),
+  checkRun: undefined,
 });
 
 const readCheck = (node: JsonRecord): ReportedCheck => {
@@ -146,38 +142,41 @@ const readCheck = (node: JsonRecord): ReportedCheck => {
   throw new Error(`gh returned an unknown kind of check: '${kind}'`);
 };
 
-const nameRun = (run: ReportedRun): string => {
-  const { workflowId, event } = run.workflowRun ?? {};
+// Two workflows, two events and two apps can each report a check of one name.
+const nameCheck = (name: string, checkRun: CheckRun): string => {
+  const { workflowId, event } = checkRun.workflowRun ?? {};
 
-  return JSON.stringify([run.name, run.appId, workflowId, event]);
+  return JSON.stringify([name, checkRun.appId, workflowId, event]);
 };
 
-// A rerun leaves the earlier run of the check on the head, and the later run has the higher ID. Two
-// workflows, two events and two apps can each report a check of one name, and each of those counts.
+// A rerun leaves the earlier run of the check on the head, and the later run has the higher ID. A
+// commit status has no run, and each one is kept.
 const keepLatestRuns = (checks: ReportedCheck[]): ReportedCheck[] => {
   const latestIds = new Map<string, number>();
 
-  for (const run of checks.filter((check) => check.kind === 'run')) {
-    const key = nameRun(run);
-    const latestId = Math.max(run.checkRunId, latestIds.get(key) ?? 0);
+  for (const { name, checkRun } of checks) {
+    if (checkRun !== undefined) {
+      const key = nameCheck(name, checkRun);
+      const latestId = Math.max(checkRun.id, latestIds.get(key) ?? 0);
 
-    latestIds.set(key, latestId);
+      latestIds.set(key, latestId);
+    }
   }
 
   return checks.filter(
-    (check) => check.kind === 'status' || latestIds.get(nameRun(check)) === check.checkRunId,
+    ({ name, checkRun }) =>
+      checkRun === undefined || latestIds.get(nameCheck(name, checkRun)) === checkRun.id,
   );
 };
 
 const describeCheck = (check: ReportedCheck): FailingCheck => {
-  const { name, link } = check;
-  const workflowRun = check.kind === 'run' ? check.workflowRun : undefined;
+  const { name, link, checkRun } = check;
 
-  if (check.kind === 'status' || workflowRun === undefined) {
+  if (checkRun?.workflowRun === undefined) {
     return { kind: 'other', name, link };
   }
 
-  return { kind: 'actions', name, link, ...workflowRun, jobId: check.checkRunId };
+  return { kind: 'actions', name, link, ...checkRun.workflowRun, jobId: checkRun.id };
 };
 
 const noChecks = { pageInfo: { hasNextPage: false }, nodes: [] };

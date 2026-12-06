@@ -11,7 +11,7 @@ import { baseHead, head, repository } from '../../../../tests/pullRequestRespons
 import { GhExitError, readFailedLog, readJob, readLatestCompletedRun, readRunJobs } from './gh.ts';
 
 describe('readJob', () => {
-  test('reads the run, the attempt and the head of a job', () => {
+  test('reads the attempt and the head of a job', () => {
     const calls: string[][] = [];
 
     const job = readJob(repository, 146_144_666_842, (ghArguments) => {
@@ -22,7 +22,7 @@ describe('readJob', () => {
 
     expect({ calls, job }).toEqual({
       calls: [['api', 'repos/sQVe/fyr/actions/jobs/146144666842']],
-      job: { runId: 47_669_376_169, attempt: 2, headSha: head },
+      job: { attempt: 2, headSha: head },
     });
   });
 });

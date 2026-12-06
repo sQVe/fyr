@@ -12,7 +12,6 @@ import type { RunGh } from './ghProcess.ts';
 import type { Repository } from './ghRepository.ts';
 
 interface Job {
-  runId: number;
   attempt: number;
   headSha: string;
 }
@@ -49,7 +48,6 @@ export const readJob = (repository: Repository, jobId: number, runGh: RunGh): Jo
   const job = readResponse(output);
 
   return {
-    runId: readNumber(job, 'run_id'),
     attempt: readNumber(job, 'run_attempt'),
     headSha: readString(job, 'head_sha'),
   };
