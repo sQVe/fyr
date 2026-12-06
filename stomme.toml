@@ -9,9 +9,19 @@ core = "src/core"
 [modules.cli]
 entry = "src/cli/cli.ts"
 public = []
+imports = ["cli/output", "cli/pr", "install"]
+
+[modules."cli/output"]
+entry = "src/cli/output.ts"
+public = []
+imports = []
+
+[modules."cli/pr"]
+entry = "src/cli/pr/pr.ts"
+public = []
 imports = [
+  "cli/output",
   "git",
-  "install",
   "pr/feedback",
   "pr/gh",
   "pr/restack",

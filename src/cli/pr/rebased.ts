@@ -1,8 +1,9 @@
-import { exitedWithStatusOne } from '../core/git.ts';
-import type { RunGit } from '../core/git.ts';
-import { compareRebase, describeRebase } from '../core/pr/restack.ts';
-import { describeError } from './cliShared.ts';
-import type { CliOutput, RejectPrArguments } from './cliShared.ts';
+import { exitedWithStatusOne } from '../../core/git.ts';
+import type { RunGit } from '../../core/git.ts';
+import { compareRebase, describeRebase } from '../../core/pr/restack.ts';
+import { describeError } from '../output.ts';
+import type { CliOutput } from '../output.ts';
+import type { RejectPrArguments } from './pr.ts';
 
 type ResolvedCommits = { commits: string[] } | { problem: string };
 

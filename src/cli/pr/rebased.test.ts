@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
-import { refuseGit, runCliWith, unusedPaths, usage } from '../../tests/cliHarness.ts';
-import { makeRebase, twoLines } from '../../tests/rebaseRepository.ts';
+import { refuseGit, runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
+import { makeRebase, twoLines } from '../../../tests/rebaseRepository.ts';
 
 const run = (cliArguments: string[], runGit = refuseGit) =>
   runCliWith(cliArguments, unusedPaths, { runGit });

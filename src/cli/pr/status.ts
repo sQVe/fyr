@@ -1,8 +1,9 @@
-import { findBranchPullRequest, readPullRequest } from '../core/pr/gh/gh.ts';
-import type { RunGh } from '../core/pr/gh/gh.ts';
-import { describeStatus } from '../core/pr/status.ts';
-import { describeError, parsePullRequestNumber } from './cliShared.ts';
-import type { CliOutput, RejectPrArguments } from './cliShared.ts';
+import { findBranchPullRequest, readPullRequest } from '../../core/pr/gh/gh.ts';
+import type { RunGh } from '../../core/pr/gh/gh.ts';
+import { describeStatus } from '../../core/pr/status.ts';
+import { describeError } from '../output.ts';
+import type { CliOutput } from '../output.ts';
+import type { PrArgumentHandling } from './pr.ts';
 
 const runPrStatus = (givenNumber: number | undefined, output: CliOutput, runGh: RunGh): number => {
   try {
@@ -24,7 +25,7 @@ export const runPrStatusCommand = (
   statusArguments: string[],
   output: CliOutput,
   runGh: RunGh,
-  rejectArguments: RejectPrArguments,
+  { parsePullRequestNumber, rejectArguments }: PrArgumentHandling,
 ): number => {
   const [number, extraArgument] = statusArguments;
 

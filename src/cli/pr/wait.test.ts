@@ -9,8 +9,8 @@ import {
   runCliWith as runWith,
   unusedPaths,
   usage,
-} from '../../tests/cliHarness.ts';
-import type { CliResult } from '../../tests/cliHarness.ts';
+} from '../../../tests/cliHarness.ts';
+import type { CliResult } from '../../../tests/cliHarness.ts';
 import {
   comment,
   isRepositoryLookup,
@@ -19,11 +19,11 @@ import {
   makeRepositoryResponse,
   pullRequestId,
   pullRequestUrl,
-} from '../../tests/pullRequestResponse.ts';
-import { storeFiles } from '../../tests/storeFiles.ts';
-import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
-import { GhExitError } from '../core/pr/gh/gh.ts';
-import type { RunGh } from '../core/pr/gh/gh.ts';
+} from '../../../tests/pullRequestResponse.ts';
+import { storeFiles } from '../../../tests/storeFiles.ts';
+import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
+import { GhExitError } from '../../core/pr/gh/gh.ts';
+import type { RunGh } from '../../core/pr/gh/gh.ts';
 
 // Runs `fyr pr wait` with a gh that names the repository and listens for the whole timeout each
 // time. The watcher reads once for the address of the pull request before it takes the lock. That

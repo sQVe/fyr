@@ -21,25 +21,27 @@ checkout links keep working. That file connects the process to the CLI module.
 Fyr lists its modules in `stomme.toml`, with one row per module and one edge per allowed import.
 Keep the table below in sync with that file.
 
-| Module           | Entry                              | Public files                      | May import                                                                                 |
-| ---------------- | ---------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------ |
-| `cli`            | `src/cli/cli.ts`                   | none                              | `git`, `install`, `pr/feedback`, `pr/gh`, `pr/restack`, `pr/stack`, `pr/status`, `pr/wait` |
-| `cliLauncher`    | `src/cli.ts`                       | none                              | `cli`, `git`, `pr/gh`, `pr/wait`, `process`                                                |
-| `check/copy`     | `src/core/check/copy.ts`           | none                              | `check/git`, `process`                                                                     |
-| `check/git`      | `src/core/check/git.ts`            | none                              | none                                                                                       |
-| `check/snapshot` | `src/core/check/snapshot.ts`       | none                              | `check/git`                                                                                |
-| `git`            | `src/core/git.ts`                  | none                              | `process`                                                                                  |
-| `install`        | `src/core/install/install.ts`      | none                              | none                                                                                       |
-| `main`           | `src/main.ts`                      | none                              | none                                                                                       |
-| `pr/events`      | `src/core/pr/events.ts`            | none                              | `pr/gh`, `pr/status`                                                                       |
-| `pr/feedback`    | `src/core/pr/feedback/feedback.ts` | none                              | `git`, `pr/gh`, `pr/lock`                                                                  |
-| `pr/gh`          | `src/core/pr/gh/gh.ts`             | `src/core/pr/gh/ghJson.ts`        | none                                                                                       |
-| `pr/lock`        | `src/core/pr/lock.ts`              | none                              | `process`                                                                                  |
-| `pr/restack`     | `src/core/pr/restack.ts`           | none                              | `git`                                                                                      |
-| `pr/stack`       | `src/core/pr/stack.ts`             | `src/core/pr/stack/stackReads.ts` | `pr/gh`                                                                                    |
-| `pr/status`      | `src/core/pr/status.ts`            | none                              | `pr/gh`                                                                                    |
-| `pr/wait`        | `src/core/pr/wait/wait.ts`         | none                              | `pr/events`, `pr/gh`, `pr/lock`, `pr/status`, `process`                                    |
-| `process`        | `src/core/process.ts`              | none                              | none                                                                                       |
+| Module           | Entry                              | Public files                      | May import                                                                                    |
+| ---------------- | ---------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------- |
+| `cli`            | `src/cli/cli.ts`                   | none                              | `cli/output`, `cli/pr`, `install`                                                             |
+| `cli/output`     | `src/cli/output.ts`                | none                              | none                                                                                          |
+| `cli/pr`         | `src/cli/pr/pr.ts`                 | none                              | `cli/output`, `git`, `pr/feedback`, `pr/gh`, `pr/restack`, `pr/stack`, `pr/status`, `pr/wait` |
+| `cliLauncher`    | `src/cli.ts`                       | none                              | `cli`, `git`, `pr/gh`, `pr/wait`, `process`                                                   |
+| `check/copy`     | `src/core/check/copy.ts`           | none                              | `check/git`, `process`                                                                        |
+| `check/git`      | `src/core/check/git.ts`            | none                              | none                                                                                          |
+| `check/snapshot` | `src/core/check/snapshot.ts`       | none                              | `check/git`                                                                                   |
+| `git`            | `src/core/git.ts`                  | none                              | `process`                                                                                     |
+| `install`        | `src/core/install/install.ts`      | none                              | none                                                                                          |
+| `main`           | `src/main.ts`                      | none                              | none                                                                                          |
+| `pr/events`      | `src/core/pr/events.ts`            | none                              | `pr/gh`, `pr/status`                                                                          |
+| `pr/feedback`    | `src/core/pr/feedback/feedback.ts` | none                              | `git`, `pr/gh`, `pr/lock`                                                                     |
+| `pr/gh`          | `src/core/pr/gh/gh.ts`             | `src/core/pr/gh/ghJson.ts`        | none                                                                                          |
+| `pr/lock`        | `src/core/pr/lock.ts`              | none                              | `process`                                                                                     |
+| `pr/restack`     | `src/core/pr/restack.ts`           | none                              | `git`                                                                                         |
+| `pr/stack`       | `src/core/pr/stack.ts`             | `src/core/pr/stack/stackReads.ts` | `pr/gh`                                                                                       |
+| `pr/status`      | `src/core/pr/status.ts`            | none                              | `pr/gh`                                                                                       |
+| `pr/wait`        | `src/core/pr/wait/wait.ts`         | none                              | `pr/events`, `pr/gh`, `pr/lock`, `pr/status`, `process`                                       |
+| `process`        | `src/core/process.ts`              | none                              | none                                                                                          |
 
 `src/core/check/` groups the snapshot, copy, and Git modules that no command uses. Move a helper out
 of its capability when a second capability needs it.

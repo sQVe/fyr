@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
 
-import { runCliTest as run, unusedPaths, usage } from '../../tests/cliHarness.ts';
+import { runCliTest as run, unusedPaths, usage } from '../../../tests/cliHarness.ts';
 import {
   head,
   makeBranchResponse,
   makePullRequestResponse,
-} from '../../tests/pullRequestResponse.ts';
+} from '../../../tests/pullRequestResponse.ts';
 
 describe('fyr pr status', () => {
   test('prints the status of the pull request and exits 0 when it is ready', () => {

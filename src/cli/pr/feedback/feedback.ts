@@ -1,8 +1,9 @@
-import { readFeedback } from '../../core/pr/feedback/feedback.ts';
-import type { FeedbackEffects } from '../../core/pr/feedback/feedback.ts';
-import { describeError, parsePullRequestNumber } from '../cliShared.ts';
-import type { CliEffects, CliOutput, ParsedNumber, RejectPrArguments } from '../cliShared.ts';
-import { runPrFeedbackPublishCommand } from './cliPrFeedbackPublish.ts';
+import { readFeedback } from '../../../core/pr/feedback/feedback.ts';
+import type { FeedbackEffects } from '../../../core/pr/feedback/feedback.ts';
+import { describeError } from '../../output.ts';
+import type { CliOutput } from '../../output.ts';
+import type { CliEffects, ParsedNumber, PrArgumentHandling } from '../pr.ts';
+import { runPrFeedbackPublishCommand } from './feedbackPublish.ts';
 
 const runPrFeedback = (number: number, output: CliOutput, effects: FeedbackEffects): number => {
   try {
@@ -20,7 +21,10 @@ const runPrFeedback = (number: number, output: CliOutput, effects: FeedbackEffec
 
 // The document is the only output for now, so `--json` is required and a later output can become
 // the default.
-const parseFeedbackArguments = (feedbackArguments: string[]): ParsedNumber => {
+const parseFeedbackArguments = (
+  feedbackArguments: string[],
+  parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
+): ParsedNumber => {
   const others = feedbackArguments.filter((argument) => argument !== '--json');
   const [number, extraArgument] = others;
   const unknownOption = others.find((argument) => argument.startsWith('-'));
@@ -48,7 +52,7 @@ export const runPrFeedbackCommand = (
   feedbackArguments: string[],
   output: CliOutput,
   effects: CliEffects,
-  rejectArguments: RejectPrArguments,
+  { parsePullRequestNumber, rejectArguments }: PrArgumentHandling,
 ): number => {
   const [command, ...publishArguments] = feedbackArguments;
 
@@ -56,7 +60,7 @@ export const runPrFeedbackCommand = (
     return runPrFeedbackPublishCommand(publishArguments, output, effects, rejectArguments);
   }
 
-  const parsed = parseFeedbackArguments(feedbackArguments);
+  const parsed = parseFeedbackArguments(feedbackArguments, parsePullRequestNumber);
 
   if ('problem' in parsed) {
     return rejectArguments(parsed.problem);

@@ -4,10 +4,11 @@ import {
   findDigestProblem,
   previewPublish,
   publishFeedback,
-} from '../../core/pr/feedback/feedback.ts';
-import type { PublishEffects, PublishProblem } from '../../core/pr/feedback/feedback.ts';
-import { describeError } from '../cliShared.ts';
-import type { CliEffects, CliOutput, RejectPrArguments } from '../cliShared.ts';
+} from '../../../core/pr/feedback/feedback.ts';
+import type { PublishEffects, PublishProblem } from '../../../core/pr/feedback/feedback.ts';
+import { describeError } from '../../output.ts';
+import type { CliOutput } from '../../output.ts';
+import type { CliEffects, RejectPrArguments } from '../pr.ts';
 
 // `digest` names the plan file that a dry run printed. Without it the run is a dry run.
 interface PublishRequest {

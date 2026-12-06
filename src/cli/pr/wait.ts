@@ -1,7 +1,13 @@
-import { waitForPullRequest } from '../core/pr/wait/wait.ts';
-import type { WaitCondition, WaitEffects, WaitOutcome, WaitRequest } from '../core/pr/wait/wait.ts';
-import { describeError, parsePullRequestNumber } from './cliShared.ts';
-import type { CliOutput, RejectPrArguments } from './cliShared.ts';
+import { waitForPullRequest } from '../../core/pr/wait/wait.ts';
+import type {
+  WaitCondition,
+  WaitEffects,
+  WaitOutcome,
+  WaitRequest,
+} from '../../core/pr/wait/wait.ts';
+import { describeError } from '../output.ts';
+import type { CliOutput } from '../output.ts';
+import type { PrArgumentHandling } from './pr.ts';
 
 interface GivenOption {
   value: string | undefined;
@@ -106,7 +112,10 @@ const parseTimeout = (given: GivenOption[]): ParsedTimeout => {
   return { timeoutMinutes };
 };
 
-const parseWaitArguments = (waitArguments: string[]): WaitRequest | { problem: string } => {
+const parseWaitArguments = (
+  waitArguments: string[],
+  parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
+): WaitRequest | { problem: string } => {
   const untilOptions = findOption(waitArguments, '--until');
   const parsedCondition = parseCondition(untilOptions);
 
@@ -169,9 +178,9 @@ export const runPrWaitCommand = (
   waitArguments: string[],
   output: CliOutput,
   effects: WaitEffects,
-  rejectArguments: RejectPrArguments,
+  { parsePullRequestNumber, rejectArguments }: PrArgumentHandling,
 ): number => {
-  const request = parseWaitArguments(waitArguments);
+  const request = parseWaitArguments(waitArguments, parsePullRequestNumber);
 
   return 'problem' in request
     ? rejectArguments(request.problem)

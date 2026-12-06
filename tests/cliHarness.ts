@@ -1,5 +1,5 @@
 import { runCli } from '../src/cli/cli.ts';
-import type { CliEffects } from '../src/cli/cliShared.ts';
+import type { CliEffects } from '../src/cli/pr/pr.ts';
 import type { RunGit } from '../src/core/git.ts';
 import type { InstallPaths } from '../src/core/install/install.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';

@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'vitest';
 
-import { refuseGh, runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
-import { makeFeedbackGh } from '../../../tests/feedbackGh.ts';
-import type { FeedbackGitHub } from '../../../tests/feedbackGh.ts';
-import { actionsCheckRun } from '../../../tests/feedbackResponse.ts';
-import { storeFiles } from '../../../tests/storeFiles.ts';
-import { GhExitError } from '../../core/pr/gh/gh.ts';
+import { refuseGh, runCliWith, unusedPaths, usage } from '../../../../tests/cliHarness.ts';
+import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
+import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
+import { actionsCheckRun } from '../../../../tests/feedbackResponse.ts';
+import { storeFiles } from '../../../../tests/storeFiles.ts';
+import { GhExitError } from '../../../core/pr/gh/gh.ts';
 
 interface WrittenFile {
   path: unknown;

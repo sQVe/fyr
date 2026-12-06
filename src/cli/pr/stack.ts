@@ -1,9 +1,10 @@
-import { readCurrentBranch } from '../core/git.ts';
-import { describeStack, planStack } from '../core/pr/stack.ts';
-import type { StackInput, StackPlan } from '../core/pr/stack.ts';
-import { readOpenPullRequests, readPullRequestSummary } from '../core/pr/stack/stackReads.ts';
-import { describeError, parsePullRequestNumber } from './cliShared.ts';
-import type { CliEffects, CliOutput, RejectPrArguments } from './cliShared.ts';
+import { readCurrentBranch } from '../../core/git.ts';
+import { describeStack, planStack } from '../../core/pr/stack.ts';
+import type { StackInput, StackPlan } from '../../core/pr/stack.ts';
+import { readOpenPullRequests, readPullRequestSummary } from '../../core/pr/stack/stackReads.ts';
+import { describeError } from '../output.ts';
+import type { CliOutput } from '../output.ts';
+import type { CliEffects, PrArgumentHandling } from './pr.ts';
 
 const readStackInput = (numbers: number[], isOnly: boolean, effects: CliEffects): StackInput => {
   const given = numbers.map((number) => readPullRequestSummary(number, effects.runGh));
@@ -60,7 +61,7 @@ export const runPrStackCommand = (
   stackArguments: string[],
   output: CliOutput,
   effects: CliEffects,
-  rejectArguments: RejectPrArguments,
+  { parsePullRequestNumber, rejectArguments }: PrArgumentHandling,
 ): number => {
   const isOnly = stackArguments[0] === '--only';
   const numberTexts = isOnly ? stackArguments.slice(1) : stackArguments;

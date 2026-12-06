@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vitest';
 
-import { refuseGit, runCliWith, unusedPaths, usage } from '../../tests/cliHarness.ts';
+import { refuseGit, runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
 import {
   makeOpenPullRequestsResponse,
   makeSummaryResponse,
   pullRequestNode,
-} from '../../tests/stackResponse.ts';
-import type { RunGit } from '../core/git.ts';
-import type { RunGh } from '../core/pr/gh/gh.ts';
+} from '../../../tests/stackResponse.ts';
+import type { RunGit } from '../../core/git.ts';
+import type { RunGh } from '../../core/pr/gh/gh.ts';
 
 const run = (cliArguments: string[], runGh: RunGh, runGit = refuseGit, ghRepository?: string) =>
   runCliWith(cliArguments, unusedPaths, { runGh, runGit, ghRepository });

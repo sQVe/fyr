@@ -1,12 +1,9 @@
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
-import { runPrFeedbackCommand } from './cliPrFeedback/cliPrFeedback.ts';
-import { runPrRebasedCommand } from './cliPrRebased.ts';
-import { runPrStackCommand } from './cliPrStack.ts';
-import { runPrStatusCommand } from './cliPrStatus.ts';
-import { runPrWaitCommand } from './cliPrWait.ts';
-import { describeError, rejectPrArguments } from './cliShared.ts';
-import type { CliEffects, CliOutput } from './cliShared.ts';
+import { describeError } from './output.ts';
+import type { CliOutput } from './output.ts';
+import { runPrCommand } from './pr/pr.ts';
+import type { CliEffects } from './pr/pr.ts';
 
 type InstallMode = 'write' | 'dryRun' | 'check';
 
@@ -106,37 +103,6 @@ const runInstallCommand = (options: string[], output: CliOutput, paths: InstallP
   return runInstall(mode, output, paths);
 };
 
-const runPrCommand = (prArguments: string[], output: CliOutput, effects: CliEffects): number => {
-  const [command, ...commandArguments] = prArguments;
-  const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
-
-  if (command === undefined) {
-    return rejectArguments('pr needs a command');
-  }
-
-  if (command === 'status') {
-    return runPrStatusCommand(commandArguments, output, effects.runGh, rejectArguments);
-  }
-
-  if (command === 'stack') {
-    return runPrStackCommand(commandArguments, output, effects, rejectArguments);
-  }
-
-  if (command === 'rebased') {
-    return runPrRebasedCommand(commandArguments, output, effects.runGit, rejectArguments);
-  }
-
-  if (command === 'feedback') {
-    return runPrFeedbackCommand(commandArguments, output, effects, rejectArguments);
-  }
-
-  if (command === 'wait') {
-    return runPrWaitCommand(commandArguments, output, effects, rejectArguments);
-  }
-
-  return rejectArguments(`unknown pr command '${command}'`);
-};
-
 export const runCli = (
   cliArguments: string[],
   output: CliOutput,
@@ -156,7 +122,7 @@ export const runCli = (
   }
 
   if (command === 'pr') {
-    return runPrCommand(options, output, effects);
+    return runPrCommand(options, output, effects, usage);
   }
 
   output.stderr(`fyr: unknown command '${command}'\n${usage}`);
