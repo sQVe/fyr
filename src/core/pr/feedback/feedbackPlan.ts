@@ -47,6 +47,11 @@ const digestPattern = /^[0-9a-f]{64}$/u;
 
 const commitPattern = /^[0-9a-f]{40}$/u;
 
+export const findDigestProblem = (digest: string, name: string): string | undefined =>
+  digestPattern.test(digest)
+    ? undefined
+    : `${name} is not a SHA-256 digest of 64 lowercase hex digits`;
+
 const readOptionalString = (value: unknown, name: string): string | undefined =>
   value === undefined ? undefined : readString(value, name);
 
@@ -62,8 +67,10 @@ const parseDocument = (value: unknown): PublishPlan['document'] => {
     throw new Error('plan.document.path is not an absolute path');
   }
 
-  if (!digestPattern.test(sha256)) {
-    throw new Error('plan.document.sha256 is not a SHA-256 digest of 64 lowercase hex digits');
+  const problem = findDigestProblem(sha256, 'plan.document.sha256');
+
+  if (problem !== undefined) {
+    throw new Error(problem);
   }
 
   return { path, sha256 };

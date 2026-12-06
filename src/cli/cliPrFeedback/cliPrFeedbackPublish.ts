@@ -1,6 +1,7 @@
 import {
   describePreview,
   describeProblems,
+  findDigestProblem,
   previewPublish,
   publishFeedback,
 } from '../../core/pr/feedback/feedback.ts';
@@ -17,8 +18,6 @@ interface PublishRequest {
 type ParsedRequest = PublishRequest | { problem: string };
 
 type ParsedDigest = { digest: string | undefined } | { problem: string };
-
-const digestPattern = /^[0-9a-f]{64}$/u;
 
 const isDigestAt = (publishArguments: string[], index: number): boolean =>
   publishArguments[index - 1] === '--sha256';
@@ -43,8 +42,10 @@ const parseDigest = (publishArguments: string[]): ParsedDigest => {
     return { problem: '--sha256 needs the digest that --dry-run printed' };
   }
 
-  if (!digestPattern.test(digest)) {
-    return { problem: `'${digest}' is not a SHA-256 digest of 64 lowercase hex digits` };
+  const problem = findDigestProblem(digest, `'${digest}'`);
+
+  if (problem !== undefined) {
+    return { problem };
   }
 
   return { digest };

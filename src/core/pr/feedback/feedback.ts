@@ -41,6 +41,7 @@ interface FeedbackDocument {
   failingChecks: FeedbackCheck[];
 }
 
+export { findDigestProblem } from './feedbackPlan.ts';
 export type { Problem as PublishProblem } from './feedbackPreflight.ts';
 export { describePreview, describeProblems } from './feedbackPreview.ts';
 export { previewPublish, publishFeedback } from './feedbackPublish.ts';
