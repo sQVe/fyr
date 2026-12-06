@@ -244,7 +244,8 @@ people can become the default.
   permission on the base repository from the collaborator permission endpoint: `admin`, `write`, or
   `other` for less. GitHub reports the maintain role as `write` there. The command asks once per
   login in a run. A deleted account has no login and is `other`, and so is a login that GitHub does
-  not know as a user.
+  not know as a user. When GitHub refuses to show the permission, as it does to an account without
+  push access, the author is `unknown`, and the read goes on.
 - **Failing checks:** a check fails by the rules of `fyr pr status`: a check run that ended as
   `FAILURE`, `TIMED_OUT`, `CANCELLED`, `ACTION_REQUIRED`, `STARTUP_FAILURE` or `STALE`, or a commit
   status in the state `ERROR` or `FAILURE`. Per check name and app only the run with the highest ID
@@ -278,7 +279,7 @@ GitHub does not have is `null`:
 pullRequest: number, id, url, state <open|merged|closed>, isDraft, author, viewer, baseRefName,
              baseHead, headRefName, headRefOid, headRepositoryUrl, isCrossRepository, mergeable, body
 threads[]: id, path, line, isResolved, isOutdated, lastCommentAuthor,
-           comments[]: id, author, authorKind <bot|admin|write|other>, body, createdAt, lastEditedAt
+           comments[]: id, author, authorKind <bot|admin|write|other|unknown>, body, createdAt, lastEditedAt
 reviews[]: id, author, authorKind, state, body, lastEditedAt
 comments[]: id, author, lastEditedAt
 failingChecks[]: kind <actions|other>, name, link

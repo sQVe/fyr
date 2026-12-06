@@ -85,6 +85,7 @@ someone else's PR, and it does not wait for checks to finish.
    - Require that `pullRequest.author` is `pullRequest.viewer`, the owner's signed-in account on the
      PR's host.
    - Check the author of each finding's comment. Require the `authorKind` "bot", "write" or "admin".
+     An `unknown` kind is missing evidence.
    - Check the paths of every outgoing commit locally, including both paths of a rename. Each commit
      must contain only eligible fixes that `triage` marked Fixed. Preview any fix that touches
      workflows, check scripts or their configs, dependency manifests or lockfiles, or has a side

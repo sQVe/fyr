@@ -42,6 +42,17 @@ describe('readPermission', () => {
     expect(permission).toBe('other');
   });
 
+  test('reads a permission that the signed-in account may not see as unknown', () => {
+    const permission = readPermission(repository, 'octocat', () => {
+      throw new GhExitError(
+        'gh: Must have push access to view collaborator permission. (HTTP 403)',
+        1,
+      );
+    });
+
+    expect(permission).toBe('unknown');
+  });
+
   test('passes on any other failure of gh', () => {
     const failure = new GhExitError('gh: Bad credentials (HTTP 401)', 1);
 
