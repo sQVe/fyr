@@ -9,6 +9,7 @@ type GuardedKind =
 const lockfileNames: ReadonlySet<string> = new Set([
   'Package.resolved',
   'go.sum',
+  'go.work.sum',
   'gradle.lockfile',
   'npm-shrinkwrap.json',
   'packages.lock.json',
@@ -21,16 +22,20 @@ const manifestNames: ReadonlySet<string> = new Set([
   '.npmrc',
   '.python-version',
   '.tool-versions',
+  'Brewfile',
   'Cargo.toml',
   'Directory.Packages.props',
   'Gemfile',
+  'Package.swift',
   'Pipfile',
+  'Podfile',
   'build.gradle',
   'build.gradle.kts',
   'composer.json',
   'deno.json',
   'deno.jsonc',
   'go.mod',
+  'go.work',
   'mise.toml',
   'package.json',
   'pnpm-workspace.yaml',
@@ -50,8 +55,11 @@ const gradleCatalogPattern = /(?:^|\/)gradle\/libs\.versions\.toml$/u;
 const checkFolders: ReadonlySet<string> = new Set(['scripts', '.husky', '.vite-hooks']);
 
 const checkNames: ReadonlySet<string> = new Set([
+  '.flake8',
   '.golangci.yml',
   '.pre-commit-config.yaml',
+  '.prettierignore',
+  'GNUmakefile',
   'Makefile',
   'biome.json',
   'clippy.toml',
@@ -59,8 +67,12 @@ const checkNames: ReadonlySet<string> = new Set([
   'justfile',
   'knip.json',
   'lefthook.yml',
+  'makefile',
+  'pytest.ini',
+  'ruff.toml',
   'rustfmt.toml',
   'stomme.toml',
+  'tox.ini',
 ]);
 
 // A config file by its name: `vite.config.ts`, `tsconfig.build.json`, `.eslintrc` or
@@ -72,7 +84,7 @@ export const findGuardedKind = (path: string): GuardedKind | undefined => {
   const folders = path.split('/').slice(0, -1);
   const name = path.slice(path.lastIndexOf('/') + 1);
 
-  if (folders[0] === '.github') {
+  if (folders[0] === '.github' || path === '.gitlab-ci.yml' || path === '.circleci/config.yml') {
     return 'a workflow';
   }
 

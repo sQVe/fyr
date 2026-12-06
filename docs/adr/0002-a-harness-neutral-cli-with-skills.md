@@ -382,18 +382,24 @@ send the writes, and exits 2.
   pulls in. The command reads the paths of each pushed commit by itself and without rename
   detection, so a rename shows both of its paths, and a file that one commit changes and a later one
   restores still counts. A merge commit counts the paths against each of its parents. The kinds are:
-  - a workflow: any file under `.github`;
-  - a lockfile: `Package.resolved`, `go.sum`, `gradle.lockfile`, `npm-shrinkwrap.json`,
-    `packages.lock.json`, and a name that ends in `.lock`, `.lockb`, `-lock.json` or `-lock.yaml`;
+  - a workflow: any file under `.github`, and the repository paths `.gitlab-ci.yml` and
+    `.circleci/config.yml`;
+  - a lockfile: `Package.resolved`, `go.sum`, `go.work.sum`, `gradle.lockfile`,
+    `npm-shrinkwrap.json`, `packages.lock.json`, and a name that ends in `.lock`, `.lockb`,
+    `-lock.json` or `-lock.yaml`;
   - a dependency manifest: `.node-version`, `.npmrc`, `.python-version`, `.tool-versions`,
-    `Cargo.toml`, `Directory.Packages.props`, `Gemfile`, `Pipfile`, `build.gradle`,
-    `build.gradle.kts`, `composer.json`, `deno.json`, `deno.jsonc`, `go.mod`, `mise.toml`,
-    `package.json`, `pnpm-workspace.yaml`, `pom.xml`, `pyproject.toml`, `renovate.json`,
-    `settings.gradle`, `settings.gradle.kts`, `setup.cfg`, `setup.py`, `requirements*.txt`,
-    `*.csproj`, `*.fsproj`, and `gradle/libs.versions.toml` in any project folder;
+    `Brewfile`, `Cargo.toml`, `Directory.Packages.props`, `Gemfile`, `Package.swift`, `Pipfile`,
+    `Podfile`, `build.gradle`, `build.gradle.kts`, `composer.json`, `deno.json`, `deno.jsonc`,
+    `go.mod`, `go.work`, `mise.toml`, `package.json`, `pnpm-workspace.yaml`, `pom.xml`,
+    `pyproject.toml`, `renovate.json`, `settings.gradle`, `settings.gradle.kts`, `setup.cfg`,
+    `setup.py`, `requirements*.txt`, `*.csproj`, `*.fsproj`, and `gradle/libs.versions.toml` in any
+    project folder;
   - a check script or its config: any file in a folder named `scripts`, `.husky` or `.vite-hooks`,
-    and a config by its name, such as `*.config.*`, `tsconfig*.json`, a dot file that ends in `rc`,
-    `Makefile`, `knip.json` and `stomme.toml`.
+    and a file named `.flake8`, `.golangci.yml`, `.pre-commit-config.yaml`, `.prettierignore`,
+    `GNUmakefile`, `Makefile`, `biome.json`, `clippy.toml`, `deny.toml`, `justfile`, `knip.json`,
+    `lefthook.yml`, `makefile`, `pytest.ini`, `ruff.toml`, `rustfmt.toml`, `stomme.toml`, `tox.ini`,
+    `*.config.*` or `tsconfig*.json`. A dot file whose name ends in `rc` or `rc` followed by one
+    extension also counts.
 - **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
   device. Replace refs and legacy grafts cannot change the history that the command reads.
 - **Exit codes:** 0 after a dry run whose preflight passed. 1 on drift or a refusal of a `validated`

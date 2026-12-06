@@ -76,6 +76,29 @@ describe('findGuardedKind', () => {
     expect(Object.fromEntries(kinds)).toEqual(paths);
   });
 
+  test('guards workflow, dependency and check files by their paths', () => {
+    const paths = {
+      '.gitlab-ci.yml': 'a workflow',
+      '.circleci/config.yml': 'a workflow',
+      'go.work.sum': 'a lockfile',
+      'Package.swift': 'a dependency manifest',
+      'go.work': 'a dependency manifest',
+      Podfile: 'a dependency manifest',
+      Brewfile: 'a dependency manifest',
+      GNUmakefile: 'a check script or its config',
+      makefile: 'a check script or its config',
+      'pytest.ini': 'a check script or its config',
+      'tox.ini': 'a check script or its config',
+      'ruff.toml': 'a check script or its config',
+      '.flake8': 'a check script or its config',
+      '.prettierignore': 'a check script or its config',
+    };
+
+    const kinds = Object.keys(paths).map((path) => [path, findGuardedKind(path)]);
+
+    expect(Object.fromEntries(kinds)).toEqual(paths);
+  });
+
   test('guards config names with multiple suffix segments', () => {
     const paths = [
       'webpack.config.dev.js',
