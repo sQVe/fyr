@@ -27,7 +27,6 @@ the workflow. Each harness gets a thin package that installs them.
 
 Code holds only what text cannot guarantee:
 
-- review capture, freshness and coverage;
 - PR read-back;
 - PR status for the ready gate;
 - the read of the feedback on a PR: its threads, review summaries and failing checks;

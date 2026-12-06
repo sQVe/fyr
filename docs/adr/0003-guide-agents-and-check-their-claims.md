@@ -38,18 +38,17 @@ packages found that a nudge is what made agents run their reviews.
 - **Checks:** the receiving agent reruns the focused checks on the tree it got back, as ADR 0008
   describes, instead of trusting the message. They take seconds, so a rerun costs about what a saved
   record would save.
-- **Reviews:** a review records the tree it saw. fyr tells whether that review still matches the
-  code, and whether the reviews together cover the whole PR range.
+- **Reviews:** a review saves a report named after the full commit IDs of its range. The `review`
+  and `pr` skills read those names to judge whether a review still matches the code and whether the
+  reviews together cover the whole PR range.
 - **Publishing:** after a PR is published, fyr reads it back and compares it with what was intended,
-  and with the tree the review saw.
+  and with the head the review saw.
 
 ### Records
 
 - **Where:** in a `fyr` folder inside the repository's shared git directory, so every worktree of a
   clone sees the same records and none are committed. A PR carries a short receipt copied from them,
   but the receipt is never the store, because anyone can edit a PR body.
-- **Reviews after a rebase:** a review whose patch is unchanged, found by `git patch-id`, is
-  reported as carried over, not as fresh. The receiver decides whether that is enough.
 
 Workers still finish and report freely, failures included. fyr tells the receiver which claims the
 evidence supports.
@@ -92,6 +91,15 @@ and test caches of a large repository.
 
 Accept a delegate's report as it is. Rejected because about one in twenty recent worker sessions
 reported without a passing check for its tree.
+
+### Review records in code
+
+Add fyr commands that record the tree each review saw, count its rounds and decide coverage, so the
+skills stop judging it from report names. Rejected because no observed failure needed it: the known
+gaps were rated low harm, report names hold full commit IDs, and the review helpers change no code.
+The commands would add a record format, rewrites of four skills and calls that agents must remember
+each round. Revisit when a review is found stale, or a wrong coverage call lets unreviewed code into
+a PR.
 
 ### Record each test run
 
