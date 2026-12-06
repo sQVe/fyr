@@ -26,9 +26,9 @@ A choice the work depends on uses the harness's question prompt, with the option
 recommendation and what each option changes. T3 marks a thread with an open prompt as waiting for
 input, so the owner sees which threads need them. An open prompt blocks only its own thread.
 
-When the harness has no question prompt, or the owner must type a value or do a manual step, the
-agent ends its turn with the choice as text instead. A delegate never asks the owner. It reports the
-choice to the agent that started it.
+When the harness has no question prompt, or the answer is a value with no options or a manual step,
+the agent ends its turn with the choice as text instead. A delegate never asks the owner. It reports
+the choice to the agent that started it.
 
 ### Approvals
 
@@ -84,7 +84,7 @@ coverage and nothing unverified. Any miss falls back to asking.
 
 End the turn with the choices as text and let the owner answer in a reply. Rejected because T3 shows
 such a thread as finished, not as waiting for input. The owner then has to open each thread to find
-the ones that need them. The text form stays as the fallback where no prompt exists.
+the ones that need them. The text form stays as the fallback described above.
 
 ### Choices in the Plannotator Inbox
 

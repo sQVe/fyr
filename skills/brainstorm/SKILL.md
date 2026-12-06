@@ -17,8 +17,8 @@ unclear. Skip it when the owner has already agreed on a design.
 - Until the owner agrees to the design, write only the design file: no code, tickets or PRs.
 - Ask the owner only about priorities, preferences and constraints. Find facts yourself: read the
   code, run the command, check the data.
-- Before you end a turn, save the design with the decisions so far, the findings and the open
-  questions, so a later session can resume from it.
+- Before you ask the owner or end a turn, save the design with the decisions so far, the findings
+  and the open questions, so a later session can resume from it.
 - A comment on the design is not agreement. Revise the design and ask again.
 
 ## Procedure
@@ -46,8 +46,8 @@ unclear. Skip it when the owner has already agreed on a design.
    accepts, ask the council members to grade the approaches against the same criteria on their own.
    Show the grades side by side and update your recommendation if the evidence warrants it.
 
-5. Write the full design in the shape of the [design template](templates/design.md), and end the
-   turn for the owner to review it.
+5. Write the full design in the shape of the [design template](templates/design.md), and ask the
+   owner to agree to it or ask for changes.
 
 6. For a design that is hard to undo, offer a premortem. When the owner accepts, give the design to
    the [council](../council/SKILL.md). Ask the members to assume the design shipped and failed, and

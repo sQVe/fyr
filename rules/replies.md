@@ -53,9 +53,9 @@ owner. A skill's own format wins, but its choices still go in the prompt.
 - Start each option with its actor: "Agent", "Owner" or a name such as "CI". Never use "I", "me",
   "you" or "we", because the reader answers and the pronouns flip.
 
-When the harness has no question prompt, or the owner must type a value or do a manual step, end the
-reply with this block instead, after all status and evidence. This order wins over leading with the
-first action:
+When the harness has no question prompt, or the answer is a value with no options or a manual step,
+end the reply with this block instead, after all status and evidence. This order wins over leading
+with the first action:
 
 ```markdown
 ***
@@ -68,6 +68,7 @@ first action:
 2. ...
 ```
 
+- Follow the question and option rules for the prompt above.
 - Name the exact reply in code format. For a value with no options, name its format instead.
 - For yes or no, state the default you will use if the reader does not answer.
 - For a manual step, number each action and give the reply that tells you it is done.
