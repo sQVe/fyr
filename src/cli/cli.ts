@@ -1,6 +1,6 @@
 import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
-import { runPrFeedbackCommand } from './cliPrFeedback.ts';
+import { runPrFeedbackCommand } from './cliPrFeedback/cliPrFeedback.ts';
 import { runPrRebasedCommand } from './cliPrRebased.ts';
 import { runPrStackCommand } from './cliPrStack.ts';
 import { runPrStatusCommand } from './cliPrStatus.ts';
@@ -18,6 +18,7 @@ export const usage = [
   '       fyr pr stack --only <pr>...',
   '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
   '       fyr pr feedback <pr> --json',
+  '       fyr pr feedback publish <plan> (--dry-run | --sha256 <digest>)',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
   '         exits 3 when the timeout passes first',
   '',

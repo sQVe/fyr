@@ -1,7 +1,8 @@
-import { readFeedback } from '../core/pr/feedback/feedback.ts';
-import type { FeedbackEffects } from '../core/pr/feedback/feedback.ts';
-import { describeError, parsePullRequestNumber } from './cliShared.ts';
-import type { CliEffects, CliOutput, ParsedNumber, RejectPrArguments } from './cliShared.ts';
+import { readFeedback } from '../../core/pr/feedback/feedback.ts';
+import type { FeedbackEffects } from '../../core/pr/feedback/feedback.ts';
+import { describeError, parsePullRequestNumber } from '../cliShared.ts';
+import type { CliEffects, CliOutput, ParsedNumber, RejectPrArguments } from '../cliShared.ts';
+import { runPrFeedbackPublishCommand } from './cliPrFeedbackPublish.ts';
 
 const runPrFeedback = (number: number, output: CliOutput, effects: FeedbackEffects): number => {
   try {
@@ -49,6 +50,12 @@ export const runPrFeedbackCommand = (
   effects: CliEffects,
   rejectArguments: RejectPrArguments,
 ): number => {
+  const [command, ...publishArguments] = feedbackArguments;
+
+  if (command === 'publish') {
+    return runPrFeedbackPublishCommand(publishArguments, output, effects, rejectArguments);
+  }
+
   const parsed = parseFeedbackArguments(feedbackArguments);
 
   if ('problem' in parsed) {

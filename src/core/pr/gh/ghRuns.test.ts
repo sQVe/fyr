@@ -8,7 +8,14 @@ import {
   workflowRun,
 } from '../../../../tests/feedbackResponse.ts';
 import { baseHead, head, repository } from '../../../../tests/pullRequestResponse.ts';
-import { GhExitError, readFailedLog, readJob, readLatestCompletedRun, readRunJobs } from './gh.ts';
+import {
+  GhExitError,
+  readFailedLog,
+  readJob,
+  readLatestAttempt,
+  readLatestCompletedRun,
+  readRunJobs,
+} from './gh.ts';
 
 describe('readJob', () => {
   test('reads the attempt and the head of a job', () => {
@@ -23,6 +30,23 @@ describe('readJob', () => {
     expect({ calls, job }).toEqual({
       calls: [['api', 'repos/sQVe/fyr/actions/jobs/146144666842']],
       job: { attempt: 2, headSha: head },
+    });
+  });
+});
+
+describe('readLatestAttempt', () => {
+  test('reads the number of the latest attempt of a run', () => {
+    const calls: string[][] = [];
+
+    const attempt = readLatestAttempt(repository, 47_669_376_169, (ghArguments) => {
+      calls.push(ghArguments);
+
+      return JSON.stringify(workflowRun(47_669_376_169, { run_attempt: 3 }));
+    });
+
+    expect({ calls, attempt }).toEqual({
+      calls: [['api', 'repos/sQVe/fyr/actions/runs/47669376169']],
+      attempt: 3,
     });
   });
 });

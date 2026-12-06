@@ -41,6 +41,11 @@ interface FeedbackDocument {
   failingChecks: FeedbackCheck[];
 }
 
+export type { Problem as PublishProblem } from './feedbackPreflight.ts';
+export { describePreview, describeProblems } from './feedbackPreview.ts';
+export { previewPublish, publishFeedback } from './feedbackPublish.ts';
+export type { PublishEffects } from './feedbackPublish.ts';
+
 export type FeedbackEffects = LogEffects;
 
 const describePullRequest = (details: PullRequestDetails): FeedbackPullRequest => ({

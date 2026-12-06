@@ -63,7 +63,7 @@ imports = ["pr/gh", "pr/status"]
 [modules."pr/feedback"]
 entry = "src/core/pr/feedback/feedback.ts"
 public = []
-imports = ["pr/gh"]
+imports = ["git", "pr/gh", "pr/lock"]
 
 [modules."pr/gh"]
 entry = "src/core/pr/gh/gh.ts"

@@ -1,0 +1,78 @@
+import { join } from 'node:path';
+
+import { exitedWithStatusOne } from '../../git.ts';
+import type { RunGit } from '../../git.ts';
+
+// A push sends the objects themselves, so no read may see their replacements.
+const runWithoutReplacements = (gitArguments: string[], runGit: RunGit): string =>
+  runGit(['--no-replace-objects', ...gitArguments]);
+
+// Every worktree of a repository shares this folder, so they share the lock of a pull request too.
+export const findLockFolder = (runGit: RunGit): string => {
+  const output = runGit(['rev-parse', '--path-format=absolute', '--git-common-dir']);
+
+  // git ends its answer with one line feed. Any other space at an end belongs to the name.
+  const gitFolder = output.replace(/\n$/u, '');
+
+  return join(gitFolder, 'fyr', 'pr-feedback');
+};
+
+// The full SHA of the commit that `name` names, when the repository holds one.
+export const resolveCommit = (name: string, runGit: RunGit): string | undefined => {
+  const revision = `${name}^{commit}`;
+
+  try {
+    const output = runWithoutReplacements(
+      ['rev-parse', '--verify', '--quiet', '--end-of-options', revision],
+      runGit,
+    );
+
+    return output.trim();
+  } catch (error) {
+    if (exitedWithStatusOne(error)) {
+      return undefined;
+    }
+
+    throw error;
+  }
+};
+
+export const isAncestor = (ancestor: string, descendant: string, runGit: RunGit): boolean => {
+  try {
+    runWithoutReplacements(['merge-base', '--is-ancestor', ancestor, descendant], runGit);
+
+    return true;
+  } catch (error) {
+    if (exitedWithStatusOne(error)) {
+      return false;
+    }
+
+    throw error;
+  }
+};
+
+// The commits that `head` holds and `base` lacks, the oldest first.
+export const listCommits = (base: string, head: string, runGit: RunGit): string[] =>
+  runWithoutReplacements(['rev-list', '--reverse', `${base}..${head}`], runGit)
+    .split('\n')
+    .filter((commit) => commit !== '');
+
+// Every path that a commit adds, changes or removes. Without rename detection a rename is one path
+// removed and one added, so both are listed. A merge commit is compared with each of its parents.
+export const listTouchedPaths = (commit: string, runGit: RunGit): string[] =>
+  runWithoutReplacements(
+    [
+      'diff-tree',
+      '-r',
+      '-m',
+      '--root',
+      '--no-renames',
+      '--no-commit-id',
+      '--name-only',
+      '-z',
+      commit,
+    ],
+    runGit,
+  )
+    .split('\0')
+    .filter((path) => path !== '');

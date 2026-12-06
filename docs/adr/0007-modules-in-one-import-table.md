@@ -32,7 +32,7 @@ Keep the table below in sync with that file.
 | `install`        | `src/core/install/install.ts`      | none                              | none                                                                                       |
 | `main`           | `src/main.ts`                      | none                              | none                                                                                       |
 | `pr/events`      | `src/core/pr/events.ts`            | none                              | `pr/gh`, `pr/status`                                                                       |
-| `pr/feedback`    | `src/core/pr/feedback/feedback.ts` | none                              | `pr/gh`                                                                                    |
+| `pr/feedback`    | `src/core/pr/feedback/feedback.ts` | none                              | `git`, `pr/gh`, `pr/lock`                                                                  |
 | `pr/gh`          | `src/core/pr/gh/gh.ts`             | `src/core/pr/gh/ghJson.ts`        | none                                                                                       |
 | `pr/lock`        | `src/core/pr/lock.ts`              | none                              | `process`                                                                                  |
 | `pr/restack`     | `src/core/pr/restack.ts`           | none                              | `git`                                                                                      |
@@ -48,11 +48,12 @@ of its capability when a second capability needs it.
 which also parses what `gh` prints, so the other modules get trusted values and tests pass a fake in
 place of `gh`. `pr/events` compares two reads and touches no file or process. `pr/feedback` builds
 the document that `fyr pr feedback` prints, and it writes the full logs of failed jobs only through
-the functions its caller passes. `pr/wait` runs the loop that reads, compares and waits, and its
-`waitStore.ts` owns the saved state of a watcher. `pr/lock` owns the lock of one pull request, which
-each command that must run alone on a pull request takes. The launcher imports `pr/gh`, `git`,
-`pr/wait` and `process` to hand the CLI the functions that run the real `gh` and `git`, find the
-state folder, sleep and write output.
+the functions its caller passes. It also checks a publish plan against that document and the live
+pull request, and it reads the commits of a push through `git`. `pr/wait` runs the loop that reads,
+compares and waits, and its `waitStore.ts` owns the saved state of a watcher. `pr/lock` owns the
+lock of one pull request, which each command that must run alone on a pull request takes. The
+launcher imports `pr/gh`, `git`, `pr/wait` and `process` to hand the CLI the functions that run the
+real `gh` and `git`, find the state folder, sleep and write output.
 
 `src/core/process.ts` holds what a command needs from its own process and from others. It says
 whether a process has exited, which the lock of a check copy and the lock of a pull request watcher
