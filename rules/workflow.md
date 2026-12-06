@@ -28,6 +28,11 @@ A change starts with `brainstorm`, with optional `council`, when the design is u
 task may start at any step its request names. When the owner asks for a ticket plan, use `slice`
 after design agreement.
 
+Move to the next step without asking. After design agreement, start the first piece of work. Commit
+and rebase local branches, run local checks and the review rounds the budget allows, and start `pr`
+when the work is done. Prepare a preview without asking whether to. Stop only for a choice the reply
+rules say to ask, an approval, or a stop a skill names.
+
 ## Hand over to a helper agent
 
 A helper agent gets only its prompt. Write the prompt so it can work without your context:

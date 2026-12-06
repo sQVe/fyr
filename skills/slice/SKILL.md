@@ -21,7 +21,8 @@ If the preview is missing or ambiguous, ask which plan to use.
 
 1. Read the saved design by path, or find its slug in `fyr/designs/` under the directory that
    `git rev-parse --git-common-dir` prints. If the design is missing or several match, ask which
-   file to use. If agreement is unclear or an open decision affects the slices, ask the owner to
+   file to use. An `Agreed: <date>` line under the title, or the owner's agreement in this task,
+   shows agreement. Without either, or when an open decision affects the slices, ask the owner to
    settle it with `brainstorm` before you continue.
 
 2. Read the parts of the repository the design touches. Find the first useful version and what each

@@ -71,8 +71,9 @@ someone else's PR, and it does not wait for checks to finish.
 5. Fix what is the PR's.
    - Act on the findings with the [triage skill](../triage/SKILL.md). Its verdicts and tickets feed
      the replies.
-   - When a Blocked finding waits on a decision, judge every PR first, then end the turn with the
-     options and your recommendation. Continue from this step once the owner answers.
+   - When a Blocked finding waits on a design choice, judge every PR first, then end the turn with
+     the options and your recommendation. Continue from this step once the owner answers. A finding
+     held by the round budget is no choice: report it as an open risk.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
    - After a fix on a lower PR, report each PR above it as behind.
    - Run the checks that step 4 of the [pr skill](../pr/SKILL.md) picks for the PR's current status
@@ -100,11 +101,15 @@ someone else's PR, and it does not wait for checks to finish.
      the pushed head. Name a commit on that head with all its fixes.
    - Resolve only when the PR is still open on the pushed head and your reply is the thread's only
      change. Otherwise leave it open and return to step 1.
+   - Start a rerun that step 4 planned when the owner wrote the PR, the PR is still open, this run
+     pushes no new head, and the head still equals the one step 4 judged. First check with
+     `gh run view <run> --json attempt,headSha` that the run is for that head and was not rerun.
 
 7. Preview only the remaining writes and ask for approval. Dismissals, answers to questions, the
-   summary comment, PR body edits, force-pushes, check reruns and writes that miss step 6 all need
-   approval. Drop a planned rerun when the head changed since step 4 or the preview pushes a new
-   head. When no writes remain, go to step 9. Show:
+   summary comment, PR body edits, force-pushes and writes that miss step 6 all need approval. Drop
+   a planned rerun when the head or the run's attempt changed since step 4, or the preview pushes a
+   new head. When no writes remain, go to step 9. Lead with the effects others will see, such as a
+   rewritten history or a reply that tells a reviewer they are wrong. Then show:
    - each remaining finding with its verdict and what you did, with a link to the thread;
    - the commits to push and the push command, as a force-push with a lease on `headRefOid` after a
      rebase;

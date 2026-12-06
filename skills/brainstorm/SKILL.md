@@ -14,7 +14,7 @@ unclear. Skip it when the owner has already agreed on a design.
 
 ## Hard rules
 
-- Write only the design file. Write no code, tickets or PRs.
+- Until the owner agrees to the design, write only the design file: no code, tickets or PRs.
 - Ask the owner only about priorities, preferences and constraints. Find facts yourself: read the
   code, run the command, check the data.
 - Before you end a turn, save the design with the decisions so far, the findings and the open
@@ -34,8 +34,10 @@ unclear. Skip it when the owner has already agreed on a design.
    obvious. Hand wide reading to a helper agent when the harness can start one.
 
 3. End the turn with a few questions whose prerequisites are settled, and present the findings that
-   led to them. Hold back a question that depends on an open one. Record each answer in the
-   decisions table with its reason.
+   led to them. Hold back a question that depends on an open one, or on a fact you have not found
+   yet. Record each answer in the decisions table with its reason. When the owner asks for research
+   or questions a premise, answer that first. Keep every answer already given, and ask again only
+   about the choices the new facts change.
 
 4. When the requirements are settled, write three to six criteria the design must meet. Trace each
    to a finding or a decision. A criterion that fits any project, such as "maintainable", means this
@@ -52,5 +54,7 @@ unclear. Skip it when the owner has already agreed on a design.
    to say how. If no member can run or answer, write the premortem yourself and say so. Turn each
    credible failure into a question or an open risk in the design.
 
-7. When the owner agrees to the design, report where it is saved and the first piece of work it
-   leads to.
+7. When you ask for agreement, say that agreeing starts the first piece of work. When the owner
+   agrees, write `Agreed: <date>` on the line under the design's title, and remove it when a later
+   change reopens a decision. Then report where the design is saved, and start the first piece of
+   work unless the owner said to wait.

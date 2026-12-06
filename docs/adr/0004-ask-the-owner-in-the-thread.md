@@ -1,7 +1,8 @@
 # ADR 0004: Ask the owner in the thread
 
 **Date**: 2026-12-02\
-**Status**: Accepted
+**Status**: Accepted\
+**Related**: [ADR 0009 (Ask the owner only for their decisions)](./0009-ask-the-owner-only-for-their-decisions.md)
 
 ## Context
 
@@ -16,14 +17,15 @@ split the owner's attention without unblocking anything.
 
 ## Decision
 
-Agents ask the owner in the thread where the work runs, never in a separate inbox.
+Agents ask the owner in the thread where the work runs, never in a separate inbox. ADR 0009 decides
+when to ask at all.
 
 ### Choices
 
-A choice ends the agent's turn with the options, its recommendation and what each option changes.
-The agent does not hold a question prompt open for a choice, so the thread waits without blocking
-and the owner answers when they reach it. A delegate never asks the owner. It reports the choice to
-the agent that started it.
+A choice the work depends on ends the agent's turn with the options, its recommendation and what
+each option changes. The agent does not hold a question prompt open for a choice, so the thread
+waits without blocking and the owner answers when they reach it. A delegate never asks the owner. It
+reports the choice to the agent that started it.
 
 ### Approvals
 
@@ -37,7 +39,8 @@ finding that `triage` marked Fixed. Fixes that touch workflows, check scripts or
 dependency manifests or lockfiles still need approval, and so do fixes with a side effect the
 reviewer would not expect. The full check must pass on the head with the fixes, and the push must be
 a fast-forward. The exception also covers the "Fixed in `<sha>`" reply and resolution for each
-thread whose every point those commits fix. Previewing these validated fixes costs the owner time
+thread whose every point those commits fix, and one rerun of a check that failed for a cause outside
+the PR, on an unchanged head of the same PR. Previewing these validated fixes costs the owner time
 and protects nothing. All other `pr-feedback` writes still need approval.
 
 When a PR uploads screenshots or recordings, their links exist only after the upload. The owner
