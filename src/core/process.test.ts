@@ -7,7 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
-import { hasErrorCode, processHasExited, sleepProcess, writeNow } from './process.ts';
+import {
+  CommandFailureError,
+  hasErrorCode,
+  processHasExited,
+  runCommand,
+  sleepProcess,
+  writeNow,
+} from './process.ts';
 import type { WriteEffects } from './process.ts';
 
 interface ScriptedPipe {
@@ -184,5 +191,26 @@ describe('writeNow', () => {
     }
 
     expect(received).toBe(length);
+  });
+});
+
+describe('runCommand', () => {
+  test('carries the exit status of a command that fails', () => {
+    expect(() => runCommand('sh', ['-c', 'echo broken >&2; exit 1'])).toThrow(
+      expect.objectContaining({ name: 'CommandFailureError', message: 'broken', exitStatus: 1 }),
+    );
+  });
+
+  test('throws a plain error for a command a signal ended', () => {
+    let caught: unknown;
+
+    try {
+      runCommand('sh', ['-c', 'kill -9 $$']);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(Error);
+    expect(caught).not.toBeInstanceOf(CommandFailureError);
   });
 });

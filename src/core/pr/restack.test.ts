@@ -401,7 +401,7 @@ describe('compareRebase on changes a text patch hides', () => {
     const compare = () =>
       compareRebase({ oldBase, oldHead, newBase, newHead }, (gitArguments) => {
         if (gitArguments.includes('merge-tree')) {
-          throw new Error('fatal: unable to read blob object');
+          throw new CommandFailureError('fatal: unable to read blob object', 128);
         }
 
         return repository.runGit(gitArguments);
