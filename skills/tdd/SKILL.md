@@ -32,8 +32,9 @@ name, which its development guide or `AGENTS.md` gives.
    When a property-test trigger in the coding rules holds and the change adds or changes kept state,
    first write two sentences from the request, not from your code: what identifies each item and
    what may repeat, and what must always hold. Test each with the call order that would break it. A
-   test that passes at once defends behavior the change keeps: keep it, report it as passing before
-   the change, and test the changed behavior red.
+   test that passes at once defends behavior the change keeps. Break that behavior on purpose, see
+   the test fail, restore it, and then test the changed behavior red. A test that passes against a
+   stub defends nothing yet.
 
 2. Run only that test, by file and name. Confirm the summary shows exactly that test failing, and
    read the failure message. If it fails for another reason than the missing behavior, fix the test
@@ -57,6 +58,6 @@ name, which its development guide or `AGENTS.md` gives.
    A rerun after a mutation run that could not run counts as that one more run.
 
 8. Report each test you added, the failure you saw and the code it failed against: the stub, the
-   unfixed code or a mutant. Report each sentence from step 1 with the test that defends it. Report
-   the last result of the focused checks and the mutation command, each check that could not run
-   with its cause, and the mutants that still survive.
+   unfixed code, a mutant or a deliberate break. Report each sentence from step 1 with the test that
+   defends it. Report the last result of the focused checks and the mutation command, each check
+   that could not run with its cause, and the mutants that still survive.
