@@ -27,7 +27,9 @@ name, which its development guide or `AGENTS.md` gives.
 1. Write one test for the next behavior, next to the code it tests, importing the production module
    the normal way. If what the test calls does not exist yet, add a stub with the signature the test
    uses and a placeholder result, so the test loads, compiles and fails on its assertion. Choose
-   inputs that would also fail the closest wrong implementation, not only the stub.
+   inputs that would also fail the closest wrong implementation, not only the stub. For a number, a
+   size or a list, also try zero, a negative, a fraction, empty and a value past each limit, where
+   the type allows them.
 
 2. Run only that test, by file and name. Confirm the summary shows exactly that test failing, and
    read the failure message. If it fails for another reason than the missing behavior, fix the test
