@@ -78,12 +78,75 @@ export const writePlan = (planChanges: JsonRecord, gitHub: FeedbackGitHub): Plan
   return { planPath, documentPath, digest: digestOf(planText) };
 };
 
-// Says whether a call of gh only reads: a query, or a GET of the REST API.
-export const isReadCall = (ghArguments: string[]): boolean => {
-  const isApiCall = ghArguments[0] === 'api';
-  const method = ghArguments[ghArguments.indexOf('--method') + 1];
-  const hasOtherMethod = ghArguments.includes('--method') && method !== 'GET';
-  const isMutation = ghArguments.some((argument) => argument.startsWith('query=mutation'));
+const methodOptions = new Set(['--method', '-X']);
+const fieldOptions = new Set(['--field', '--raw-field', '-f', '-F']);
 
-  return isApiCall && !hasOtherMethod && !isMutation;
+const apiOptionsWithValues = new Set([
+  ...methodOptions,
+  ...fieldOptions,
+  '--input',
+  '--cache',
+  '--header',
+  '-H',
+  '--hostname',
+  '--jq',
+  '-q',
+  '--preview',
+  '-p',
+  '--template',
+  '-t',
+]);
+
+const apiOption = /^(--[^=]+|-[A-Za-z])(?:=?([\s\S]+))?$/u;
+const graphqlQuery = /^(?:[\s,]|#[^\r\n]*)*(?:query\b|\{)/u;
+
+// GraphQL sends its query in the request body, so the HTTP method only identifies REST writes.
+export const isReadCall = (ghArguments: string[]): boolean => {
+  if (ghArguments[0] !== 'api') {
+    return false;
+  }
+
+  let endpoint: string | undefined;
+  let method: string | undefined;
+  let query: string | undefined;
+  let hasBody = false;
+
+  for (let index = 1; index < ghArguments.length; index += 1) {
+    const argument = ghArguments[index] ?? '';
+    const [, option, attached] = apiOption.exec(argument) ?? [];
+
+    if (option === undefined) {
+      endpoint ??= argument;
+
+      continue;
+    }
+
+    if (!apiOptionsWithValues.has(option)) {
+      continue;
+    }
+
+    const value = attached ?? ghArguments[index + 1];
+
+    if (attached === undefined) {
+      index += 1;
+    }
+
+    if (methodOptions.has(option)) {
+      method = value;
+    }
+
+    const isField = fieldOptions.has(option);
+
+    hasBody ||= isField || option === '--input';
+
+    if (isField && value?.startsWith('query=') === true) {
+      query = value.slice('query='.length);
+    }
+  }
+
+  if (endpoint === 'graphql') {
+    return query !== undefined && graphqlQuery.test(query);
+  }
+
+  return method === undefined ? !hasBody : method === 'GET';
 };
