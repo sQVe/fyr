@@ -62,12 +62,18 @@ const failedConclusions: ReadonlySet<string | undefined> = new Set([
   'cancelled',
 ]);
 
+// A base branch never runs a workflow for a pull request. The push to it runs the same workflow.
+const pullRequestEvents: ReadonlySet<string> = new Set(['pull_request', 'pull_request_target']);
+
+const findBaseEvent = (event: string): string => (pullRequestEvents.has(event) ? 'push' : event);
+
 // Finds what the check does on the base branch: the job of the same name in the latest completed
-// run of the same workflow on the same event. A failure there with the same cause is not the pull
-// request's to fix.
+// run of the same workflow on the base branch's event. A failure there with the same cause is not
+// the pull request's to fix.
 const readBaseRun = (check: ActionsFailingCheck, reads: CheckReads): BaseRun => {
   const { repository, runGh } = reads;
-  const filter = { workflowId: check.workflowId, branch: reads.baseRefName, event: check.event };
+  const event = findBaseEvent(check.event);
+  const filter = { workflowId: check.workflowId, branch: reads.baseRefName, event };
   const run = readLatestCompletedRun(repository, filter, runGh);
 
   if (run === undefined) {

@@ -106,7 +106,7 @@ describe('readFeedbackChecks', () => {
           '-f',
           'branch=release/1.x',
           '-f',
-          'event=pull_request',
+          'event=push',
           '-f',
           'status=completed',
           '-F',
@@ -114,6 +114,29 @@ describe('readFeedbackChecks', () => {
         ],
       ],
     });
+  });
+
+  test.each([
+    ['pull_request', 'push'],
+    ['pull_request_target', 'push'],
+    ['merge_group', 'merge_group'],
+  ])('reads the base runs of a %s check on the %s event', (event, baseEvent) => {
+    const calls: string[][] = [];
+
+    const checkSuite = {
+      app: { databaseId: 15_368 },
+      workflowRun: { databaseId: runId, event, workflow: { databaseId: ciWorkflowId } },
+    };
+
+    const checks = [actionsCheckRun('Check', 'FAILURE', { checkSuite })];
+
+    readChecks({ checks, baseRuns: [workflowRun(47)], runJobs: { 47: [] } }, calls);
+
+    const eventFilters = calls
+      .filter(isRunsCall)
+      .flatMap((call) => call.filter((argument) => argument.startsWith('event=')));
+
+    expect(eventFilters).toEqual([`event=${baseEvent}`]);
   });
 
   test('says which base run has no job of the same name', () => {

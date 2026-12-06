@@ -61,8 +61,8 @@ someone else's PR, and it does not wait for checks to finish.
      check of kind `other`, or one whose `log.state` is `unavailable`, as a check whose log you
      cannot read.
    - It is the PR's to fix when its cause is in the PR's own commits. `base` holds the job of the
-     same name in the base branch's latest completed run of the same workflow and event. A failure
-     there clears the PR only when its log shows the same cause.
+     same name in the base branch's latest completed run of the same workflow. A failure there
+     clears the PR only when its log shows the same cause.
    - When a log line shows a cause outside the PR, such as a network timeout, plan one rerun with
      `gh run rerun <runId> --job <jobId>`, unless the check's `attempt` is above 1. Never rerun a
      check outside GitHub Actions.

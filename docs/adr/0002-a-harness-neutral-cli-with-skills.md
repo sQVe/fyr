@@ -255,14 +255,16 @@ people can become the default.
   a log, as for a job whose run still runs, the log has the state `unavailable` with the message of
   `gh`, and the command reads on.
 - **Base run:** for an `actions` check the command finds the latest completed run on the base branch
-  of the same workflow, started by the same event, and in it the job of the same name. The document
-  holds the conclusion of that job, and its failed log when it failed or was cancelled. It says
-  `no-run` when the base branch has no such run, and `no-job` when the run has no job of that name.
+  of the same workflow, and in it the job of the same name. The run must come from the same event,
+  except that a check of a `pull_request` or `pull_request_target` run matches a `push` run, because
+  a base branch gets no run for a pull request. The document holds the conclusion of that job, and
+  its failed log when it failed or was cancelled. It says `no-run` when the base branch has no such
+  run, and `no-job` when the run has no job of that name.
 - **Exit codes:** 0 after a read, and 2 for bad input, an unknown PR or a failed `gh` call. The
   command prints the message of `gh`.
 - **Limits:**
-  - A workflow that runs on `pull_request` for a pull request and on `push` for the base branch has
-    no run of the same event on the base branch, so its checks get `no-run`.
+  - A workflow that runs on `pull_request` and not on `push` has no base run, so its checks get
+    `no-run`.
   - The command reads the lists one after another, so a change between two reads can show in one
     list and not in another.
   - `gh pr checks` puts a check run that ended as `STARTUP_FAILURE` or `STALE` in neither bucket, so
