@@ -32,14 +32,14 @@ interface Drift {
   text: string;
 }
 
-// `refused` says that a validated plan holds a write that needs the owner's approval.
+// A refusal is a planned write that the publish rules forbid.
 export type Problem = Drift | { kind: 'refused'; text: string };
 
 export type Preflight =
   | { outcome: 'clear'; writes: CheckedWrite[] }
   | { outcome: 'stopped'; problems: Problem[] };
 
-type Checked = CheckedWrite | Drift;
+type Checked = CheckedWrite | Problem;
 
 type LiveThread = LivePullRequest['threads'][number];
 
@@ -188,6 +188,13 @@ const checkRerun = (check: BaselineCheck, live: LivePullRequest, runGh: RunGh): 
   const latest = readLatestAttempt(live.details.repository, runId, runGh);
 
   if (latest === attempt) {
+    if (attempt > 1) {
+      return {
+        kind: 'refused',
+        text: `the run ${runId} is at attempt ${attempt} and can only be rerun once`,
+      };
+    }
+
     return { kind: 'rerun', state: 'planned', check };
   }
 
@@ -359,8 +366,6 @@ const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Chec
   return [{ kind: 'summaryComment', state: findState(matches.length > 0), body }];
 };
 
-const isDrift = (checked: Checked): checked is Drift => checked.kind === 'drift';
-
 // Reads the pull request and checks every target of the plan before anything is written. A target
 // must hold the state of the document, or the state that its planned write leaves.
 export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Preflight => {
@@ -403,14 +408,22 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
         )
       : [];
 
-  const problems = [
-    ...checked.filter(isDrift),
-    ...refusals.map((text): Problem => ({ kind: 'refused', text })),
-  ];
+  const problems: Problem[] = [];
+  const ready: CheckedWrite[] = [];
+
+  for (const result of checked) {
+    if (result.kind === 'drift' || result.kind === 'refused') {
+      problems.push(result);
+    } else {
+      ready.push(result);
+    }
+  }
+
+  problems.push(...refusals.map((text): Problem => ({ kind: 'refused', text })));
 
   if (problems.length > 0) {
     return { outcome: 'stopped', problems };
   }
 
-  return { outcome: 'clear', writes: checked.filter((write) => !isDrift(write)) };
+  return { outcome: 'clear', writes: ready };
 };

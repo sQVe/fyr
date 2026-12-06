@@ -473,6 +473,27 @@ describe('checkPlan, for the summary comment', () => {
   });
 });
 
+describe('checkPlan, for a first rerun', () => {
+  test('plans a rerun while the run is at the attempt of the document', () => {
+    const runId = 47_669_376_169;
+    const jobId = 146_144_666_842;
+    const reruns = [{ runId, jobId }];
+
+    const failing: FeedbackGitHub = {
+      checks: [actionsCheckRun('Check', 'FAILURE')],
+      jobs: { [jobId]: { id: jobId, run_attempt: 1 } },
+      runAttempts: { [runId]: 1 },
+    };
+
+    const rerun = { name: 'Check', runId, jobId, attempt: 1, headSha: head };
+
+    expect(check({ reruns }, failing)).toEqual({
+      outcome: 'clear',
+      writes: [{ kind: 'rerun', state: 'planned', check: rerun }],
+    });
+  });
+});
+
 describe('checkPlan, for a rerun', () => {
   const runId = 47_669_376_169;
   const jobId = 146_144_666_842;
@@ -488,13 +509,6 @@ describe('checkPlan, for a rerun', () => {
     runAttempts: { [runId]: 3 },
     runJobs: { [runId]: jobs },
     jobs: { [laterJobId]: { id: laterJobId, run_attempt: attempt } },
-  });
-
-  test('plans a rerun while the run is at the attempt of the document', () => {
-    expect(check({ reruns }, failing)).toEqual({
-      outcome: 'clear',
-      writes: [{ kind: 'rerun', state: 'planned', check: rerun }],
-    });
   });
 
   test('says that a rerun is in place when the job ran in the next attempt', () => {

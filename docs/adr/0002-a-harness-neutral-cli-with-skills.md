@@ -364,7 +364,8 @@ send the writes, and exits 2.
     resolved as in the document, or resolved by the plan after the planned reply.
   - A run is at the attempt of the document. It may be one attempt on when the job of the check ran
     in that attempt, which is the state after the rerun. More than one job with the check's name in
-    the new attempt is drift, because job IDs can change between attempts.
+    the new attempt is drift, because job IDs can change between attempts. A plan can start a rerun
+    only at attempt 1, in either mode.
   - The summary comment is in place when a top-level comment that the document does not hold has the
     planned body and is by the signed-in account. A new top-level comment with the planned body from
     another account is drift. New top-level comments with other text can stay.
@@ -402,9 +403,9 @@ send the writes, and exits 2.
     extension also counts.
 - **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
   device. Replace refs and legacy grafts cannot change the history that the command reads.
-- **Exit codes:** 0 after a dry run whose preflight passed. 1 on drift or a refusal of a `validated`
-  plan, with each problem on its own line. 2 for bad input, a digest that differs, a lock that
-  another publish holds, and a failed `gh` or `git` call.
+- **Exit codes:** 0 after a dry run whose preflight passed. 1 on drift or a refusal, with each
+  problem on its own line. 2 for bad input, a digest that differs, a lock that another publish
+  holds, and a failed `gh` or `git` call.
 - **Limits:**
   - The list of guarded paths is a list of names. A check script under another name, such as a
     `tools/verify.sh` that a workflow calls, is not guarded.

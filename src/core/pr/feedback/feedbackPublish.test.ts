@@ -8,7 +8,13 @@ import { refuseGh, refuseGit } from '../../../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
-import { account, page, reviewComment, reviewThread } from '../../../../tests/feedbackResponse.ts';
+import {
+  account,
+  actionsCheckRun,
+  page,
+  reviewComment,
+  reviewThread,
+} from '../../../../tests/feedbackResponse.ts';
 import {
   earlierHead,
   head,
@@ -233,6 +239,29 @@ describe('publishFeedback', () => {
       problems: [{ kind: 'drift', text: 'the thread thread-1 is gone' }],
     });
 
+    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+    expect(readdirSync(findLockFolder(repository.folder))).toEqual([]);
+  });
+
+  test('refuses another rerun in approved mode without sending writes', () => {
+    const { repository, runGit } = makeHistory();
+    const failedRun = { checks: [actionsCheckRun('Check', 'FAILURE')] };
+    const reruns = [{ runId: 47_669_376_169, jobId: 146_144_666_842 }];
+    const { planPath, digest } = writePlan({ mode: 'approved', reruns }, failedRun);
+    const calls: string[][] = [];
+    const runGh = makeFeedbackGh(failedRun, calls);
+
+    const effects = effectsWith(runGh, runGit);
+
+    const refusal = {
+      outcome: 'stopped',
+      problems: [
+        { kind: 'refused', text: 'the run 47669376169 is at attempt 2 and can only be rerun once' },
+      ],
+    };
+
+    expect(previewPublish(planPath, effects)).toEqual(refusal);
+    expect(publishFeedback(planPath, digest, effects)).toEqual(refusal);
     expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
     expect(readdirSync(findLockFolder(repository.folder))).toEqual([]);
   });

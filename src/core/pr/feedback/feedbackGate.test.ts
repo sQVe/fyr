@@ -148,11 +148,13 @@ describe('findRefusals', () => {
     expect(refuse({}, {})).toEqual([]);
   });
 
-  test('lets a rerun of a failing job pass', () => {
+  test('refuses a second rerun of a failing job', () => {
     const gitHub = { checks: [actionsCheckRun('Check', 'FAILURE')] };
     const reruns = [{ runId: 47_669_376_169, jobId: 146_144_666_842 }];
 
-    expect(refuse({ reruns }, gitHub)).toEqual([]);
+    expect(refuse({ reruns }, gitHub)).toEqual([
+      'the run 47669376169 is at attempt 2 and can only be rerun once',
+    ]);
   });
 
   test.each<[string, JsonRecord, string]>([
