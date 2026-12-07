@@ -17,6 +17,7 @@ import type { LivePullRequest } from './live.ts';
 import {
   checkBodyTarget,
   checkHeadTarget,
+  checkOpen,
   checkRerun,
   checkSummaryTarget,
   findPushRewrite,
@@ -68,11 +69,6 @@ const recheckPush = (push: PlannedPush, context: SendContext): WriteState | Prob
 
   return checkHeadTarget(baselineHead, push.sha, remoteHead);
 };
-
-const checkOpen = (details: PullRequestDetails): Problem | undefined =>
-  details.state === 'open'
-    ? undefined
-    : { kind: 'drift', text: `the pull request is ${details.state}` };
 
 // The push goes first, so every later write expects the head that the plan pushes.
 const checkPullRequest = (

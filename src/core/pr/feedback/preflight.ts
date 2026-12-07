@@ -1,6 +1,6 @@
 import type { RunGit } from '../../git.ts';
 import { readJob, readLatestAttempt, readRunJobs } from '../gh/gh.ts';
-import type { RunGh } from '../gh/gh.ts';
+import type { PullRequestDetails, RunGh } from '../gh/gh.ts';
 import type { BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
 import { findRefusals } from './gate.ts';
 import { findUrlRewrites, isAncestor, isTagObject, resolveCommit } from './git.ts';
@@ -77,6 +77,9 @@ export interface PreflightEffects {
 const drift = (text: string): Drift => ({ kind: 'drift', text });
 
 const findState = (isInPlace: boolean): WriteState => (isInPlace ? 'already' : 'planned');
+
+export const checkOpen = (details: PullRequestDetails): Drift | undefined =>
+  details.state === 'open' ? undefined : drift(`the pull request is ${details.state}`);
 
 export const checkHeadTarget = (
   baselineHead: string,
@@ -476,10 +479,10 @@ const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Chec
 export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Preflight => {
   const { runGh, runGit } = effects;
   const live = readLive(writes, runGh);
-  const { state } = live.details;
+  const openProblem = checkOpen(live.details);
 
-  if (state !== 'open') {
-    return { outcome: 'stopped', problems: [drift(`the pull request is ${state}`)] };
+  if (openProblem !== undefined) {
+    return { outcome: 'stopped', problems: [openProblem] };
   }
 
   const { state: headState, problems: headDrift } = checkHead(writes, live);
