@@ -1,14 +1,14 @@
 {
-  "rules": 4139,
+  "rules": 4298,
   "skills/brainstorm": 979,
   "skills/fix-bug": 337,
   "skills/huddle": 498,
   "skills/pr-feedback": 1748,
   "skills/pr": 2070,
-  "skills/review": 2658,
+  "skills/review": 2635,
   "skills/slice": 713,
   "skills/structure": 617,
   "skills/tdd": 681,
   "skills/tickets": 996,
-  "skills/triage": 751
+  "skills/triage": 754
 }
