@@ -1,0 +1,164 @@
+import type { RunGit } from '../src/core/git.ts';
+import { GhExitError } from '../src/core/pr/gh/gh.ts';
+import type { RunGh } from '../src/core/pr/gh/gh.ts';
+import { CommandFailureError } from '../src/core/process.ts';
+import { connection } from './pullRequestResponse.ts';
+
+type JsonRecord = Record<string, unknown>;
+
+interface BranchesResponse {
+  head?: JsonRecord[];
+  base?: JsonRecord[];
+  defaultBranch?: string;
+  hasNextPage?: boolean;
+}
+
+interface GhAnswers {
+  branches: string;
+  heads?: string;
+  version?: string | Error;
+  stacks?: string | Error;
+}
+
+interface GitState {
+  currentBranch?: string;
+  branches?: string[];
+  config?: Record<string, string>;
+}
+
+export const stackNode = (
+  number: number,
+  position: number,
+  size: number,
+): { stack: JsonRecord; stackEntry: JsonRecord } => ({
+  stack: { number, size, baseRefName: 'main' },
+  stackEntry: { position },
+});
+
+export const branchNode = (number: number, changes: JsonRecord = {}): JsonRecord => ({
+  number,
+  baseRefName: 'main',
+  headRefName: `branch-${String(number)}`,
+  isCrossRepository: false,
+  autoMergeRequest: null,
+  mergeQueueEntry: null,
+  stack: null,
+  stackEntry: null,
+  ...changes,
+});
+
+export const makeBranchesResponse = ({
+  head = [],
+  base = [],
+  defaultBranch = 'main',
+  hasNextPage = false,
+}: BranchesResponse): string =>
+  JSON.stringify({
+    data: {
+      repository: {
+        owner: { login: 'sQVe' },
+        name: 'fyr',
+        defaultBranchRef: { name: defaultBranch },
+        head: connection(head),
+        base: connection(base, hasNextPage),
+      },
+    },
+  });
+
+export const makeHeadsResponse = (nodes: JsonRecord[]): string =>
+  JSON.stringify({ data: { repository: { pullRequests: connection(nodes) } } });
+
+const refuse = (ghArguments: string[]): Error =>
+  new GhExitError(`unexpected gh call: ${ghArguments.join(' ')}`, 1);
+
+const pickAnswer = (answers: GhAnswers, ghArguments: string[]): string | Error | undefined => {
+  if (ghArguments[0] === 'stack') {
+    return answers.version;
+  }
+
+  if (ghArguments[1]?.startsWith('repos/') === true) {
+    return answers.stacks ?? '[]';
+  }
+
+  if (ghArguments.some((argument) => argument.startsWith('branch='))) {
+    return answers.heads;
+  }
+
+  return answers.branches;
+};
+
+// Answers `gh stack --version`, the Stacks API, the read of one branch's heads and the read of both
+// branches. A missing answer fails like gh does when it refuses.
+export const fakeParentGh = (answers: GhAnswers, calls: string[][] = []): RunGh => {
+  return (ghArguments) => {
+    calls.push(ghArguments);
+
+    const answer = pickAnswer(answers, ghArguments);
+
+    if (answer === undefined) {
+      throw refuse(ghArguments);
+    }
+
+    if (answer instanceof Error) {
+      throw answer;
+    }
+
+    return answer;
+  };
+};
+
+// Reads the key of `git config --get <key>`, or the remote of `git remote get-url --push <remote>`
+// as `remote.<remote>.url`. Any other call is a mistake of the code under test.
+const readGitKey = (gitArguments: string[]): string => {
+  const [command, option, name, extra] = gitArguments;
+  const isConfigRead = command === 'config' && option === '--get' && extra === undefined;
+  const isUrlRead = command === 'remote' && option === 'get-url' && name === '--push';
+
+  if (isConfigRead && name !== undefined) {
+    return name;
+  }
+
+  if (isUrlRead && extra !== undefined) {
+    return `remote.${extra}.url`;
+  }
+
+  throw new Error(`unexpected git call: ${gitArguments.join(' ')}`);
+};
+
+// Answers the reads of the current branch, the local branches, `git config --get` and the push URL
+// of a remote. Git exits 1 for a config key that is not set.
+export const fakeParentGit = (
+  { currentBranch = 'feat/b', branches = [], config = {} }: GitState,
+  calls: string[][] = [],
+): RunGit => {
+  const settings: Record<string, string> = {
+    'remote.origin.url': 'git@github.com:sQVe/fyr.git',
+    ...config,
+  };
+
+  return (gitArguments) => {
+    calls.push(gitArguments);
+
+    const [command] = gitArguments;
+
+    if (command === 'rev-parse') {
+      return 'false\n';
+    }
+
+    if (command === 'branch') {
+      return `${currentBranch}\n`;
+    }
+
+    if (command === 'for-each-ref') {
+      return branches.map((branch) => `${branch}\n`).join('');
+    }
+
+    const value = settings[readGitKey(gitArguments)];
+
+    if (value === undefined) {
+      throw new CommandFailureError(`git ${gitArguments.join(' ')} failed`, 1);
+    }
+
+    return `${value}\n`;
+  };
+};

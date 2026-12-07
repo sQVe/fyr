@@ -1,0 +1,240 @@
+import type { RunGit } from '../../git.ts';
+import type { RunGh } from '../gh/gh.ts';
+import { checkPushRemote, readDigitBranches } from './git.ts';
+import { readBranches, readOpenHeads } from './reads.ts';
+import type { BranchPullRequest, Branches } from './reads.ts';
+import { checkStackTools } from './tools.ts';
+
+export type { BranchPullRequest } from './reads.ts';
+
+export interface ParentEffects {
+  runGh: RunGh;
+  runGit: RunGit;
+}
+
+export interface ParentReport {
+  head: string;
+  base: string;
+  pullRequest: BranchPullRequest | undefined;
+  parent: BranchPullRequest | undefined;
+  link: string | undefined;
+  problems: string[];
+}
+
+export type ParentResult =
+  | { outcome: 'checked'; report: ParentReport }
+  | { outcome: 'noStackTools'; problem: string };
+
+interface LinkInput {
+  head: string;
+  branches: Branches;
+  pullRequest: BranchPullRequest | undefined;
+  parent: BranchPullRequest;
+}
+
+// The caller puts the number of the pull request it creates in place of this word.
+const newPullRequestPlaceholder = '<pr>';
+
+const listNumbers = (pullRequests: BranchPullRequest[]): string =>
+  pullRequests
+    .map((pullRequest) => pullRequest.number)
+    .toSorted((left, right) => left - right)
+    .map((number) => `#${String(number)}`)
+    .join(' and ');
+
+const unclearProblem = (pullRequests: BranchPullRequest[], branch: string, what: string) =>
+  `the open pull requests ${listNumbers(pullRequests)} both have ${branch} as head, so ${what} is unclear`;
+
+const plainWordPattern = /^[\w./-]+$/u;
+
+const quoteForShell = (word: string): string =>
+  plainWordPattern.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`;
+
+// With a stack number, `gh stack link` adds the pull request on top of that stack and keeps every
+// base below. A link of pull request numbers alone would have to list every pull request already in
+// the stack.
+const describeLink = (parent: BranchPullRequest, pullRequest: BranchPullRequest | undefined) => {
+  const child = pullRequest === undefined ? newPullRequestPlaceholder : String(pullRequest.number);
+
+  if (parent.stack !== undefined) {
+    return `gh stack link ${String(parent.stack.number)} ${child}`;
+  }
+
+  const base = quoteForShell(parent.baseRefName);
+
+  return `gh stack link --base ${base} ${String(parent.number)} ${child}`;
+};
+
+const describeRefusals = (pullRequest: BranchPullRequest, name: string): string[] => {
+  const refusals: string[] = [];
+
+  if (pullRequest.hasAutoMerge) {
+    refusals.push(`${name} has auto-merge on, and gh stack link refuses it`);
+  }
+
+  if (pullRequest.isInMergeQueue) {
+    refusals.push(`${name} is in a merge queue, and gh stack link refuses it`);
+  }
+
+  return refusals;
+};
+
+// A parent in no stack joins the new stack as its bottom, so `gh stack link` checks it as it checks
+// the new pull request.
+const checkUnstackedParent = (parent: BranchPullRequest, runGh: RunGh): string[] => {
+  const name = `the parent #${String(parent.number)}`;
+  const problems = describeRefusals(parent, name);
+  const [below] = readOpenHeads(parent.baseRefName, runGh);
+
+  if (below !== undefined) {
+    problems.push(
+      `${name} is in no stack, but its base ${parent.baseRefName} is the head of ` +
+        `#${String(below)}; link #${String(parent.number)} into a stack first`,
+    );
+  }
+
+  return problems;
+};
+
+const checkParentPlace = (parent: BranchPullRequest, runGh: RunGh): string[] => {
+  const { stack } = parent;
+
+  if (stack === undefined) {
+    return checkUnstackedParent(parent, runGh);
+  }
+
+  if (stack.position < stack.size) {
+    return [
+      `the parent #${String(parent.number)} is at position ${String(stack.position)} of ` +
+        `${String(stack.size)} in stack ${String(stack.number)}, not at the top`,
+    ];
+  }
+
+  return [];
+};
+
+const checkDigitBranches = (runGit: RunGit): string[] => {
+  const branches = readDigitBranches(runGit);
+
+  if (branches.length === 0) {
+    return [];
+  }
+
+  return [
+    `local branches named only with digits: ${branches.join(', ')}; gh stack link pushes a ` +
+      'branch that an argument names',
+  ];
+};
+
+const checkLink = (input: LinkInput, effects: ParentEffects): string[] => {
+  const { pullRequest, parent } = input;
+
+  const pullRequestRefusals =
+    pullRequest === undefined
+      ? []
+      : describeRefusals(pullRequest, `#${String(pullRequest.number)}`);
+
+  const pushProblem = checkPushRemote(input.head, input.branches.repository, effects.runGit);
+
+  return [
+    ...checkParentPlace(parent, effects.runGh),
+    ...checkDigitBranches(effects.runGit),
+    ...pullRequestRefusals,
+    ...(pushProblem === undefined ? [] : [pushProblem]),
+  ];
+};
+
+const checkStackedPullRequest = (
+  pullRequest: BranchPullRequest,
+  base: string,
+  parent: BranchPullRequest | undefined,
+): string[] => {
+  const { stack } = pullRequest;
+
+  if (stack === undefined) {
+    return [];
+  }
+
+  const name = `#${String(pullRequest.number)}`;
+  const stackName = `stack ${String(stack.number)}`;
+
+  if (pullRequest.baseRefName !== base) {
+    return [
+      `${name} is in ${stackName}, and its base would change from ${pullRequest.baseRefName} to ` +
+        `${base}; change a stacked base with gh stack`,
+    ];
+  }
+
+  const isInParentStack = parent?.stack?.number === stack.number;
+
+  if (parent !== undefined && !isInParentStack) {
+    return [`${name} is in ${stackName}, not in the stack of the parent #${String(parent.number)}`];
+  }
+
+  return [];
+};
+
+const report = (head: string, base: string, changes: Partial<ParentReport>): ParentResult => ({
+  outcome: 'checked',
+  report: {
+    head,
+    base,
+    pullRequest: undefined,
+    parent: undefined,
+    link: undefined,
+    problems: [],
+    ...changes,
+  },
+});
+
+const findParents = (branches: Branches, base: string): BranchPullRequest[] =>
+  base === branches.defaultBranch ? [] : branches.parents;
+
+// Reads only what GitHub and the local repository say now, and writes nothing. Running it again
+// right before a write and comparing the reports shows what changed since a preview.
+export const checkParent = (head: string, base: string, effects: ParentEffects): ParentResult => {
+  const branches = readBranches(head, base, effects.runGh);
+  const [pullRequest, otherPullRequest] = branches.pullRequests;
+
+  if (otherPullRequest !== undefined) {
+    return report(head, base, {
+      problems: [unclearProblem(branches.pullRequests, head, 'this pull request')],
+    });
+  }
+
+  const parents = findParents(branches, base);
+  const [parent, otherParent] = parents;
+
+  if (otherParent !== undefined) {
+    return report(head, base, {
+      pullRequest,
+      problems: [unclearProblem(parents, base, 'the parent')],
+    });
+  }
+
+  const stackProblems =
+    pullRequest === undefined ? [] : checkStackedPullRequest(pullRequest, base, parent);
+
+  if (parent === undefined || stackProblems.length > 0) {
+    return report(head, base, { pullRequest, parent, problems: stackProblems });
+  }
+
+  const toolProblem = checkStackTools(effects.runGh);
+
+  if (toolProblem !== undefined) {
+    return { outcome: 'noStackTools', problem: toolProblem };
+  }
+
+  if (pullRequest?.stack !== undefined) {
+    return report(head, base, { pullRequest, parent });
+  }
+
+  const problems = checkLink({ head, branches, pullRequest, parent }, effects);
+
+  return report(head, base, {
+    pullRequest,
+    parent,
+    link: describeLink(parent, pullRequest),
+    problems,
+  });
+};

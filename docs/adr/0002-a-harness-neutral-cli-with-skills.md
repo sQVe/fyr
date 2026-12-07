@@ -33,6 +33,7 @@ Code holds only what text cannot guarantee:
 - PR feedback publish: a plan of writes to a PR, checked against the live PR before any write, and
   sent in a fixed order that a second run can resume;
 - the PRs a task covers, with their stack;
+- the parent of a stacked PR, the stops before it joins the parent's stack, and the link command;
 - PR wait, which reports what changes on a pull request;
 - resumable Linear slice writes.
 
@@ -72,18 +73,14 @@ sign-in on the machine serves every harness, and the previewed command is the ex
 read-only `fyr mcp` may come later over the same functions, for status lookups only.
 
 Stack work also needs the `gh-stack` extension, so that GitHub and the harness show a stack as one.
-A PR whose base is another open PR's head joins GitHub's native stack through `gh stack link`. When
-the parent is in a stack, the command names the stack's number and adds the PR on top, because a
-link of PR numbers must list every PR already in the stack. Stack and PR numbers keep no local state
-and push nothing, unless a local branch has the same name, which `link` pushes. So the skill stops
-when a local branch name is only digits. Before the push, and again before the link, the skill stops
-on what `link` would reject, such as a PR with auto-merge on. A PR still lands unlinked when the
-link or that recheck fails, and a retry then sends only the link. The link can change the base of
-any PR in the stack, so the preview shows it. Skills never pass `--open`, which marks the linked PRs
-ready whatever status the owner picked. Skills run no other `gh stack` command that writes, and
-never merge: `gh pr merge` cannot merge a stacked PR, and only the owner runs `gh stack merge`. When
-the extension is missing, or the repository has stacked PRs turned off, the skill stops and names
-the install or enable step. A PR outside a stack never needs the extension.
+A PR whose base is another open PR's head joins GitHub's native stack through `gh stack link`.
+`fyr pr parent` decides whether a link is needed, what would stop it, and the exact command. The
+skill runs it before the preview, again right before the push and the link, and once more to read
+the stack back. A PR still lands unlinked when the link or that recheck fails, and a retry then
+sends only the link. The link can change the base of any PR in the stack, so the preview shows it.
+Skills never pass `--open`, which marks the linked PRs ready whatever status the owner picked.
+Skills run no other `gh stack` command that writes, and never merge: `gh pr merge` cannot merge a
+stacked PR, and only the owner runs `gh stack merge`.
 
 ### What fyr does not do
 
@@ -520,6 +517,60 @@ It prints one line per PR, and a state always comes before a name:
 ```text
 PR: <open|merged|closed> <number> <given|current|stack> base=<branch> head=<branch> oid=<sha>
 ```
+
+### PR parent
+
+`fyr pr parent <base> [--head <branch>] [--json]` tells whether the PR of a branch must join its
+parent's GitHub stack, and what would stop that. It writes nothing, so a skill runs it before a
+preview, runs it again right before each write and compares the two outputs: any difference means
+the approved write is stale. It is its own command, not a part of `fyr pr stack`, because
+`fyr pr stack` lists the PRs a task covers, while this command guards one write.
+
+- **This PR:** the open PR of this repository whose head is the branch, by default the current
+  branch. A PR from a fork never counts. Two such PRs are a problem.
+- **Parent:** none when the base is the default branch. Otherwise the open PR of this repository
+  whose head is the base, or none. Two such PRs are a problem. The command reads only open PRs, so a
+  parent that merged or closed reads as none. Both reads pass each branch as a GraphQL variable, so
+  a name such as `a+b` reaches GitHub unchanged, and both read one page of 100.
+- **Stack tools:** only with a parent, `gh stack --version` must print 0.3.0 or later, and the
+  Stacks API must answer. 0.3.0 pushes atomically and stops replaying commits of a merged parent. A
+  repository with stacked PRs turned off answers 404.
+- **Link:** a PR that is in no stack and has a parent needs a link. When the parent is in a stack,
+  the command is `gh stack link <stack> <pr>`, which adds the PR on top and keeps every base below,
+  because a link of PR numbers must list every PR already in the stack. Otherwise it is
+  `gh stack link --base <parent's base> <parent> <pr>`, which keeps the parent's base. Without a PR,
+  `<pr>` stays a placeholder for the number of the PR the skill creates.
+- **Problems:** each one stops the skill.
+  - This PR is in a stack and its base would change, with or without a parent. `gh stack` owns a
+    stacked base.
+  - With a parent, this PR is in a stack the parent is not in.
+  - With a link, the parent is in a stack but not at its top, because `link` adds on top.
+  - With a link, a local branch name is only digits, because `link` pushes a local branch named like
+    any of its arguments.
+  - With a link, this PR has auto-merge on or is in a merge queue. A parent in no stack joins as the
+    bottom, so the same holds for it, and its base must not be the head of another open PR. `link`
+    refuses the first two after the PR is created, and the third needs the parent linked first.
+  - With a link, the branch pushes to a remote that is not this repository. GitHub stacks only
+    branches of one repository. The remote is the one `git push` picks: `branch.<name>.pushRemote`,
+    `remote.pushDefault`, `branch.<name>.remote`, then `origin`.
+- **Exit codes:** 0 when nothing stops, 1 with a problem, 2 for bad input or a failed `gh` or `git`
+  call, and 4 when stack work cannot run: `gh-stack` is missing or older than 0.3.0, or the Stacks
+  API refuses. Exit 4 prints only the reason and the install or enable step. It needs the local
+  repository, so it exits 2 when `GH_REPO` names the repository.
+
+It prints one line each for this PR, the parent and the link, then one line per problem:
+
+```text
+PR: none | PR: <number> base=<branch> stack=none
+         | PR: <number> base=<branch> stack=<number> position=<n> size=<n> stack-base=<branch>
+Parent: none | Parent: <number> base=<branch> stack=...
+Link: none | Link: <command>
+Problem: <text>
+```
+
+`--json` prints the same as one document: `head`, `base`, `pullRequest` and `parent` as `null` or
+`number`, `baseRefName` and `stack` (`null` or `number`, `position`, `size`, `baseRefName`), `link`
+as `null` or the command, and `problems`.
 
 ### PR rebased
 

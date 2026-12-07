@@ -19,7 +19,7 @@ export type { FailingCheck } from './failingChecks.ts';
 export type { PullRequestTarget } from './pages.ts';
 export { readPermission } from './permission.ts';
 export type { Permission } from './permission.ts';
-export { GhExitError, isRefusedByGitHub, runGhProcess } from './process.ts';
+export { GhExitError, hasGhExitStatus, isRefusedByGitHub, runGhProcess } from './process.ts';
 export type { RunGh } from './process.ts';
 export type { PullRequestFacts, PullRequestState } from './pullRequest.ts';
 export { findRepository } from './repository.ts';

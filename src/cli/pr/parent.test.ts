@@ -1,0 +1,200 @@
+import { describe, expect, test } from 'vitest';
+
+import { runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
+import {
+  branchNode,
+  fakeParentGh,
+  fakeParentGit,
+  makeBranchesResponse,
+  stackNode,
+} from '../../../tests/parentFakes.ts';
+import type { RunGit } from '../../core/git.ts';
+import { GhExitError } from '../../core/pr/gh/gh.ts';
+import type { RunGh } from '../../core/pr/gh/gh.ts';
+
+const version = 'gh stack version 0.3.0\n';
+
+const parent = (changes: Record<string, unknown> = {}) =>
+  branchNode(77, { baseRefName: 'main', headRefName: 'feat/a', ...changes });
+
+const answerBranches = (head: Record<string, unknown>[], base: Record<string, unknown>[]) =>
+  fakeParentGh({ branches: makeBranchesResponse({ head, base }), version });
+
+const run = (
+  cliArguments: string[],
+  runGh: RunGh,
+  runGit: RunGit = fakeParentGit({}),
+  ghRepository?: string,
+) => runCliWith(['pr', 'parent', ...cliArguments], unusedPaths, { runGh, runGit, ghRepository });
+
+const unresolvedGh: RunGh = () => {
+  throw new Error('gh: Could not resolve to a Repository');
+};
+
+const detached: RunGit = (gitArguments) => (gitArguments[0] === 'branch' ? '\n' : 'false\n');
+
+describe('fyr pr parent', () => {
+  test('prints the parent and the link for a new pull request, and exits 0', () => {
+    const result = run(['feat/a'], answerBranches([], [parent(stackNode(46, 3, 3))]));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: [
+        'PR: none',
+        'Parent: 77 base=main stack=46 position=3 size=3 stack-base=main',
+        'Link: gh stack link 46 <pr>',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test('prints each problem and exits 1', () => {
+    const head = [
+      branchNode(78, { baseRefName: 'feat/a', autoMergeRequest: { enabledAt: 'now' } }),
+    ];
+
+    const result = run(['feat/a'], answerBranches(head, [parent(stackNode(46, 2, 3))]));
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: [
+        'PR: 78 base=feat/a stack=none',
+        'Parent: 77 base=main stack=46 position=2 size=3 stack-base=main',
+        'Link: gh stack link 46 78',
+        'Problem: the parent #77 is at position 2 of 3 in stack 46, not at the top',
+        'Problem: #78 has auto-merge on, and gh stack link refuses it',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test('prints no parent and no link for a base without an open pull request', () => {
+    const result = run(['main'], answerBranches([], []));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: 'PR: none\nParent: none\nLink: none\n',
+      stderr: '',
+    });
+  });
+
+  test('prints one JSON document with --json', () => {
+    const head = [branchNode(78, { baseRefName: 'feat/a', ...stackNode(46, 3, 3) })];
+    const result = run(['feat/a', '--json'], answerBranches(head, [parent(stackNode(46, 2, 3))]));
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+
+    expect(JSON.parse(result.stdout)).toEqual({
+      head: 'feat/b',
+      base: 'feat/a',
+      pullRequest: {
+        number: 78,
+        baseRefName: 'feat/a',
+        stack: { number: 46, position: 3, size: 3, baseRefName: 'main' },
+      },
+      parent: {
+        number: 77,
+        baseRefName: 'main',
+        stack: { number: 46, position: 2, size: 3, baseRefName: 'main' },
+      },
+      link: null,
+      problems: [],
+    });
+  });
+
+  test('prints null for a missing pull request and parent with --json, and exits 1 on a problem', () => {
+    const base = [parent(), branchNode(76, { headRefName: 'feat/a' })];
+    const result = run(['--json', 'feat/a'], answerBranches([], base));
+
+    expect(result.exitCode).toBe(1);
+
+    expect(JSON.parse(result.stdout)).toEqual({
+      head: 'feat/b',
+      base: 'feat/a',
+      pullRequest: null,
+      parent: null,
+      link: null,
+      problems: [
+        'the open pull requests #76 and #77 both have feat/a as head, so the parent is unclear',
+      ],
+    });
+  });
+
+  test('reads the pull request of the branch --head names', () => {
+    const calls: string[][] = [];
+
+    const runGh = fakeParentGh(
+      { branches: makeBranchesResponse({ base: [parent(stackNode(46, 1, 1))] }), version },
+      calls,
+    );
+
+    const result = run(['feat/a', '--head', 'feat/c'], runGh);
+
+    expect(result.exitCode).toBe(0);
+    expect(calls[0]).toContain('head=feat/c');
+  });
+
+  test('exits 4 and prints nothing on stdout when stack work cannot run', () => {
+    const runGh = fakeParentGh({
+      branches: makeBranchesResponse({ base: [parent(stackNode(46, 1, 1))] }),
+      version: new GhExitError('unknown command "stack" for "gh"', 1),
+    });
+
+    const result = run(['feat/a'], runGh);
+
+    expect(result).toEqual({
+      exitCode: 4,
+      stdout: '',
+      stderr:
+        'fyr: pr parent cannot do stack work: gh-stack is not installed; run ' +
+        '`gh extension install --force github/gh-stack`\n',
+    });
+  });
+
+  test('exits 2 when a gh call fails', () => {
+    expect(run(['feat/a'], unresolvedGh)).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: 'fyr: pr parent stopped: gh: Could not resolve to a Repository\n',
+    });
+  });
+
+  test('exits 2 when no branch is checked out and --head is missing', () => {
+    expect(run(['feat/a'], answerBranches([], []), detached)).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: 'fyr: pr parent needs --head when no branch is checked out\n',
+    });
+  });
+
+  test('exits 2 when GH_REPO names the repository, because it reads the local branches', () => {
+    expect(run(['feat/a'], answerBranches([], []), fakeParentGit({}), 'sQVe/fyr')).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: 'fyr: pr parent reads the local repository, so it cannot run when GH_REPO is set\n',
+    });
+  });
+
+  test('runs when GH_REPO is set but empty', () => {
+    expect(run(['main'], answerBranches([], []), fakeParentGit({}), '').exitCode).toBe(0);
+  });
+
+  test.each([
+    [[], 'pr parent needs a base branch'],
+    [['feat/a', 'feat/c'], "unexpected argument 'feat/c' for pr parent"],
+    [['feat/a', '--head'], 'pr parent --head needs a branch'],
+    [['feat/a', '--head', '--json'], 'pr parent --head needs a branch'],
+    [['feat/a', '--head', 'x', '--head', 'y'], 'pr parent takes --head once'],
+    [['--draft'], "unknown option '--draft' for pr parent"],
+    [['feat/a', '--json', '--json'], 'pr parent takes --json once'],
+  ])('rejects %j with usage', (parentArguments, problem) => {
+    expect(run(parentArguments, answerBranches([], []))).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: ${problem}\n${usage}`,
+    });
+  });
+});
