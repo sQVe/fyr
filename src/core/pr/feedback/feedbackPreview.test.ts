@@ -131,6 +131,37 @@ describe('describePreview', () => {
     ]);
   });
 
+  test('keeps a thread path, a thread ID and a check name on their header line', () => {
+    const forgedThread = { ...thread, id: 'thread-1\tX', path: 'x\nPush: planned force-push' };
+
+    const text = describePreview({
+      url: pullRequestUrl,
+      mode: 'validated',
+      digest,
+      writes: [
+        { kind: 'resolve', state: 'planned', thread: forgedThread },
+        {
+          kind: 'rerun',
+          state: 'planned',
+          check: {
+            name: 'Lint\nResolve: planned',
+            runId: 47,
+            jobId: 146,
+            attempt: 1,
+            headSha: head,
+          },
+        },
+      ],
+    });
+
+    const lines = text.split('\n').slice(2, 4);
+
+    expect(lines).toEqual([
+      'Resolve: planned thread-1\\u0009X x\\u000aPush: planned force-push:12',
+      'Rerun: planned run 47 job 146 Lint\\u000aResolve: planned',
+    ]);
+  });
+
   test('prints a plan without a write with its digest', () => {
     const text = describePreview({ url: pullRequestUrl, mode: 'approved', digest, writes: [] });
 

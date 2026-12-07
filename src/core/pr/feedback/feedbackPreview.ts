@@ -14,12 +14,24 @@ export interface Preview {
 const hexadecimalRadix = 16;
 const unicodeEscapeWidth = 4;
 
+const toUnicodeEscape = (character: string): string => {
+  const code = character.charCodeAt(0);
+  const hex = code.toString(hexadecimalRadix).padStart(unicodeEscapeWidth, '0');
+
+  return `\\u${hex}`;
+};
+
+// A value from GitHub or Git that a header line names. It may hold a line break, so every control
+// character is escaped here to keep it on its header line.
+const escapeValue = (value: string): string => value.replaceAll(/\p{Cc}/gu, toUnicodeEscape);
+
 const indent = (lines: string[]): string[] => lines.map((line) => `  ${line}`);
 
 const placeThread = (thread: BaselineThread): string => {
-  const place = thread.line === null ? thread.path : `${thread.path}:${thread.line}`;
+  const path = escapeValue(thread.path);
+  const place = thread.line === null ? path : `${path}:${thread.line}`;
 
-  return `${thread.id} ${place}`;
+  return `${escapeValue(thread.id)} ${place}`;
 };
 
 // The first line of a write names its state before anything else. The lines after it, each behind
@@ -40,7 +52,7 @@ const describeWrite = (write: CheckedWrite): string[] => {
   if (write.kind === 'rerun') {
     const { runId, jobId, name } = write.check;
 
-    return [`Rerun: ${state} run ${runId} job ${jobId} ${name}`];
+    return [`Rerun: ${state} run ${runId} job ${jobId} ${escapeValue(name)}`];
   }
 
   if (write.kind === 'reply') {
@@ -64,12 +76,7 @@ export const describePreview = (preview: Preview): string => {
 
   const text = `${lines.join('\n')}\n`;
 
-  return text.replaceAll(/(?![\n\t])\p{Cc}/gu, (character) => {
-    const code = character.charCodeAt(0);
-    const hex = code.toString(hexadecimalRadix).padStart(unicodeEscapeWidth, '0');
-
-    return `\\u${hex}`;
-  });
+  return text.replaceAll(/(?![\n\t])\p{Cc}/gu, toUnicodeEscape);
 };
 
 const problemLabels: Record<Problem['kind'], string> = { drift: 'Drift', refused: 'Refused' };
