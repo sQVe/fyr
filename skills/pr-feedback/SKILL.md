@@ -129,13 +129,13 @@ someone else's PR, and it does not wait for checks to finish.
      side effect the reviewer would not expect.
    - Incorrect or not worth changing: the reason in one or two sentences, with the source that
      settles it.
-   - Blocked: "Tracked in `<id>`.", or without a ticket, that the point holds and this PR leaves it.
-     Never name the review budget.
+   - Blocked: "Tracked in `<id>`.", or without a ticket, what blocks it.
    - Resolve a thread only when every point in it is fixed, incorrect, not worth changing or
      tracked. Leave a question, or a thread that waits on the reviewer or the owner, open.
    - Points from review summaries and top-level comments: one PR comment that covers them. None for
      a bot's summary.
-   - Never restate the reviewer's point, thank, praise or sign off.
+   - Never restate the reviewer's point, thank, praise or sign off. Never name skills, review
+     rounds, the review budget or models.
 
 9. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
    `gh run view <runId> --json attempt,url,jobs`, and take the status and conclusion of the job of
