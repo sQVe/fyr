@@ -91,7 +91,7 @@ public = []
 imports = ["git"]
 
 [modules."pr/stack"]
-entry = "src/core/pr/stack.ts"
+entry = "src/core/pr/stack/stack.ts"
 public = ["src/core/pr/stack/stackReads.ts"]
 imports = ["pr/gh"]
 
