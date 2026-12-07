@@ -66,14 +66,13 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      holds each of its findings.
    - The loop also ends when `review` stops without a complete report for the head, or `triage`
      stops without verdicts, such as on someone else's commits. Report the reason. Step 5 then
-     counts what is left as not reviewed or not triaged. When the budget ends, the findings still
-     open stay Blocked, and step 7 lists them. Never ask for a round. When the owner adds one in
-     their own words, run `triage` again on the findings held for the budget.
+     counts what is left as not reviewed or not triaged. Never ask for a round. When the owner adds
+     one in their own words, run `triage` again on the findings held for the budget.
 
 4. Pick and run the checks on the committed head, by the check rules.
    - First settle the status the PR will get: the status the owner picked in step 7, else the PR's
-     current status when `pr-feedback` started this step, else draft while step 5 lists anything
-     besides the checks, else ready.
+     current status when `pr-feedback` started this step, else the status step 5 suggests without
+     the checks.
    - Run the static check and the affected tests.
    - Also run the full check when CI will not run the test suite on this head, or when the change
      touches the lockfile, tool versions, or config that changes the build or tests of more than one
@@ -87,13 +86,12 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      forbids does not count here, because the body reports it as unverified.
    - Commits no review covers.
    - A confirmed finding with no triage verdict.
-   - A confirmed finding that triage marked Blocked, unless its rating is exactly low with no
-     `write safety` tag.
+   - A confirmed finding that triage marked Blocked, unless it is a [nit](../review/SKILL.md).
    - A `structure` finding with no triage verdict, or one that triage marked Blocked.
    - Acceptance items from step 1 that nothing shows are met.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket. The body still
-     lists it, except a held low finding.
+     lists it, except a held nit.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
    ran on the head, and which are unverified and why. Say that `structure` ran and was complete, or
@@ -104,11 +102,11 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 7. Preview and ask for approval. Lead with the effects: the PR that opens or changes, its status,
    any force-push, the number of confirmed findings it publishes not marked Fixed, and how many of
    those triage marked Incorrect after the last review round, so no reviewer checked the verdict.
-   Name each held low finding in one line, with the report path. Then show the title, the full body,
-   the base and head branches, the commits to push, the push command and each artifact file. For an
-   open PR, show what changes. Offer to publish as ready, publish as draft, or change something, and
-   mark the status from step 5. When the owner picks a status other than the one step 4 settled, go
-   back to step 4 with the owner's status.
+   Name each held nit in one line, with the report path. Then show the title, the full body, the
+   base and head branches, the commits to push, the push command and each artifact file. For an open
+   PR, show what changes. Offer to publish as ready, publish as draft, or change something, and mark
+   the status from step 5. When the owner picks a status other than the one step 4 settled, go back
+   to step 4 with the owner's status.
 
 8. Publish exactly what was approved.
    - First compare the head, the working tree and the open PR with the preview. If anything changed,

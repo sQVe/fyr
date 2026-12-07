@@ -46,11 +46,11 @@ findings, report that and stop.
    - Also hold a fix when no round would review it. Each such finding is Blocked and held by the
      budget, until the owner adds a round in their own words. That is when the `review` report shows
      no round left in its [round budget](../review/SKILL.md), which after round 3 holds every fix
-     but a write-safety one. It is also when the report is a complete round 2 or later, and each of
-     its findings, existing problems, unsure candidates and still-open ledger entries is rated
-     exactly low, with no `write safety` tag.
-   - Mark a low existing problem with no `write safety` tag Blocked as work for another change, also
-     when the budget holds it, and offer one ticket for all of them.
+     but a high `write safety` one. It is also when the report is a complete round 2 or later, and
+     every entry in its Findings, Existing problems and Unsure sections is a
+     [nit](../review/SKILL.md).
+   - Mark an existing problem that is a [nit](../review/SKILL.md) Blocked as work for another
+     change, also when the budget holds it, and offer one ticket for all of them.
 
 4. Fix each remaining finding at its cause. Use the `fix-bug` skill for a defect and the `tdd` skill
    for any other change, which says when a direct edit is enough. Commit in logical groups, one per
