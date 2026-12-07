@@ -111,6 +111,8 @@ describe('findGuardedKind', () => {
       'action.yml',
       'action.yaml',
       '.circleci/continue.yml',
+      'actions/setup/action.yml',
+      'ci/Jenkinsfile',
     ];
 
     expect(paths.map(findGuardedKind)).toEqual(paths.map(() => 'a workflow'));
@@ -130,6 +132,11 @@ describe('findGuardedKind', () => {
       'biome.jsonc': 'a check script or its config',
       'lefthook.yaml': 'a check script or its config',
       '.ruff.toml': 'a check script or its config',
+      '.golangci.json': 'a check script or its config',
+      'lefthook.toml': 'a check script or its config',
+      'lefthook.json': 'a check script or its config',
+      '.lefthook.yml': 'a check script or its config',
+      '.biome.json': 'a check script or its config',
     };
 
     const kinds = Object.keys(paths).map((path) => [path, findGuardedKind(path)]);

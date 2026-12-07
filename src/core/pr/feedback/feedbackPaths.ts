@@ -8,7 +8,7 @@ type GuardedKind =
 
 const workflowFolders: ReadonlySet<string> = new Set(['.github', '.circleci', '.buildkite']);
 
-const workflowPaths: ReadonlySet<string> = new Set([
+const workflowNames: ReadonlySet<string> = new Set([
   '.drone.yml',
   '.gitlab-ci.yml',
   '.travis.yml',
@@ -77,22 +77,15 @@ const checkFolders: ReadonlySet<string> = new Set(['scripts', '.husky', '.vite-h
 
 const checkNames: ReadonlySet<string> = new Set([
   '.flake8',
-  '.golangci.toml',
-  '.golangci.yaml',
-  '.golangci.yml',
   '.pre-commit-config.yaml',
   '.prettierignore',
   '.ruff.toml',
   'GNUmakefile',
   'Makefile',
-  'biome.json',
-  'biome.jsonc',
   'clippy.toml',
   'deny.toml',
   'justfile',
   'knip.json',
-  'lefthook.yaml',
-  'lefthook.yml',
   'makefile',
   'pytest.ini',
   'ruff.toml',
@@ -101,18 +94,32 @@ const checkNames: ReadonlySet<string> = new Set([
   'tox.ini',
 ]);
 
+const checkToolConfigPattern = /^\.?(?:biome|golangci|lefthook)\.(?:jsonc?|toml|ya?ml)$/u;
+
 // A config file by its name: `vite.config.ts`, `tsconfig.build.json`, `.eslintrc` or
 // `.oxlintrc.json`.
 const checkConfigPattern = /(?:\.config\.[\s\S]+|^tsconfig[\s\S]*\.json|^\.[^.]+rc(?:\.[^.]+)?)$/u;
+
+const isWorkflow = (folders: string[], name: string): boolean => {
+  const topFolder = folders[0];
+  const isWorkflowFolder = topFolder !== undefined && workflowFolders.has(topFolder);
+
+  return isWorkflowFolder || workflowNames.has(name);
+};
+
+const isCheckFile = (folders: string[], name: string): boolean => {
+  const isInCheckFolder = folders.some((folder) => checkFolders.has(folder));
+  const isCheckConfig = checkToolConfigPattern.test(name) || checkConfigPattern.test(name);
+
+  return isInCheckFolder || checkNames.has(name) || isCheckConfig;
+};
 
 // Says what kind of guarded file a path of the repository names, if any.
 export const findGuardedKind = (path: string): GuardedKind | undefined => {
   const folders = path.split('/').slice(0, -1);
   const name = path.slice(path.lastIndexOf('/') + 1);
 
-  const isWorkflowFolder = folders[0] !== undefined && workflowFolders.has(folders[0]);
-
-  if (isWorkflowFolder || workflowPaths.has(path)) {
+  if (isWorkflow(folders, name)) {
     return 'a workflow';
   }
 
@@ -126,8 +133,5 @@ export const findGuardedKind = (path: string): GuardedKind | undefined => {
     return 'a dependency manifest';
   }
 
-  const isInCheckFolder = folders.some((folder) => checkFolders.has(folder));
-  const isCheckConfig = checkNames.has(name) || checkConfigPattern.test(name);
-
-  return isInCheckFolder || isCheckConfig ? 'a check script or its config' : undefined;
+  return isCheckFile(folders, name) ? 'a check script or its config' : undefined;
 };
