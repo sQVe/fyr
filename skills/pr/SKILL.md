@@ -55,9 +55,12 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      `<merge base>..<commit>.md`, or with a number before `.md`, with full commit IDs, no `-dirty`
      and the status complete.
    - It covers the range when that commit is the head. It also covers the range when that commit is
-     an ancestor of the head and every later commit changes only formatter output or code comments
-     that are not tool directives. Any other later commit needs a round. That includes a commit that
-     fixes a finding, and one that changes Markdown, because a skill or a rule is behavior.
+     an ancestor of the head and every later commit is a low fix or changes only formatter output or
+     code comments that are not tool directives. A low fix is a commit that a report's Triage
+     section names as the fix of findings the checker rated low and did not tag write safety, and of
+     no other finding. Any other later commit needs a round. That includes a fix of a medium or high
+     finding, and a commit that changes Markdown for another reason, because a skill or a rule is
+     behavior.
    - When no report covers the range, run the `review` skill on it. It continues from the change's
      earlier report.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
