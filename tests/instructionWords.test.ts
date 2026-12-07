@@ -211,6 +211,19 @@ describe('measureInstructionWords', () => {
     expect(measureInstructionWords(repository, runGit)).toEqual({ 'skills/pr': 2 });
   });
 
+  test('rejects a tracked file it may not read', () => {
+    const repository = makeInstructionRepository({ 'skills/pr/SKILL.md': 'one' });
+    const folder = join(repository, 'skills', 'pr');
+
+    chmodSync(folder, 0o000);
+
+    try {
+      expect(() => measureInstructionWords(repository, runGitIn(repository))).toThrow(/EACCES/);
+    } finally {
+      chmodSync(folder, 0o755);
+    }
+  });
+
   test('counts an executable tracked file', () => {
     const repository = makeInstructionRepository({ 'skills/pr/SKILL.md': 'one' });
     const scriptPath = join(repository, 'skills', 'pr', 'run.sh');

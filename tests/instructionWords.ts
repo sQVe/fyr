@@ -2,6 +2,7 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RunGit } from '../src/core/git.ts';
+import { hasErrorCode } from '../src/core/process.ts';
 
 export type WordCounts = Readonly<Record<string, number>>;
 
@@ -45,7 +46,11 @@ const listTrackedRegularFiles = (runGit: RunGit): string[] => {
 const holdsRegularFile = (path: string): boolean => {
   try {
     return lstatSync(path).isFile();
-  } catch {
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT') && !hasErrorCode(error, 'ENOTDIR')) {
+      throw error;
+    }
+
     return false;
   }
 };
