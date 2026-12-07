@@ -13,17 +13,16 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 ## Hard rules
 
-- Push, create or edit a PR, or change its draft status only after the owner approves a preview of
-  that exact publication. Any change after the approval needs a new preview, unless the owner's
-  answer named that exact change. A `pr-feedback` run in step 10 follows that skill's own rules.
+- Push, create, edit or stack a PR, or change its draft status only after the owner approves a
+  preview of that exact publication. Any change after the approval needs a new preview, unless the
+  owner's answer named that exact change. A `pr-feedback` run in step 10 follows its own rules.
 - Force-push only when the preview shows the force-push.
 - Never commit, stash or discard changes that are not part of the task. List them in the report.
-- On an update, keep title and body text you did not write in this session. Change only facts that
-  are wrong or missing, and text the PR writing rules leave out, and show each change in the
-  preview.
-- If a push or a PR write fails, stop and report what landed. Read the remote branch and the PR
-  before you retry, because a failed write may still have landed.
-- Do not merge or request reviewers.
+- On an update, keep title and body text you did not write in this session. Change only wrong or
+  missing facts, and text the PR writing rules leave out, and show each change in the preview.
+- If a push, a PR write or a stack link fails, stop and report what landed. Read the remote branch,
+  the PR and its stack before you retry, because a failed write may still have landed.
+- Do not merge or request reviewers. Of the `gh stack` commands that write, run only `link`.
 
 ## Procedure
 
@@ -32,6 +31,13 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      the owner names one. Find the merge base with it.
    - The open PR for this branch, if any, with
      `gh pr view --json number,title,body,baseRefName,isDraft`.
+   - The parent: the open PR whose head is the base, from `gh pr list --head <base> --state open`.
+     With one, stop when `gh stack --version` fails or `gh api repos/{owner}/{repo}/stacks` answers
+     404, and say to install `github/gh-stack` or to enable stacked PRs.
+   - The stacks of the parent and this PR, from
+     `gh api repos/{owner}/{repo}/pulls/<pr> --jq .stack`. Link only a PR in no stack. Stop when it
+     is in another stack, when the parent's `position` is below its `size`, or when the parent is in
+     no stack and its base is another open PR's head.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
 
@@ -85,8 +91,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - A check from step 4 failed, could not run, or did not run on the head. A check the repository
      forbids does not count here.
    - Commits no review covers.
-   - A confirmed finding with no triage verdict, or one that triage marked Blocked.
-   - A `structure` finding with no triage verdict, or one that triage marked Blocked.
+   - A confirmed or `structure` finding with no triage verdict, or one that triage marked Blocked.
    - Acceptance items from step 1 that nothing shows are met.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket.
@@ -101,24 +106,28 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    `structure` ran and was complete, or why it was skipped or incomplete, the number of review
    rounds, the head the last round saw, and for each word count that rose, what you removed or why
    nothing could go. Then show the title, the full body, the base and head branches, the commits to
-   push, the push command and each artifact file. For an open PR, show what changes. Offer to
-   publish as ready, publish as draft, or change something, and mark the status from step 5. When
-   the owner picks a status other than the one step 4 settled, go back to step 4 with the owner's
-   status.
+   push, the push command and each artifact file. For an open PR, show what changes. For a link,
+   show the `gh stack link` command, the stack and position the PR gets, and that it can change any
+   base in that stack. Offer to publish as ready, publish as draft, or change something, and mark
+   the status from step 5. When the owner picks a status other than the one step 4 settled, go back
+   to step 4 with the owner's status.
 
 8. Publish exactly what was approved.
-   - First compare the head, the working tree and the open PR with the preview. If anything changed,
-     preview again.
+   - First compare the head, the working tree, the open PR and the parent's stack with the preview.
+     If anything changed, preview again.
    - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, with
      `--draft` for a draft, or update it with `gh pr edit`. Change an open PR's draft status with
-     `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a file in a scratch folder
-     first.
+     `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a scratch file first.
    - Pass `--attach <path>` for each image or video. `gh` uploads it and rewrites the body's local
      path to the uploaded file. It needs `gh` 2.99 or later and push access.
+   - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack. Then
+     make step 1's link with `gh stack link --base <base> <parent> <pr>`, `<base>` being the parent
+     stack's `base.ref`, else the parent's. Never pass `--open`, which marks every PR ready.
 
 9. Read the PR back with `gh pr view` and compare its title, body, base, head commit and draft
-   status with what was approved. Check that no local artifact path is left in the body. Report each
-   difference and the PR URL.
+   status with what was approved. After a link, compare the stack number and position, read as in
+   step 1, never with `gh stack view`. Check that no local artifact path is left in the body. Report
+   each difference and the PR URL.
 
 10. When step 8 created the PR as ready or marked it ready, watch it until its checks pass. Skip the
     watch when step 4 found that the repository has no CI or that CI skips this head.
