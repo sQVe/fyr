@@ -114,8 +114,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    to step 4 with the owner's status.
 
 8. Publish exactly what was approved.
-   - First compare the head, the working tree, the open PR and the parent's stack with the preview.
-     If anything changed, preview again.
+   - First compare the head, the working tree, the open PR, and the parent's base and stack with the
+     preview. If anything changed, preview again.
    - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, with
      `--draft` for a draft, or update it with `gh pr edit`. Change an open PR's draft status with
      `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a scratch file first.
@@ -125,9 +125,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      `gh stack link --base <parent's base> <parent> <pr>`. Never pass `--open`.
 
 9. Read the PR back with `gh pr view` and compare its title, body, base, head commit and draft
-   status with what was approved. After a link, compare the stack number and position, read as in
-   step 1, never with `gh stack view`. Check that no local artifact path is left in the body. Report
-   each difference and the PR URL.
+   status with what was approved. After a link, compare the stack number and position, and the
+   parent's base, read as in step 1, never with `gh stack view`. Check that no local artifact path
+   is left in the body. Report each difference and the PR URL.
 
 10. When step 8 created the PR as ready or marked it ready, watch it until its checks pass. Skip the
     watch when step 4 found that the repository has no CI or that CI skips this head.
