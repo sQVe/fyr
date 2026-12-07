@@ -37,9 +37,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      `gh extension upgrade gh-stack`, or enable stacked PRs.
    - The parent's and this PR's stacks: `gh api repos/{owner}/{repo}/pulls/<pr> --jq .stack`. A new
      PR is in none. Stop when this PR is in a stack other than the parent's. A PR in no stack needs
-     a link, so stop when the parent's `position` is below its `size`, or a local branch name is
-     only digits. When the parent is in no stack, also stop when its base is another open PR's head,
-     or it has auto-merge on or is in a merge queue (GraphQL `autoMergeRequest`, `mergeQueueEntry`).
+     a link, so stop when the parent's `position` is below its `size`, a local branch name is only
+     digits, this PR has auto-merge on or is in a merge queue (GraphQL `autoMergeRequest`,
+     `mergeQueueEntry`), or a parent in no stack does, or has another open PR's head as its base.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
 
