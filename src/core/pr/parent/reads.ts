@@ -129,15 +129,19 @@ const readBranchPullRequest = (node: JsonRecord): BranchPullRequest => ({
   isInMergeQueue: readOptionalRecord(node, 'mergeQueueEntry') !== undefined,
 });
 
+// The default branch has no parent. The pull requests with it as head are left unread, so a second
+// page of them is no failure.
 export const readBranches = (head: string, base: string, runGh: RunGh): Branches => {
   const repository = runQuery(runGh, branchesQuery, [`head=${head}`, `base=${base}`]);
   const owner = readRecord(repository, 'owner');
+  const defaultBranch = readString(readRecord(repository, 'defaultBranchRef'), 'name');
+  const isDefaultBase = base === defaultBranch;
 
   return {
     repository: { owner: readString(owner, 'login'), name: readString(repository, 'name') },
-    defaultBranch: readString(readRecord(repository, 'defaultBranchRef'), 'name'),
+    defaultBranch,
     pullRequests: readNodes(repository, 'head').map(readBranchPullRequest),
-    parents: readOwnNodes(repository, 'base').map(readBranchPullRequest),
+    parents: isDefaultBase ? [] : readOwnNodes(repository, 'base').map(readBranchPullRequest),
   };
 };
 

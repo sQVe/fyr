@@ -533,7 +533,9 @@ the approved write is stale. It is its own command, not a part of `fyr pr stack`
 - **Parent:** none when the base is the default branch. Otherwise the open PR of this repository
   whose head is the base, or none. Two such PRs are a problem. The command reads only open PRs, so a
   parent that merged or closed reads as none. Both reads pass each branch as a GraphQL variable, so
-  a name such as `a+b` reaches GitHub unchanged, and both read one page of 100.
+  a name such as `a+b` reaches GitHub unchanged, and both read one page of 100. A second page fails
+  the read, except for PRs whose head is the default branch: the command never reads those, because
+  the default branch is no parent.
 - **Stack tools:** only with a parent, `gh stack --version` must print 0.3.0 or later, and the
   Stacks API must answer. 0.3.0 pushes atomically and stops replaying commits of a merged parent. A
   repository with stacked PRs turned off answers 404.
@@ -550,8 +552,9 @@ the approved write is stale. It is its own command, not a part of `fyr pr stack`
   - With a link, a local branch name is only digits, because `link` pushes a local branch named like
     any of its arguments.
   - With a link, this PR has auto-merge on or is in a merge queue. A parent in no stack joins as the
-    bottom, so the same holds for it, and its base must not be the head of another open PR. `link`
-    refuses the first two after the PR is created, and the third needs the parent linked first.
+    bottom, so the same holds for it, and its base must not be the head of another open PR, unless
+    that base is the default branch. `link` refuses the first two after the PR is created, and the
+    third needs the parent linked first.
   - With a link, the branch pushes to a remote that is not this repository. GitHub stacks only
     branches of one repository. The problem names the remote, never its URL, which may hold a token.
 - **Remote:** the remote that `git push` picks for the branch: `branch.<name>.pushRemote`,

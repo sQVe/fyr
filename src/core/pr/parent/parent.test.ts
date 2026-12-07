@@ -334,6 +334,15 @@ describe('checkParent with a parent', () => {
     expect(ghCalls.at(-1)).toContain('branch=feat/z');
   });
 
+  test('reads no pull requests below a parent in no stack whose base is the default branch', () => {
+    const ghCalls: string[][] = [];
+
+    const result = check({ base: [parent()], heads: [branchNode(5)] }, ghCalls);
+
+    expect(readReport(result).problems).toEqual([]);
+    expect(ghCalls.filter((call) => call.includes('branch=main'))).toEqual([]);
+  });
+
   test('stops when the branch pushes to a fork', () => {
     const result = check({
       head: [pullRequest(78)],

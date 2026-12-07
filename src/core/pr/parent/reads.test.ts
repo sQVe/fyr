@@ -110,6 +110,14 @@ describe('readBranches', () => {
     expect(result.parents[0]?.isInMergeQueue).toBe(true);
   });
 
+  test('reads no parent for the default branch, so many pull requests from main do not fail', () => {
+    const result = readBranches('feat/b', 'main', () =>
+      makeBranchesResponse({ base: [branchNode(5)], hasNextPage: true }),
+    );
+
+    expect(result.parents).toEqual([]);
+  });
+
   test('refuses a second page of pull requests', () => {
     expect(readSecondPage).toThrow("gh returned more than 100 entries in 'base'");
   });

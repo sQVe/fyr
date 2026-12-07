@@ -84,12 +84,27 @@ const describeRefusals = (pullRequest: BranchPullRequest, name: string): string[
   return refusals;
 };
 
+// The pull request below a parent in no stack. The default branch is never the head of one.
+const findPullRequestBelow = (parent: BranchPullRequest, branches: Branches, runGh: RunGh) => {
+  if (parent.baseRefName === branches.defaultBranch) {
+    return undefined;
+  }
+
+  const [below] = readOpenHeads(parent.baseRefName, runGh);
+
+  return below;
+};
+
 // A parent in no stack joins the new stack as its bottom, so `gh stack link` checks it as it checks
 // the new pull request.
-const checkUnstackedParent = (parent: BranchPullRequest, runGh: RunGh): string[] => {
+const checkUnstackedParent = (
+  parent: BranchPullRequest,
+  branches: Branches,
+  runGh: RunGh,
+): string[] => {
   const name = `the parent #${String(parent.number)}`;
   const problems = describeRefusals(parent, name);
-  const [below] = readOpenHeads(parent.baseRefName, runGh);
+  const below = findPullRequestBelow(parent, branches, runGh);
 
   if (below !== undefined) {
     problems.push(
@@ -101,11 +116,11 @@ const checkUnstackedParent = (parent: BranchPullRequest, runGh: RunGh): string[]
   return problems;
 };
 
-const checkParentPlace = (parent: BranchPullRequest, runGh: RunGh): string[] => {
+const checkParentPlace = (parent: BranchPullRequest, branches: Branches, runGh: RunGh) => {
   const { stack } = parent;
 
   if (stack === undefined) {
-    return checkUnstackedParent(parent, runGh);
+    return checkUnstackedParent(parent, branches, runGh);
   }
 
   if (stack.position < stack.size) {
@@ -147,7 +162,7 @@ const checkLink = (input: LinkInput, effects: ParentEffects): string[] => {
   );
 
   return [
-    ...checkParentPlace(parent, effects.runGh),
+    ...checkParentPlace(parent, input.branches, effects.runGh),
     ...checkDigitBranches(effects.runGit),
     ...pullRequestRefusals,
     ...(pushProblem === undefined ? [] : [pushProblem]),
@@ -211,9 +226,6 @@ const findBranchPullRequests = (
   );
 };
 
-const findParents = (branches: Branches, base: string): BranchPullRequest[] =>
-  base === branches.defaultBranch ? [] : branches.parents;
-
 // Reads only what GitHub and the local repository say now, and writes nothing. Running it again
 // right before a write and comparing the reports shows what changed since a preview.
 export const checkParent = (head: string, base: string, effects: ParentEffects): ParentResult => {
@@ -231,7 +243,7 @@ export const checkParent = (head: string, base: string, effects: ParentEffects):
     });
   }
 
-  const parents = findParents(branches, base);
+  const { parents } = branches;
   const [parent, otherParent] = parents;
 
   if (otherParent !== undefined) {
