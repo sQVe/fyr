@@ -60,6 +60,7 @@ interface ThreadState {
 }
 
 interface CheckedThread {
+  target: ThreadTarget;
   liveThread: LiveThread | undefined;
   state: ThreadState | Drift;
 }
@@ -344,8 +345,6 @@ export const recheckThread = (
 };
 
 const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
-  const replyBodies = new Map(writes.replies.map(({ thread, body }) => [thread.id, body]));
-  const resolvedIds = new Set(writes.resolves.map(({ id }) => id));
   const checkedThreads = new Map<string, CheckedThread>();
 
   const checkThread = (thread: BaselineThread): CheckedThread => {
@@ -355,11 +354,10 @@ const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
       return checked;
     }
 
-    const reply = replyBodies.get(thread.id);
-    const resolves = resolvedIds.has(thread.id);
+    const target = makeThreadTarget(thread, writes);
     const liveThread = live.threads.find((candidate) => candidate.id === thread.id);
-    const state = readThreadState({ thread, reply, resolves }, liveThread, live.details.viewer);
-    const result = { liveThread, state };
+    const state = readThreadState(target, liveThread, live.details.viewer);
+    const result = { target, liveThread, state };
 
     checkedThreads.set(thread.id, result);
 
@@ -384,10 +382,10 @@ const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
   });
 
   const resolves = writes.resolves.flatMap((thread): Checked[] => {
-    const { state } = checkThread(thread);
+    const { state, target } = checkThread(thread);
 
     if ('kind' in state) {
-      return replyBodies.has(thread.id) ? [] : [state];
+      return target.reply === undefined ? [state] : [];
     }
 
     return [{ kind: 'resolve', state: findState(state.isResolved), thread }];
