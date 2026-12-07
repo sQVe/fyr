@@ -413,11 +413,14 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   write but the push, the command also reads the pull request. It must still be open, at the commit
   that the plan pushes, or at the head of the document when the plan pushes nothing. A resolve also
   needs the planned reply of its thread in place, so the only change to the thread is the reply of
-  this plan. The push goes out with `git push`, and its target is read with `git ls-remote` on the
-  head repository, so the check reads the branch that the push changes. The other writes are GitHub
-  GraphQL mutations, apart from a rerun, which is the REST call that reruns one job. The command
-  waits one second between two writes, as GitHub asks for writes to stay under its secondary rate
-  limit. It reads the target after that wait, so the read stays right before the write.
+  this plan. The push goes out with `git push`, and its target is read before with `git ls-remote`
+  on the head repository. git rewrites the URL of a push by `pushInsteadOf`, and the URL of
+  `ls-remote` only by `insteadOf`, so the push can reach another repository. The push is `landed`
+  only when the pull request shows the pushed commit after the pause, and `unknown` otherwise. The
+  other writes are GitHub GraphQL mutations, apart from a rerun, which is the REST call that reruns
+  one job. The command waits one second between two writes, as GitHub asks for writes to stay under
+  its secondary rate limit. It reads the target after that wait, so the read stays right before the
+  write.
 - **Stop and replay:** the first write call that fails stops the run, a rate limit included. The
   command reads the target of that write again. The write is `landed` when the target holds it and
   `not sent` when it does not. It is `unknown` when the target changed in another way or cannot be
@@ -442,6 +445,8 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   - The list of guarded paths is a list of names. A check script under another name, such as a
     `tools/verify.sh` that a workflow calls, is not guarded.
   - The rule for a rerun that is in place was not tested against a live rerun on GitHub.
+  - GitHub may take more than one second to show a pushed head on the pull request. The push is then
+    `unknown`, and the run stops.
   - The writes were tested against an in-memory GitHub, not the live one. A reply may join a pending
     review of the signed-in account and stay hidden, and the command does not refuse a plan then.
     The replay of a reply assumes that GitHub returns its body as sent.

@@ -421,9 +421,9 @@ describe('publishFeedback', () => {
   );
 
   test('sends no reply after the head moved, and names the head that the plan expects', () => {
-    const { runGit, head: pullRequestHead, fix, rebasedHead } = makeHistory();
+    const { runGit, head: pullRequestHead, rebasedHead } = makeHistory();
     const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
-    const { planPath, digest } = writePlan({ push: fix, replies: [reply] }, live);
+    const { planPath, digest } = writePlan({ body: 'New body.', replies: [reply] }, live);
     const fake = makeGitHubFake(live, runGit);
 
     fake.afterWrite = () => {
@@ -434,11 +434,32 @@ describe('publishFeedback', () => {
 
     expect(summarize(result)).toEqual({
       outcome: 'halted',
-      reports: ['push landed', 'reply not sent'],
-      reason: `the head is ${rebasedHead}, and the plan expects ${fix}`,
+      reports: ['body landed', 'reply not sent'],
+      reason: `the head is ${rebasedHead}, and the plan expects ${pullRequestHead}`,
     });
 
-    expect(fake.applied).toEqual([`push ${fix}`]);
+    expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
+  });
+
+  test('reports a push as unknown when the pull request does not show its commit', () => {
+    const { runGit, head: pullRequestHead, fix } = makeHistory();
+    const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+    const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+    const fake = makeGitHubFake(live, runGit);
+
+    // git sends the push to another repository, as a `pushInsteadOf` rewrite of the URL would.
+    const pushElsewhere: RunGit = (gitArguments, environment) =>
+      gitArguments[0] === 'push' ? '' : fake.runGit(gitArguments, environment);
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, pushElsewhere));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['push unknown', 'resolve not sent'],
+      reason: `the head of the pull request is ${pullRequestHead} after the push of ${fix}`,
+    });
+
+    expect(fake.applied).toEqual([]);
   });
 
   test('sends no reply to a thread that another account resolved after the preflight', () => {

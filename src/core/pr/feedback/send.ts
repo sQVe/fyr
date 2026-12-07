@@ -199,6 +199,27 @@ const halt = (
   reason,
 });
 
+// A push may follow a `pushInsteadOf` rewrite to another repository, so it counts as landed only
+// once the pull request shows its commit. GitHub moves that head a moment after the push, so the
+// read waits for the pause. It returns the reason that the push is unknown, if any.
+const confirmPush = (push: PlannedPush, context: SendContext): string | undefined => {
+  const { writes, effects } = context;
+
+  effects.sleep(writePauseMilliseconds);
+
+  try {
+    const { headRefOid } = readLiveDetails(writes, effects.runGh);
+
+    if (headRefOid === push.sha) {
+      return undefined;
+    }
+
+    return `the head of the pull request is ${headRefOid} after the push of ${push.sha}`;
+  } catch (error) {
+    return describeError(error);
+  }
+};
+
 // Sends the writes in their order and stops at the first one that drifted or failed. A failed read
 // before the first write call is passed on, because nothing was sent then.
 export const sendWrites = (
@@ -210,14 +231,16 @@ export const sendWrites = (
   const context = { writes, live, effects };
   const reports: WriteReport[] = [];
   let hasSent = false;
+  let isPauseDue = false;
 
   for (const [index, write] of checkedWrites.entries()) {
     const rest = checkedWrites.slice(index + 1);
     let state: WriteState | Problem;
 
     // The pause comes before the read, so the read stays right before the write.
-    if (hasSent) {
+    if (isPauseDue) {
       effects.sleep(writePauseMilliseconds);
+      isPauseDue = false;
     }
 
     try {
@@ -250,6 +273,14 @@ export const sendWrites = (
       return halt(reports, { write, outcome }, rest, describeError(error));
     }
 
+    const pushProblem = write.kind === 'push' ? confirmPush(write.push, context) : undefined;
+
+    if (pushProblem !== undefined) {
+      return halt(reports, { write, outcome: 'unknown' }, rest, pushProblem);
+    }
+
+    // `confirmPush` has paused already.
+    isPauseDue = write.kind !== 'push';
     reports.push({ write, outcome: 'landed' });
   }
 
