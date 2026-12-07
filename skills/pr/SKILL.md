@@ -39,9 +39,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 3. Make sure a review covers every commit from the merge base to the head. When no `review` skill is
    installed, count the whole range as not reviewed in step 5.
-   - A report from this range is one in `fyr/reviews/`, under `git rev-parse --git-common-dir`, that
-     the `review` skill named for the merge base and the head or an ancestor of it, with
-     `structure-` before the name for a `structure` report, and no `-dirty`.
+   - A report from this range is a report in `fyr/reviews/` named `<merge base>..<commit>.md`, or
+     `structure-` and that name, with full commit IDs, no `-dirty`, and maybe a number before `.md`.
+     Its commit is the head or an ancestor of the head.
    - Before the first round, run the `structure` skill once on the range from the merge base to the
      head. Skip it when a `review` report or a complete `structure` report from this range exists,
      when the range has fewer than 100 changed lines outside tests, lockfiles and generated files,
@@ -51,12 +51,19 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      the latest complete `structure` report from this range that its Triage section does not hold,
      and on each Fixed finding whose fix commit is not in the range. The first round then covers the
      fixes.
-   - Run the `review` skill on the range. It continues from the change's earlier report, and says
-     when that report already covers the head.
+   - Look in `fyr/reviews/` under `git rev-parse --git-common-dir` for a `review` report named
+     `<merge base>..<commit>.md`, or with a number before `.md`, with full commit IDs, no `-dirty`
+     and the status complete.
+   - It covers the range when that commit is the head. It also covers the range when that commit is
+     an ancestor of the head and every later commit changes only formatter output or code comments
+     that are not tool directives. Any other later commit needs a round. That includes a commit that
+     fixes a finding, and one that changes Markdown, because a skill or a rule is behavior.
+   - When no report covers the range, run the `review` skill on it. It continues from the change's
+     earlier report.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
-     not hold. An older verdict in the ledger does not count. When triage commits a fix, run
-     `review` again. The loop ends when `review` says the head is covered and the latest report's
-     Triage section holds each of its findings.
+     not hold. An older verdict in the ledger does not count. When triage commits a fix that needs a
+     round, run `review` again. The loop ends when a report covers the range and its Triage section
+     holds each of its findings.
    - The loop also ends when `review` stops without a complete report for the head, or `triage`
      stops without verdicts, such as on someone else's commits. Report the reason. Step 5 then
      counts what is left as not reviewed or not triaged. Never ask for a round. When the owner adds
@@ -84,7 +91,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Acceptance items from step 1 that nothing shows are met.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket. The body still
-     lists it, except a nit.
+     lists it, except a held nit.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
    ran on the head, and which are unverified and why. Say that `structure` ran and was complete, or

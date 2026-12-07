@@ -43,9 +43,9 @@ findings, report that and stop.
    change well beyond its purpose. Note what would unblock it: the decision needed, or a ticket. For
    work that belongs in another change, use an existing ticket that covers it, or offer a new one
    with the `tickets` skill.
-   - Also hold each fix that the Fixes line in the `review` report's Rounds section leaves out. Each
-     such finding is Blocked and held by the budget, until the owner adds a round in their own
-     words.
+   - Also hold each fix that the Fixes line in the `review` report's Rounds section leaves out. A
+     report with no Fixes line leaves out every fix when it shows no round left. Each such finding
+     is Blocked and held by the budget, until the owner adds a round in their own words.
    - Mark an existing problem that is a [nit](../review/SKILL.md) Blocked as work for another
      change, also when the budget holds it, and offer one ticket for all of them.
 
