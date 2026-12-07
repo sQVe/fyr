@@ -88,22 +88,21 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - A `structure` finding with no triage verdict, or one that triage marked Blocked.
    - Acceptance items from step 1 that nothing shows are met.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
-     bypass, review rounds they declined, or a Blocked finding they chose to ticket. The body still
-     lists it.
+     bypass, review rounds they declined, or a Blocked finding they chose to ticket.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
-   ran on the head, and which are unverified and why. Say that `structure` ran and was complete, or
-   under "Not verified" why it was skipped or incomplete. In the proof, name the number of review
-   rounds and the head the last round saw. Save images and videos in a scratch folder, never in the
-   branch. Put each in the body as `![<what it shows>](<local path>)`.
+   ran on the head, and which are unverified and why. Save images and videos in a scratch folder,
+   never in the branch. Put each in the body as `![<what it shows>](<local path>)`.
 
 7. Preview and ask for approval. Lead with the effects: the PR that opens or changes, its status,
    any force-push, the number of confirmed findings it publishes not marked Fixed, and how many of
    those triage marked Incorrect after the last review round, so no reviewer checked the verdict.
-   Then show the title, the full body, the base and head branches, the commits to push, the push
-   command and each artifact file. For an open PR, show what changes. Offer to publish as ready,
-   publish as draft, or change something, and mark the status from step 5. When the owner picks a
-   status other than the one step 4 settled, go back to step 4 with the owner's status.
+   Say, here and not in the body, whether `structure` ran and was complete, the number of review
+   rounds and the head the last round saw. Then show the title, the full body, the base and head
+   branches, the commits to push, the push command and each artifact file. For an open PR, show what
+   changes. Offer to publish as ready, publish as draft, or change something, and mark the status
+   from step 5. When the owner picks a status other than the one step 4 settled, go back to step 4
+   with the owner's status.
 
 8. Publish exactly what was approved.
    - First compare the head, the working tree and the open PR with the preview. If anything changed,
