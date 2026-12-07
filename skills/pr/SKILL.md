@@ -29,8 +29,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 1. Gather the inputs.
    - The base: the parent branch for a stacked branch, else the repository's default branch, unless
      the owner names one. Find the merge base with it.
-   - The open PR for this branch, if any, with
-     `gh pr view --json number,title,body,baseRefName,isDraft`.
+   - This branch's open PR, if any: `gh pr view --json number,title,body,baseRefName,isDraft`.
    - The parent: the open PR whose head is the base, from `gh pr list --head <base> --state open`.
      With one, stop when `gh stack --version` fails or `gh api repos/{owner}/{repo}/stacks` answers
      404, and say to install `github/gh-stack` or to enable stacked PRs.
@@ -118,11 +117,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, with
      `--draft` for a draft, or update it with `gh pr edit`. Change an open PR's draft status with
      `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a scratch file first.
-   - Pass `--attach <path>` for each image or video. `gh` uploads it and rewrites the body's local
-     path to the uploaded file. It needs `gh` 2.99 or later and push access.
+   - Pass `--attach <path>` for each image or video, which needs `gh` 2.99 or later and push access.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack. Then
      make step 1's link with `gh stack link --base <base> <parent> <pr>`, `<base>` being the parent
-     stack's `base.ref`, else the parent's. Never pass `--open`, which marks every PR ready.
+     stack's `base.ref`, else the parent's. Never pass `--open`.
 
 9. Read the PR back with `gh pr view` and compare its title, body, base, head commit and draft
    status with what was approved. After a link, compare the stack number and position, read as in
@@ -137,8 +135,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
       can, and wait for it to end. Give it what is left of 30 minutes since the first wait started,
       rounded up to a whole minute.
     - A round is one run of the `pr-feedback` skill with this PR as the PR the owner names. Wait
-      again after each round while time is left. After 2 rounds, stop at the next exit 1 instead of
-      a round.
+      again after each round while time is left. After 2 rounds, stop at the next exit 1.
     - On exit 1, stop when `gh pr view <pr> --json state` shows the PR is not open, or when the wait
       printed no `Check: failed`, `Comment`, `Review` or `Reply` line, because `pr-feedback` does
       not act on a conflict alone. Otherwise run a round.
