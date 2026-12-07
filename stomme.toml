@@ -1,23 +1,22 @@
 schema = 1
-version = "0.2.14"
-language = "typescript"
+full_check = ["pnpm", "run", "check"]
 
 [roles]
 cli = "src/cli"
 core = "src/core"
 
 [modules.cli]
-entry = "src/cli/cli.ts"
+path = "src/cli"
 public = []
 imports = ["cli/output", "cli/pr", "install"]
 
 [modules."cli/output"]
-entry = "src/cli/output.ts"
+path = "src/cli/output.ts"
 public = []
 imports = []
 
 [modules."cli/pr"]
-entry = "src/cli/pr/pr.ts"
+path = "src/cli/pr"
 public = []
 imports = [
   "cli/output",
@@ -31,81 +30,81 @@ imports = [
 ]
 
 [modules.cliLauncher]
-entry = "src/cli.ts"
+path = "src/cli.ts"
 public = []
 imports = ["cli", "git", "pr/gh", "pr/wait", "process"]
 
 [modules."check/copy"]
-entry = "src/core/check/copy.ts"
+path = "src/core/check/copy.ts"
 public = []
 imports = ["check/git", "process"]
 
 [modules."check/git"]
-entry = "src/core/check/git.ts"
+path = "src/core/check/git.ts"
 public = []
 imports = []
 
 [modules."check/snapshot"]
-entry = "src/core/check/snapshot.ts"
+path = "src/core/check/snapshot.ts"
 public = []
 imports = ["check/git"]
 
 [modules.git]
-entry = "src/core/git.ts"
+path = "src/core/git.ts"
 public = []
 imports = ["process"]
 
 [modules.install]
-entry = "src/core/install/install.ts"
+path = "src/core/install"
 public = []
 imports = []
 
 [modules.main]
-entry = "src/main.ts"
+path = "src/main.ts"
 public = []
 imports = []
 
 [modules."pr/events"]
-entry = "src/core/pr/events.ts"
+path = "src/core/pr/events.ts"
 public = []
 imports = ["pr/gh", "pr/status"]
 
 [modules."pr/feedback"]
-entry = "src/core/pr/feedback/feedback.ts"
+path = "src/core/pr/feedback"
 public = []
 imports = ["git", "pr/gh", "pr/lock"]
 
 [modules."pr/gh"]
-entry = "src/core/pr/gh/gh.ts"
+path = "src/core/pr/gh"
 public = ["src/core/pr/gh/json.ts"]
 imports = []
 
 [modules."pr/lock"]
-entry = "src/core/pr/lock.ts"
+path = "src/core/pr/lock.ts"
 public = []
 imports = ["process"]
 
 [modules."pr/restack"]
-entry = "src/core/pr/restack.ts"
+path = "src/core/pr/restack.ts"
 public = []
 imports = ["git"]
 
 [modules."pr/stack"]
-entry = "src/core/pr/stack/stack.ts"
+path = "src/core/pr/stack"
 public = ["src/core/pr/stack/reads.ts"]
 imports = ["pr/gh"]
 
 [modules."pr/status"]
-entry = "src/core/pr/status.ts"
+path = "src/core/pr/status.ts"
 public = []
 imports = ["pr/gh"]
 
 [modules."pr/wait"]
-entry = "src/core/pr/wait/wait.ts"
+path = "src/core/pr/wait"
 public = []
 imports = ["pr/events", "pr/gh", "pr/lock", "pr/status", "process"]
 
 [modules.process]
-entry = "src/core/process.ts"
+path = "src/core/process.ts"
 public = []
 imports = []
