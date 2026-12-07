@@ -29,6 +29,10 @@ const readHead = (request: ParentRequest, words: string[]): string | undefined =
     return 'pr parent --head needs a branch';
   }
 
+  if (value === '') {
+    return 'pr parent --head needs a branch, not an empty name';
+  }
+
   request.head = value;
 
   return undefined;
@@ -187,6 +191,12 @@ const runPrParent = (
       return 2;
     }
 
+    if (head === base) {
+      output.stderr(`fyr: pr parent needs a head other than the base ${base}\n`);
+
+      return 2;
+    }
+
     const result = checkParent(head, base, effects);
 
     if (result.outcome === 'noStackTools') {
@@ -228,6 +238,10 @@ export const runPrParentCommand = (
 
   if (base === undefined) {
     return rejectArguments('pr parent needs a base branch');
+  }
+
+  if (base === '') {
+    return rejectArguments('pr parent needs a base branch, not an empty name');
   }
 
   const isRepositoryOverridden = effects.ghRepository !== undefined && effects.ghRepository !== '';

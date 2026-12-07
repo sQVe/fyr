@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
+import { refuseGh, runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
 import type { CliResult } from '../../../tests/cliHarness.ts';
 import {
   branchNode,
@@ -216,6 +216,19 @@ describe('fyr pr parent', () => {
     });
   });
 
+  test.each([
+    [['feat/b'], 'the current branch'],
+    [['feat/a', '--head', 'feat/a'], '--head'],
+  ])('exits 2 and reads nothing when the head from %j is the base, via %s', (parentArguments) => {
+    const base = String(parentArguments[0]);
+
+    expect(run(parentArguments, refuseGh)).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: pr parent needs a head other than the base ${base}\n`,
+    });
+  });
+
   test('exits 2 when GH_REPO names the repository, because it reads the local branches', () => {
     expect(run(['feat/a'], answerBranches([], []), fakeParentGit({}), 'sQVe/fyr')).toEqual({
       exitCode: 2,
@@ -236,6 +249,8 @@ describe('fyr pr parent', () => {
     [['feat/a', '--head', 'x', '--head', 'y'], 'pr parent takes --head once'],
     [['--draft'], "unknown option '--draft' for pr parent"],
     [['feat/a', '--json', '--json'], 'pr parent takes --json once'],
+    [[''], 'pr parent needs a base branch, not an empty name'],
+    [['feat/a', '--head', ''], 'pr parent --head needs a branch, not an empty name'],
     [['feat/a', '--sha256'], 'pr parent --sha256 needs the digest of the approved output'],
     [['feat/a', '--sha256', 'ABC'], "'ABC' is not a SHA-256 digest of 64 lowercase hex digits"],
     [

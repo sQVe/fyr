@@ -568,10 +568,11 @@ write.
   each write checks these facts in code, not by the skill's reading. A parent that merged or closed
   reads as none, so the digest also covers its state. A PR that the skill created keeps the digest,
   because it is in no stack, and the skill compares that PR itself.
-- **Exit codes:** 0 when nothing stops, 1 with a problem, 2 for bad input or a failed `gh` or `git`
-  call, and 4 when stack work cannot run: `gh-stack` is missing or older than 0.3.0, or the Stacks
-  API refuses. Exit 4 prints only the reason and the install or enable step. It needs the local
-  repository, so it exits 2 when `GH_REPO` names the repository.
+- **Exit codes:** 0 when nothing stops, 1 with a problem, 2 for bad input, such as an empty branch
+  name or a head that is the base, or a failed `gh` or `git` call, and 4 when stack work cannot run:
+  `gh-stack` is missing or older than 0.3.0, or the Stacks API refuses. Exit 4 prints only the
+  reason and the install or enable step. It needs the local repository, so it exits 2 when `GH_REPO`
+  names the repository.
 
 It prints one line each for this PR, the parent, the link, the remote and the digest, then one line
 per problem:
