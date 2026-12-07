@@ -134,7 +134,8 @@ someone else's PR, and it does not wait for checks to finish.
      tracked. Leave a question, or a thread that waits on the reviewer or the owner, open.
    - Points from review summaries and top-level comments: one PR comment that covers them. None for
      a bot's summary.
-   - Never restate the reviewer's point, thank, praise or sign off.
+   - Never restate the reviewer's point, thank, praise or sign off. Never name skills, review
+     rounds, the review budget or models.
 
 9. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
    `gh run view <runId> --json attempt,url,jobs`, and take the status and conclusion of the job of

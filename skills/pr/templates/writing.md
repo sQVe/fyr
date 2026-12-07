@@ -11,16 +11,19 @@ Use the imperative mood.
 ## Body
 
 - Use the repository's PR template when it has one. Otherwise use the shape below.
-- Describe the change as it stands, never the work that led to it. Leave out dead ends and attempts
-  that were dropped.
+- Describe the change as it stands, never the work that led to it. Leave out dead ends, dropped
+  attempts and how the agent worked: skills run or skipped, review rounds, finding verdicts, model
+  choices and word counts.
 - Open with a bold lead of one or two sentences, on its own line, that a reader can stop after. Lead
   with the outcome by PR type. A feature says what the user gets. A fix gives the symptom, then the
   cause. A refactor says "no behavior change" and why. Tooling names the new developer action. Keep
   code names out of the lead. With a repository template, put the lead first in its summary section.
 - Aim for 100 to 200 words, not counting artifacts.
 - Proof is a list. Each item names the command or scenario and what was observed on the head commit.
-  Name that commit by its SHA. List only checks that ran on the head commit. Put everything else
-  under "Not verified".
+  Name that commit by its SHA. List only checks that ran on the head commit.
+- "Not verified" lists what the proof does not cover, each with what could go wrong: a behavior or
+  case of the change with no test, a repository check that failed or did not run, and a defect the
+  PR leaves in, stated as the defect.
 - Tickets: `Fixes <id>` for the ticket the PR completes, `References <id>` for the rest.
 - Write commit SHAs bare, never in a code span, so GitHub links them. Cite code with a bare
   `https://github.com/<owner>/<repo>/blob/<full SHA>/<path>#L<start>-L<end>` URL, never link text,
@@ -58,5 +61,5 @@ history.>
 
 Fixes <ticket>
 
-**Not verified:** <anything that failed, was skipped, or was never tested.>
+**Not verified:** <each item, and what could go wrong.>
 ```

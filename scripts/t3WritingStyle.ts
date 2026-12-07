@@ -8,7 +8,7 @@ const t3Preamble = `Commit messages: use Conventional Commits. Choose the narrow
 
 Pull requests: follow the PR writing rules below, with these changes:
 - Use a repository PR template only when one is supplied. Otherwise use the shape in the rules below, not "## Summary" and "## Testing" headings.
-- You cannot run checks or capture media. Take proof only from checks that the thread shows ran on the head commit. Put every other check under "Not verified".
+- You cannot run checks or capture media. Take proof only from checks that the thread shows ran on the head commit. Leave out every check the thread does not show, because the PR shows CI checks itself.
 - Leave out the Artifacts section.
 - Take ticket IDs from the branch name, the commits and the thread.`;
 
