@@ -20,8 +20,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 - Never commit, stash or discard changes that are not part of the task. List them in the report.
 - On an update, keep title and body text you did not write in this session. Change only wrong or
   missing facts, and text the PR writing rules leave out, and show each change in the preview.
-- If a push, a PR write or a stack link fails, stop and report what landed. Read the remote branch,
-  the PR and its stack before you retry, because a failed write may still have landed.
+- If a push, a PR write or a stack link fails, stop and report what landed. Before a retry, read the
+  remote branch, the PR and its stack, and send only what has not landed.
 - Do not merge or request reviewers. Of the `gh stack` commands that write, run only `link`.
 
 ## Procedure
