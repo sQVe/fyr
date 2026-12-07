@@ -5,6 +5,10 @@ if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; the
   exit
 fi
 
+# Git may pass the index as a path relative to this folder, which would point nowhere in the snapshot.
+GIT_INDEX_FILE=$(git rev-parse --path-format=absolute --git-path index)
+export GIT_INDEX_FILE
+
 snapshot=$(mktemp -d)
 trap 'rm -rf "$snapshot"' EXIT
 git checkout-index --all --prefix="$snapshot/"

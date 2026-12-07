@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RunGit } from '../src/core/git.ts';
+import { hasErrorCode } from '../src/core/process.ts';
 
 export type WordCounts = Readonly<Record<string, number>>;
 
@@ -22,18 +23,47 @@ const findInstructionGroup = (path: string): string | undefined => {
   return skillName === undefined ? undefined : `skills/${skillName}`;
 };
 
-// Only tracked files count, so a local leftover such as an editor backup does not change the count.
-export const measureInstructionWords = (repositoryRoot: string, runGit: RunGit): WordCounts => {
-  const trackedPaths = runGit(['ls-files', '-z', '--', 'skills', 'rules']).split('\0');
+const isRegularFileEntry = (entry: string): boolean => /^100(644|755) /.test(entry);
 
+// `ls-files --stage` prints one entry per conflict stage. A path counts only when every stage holds a
+// regular file, so a side that made it a link keeps it out.
+const listTrackedRegularFiles = (runGit: RunGit): string[] => {
+  const entries = runGit(['ls-files', '-z', '--stage', '--', 'skills', 'rules']).split('\0');
+  const isRegularByPath = new Map<string, boolean>();
+
+  for (const entry of entries) {
+    const path = /\t(.+)$/s.exec(entry)?.[1];
+
+    if (path !== undefined) {
+      isRegularByPath.set(path, (isRegularByPath.get(path) ?? true) && isRegularFileEntry(entry));
+    }
+  }
+
+  return [...isRegularByPath].filter(([, isRegular]) => isRegular).map(([path]) => path);
+};
+
+// The working tree may differ from the index, such as a folder or a link where Git tracks a file.
+const holdsRegularFile = (path: string): boolean => {
+  try {
+    return lstatSync(path).isFile();
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT') && !hasErrorCode(error, 'ENOTDIR')) {
+      throw error;
+    }
+
+    return false;
+  }
+};
+
+// Only tracked files count, so a local leftover such as an editor backup does not change the count.
+// A tracked link counts nothing, even where the checkout writes it as a plain file.
+export const measureInstructionWords = (repositoryRoot: string, runGit: RunGit): WordCounts => {
   const counts: Record<string, number> = {};
 
-  for (const path of trackedPaths) {
+  for (const path of listTrackedRegularFiles(runGit)) {
     const group = findInstructionGroup(path);
 
-    // Only a path that belongs to a group may reach the file system, so the empty entry after the last
-    // NUL never names the repository root.
-    if (group !== undefined && existsSync(join(repositoryRoot, path))) {
+    if (group !== undefined && holdsRegularFile(join(repositoryRoot, path))) {
       counts[group] =
         (counts[group] ?? 0) + countWords(readFileSync(join(repositoryRoot, path), 'utf8'));
     }

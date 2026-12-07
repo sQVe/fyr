@@ -76,8 +76,9 @@ Skills grow when each new feature or mistake becomes a new paragraph. Before you
   case.
 
 `tests/instructionWords.json` records the words in the files Git tracks in each skill folder, briefs
-and templates included, and in `rules/`. The full check fails until the record matches. When a count
-rises, say in the PR what you removed, or why nothing could go.
+and templates included, and in the Markdown files at the top of `rules/`. A tracked link counts
+nothing. The full check fails until the record matches. When a count rises, say in the PR what you
+removed, or why nothing could go.
 
 ## Check a skill before you finish
 

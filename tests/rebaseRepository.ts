@@ -28,7 +28,7 @@ const withoutGitVariables = Object.entries(process.env).filter(
   ([name]) => !name.startsWith('GIT_'),
 );
 
-const gitEnvironment = {
+export const gitEnvironment = {
   ...Object.fromEntries(withoutGitVariables),
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_NOSYSTEM: '1',
