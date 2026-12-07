@@ -246,6 +246,18 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual([]);
   });
 
+  test('rejects a flag of a fyr command inside a subshell', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `(true; fyr pr feedback publish <plan> --json)`.'),
+      ),
+    ).toEqual([
+      'names the flag "--json" for "fyr pr feedback publish", which the command does not take',
+    ]);
+  });
+
   test('rejects an unknown fyr pr subcommand after extra spaces', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr  pr  stats`.')),

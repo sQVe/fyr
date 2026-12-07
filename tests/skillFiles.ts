@@ -30,6 +30,8 @@ const readTokens = (text: string): string[] =>
 
 const isShellOperator = (token: string): boolean => /^[\n;&|>]/.test(token);
 
+// A round-bracket group is also a subshell, as in `(cd x; fyr pr status)`, so the commands inside
+// it are read too.
 const readShellCommands = (text: string): string[][] => {
   const commands: string[][] = [];
   let command: string[] = [];
@@ -40,6 +42,10 @@ const readShellCommands = (text: string): string[][] => {
       command = [];
     } else {
       command.push(token);
+    }
+
+    if (token.startsWith('(')) {
+      commands.push(...readShellCommands(token.slice(1, -1)));
     }
   }
 
