@@ -29,8 +29,8 @@ repository has its own scheduled run, so filing a ticket is enough to get it fix
 
 2. List the candidates with
    `linear issue query --team ME --state backlog --state unstarted --limit all --json`. Keep only
-   tickets whose Linear project name matches the current repository's GitHub name, ignoring case.
-   Drop each ticket that:
+   tickets whose Linear project name matches the name that `gh repo view --json name` prints,
+   ignoring case. Drop each ticket that:
    - is in the ledger;
    - has the label `human`, `hitl` or `agent-ticket`;
    - is assigned to someone other than the owner;
