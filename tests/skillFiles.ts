@@ -22,13 +22,98 @@ export const maximumSkillLines = 150;
 
 export const maximumDescriptionWords = 40;
 
-// A square-bracket or round-bracket group, or a placeholder such as `<pr>`, is one token, so a `|`
-// or `>` inside it is usage notation. Anywhere else a newline, `;`, `&`, `|` and `>` end a shell
-// command.
-const readTokens = (text: string): string[] =>
-  [...text.matchAll(/\[[^\]]*\]|\([^)]*\)|<[^>]*>|[\n;&|>]|[^\s;&|>]+/g)].map((match) => match[0]);
+const groupCloses = new Map([
+  ['[', ']'],
+  ['(', ')'],
+  ['<', '>'],
+]);
+
+const quotes = new Set(["'", '"']);
 
 const isShellOperator = (token: string): boolean => /^[\n;&|>]/.test(token);
+
+// The index after the quote that closes the one at `start`, or the end of the text.
+const skipQuoted = (text: string, start: number): number => {
+  const close = text.indexOf(text.charAt(start), start + 1);
+
+  return close === -1 ? text.length : close + 1;
+};
+
+// The index after the bracket that closes the one at `start`, or the end of the text. A group of
+// the same bracket nests, and quoted text inside a group is skipped.
+const skipGroup = (text: string, start: number): number => {
+  const open = text.charAt(start);
+  const close = groupCloses.get(open);
+  let depth = 0;
+  let index = start;
+
+  while (index < text.length) {
+    const character = text.charAt(index);
+
+    if (quotes.has(character)) {
+      index = skipQuoted(text, index);
+
+      continue;
+    }
+
+    if (character === open) {
+      depth += 1;
+    } else if (character === close) {
+      depth -= 1;
+    }
+
+    index += 1;
+
+    if (depth === 0) {
+      return index;
+    }
+  }
+
+  return text.length;
+};
+
+// A square-bracket or round-bracket group, or a placeholder such as `<pr>`, is one token, so a `|`
+// or `>` inside it is usage notation. Quoted text belongs to its word, so nothing inside it is read
+// as a command. Anywhere else a newline, `;`, `&`, `|` and `>` end a shell command.
+const readTokens = (text: string): string[] => {
+  const tokens: string[] = [];
+  let word = '';
+  let index = 0;
+
+  const endWord = (): void => {
+    if (word !== '') {
+      tokens.push(word);
+      word = '';
+    }
+  };
+
+  while (index < text.length) {
+    const character = text.charAt(index);
+    const startsGroup = word === '' && groupCloses.has(character);
+    let end = index + 1;
+
+    if (isShellOperator(character)) {
+      endWord();
+      tokens.push(character);
+    } else if (/\s/.test(character)) {
+      endWord();
+    } else if (startsGroup) {
+      end = skipGroup(text, index);
+      tokens.push(text.slice(index, end));
+    } else if (quotes.has(character)) {
+      end = skipQuoted(text, index);
+      word += text.slice(index, end);
+    } else {
+      word += character;
+    }
+
+    index = end;
+  }
+
+  endWord();
+
+  return tokens;
+};
 
 // A round-bracket group is also a subshell, as in `(cd x; fyr pr status)`, so the commands inside
 // it are read too.
@@ -44,7 +129,7 @@ const readShellCommands = (text: string): string[][] => {
       command.push(token);
     }
 
-    if (token.startsWith('(')) {
+    if (token.startsWith('(') && token.endsWith(')')) {
       commands.push(...readShellCommands(token.slice(1, -1)));
     }
   }

@@ -258,6 +258,27 @@ describe('findSkillDocumentProblems', () => {
     ]);
   });
 
+  test('rejects a flag of a fyr command inside nested subshells', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `( (fyr pr feedback publish <plan> --json) )`.'),
+      ),
+    ).toEqual([
+      'names the flag "--json" for "fyr pr feedback publish", which the command does not take',
+    ]);
+  });
+
+  test.each([
+    ["printf '%s\\n' 'Example (fyr pr stats)'"],
+    ['echo "Run (fyr launch; fyr pr stats)"'],
+  ])('reads no fyr command in quoted text: `%s`', (use) => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument(`Run \`${use}\`.`)),
+    ).toEqual([]);
+  });
+
   test('rejects an unknown fyr pr subcommand after extra spaces', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr  pr  stats`.')),
