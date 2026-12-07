@@ -21,15 +21,15 @@ models are one family, and `claude-*` models are the other.
 A role row wins over a size row. Fable and Astra run only in the huddle rows or when the user names
 them. Never pick either for implementation or review.
 
-| Key                    | Model | Effort | Fallback     |
-| ---------------------- | ----- | ------ | ------------ |
-| `review-finder`        | Sol   | high   | Opus, high   |
-| `review-checker`       | Haiku | high   | Sonnet, high |
-| `huddle-member-claude` | Fable | high   | Opus, high   |
-| `huddle-member-openai` | Astra | high   | Sol, high    |
-| size `L`               | Opus  | high   | Sol, high    |
-| size `M`               | Sol   | high   | Opus, high   |
-| size `S`               | Luna  | low    | Sonnet, low  |
+| Key                    | Model | Effort | Fallback                |
+| ---------------------- | ----- | ------ | ----------------------- |
+| `review-finder`        | Sol   | high   | Opus, high              |
+| `review-checker`       | Haiku | high   | Sonnet, then Opus, high |
+| `huddle-member-claude` | Fable | high   | Opus, high              |
+| `huddle-member-openai` | Astra | high   | Sol, high               |
+| size `L`               | Opus  | high   | Sol, high               |
+| size `M`               | Sol   | high   | Opus, high              |
+| size `S`               | Luna  | low    | Sonnet, low             |
 
 ## Choose
 
@@ -37,9 +37,10 @@ them. Never pick either for implementation or review.
    effort the user named, then the row's effort. A named model keeps the row's effort.
 2. In a review, a model the user named applies to the finder only.
 3. The review finder runs the family your own model is not. When you are a `gpt-*` model, the finder
-   runs Opus, high, with Sol, high, as its fallback. A model the user named wins over this.
+   runs Opus, with Sol as its fallback. A model the user named wins over this.
 4. The checker always runs the family the finder does not. When the finder runs a `claude-*` model,
-   the checker runs Sol, high, with Haiku, high, as its fallback.
+   the checker runs Sol, with Haiku as its fallback. In rules 3 and 4, each helper keeps its role
+   row's effort, unless the user named one.
 5. When the family you need cannot run, use the other family and say in the reply and the report
    that the review lost its independence.
 
