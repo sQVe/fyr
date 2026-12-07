@@ -40,6 +40,7 @@ export const branchNode = (number: number, changes: JsonRecord = {}): JsonRecord
   baseRefName: 'main',
   headRefName: `branch-${String(number)}`,
   isCrossRepository: false,
+  headRepository: { nameWithOwner: 'sQVe/fyr' },
   autoMergeRequest: null,
   mergeQueueEntry: null,
   stack: null,

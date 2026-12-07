@@ -526,8 +526,10 @@ preview, runs it again right before each write and compares the two outputs: any
 the approved write is stale. It is its own command, not a part of `fyr pr stack`, because
 `fyr pr stack` lists the PRs a task covers, while this command guards one write.
 
-- **This PR:** the open PR of this repository whose head is the branch, by default the current
-  branch. A PR from a fork never counts. Two such PRs are a problem.
+- **This PR:** the open PR whose head is the branch, by default the current branch, in this
+  repository or in the repository that the branch's remote pushes to. So a PR from the owner's fork
+  counts, and gets no link, while a PR from another fork with the same branch name never counts. Two
+  such PRs are a problem.
 - **Parent:** none when the base is the default branch. Otherwise the open PR of this repository
   whose head is the base, or none. Two such PRs are a problem. The command reads only open PRs, so a
   parent that merged or closed reads as none. Both reads pass each branch as a GraphQL variable, so

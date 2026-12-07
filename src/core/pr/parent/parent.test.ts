@@ -114,6 +114,37 @@ describe('checkParent without a parent', () => {
     });
   });
 
+  test('finds the open pull request from the fork the branch pushes to, and leaves it plain', () => {
+    const result = check({
+      head: [
+        pullRequest(78, { isCrossRepository: true, headRepository: { nameWithOwner: 'Me/fyr' } }),
+      ],
+      baseBranch: 'feat/a',
+      config: { 'remote.origin.url': 'https://github.com/me/fyr.git' },
+    });
+
+    expect(readReport(result)).toMatchObject({
+      pullRequest: { number: 78 },
+      link: undefined,
+      problems: [],
+    });
+  });
+
+  test('leaves out a pull request from a fork the branch does not push to', () => {
+    const result = check({
+      head: [
+        pullRequest(78, {
+          isCrossRepository: true,
+          headRepository: { nameWithOwner: 'other/fyr' },
+        }),
+        pullRequest(79, { isCrossRepository: true, headRepository: null }),
+      ],
+      config: { 'remote.origin.url': 'https://github.com/me/fyr.git' },
+    });
+
+    expect(readReport(result).pullRequest).toBeUndefined();
+  });
+
   test('stops when two open pull requests have this branch as head', () => {
     const result = check({ head: [pullRequest(79), pullRequest(78)], base: [parent(topOfStack)] });
 
@@ -174,6 +205,7 @@ describe('checkParent with a parent', () => {
       parent: {
         number: 77,
         baseRefName: 'main',
+        headRepository: 'sQVe/fyr',
         stack: { number: 46, position: 3, size: 3, baseRefName: 'main' },
         hasAutoMerge: false,
         isInMergeQueue: false,
@@ -213,7 +245,6 @@ describe('checkParent with a parent', () => {
 
     expect(readReport(result)).toMatchObject({ link: undefined, problems: [] });
     expect(gitCalls.map(([command]) => command)).not.toContain('for-each-ref');
-    expect(gitCalls.map(([command]) => command)).not.toContain('remote');
   });
 
   test('stops when the pull request is in another stack than the parent', () => {

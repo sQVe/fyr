@@ -57,6 +57,7 @@ describe('readBranches', () => {
         {
           number: 78,
           baseRefName: 'feat/a',
+          headRepository: 'sQVe/fyr',
           stack: undefined,
           hasAutoMerge: false,
           isInMergeQueue: false,
@@ -66,6 +67,7 @@ describe('readBranches', () => {
         {
           number: 77,
           baseRefName: 'main',
+          headRepository: 'sQVe/fyr',
           stack: { number: 46, position: 2, size: 3, baseRefName: 'main' },
           hasAutoMerge: false,
           isInMergeQueue: false,
@@ -74,15 +76,23 @@ describe('readBranches', () => {
     });
   });
 
-  test('leaves out pull requests whose head is in a fork', () => {
-    const result = readBranches('feat/b', 'main', () =>
+  test('keeps pull requests from a fork on the head with their repository, but no fork parent', () => {
+    const fork = { isCrossRepository: true, headRepository: { nameWithOwner: 'someone/fyr' } };
+
+    const result = readBranches('feat/b', 'feat/a', () =>
       makeBranchesResponse({
-        head: [branchNode(78, { isCrossRepository: true }), branchNode(79)],
-        base: [branchNode(5, { isCrossRepository: true }), branchNode(6)],
+        head: [branchNode(78, fork), branchNode(79, { headRepository: null })],
+        base: [branchNode(5, fork), branchNode(6)],
       }),
     );
 
-    expect(result.pullRequests.map((pullRequest) => pullRequest.number)).toEqual([79]);
+    expect(
+      result.pullRequests.map(({ number, headRepository }) => ({ number, headRepository })),
+    ).toEqual([
+      { number: 78, headRepository: 'someone/fyr' },
+      { number: 79, headRepository: undefined },
+    ]);
+
     expect(result.parents.map((pullRequest) => pullRequest.number)).toEqual([6]);
   });
 

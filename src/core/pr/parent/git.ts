@@ -25,16 +25,31 @@ export const findPushRemote = (branch: string, runGit: RunGit): string =>
 // Takes the last two path parts of an HTTPS, SSH or scp-like URL.
 const urlRepositoryPattern = /[:/]([^/:]+)\/([^/]+?)(?:\.git)?\/*$/u;
 
-const isSameRepository = (url: string, repository: Repository): boolean => {
+// Returns `owner/name` in lower case, as GitHub ignores case in both.
+const readRepositoryName = (url: string): string | undefined => {
   const match = urlRepositoryPattern.exec(url);
 
-  if (match === null) {
-    return false;
+  return match === null ? undefined : `${String(match[1])}/${String(match[2])}`.toLowerCase();
+};
+
+const isSameRepository = (url: string, repository: Repository): boolean =>
+  readRepositoryName(url) === `${repository.owner}/${repository.name}`.toLowerCase();
+
+const readPushUrl = (remote: string, runGit: RunGit): string | undefined => {
+  if (readConfig(`remote.${remote}.url`, runGit) === undefined) {
+    return undefined;
   }
 
-  const found = `${String(match[1])}/${String(match[2])}`;
+  return runGit(['remote', 'get-url', '--push', remote]).trim();
+};
 
-  return found.toLowerCase() === `${repository.owner}/${repository.name}`.toLowerCase();
+// The repository the remote pushes to, as `owner/name` in lower case, or none for a remote that does
+// not exist or a URL that names no repository.
+export const readPushRepositories = (remote: string, runGit: RunGit): string[] => {
+  const url = readPushUrl(remote, runGit);
+  const name = url === undefined ? undefined : readRepositoryName(url);
+
+  return name === undefined ? [] : [name];
 };
 
 // A fork's branch cannot join this repository's stack, and the pull request would open before the
@@ -45,11 +60,11 @@ export const checkPushRemote = (
   repository: Repository,
   runGit: RunGit,
 ): string | undefined => {
-  if (readConfig(`remote.${remote}.url`, runGit) === undefined) {
+  const url = readPushUrl(remote, runGit);
+
+  if (url === undefined) {
     return `${branch} pushes to the remote '${remote}', which does not exist`;
   }
-
-  const url = runGit(['remote', 'get-url', '--push', remote]).trim();
 
   if (isSameRepository(url, repository)) {
     return undefined;

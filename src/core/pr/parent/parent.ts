@@ -1,6 +1,6 @@
 import type { RunGit } from '../../git.ts';
 import type { RunGh } from '../gh/gh.ts';
-import { checkPushRemote, findPushRemote, readDigitBranches } from './git.ts';
+import { checkPushRemote, findPushRemote, readDigitBranches, readPushRepositories } from './git.ts';
 import { readBranches, readOpenHeads } from './reads.ts';
 import type { BranchPullRequest, Branches } from './reads.ts';
 import { checkStackTools } from './tools.ts';
@@ -196,6 +196,21 @@ const report = (place: ReportPlace, changes: Partial<ParentReport>): ParentResul
   },
 });
 
+// The pull request of a branch has its head in this repository, or in the repository that the branch
+// pushes to, as a fork does. A pull request from any other fork only shares the branch name.
+const findBranchPullRequests = (
+  branches: Branches,
+  pushRepositories: string[],
+): BranchPullRequest[] => {
+  const { owner, name } = branches.repository;
+  const repositories = new Set([`${owner}/${name}`.toLowerCase(), ...pushRepositories]);
+
+  return branches.pullRequests.filter(
+    ({ headRepository }) =>
+      headRepository !== undefined && repositories.has(headRepository.toLowerCase()),
+  );
+};
+
 const findParents = (branches: Branches, base: string): BranchPullRequest[] =>
   base === branches.defaultBranch ? [] : branches.parents;
 
@@ -203,13 +218,16 @@ const findParents = (branches: Branches, base: string): BranchPullRequest[] =>
 // right before a write and comparing the reports shows what changed since a preview.
 export const checkParent = (head: string, base: string, effects: ParentEffects): ParentResult => {
   const remote = findPushRemote(head, effects.runGit);
+  const pushRepositories = readPushRepositories(remote, effects.runGit);
   const place = { head, base, remote };
+
   const branches = readBranches(head, base, effects.runGh);
-  const [pullRequest, otherPullRequest] = branches.pullRequests;
+  const pullRequests = findBranchPullRequests(branches, pushRepositories);
+  const [pullRequest, otherPullRequest] = pullRequests;
 
   if (otherPullRequest !== undefined) {
     return report(place, {
-      problems: [unclearProblem(branches.pullRequests, head, 'this pull request')],
+      problems: [unclearProblem(pullRequests, head, 'this pull request')],
     });
   }
 

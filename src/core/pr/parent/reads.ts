@@ -20,6 +20,8 @@ interface StackPlace {
 export interface BranchPullRequest {
   number: number;
   baseRefName: string;
+  // `owner/name` of the repository that holds the head, unless GitHub no longer has it.
+  headRepository: string | undefined;
   stack: StackPlace | undefined;
   hasAutoMerge: boolean;
   isInMergeQueue: boolean;
@@ -42,6 +44,7 @@ const branchFields = `pageInfo { hasNextPage }
         number
         baseRefName
         isCrossRepository
+        headRepository { nameWithOwner }
         autoMergeRequest { enabledAt }
         mergeQueueEntry { id }
         stack { number size baseRefName }
@@ -90,8 +93,7 @@ const runQuery = (runGh: RunGh, query: string, fields: string[]): JsonRecord => 
   return readRecord(readData(output), 'repository');
 };
 
-// A fork can open a pull request from a branch of the same name, and a fork's branch never joins
-// this repository's stack.
+// A fork's branch never joins this repository's stack.
 const readOwnNodes = (owner: JsonRecord, key: string): JsonRecord[] =>
   readNodes(owner, key).filter((node) => !readBoolean(node, 'isCrossRepository'));
 
@@ -112,9 +114,16 @@ const readStack = (node: JsonRecord): StackPlace | undefined => {
   };
 };
 
+const readHeadRepository = (node: JsonRecord): string | undefined => {
+  const repository = readOptionalRecord(node, 'headRepository');
+
+  return repository === undefined ? undefined : readString(repository, 'nameWithOwner');
+};
+
 const readBranchPullRequest = (node: JsonRecord): BranchPullRequest => ({
   number: readNumber(node, 'number'),
   baseRefName: readString(node, 'baseRefName'),
+  headRepository: readHeadRepository(node),
   stack: readStack(node),
   hasAutoMerge: readOptionalRecord(node, 'autoMergeRequest') !== undefined,
   isInMergeQueue: readOptionalRecord(node, 'mergeQueueEntry') !== undefined,
@@ -127,7 +136,7 @@ export const readBranches = (head: string, base: string, runGh: RunGh): Branches
   return {
     repository: { owner: readString(owner, 'login'), name: readString(repository, 'name') },
     defaultBranch: readString(readRecord(repository, 'defaultBranchRef'), 'name'),
-    pullRequests: readOwnNodes(repository, 'head').map(readBranchPullRequest),
+    pullRequests: readNodes(repository, 'head').map(readBranchPullRequest),
     parents: readOwnNodes(repository, 'base').map(readBranchPullRequest),
   };
 };
