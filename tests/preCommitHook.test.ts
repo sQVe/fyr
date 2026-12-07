@@ -16,8 +16,9 @@ const writeScript = (path: string, text: string): void => {
   chmodSync(path, 0o755);
 };
 
-// The stand-in `mise` runs its command, and the stand-in `pnpm` records the files Git tracks and the
-// files in the folder where the check would run.
+// The stand-in `mise` runs its command. The stand-in `pnpm` records the files Git tracks, the files in
+// the folder where the check would run, and the text of the tracked file there. `find` lists names
+// the same way in every environment, unlike `ls`.
 const makeStandInTools = (folder: string): string => {
   const toolFolder = join(folder, 'bin');
 
@@ -26,7 +27,7 @@ const makeStandInTools = (folder: string): string => {
 
   writeScript(
     join(toolFolder, 'pnpm'),
-    '#!/bin/sh\n{ git ls-files; ls -A; } > "$FYR_HOOK_RECORD"\n',
+    '#!/bin/sh\n{ git ls-files; find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort; cat tracked.md; } > "$FYR_HOOK_RECORD"\n',
   );
 
   return toolFolder;
@@ -50,6 +51,7 @@ test('the check runs in a snapshot that sees the tracked files of a plain clone'
 
   writeFileSync(join(repository, 'tracked.md'), 'two\n');
   runGit(['add', 'tracked.md']);
+  writeFileSync(join(repository, 'tracked.md'), 'unstaged\n');
   writeFileSync(join(repository, 'untracked.md'), 'three\n');
 
   const toolFolder = makeStandInTools(folder);
@@ -65,6 +67,7 @@ test('the check runs in a snapshot that sees the tracked files of a plain clone'
   });
 
   expect(result.status, result.stderr).toBe(0);
-  // The snapshot holds the tracked file and the link to `node_modules`, and no untracked file.
-  expect(readFileSync(recordPath, 'utf8')).toBe('tracked.md\nnode_modules\ntracked.md\n');
+  // The snapshot holds the staged text of the tracked file and the link to `node_modules`, and no
+  // untracked file.
+  expect(readFileSync(recordPath, 'utf8')).toBe('tracked.md\n./node_modules\n./tracked.md\ntwo\n');
 });
