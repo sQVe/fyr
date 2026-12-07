@@ -8,7 +8,9 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 
 import { createCopy, defaultCacheHome, removeAbandonedCopies } from './copy.ts';
 import type { GitOptions } from './git.ts';
-import { environmentWithoutGitVariables, runGit } from './git.ts';
+import { environmentWithoutGitVariables, runGit, withoutHooks } from './git.ts';
 
 const gitHooks = vi.hoisted(() => ({
   beforeWorktreeRemove: undefined as ((directory: string) => Promise<void>) | undefined,
@@ -69,11 +71,15 @@ const writeWorkingTree = async (cwd: string): Promise<string> => {
   try {
     if (existsSync(index)) {
       copyFileSync(index, temporaryIndex);
+
+      const { atime, mtime } = statSync(index);
+
+      utimesSync(temporaryIndex, atime, mtime);
     }
 
-    await runGit(['add', '--all', '--sparse'], { cwd, environment });
+    await runGit([...withoutHooks, 'add', '--all', '--sparse'], { cwd, environment });
 
-    return await runGit(['write-tree'], { cwd, environment });
+    return await runGit([...withoutHooks, 'write-tree'], { cwd, environment });
   } finally {
     rmSync(indexFolder, { recursive: true, force: true });
   }
