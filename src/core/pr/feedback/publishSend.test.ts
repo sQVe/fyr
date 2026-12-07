@@ -591,6 +591,151 @@ describe('publishFeedback', () => {
     expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
   });
 
+  test('confirms a push whose answer was lost on the pull request before it reports it', () => {
+    const { runGit, head: pullRequestHead, fix } = makeHistory();
+    const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+    const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+    const fake = makeGitHubFake(live, runGit);
+
+    let remoteHead = pullRequestHead;
+
+    // The push moves the branch and loses its answer, and the pull request does not show it.
+    const loseAnswerOfPush: RunGit = (gitArguments, environment) => {
+      if (gitArguments[0] === 'push') {
+        remoteHead = fix;
+
+        throw new Error(lostAnswer);
+      }
+
+      if (gitArguments[0] === 'ls-remote') {
+        return `${remoteHead}\trefs/heads/feat/read\n`;
+      }
+
+      return fake.runGit(gitArguments, environment);
+    };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, loseAnswerOfPush));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['push unknown', 'resolve not sent'],
+      reason: `the head of the pull request is ${pullRequestHead} after the push of ${fix}`,
+    });
+  });
+
+  test('reports a push that git refused for its lease as not sent', () => {
+    const { runGit, head: pullRequestHead, fix, rebasedHead } = makeHistory();
+    const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+    const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+    const fake = makeGitHubFake(live, runGit);
+    const refusal = ` ! [rejected]        ${fix} -> feat/read (stale info)`;
+
+    const moveBranchBeforePush: RunGit = (gitArguments, environment) => {
+      if (gitArguments[0] !== 'push') {
+        return fake.runGit(gitArguments, environment);
+      }
+
+      changeDetails(fake, { headRefOid: rebasedHead });
+
+      throw new Error(`To https://github.com/sQVe/fyr\n${refusal}`);
+    };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, moveBranchBeforePush));
+
+    expect(summarize(result)).toMatchObject({
+      outcome: 'halted',
+      reports: ['push not sent', 'resolve not sent'],
+    });
+  });
+
+  test('sends no push after the pull request closed', () => {
+    const { runGit, head: pullRequestHead, fix } = makeHistory();
+    const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+    const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+    const fake = makeGitHubFake(live, runGit);
+
+    const closeAtRemoteRead: RunGit = (gitArguments, environment) => {
+      if (gitArguments[0] === 'ls-remote') {
+        changeDetails(fake, { state: 'CLOSED' });
+      }
+
+      return fake.runGit(gitArguments, environment);
+    };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, closeAtRemoteRead));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['push not sent', 'resolve not sent'],
+      reason: 'the pull request is closed',
+    });
+
+    expect(fake.writeCalls).toBe(0);
+  });
+
+  test('reads the pull request after the target of a write, right before the write', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ body: 'New body.', replies: [reply] }, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
+    const calls: string[] = [];
+
+    const runGh: RunGh = (ghArguments) => {
+      const query = ghArguments.find((argument) => argument.startsWith('query=')) ?? '';
+      const writeCalls = fake.writeCalls;
+      const output = fake.runGh(ghArguments);
+      const readKind = query.includes('reviewThreads(') ? 'threads' : 'other';
+      const isWrite = fake.writeCalls > writeCalls;
+
+      const kind = isWrite ? 'write' : readKind;
+
+      calls.push(kind);
+
+      return output;
+    };
+
+    publishFeedback(planPath, digest, effectsWith(runGh, fake.runGit));
+
+    expect(calls.slice(calls.indexOf('write') + 1)).toEqual(['threads', 'other', 'write']);
+  });
+
+  test('reports a body that landed after a lost answer as landed when the head moved', () => {
+    const { runGit, head: pullRequestHead, rebasedHead } = makeHistory();
+    const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+    const { planPath, digest } = writePlan({ body: 'New body.', replies: [reply] }, live);
+    const fake = makeGitHubFake(live, runGit);
+
+    fake.failure = { at: 0, kind: 'lostAfter' };
+
+    fake.afterWrite = () => {
+      changeDetails(fake, { headRefOid: rebasedHead });
+    };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['body landed', 'reply not sent'],
+      reason: lostAnswer,
+    });
+  });
+
+  test('ends as published when a write landed after a lost answer and the rest are in place', () => {
+    const { runGit } = makeHistory();
+    const ownReply = { ...reviewComment('comment-2', account('sQVe')), body: reply.body };
+    const answered = { threads: [{ ...thread, comments: page([threadComment, ownReply]) }] };
+    const { planPath, digest } = writePlan({ body: 'New body.', replies: [reply] }, gitHub);
+    const fake = makeGitHubFake(answered, runGit);
+
+    fake.failure = { at: 0, kind: 'lostAfter' };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'published',
+      reports: ['body landed', 'reply already'],
+    });
+  });
+
   test('reports a failed reply as unknown when its thread cannot be read again', () => {
     const { runGit } = makeHistory();
     const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);

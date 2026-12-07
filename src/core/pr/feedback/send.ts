@@ -69,16 +69,17 @@ const recheckPush = (push: PlannedPush, context: SendContext): WriteState | Prob
   return checkHeadTarget(baselineHead, push.sha, remoteHead);
 };
 
+const checkOpen = (details: PullRequestDetails): Problem | undefined =>
+  details.state === 'open'
+    ? undefined
+    : { kind: 'drift', text: `the pull request is ${details.state}` };
+
 // The push goes first, so every later write expects the head that the plan pushes.
 const checkPullRequest = (
   details: PullRequestDetails,
   writes: PlannedWrites,
 ): Problem | undefined => {
   const expectedHead = writes.push?.sha ?? writes.pullRequest.headRefOid;
-
-  if (details.state !== 'open') {
-    return { kind: 'drift', text: `the pull request is ${details.state}` };
-  }
 
   if (details.headRefOid !== expectedHead) {
     return {
@@ -90,16 +91,21 @@ const checkPullRequest = (
   return undefined;
 };
 
-const recheckTarget = (
-  write: Exclude<CheckedWrite, { kind: 'push' }>,
-  writes: PlannedWrites,
-  live: LivePullRequest,
-  runGh: RunGh,
-): WriteState | Problem => {
+// Reads the target of one write again and says whether it still holds the state of the document,
+// or the state that the write leaves.
+const readTarget = (write: CheckedWrite, context: SendContext): WriteState | Problem => {
+  const { writes, live, effects } = context;
+  const { runGh } = effects;
   const target = { repository: live.details.repository, number: writes.pullRequest.number };
 
+  if (write.kind === 'push') {
+    return recheckPush(write.push, context);
+  }
+
   if (write.kind === 'body') {
-    return toState(checkBodyTarget(write.from, write.to, live.details.body));
+    const { body } = readLiveDetails(writes, runGh);
+
+    return toState(checkBodyTarget(write.from, write.to, body));
   }
 
   if (write.kind === 'rerun') {
@@ -118,22 +124,19 @@ const recheckTarget = (
   return toState(recheckThread(write, writes, { ...live, threads }));
 };
 
-// Reads the target of one write again and says whether it still holds the state of the document,
-// or the state that the write leaves. A GitHub write also needs the pull request open at the head
-// that the plan expects.
+// A write also needs the pull request open, and a GitHub write needs it at the head that the plan
+// expects. The pull request is read after the target, so that read stays right before the write.
 const recheck = (write: CheckedWrite, context: SendContext): WriteState | Problem => {
-  const { writes, live, effects } = context;
-  const { runGh } = effects;
+  const state = readTarget(write, context);
 
-  if (write.kind === 'push') {
-    return recheckPush(write.push, context);
+  if (typeof state !== 'string') {
+    return state;
   }
 
-  const details = readLiveDetails(writes, runGh);
+  const details = readLiveDetails(context.writes, context.effects.runGh);
+  const headProblem = write.kind === 'push' ? undefined : checkPullRequest(details, context.writes);
 
-  return (
-    checkPullRequest(details, writes) ?? recheckTarget(write, writes, { ...live, details }, runGh)
-  );
+  return checkOpen(details) ?? headProblem ?? state;
 };
 
 const send = (write: CheckedWrite, context: SendContext): void => {
@@ -156,12 +159,14 @@ const send = (write: CheckedWrite, context: SendContext): void => {
   }
 };
 
-const recheckAfterFailure = (
+// After a failed call, only the target tells whether a write is in place. The pull request may have
+// moved since, which does not undo the write.
+const readTargetAfterFailure = (
   write: CheckedWrite,
   context: SendContext,
 ): WriteState | Problem | undefined => {
   try {
-    return recheck(write, context);
+    return readTarget(write, context);
   } catch {
     return undefined;
   }
@@ -172,6 +177,12 @@ const recheckAfterFailure = (
 const isUnsafeToRepeat = (write: CheckedWrite): boolean =>
   write.kind === 'rerun' || write.kind === 'reply' || write.kind === 'summaryComment';
 
+// git prints this status, untranslated, when it refuses a push because its lease does not hold.
+const staleLeasePattern = /\[rejected\].*\(stale info\)/u;
+
+const isRefusedLease = (write: CheckedWrite, error: unknown): boolean =>
+  write.kind === 'push' && error instanceof Error && staleLeasePattern.test(error.message);
+
 // A write whose call failed may still have landed, so its target is read again. GitHub may apply a
 // write after the answer is lost, so a target that lacks it does not prove that it is absent.
 const settleFailedWrite = (
@@ -179,7 +190,11 @@ const settleFailedWrite = (
   error: unknown,
   context: SendContext,
 ): WriteOutcome => {
-  const state = recheckAfterFailure(write, context);
+  if (isRefusedLease(write, error)) {
+    return 'not sent';
+  }
+
+  const state = readTargetAfterFailure(write, context);
 
   if (state === 'already') {
     return 'landed';
@@ -230,6 +245,42 @@ const confirmPush = (push: PlannedPush, context: SendContext): string | undefine
   }
 };
 
+// After a write call that failed but landed, the run sends nothing more. Each later write that is
+// in place already is `already`, and the run ends as published when every one of them is.
+const settleRest = (
+  reports: WriteReport[],
+  rest: CheckedWrite[],
+  reason: string,
+  context: SendContext,
+): SendResult => {
+  const restReports = rest.map((write): WriteReport => {
+    const isInPlace = readTargetAfterFailure(write, context) === 'already';
+    const outcome = isInPlace ? 'already' : 'not sent';
+
+    return { write, outcome };
+  });
+
+  const allReports = [...reports, ...restReports];
+  const isAllInPlace = restReports.every(({ outcome }) => outcome === 'already');
+
+  return isAllInPlace
+    ? { outcome: 'published', reports: allReports }
+    : { outcome: 'halted', reports: allReports, reason };
+};
+
+const sendOne = (
+  write: CheckedWrite,
+  context: SendContext,
+): { outcome: WriteOutcome; reason: string } | undefined => {
+  try {
+    send(write, context);
+
+    return undefined;
+  } catch (error) {
+    return { outcome: settleFailedWrite(write, error, context), reason: describeError(error) };
+  }
+};
+
 // Sends the writes in their order and stops at the first one that drifted or failed. A failed read
 // before the first write call is passed on, because nothing was sent then.
 export const sendWrites = (
@@ -275,16 +326,10 @@ export const sendWrites = (
 
     hasSent = true;
 
-    try {
-      send(write, context);
-    } catch (error) {
-      const outcome = settleFailedWrite(write, error, context);
-      const isLastAndLanded = outcome === 'landed' && rest.length === 0;
+    const failure = sendOne(write, context);
 
-      // Nothing is left to send after a last write that landed, so the run ends as published.
-      if (!isLastAndLanded) {
-        return halt(reports, { write, outcome }, rest, describeError(error));
-      }
+    if (failure !== undefined && failure.outcome !== 'landed') {
+      return halt(reports, { write, outcome: failure.outcome }, rest, failure.reason);
     }
 
     const pushProblem = write.kind === 'push' ? confirmPush(write.push, context) : undefined;
@@ -296,6 +341,10 @@ export const sendWrites = (
     // `confirmPush` has paused already.
     isPauseDue = write.kind !== 'push';
     reports.push({ write, outcome: 'landed' });
+
+    if (failure !== undefined) {
+      return settleRest(reports, rest, failure.reason, context);
+    }
   }
 
   return { outcome: 'published', reports };
