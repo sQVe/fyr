@@ -74,14 +74,16 @@ read-only `fyr mcp` may come later over the same functions, for status lookups o
 Stack work also needs the `gh-stack` extension, so that GitHub and the harness show a stack as one.
 A PR whose base is another open PR's head joins GitHub's native stack through `gh stack link`. When
 the parent is in a stack, the command names the stack's number and adds the PR on top, because a
-link of PR numbers must list every PR already in the stack. Stack and PR numbers push nothing and
-keep no local state. Before it creates the PR, the skill stops on what `link` would reject, such as
-a parent with auto-merge on, so a PR never lands without its link. The link can change the base of
-any PR in the stack, so the preview shows it. Skills never pass `--open`, which marks the linked PRs
-ready whatever status the owner picked. Skills run no other `gh stack` command that writes, and
-never merge: `gh pr merge` cannot merge a stacked PR, and only the owner runs `gh stack merge`. When
-the extension is missing, or the repository has stacked PRs turned off, the skill stops and names
-the install or enable step. A PR outside a stack never needs the extension.
+link of PR numbers must list every PR already in the stack. Stack and PR numbers keep no local state
+and push nothing, unless a local branch has the same name, which `link` pushes. So the skill stops
+when a local branch name is only digits. Before it creates the PR, the skill stops on what `link`
+would reject, such as a parent with auto-merge on, so a PR never lands without its link. The link
+can change the base of any PR in the stack, so the preview shows it. Skills never pass `--open`,
+which marks the linked PRs ready whatever status the owner picked. Skills run no other `gh stack`
+command that writes, and never merge: `gh pr merge` cannot merge a stacked PR, and only the owner
+runs `gh stack merge`. When the extension is missing, or the repository has stacked PRs turned off,
+the skill stops and names the install or enable step. A PR outside a stack never needs the
+extension.
 
 ### What fyr does not do
 
