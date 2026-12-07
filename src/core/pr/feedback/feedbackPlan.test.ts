@@ -1,0 +1,214 @@
+import { describe, expect, test } from 'vitest';
+
+import { parsePlan } from './feedbackPlan.ts';
+
+type JsonRecord = Record<string, unknown>;
+
+const documentDigest = 'a'.repeat(64);
+const pushedHead = '1'.repeat(40);
+
+const fullPlan: JsonRecord = {
+  document: { path: '/tmp/feedback.json', sha256: documentDigest },
+  mode: 'approved',
+  push: pushedHead,
+  body: 'Adds the read and the publish.',
+  reruns: [{ runId: 47, jobId: 146 }],
+  replies: [{ threadId: 'thread-1', body: 'Fixed in `1111111`.' }],
+  summaryComment: 'Both points are fixed.',
+  resolves: ['thread-1'],
+};
+
+const smallestPlan: JsonRecord = {
+  document: { path: '/tmp/feedback.json', sha256: documentDigest },
+  mode: 'validated',
+  reruns: [],
+  replies: [],
+  resolves: [],
+};
+
+const without = (plan: JsonRecord, key: string): JsonRecord => {
+  const kept = Object.entries(plan).filter(([name]) => name !== key);
+
+  return Object.fromEntries(kept);
+};
+
+describe('parsePlan', () => {
+  test('reads every key of a plan', () => {
+    expect(parsePlan(fullPlan)).toEqual(fullPlan);
+  });
+
+  test('reads a plan without its optional keys', () => {
+    expect(parsePlan(smallestPlan)).toEqual({
+      ...smallestPlan,
+      push: undefined,
+      body: undefined,
+      summaryComment: undefined,
+    });
+  });
+
+  test('reads an empty body, which clears the body of the pull request', () => {
+    expect(parsePlan({ ...smallestPlan, body: '' }).body).toBe('');
+  });
+
+  test.each([
+    ['a list', [], 'plan is not an object'],
+    ['null', null, 'plan is not an object'],
+    ['a key it does not know', { ...fullPlan, summary: 'x' }, 'plan has the unknown key summary'],
+    ['no document', without(fullPlan, 'document'), 'plan.document is missing'],
+    [
+      'a document that is a path',
+      { ...fullPlan, document: '/x' },
+      'plan.document is not an object',
+    ],
+    [
+      'a document with a key it does not know',
+      { ...fullPlan, document: { path: '/x', sha256: documentDigest, sha: 'x' } },
+      'plan.document has the unknown key sha',
+    ],
+    [
+      'a document without a path',
+      { ...fullPlan, document: { sha256: documentDigest } },
+      'plan.document.path is missing',
+    ],
+    [
+      'a document without a digest',
+      { ...fullPlan, document: { path: '/x' } },
+      'plan.document.sha256 is missing',
+    ],
+    [
+      'a document path that is no text',
+      { ...fullPlan, document: { path: 7, sha256: documentDigest } },
+      'plan.document.path is not a string',
+    ],
+    [
+      'a relative document path',
+      { ...fullPlan, document: { path: 'feedback.json', sha256: documentDigest } },
+      'plan.document.path is not an absolute path',
+    ],
+    [
+      'a document digest in upper case',
+      { ...fullPlan, document: { path: '/x', sha256: 'A'.repeat(64) } },
+      'plan.document.sha256 is not a SHA-256 digest of 64 lowercase hex digits',
+    ],
+    [
+      'a document digest that is too long',
+      { ...fullPlan, document: { path: '/x', sha256: 'a'.repeat(65) } },
+      'plan.document.sha256 is not a SHA-256 digest of 64 lowercase hex digits',
+    ],
+    [
+      'a document digest that is too short',
+      { ...fullPlan, document: { path: '/x', sha256: 'a'.repeat(63) } },
+      'plan.document.sha256 is not a SHA-256 digest of 64 lowercase hex digits',
+    ],
+    ['no mode', without(fullPlan, 'mode'), 'plan.mode is missing'],
+    [
+      'a mode it does not know',
+      { ...fullPlan, mode: 'forced' },
+      'plan.mode is not validated or approved',
+    ],
+    [
+      'a mode of an object key',
+      { ...fullPlan, mode: 'toString' },
+      'plan.mode is not validated or approved',
+    ],
+    [
+      'a short commit to push',
+      { ...fullPlan, push: '1111111' },
+      'plan.push is not a full commit SHA of 40 lowercase hex digits',
+    ],
+    [
+      'a commit to push that is too long',
+      { ...fullPlan, push: '1'.repeat(41) },
+      'plan.push is not a full commit SHA of 40 lowercase hex digits',
+    ],
+    [
+      'a branch to push',
+      { ...fullPlan, push: 'refs/heads/main' },
+      'plan.push is not a full commit SHA of 40 lowercase hex digits',
+    ],
+    ['a null commit to push', { ...fullPlan, push: null }, 'plan.push is not a string'],
+    ['a body that is no text', { ...fullPlan, body: ['x'] }, 'plan.body is not a string'],
+    ['no reruns', without(fullPlan, 'reruns'), 'plan.reruns is missing'],
+    ['reruns that are no list', { ...fullPlan, reruns: {} }, 'plan.reruns is not a list'],
+    ['a rerun that is a number', { ...fullPlan, reruns: [47] }, 'plan.reruns[0] is not an object'],
+    [
+      'a rerun with a key it does not know',
+      { ...fullPlan, reruns: [{ runId: 47, jobId: 146, attempt: 1 }] },
+      'plan.reruns[0] has the unknown key attempt',
+    ],
+    [
+      'a rerun whose run is text',
+      { ...fullPlan, reruns: [{ runId: '47', jobId: 146 }] },
+      'plan.reruns[0].runId is not a number',
+    ],
+    [
+      'a rerun without a job',
+      { ...fullPlan, reruns: [{ runId: 47 }] },
+      'plan.reruns[0].jobId is missing',
+    ],
+    [
+      'two reruns of one run',
+      {
+        ...fullPlan,
+        reruns: [
+          { runId: 47, jobId: 146 },
+          { runId: 48, jobId: 147 },
+          { runId: 47, jobId: 148 },
+        ],
+      },
+      'plan.reruns[2] reruns the run 47, which plan.reruns[0] already reruns',
+    ],
+    ['no replies', without(fullPlan, 'replies'), 'plan.replies is missing'],
+    ['replies that are no list', { ...fullPlan, replies: 'x' }, 'plan.replies is not a list'],
+    [
+      'a reply with a key it does not know',
+      { ...fullPlan, replies: [{ threadId: 'thread-1', body: 'x', resolve: true }] },
+      'plan.replies[0] has the unknown key resolve',
+    ],
+    [
+      'a reply without a thread',
+      { ...fullPlan, replies: [{ body: 'x' }] },
+      'plan.replies[0].threadId is missing',
+    ],
+    [
+      'a reply whose body is blank',
+      { ...fullPlan, replies: [{ threadId: 'thread-1', body: ' \n' }] },
+      'plan.replies[0].body is blank',
+    ],
+    [
+      'two replies in one thread',
+      {
+        ...fullPlan,
+        replies: [
+          { threadId: 'thread-1', body: 'x' },
+          { threadId: 'thread-1', body: 'y' },
+        ],
+      },
+      'plan.replies[1] answers the thread thread-1, which plan.replies[0] already answers',
+    ],
+    [
+      'a summary comment that is no text',
+      { ...fullPlan, summaryComment: 1 },
+      'plan.summaryComment is not a string',
+    ],
+    [
+      'a blank summary comment',
+      { ...fullPlan, summaryComment: '' },
+      'plan.summaryComment is blank',
+    ],
+    ['no resolves', without(fullPlan, 'resolves'), 'plan.resolves is missing'],
+    ['resolves that are no list', { ...fullPlan, resolves: null }, 'plan.resolves is not a list'],
+    [
+      'a resolve that is no text',
+      { ...fullPlan, resolves: ['thread-1', 2] },
+      'plan.resolves[1] is not a string',
+    ],
+    [
+      'one thread resolved twice',
+      { ...fullPlan, resolves: ['thread-2', 'thread-1', 'thread-1'] },
+      'plan.resolves[2] names the thread thread-1, which plan.resolves[1] already names',
+    ],
+  ])('refuses a plan that is or has %s', (_name, plan, message) => {
+    expect(() => parsePlan(plan)).toThrow(new Error(message));
+  });
+});

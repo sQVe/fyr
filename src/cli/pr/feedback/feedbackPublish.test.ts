@@ -1,0 +1,287 @@
+import { readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, test } from 'vitest';
+
+import {
+  refuseGh,
+  refuseGit,
+  runCliWith,
+  unusedPaths,
+  usage,
+} from '../../../../tests/cliHarness.ts';
+import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
+import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
+import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
+import { account, page, reviewComment, reviewThread } from '../../../../tests/feedbackResponse.ts';
+import { pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
+import type { RunGit } from '../../../core/git.ts';
+
+const run = (publishArguments: string[], runGh = refuseGh, runGit = refuseGit) =>
+  runCliWith(['pr', 'feedback', 'publish', ...publishArguments], unusedPaths, { runGh, runGit });
+
+const recordGitWrites =
+  (runGit: RunGit, writes: string[][]): RunGit =>
+  (gitArguments) => {
+    const command = gitArguments[0] === '--no-replace-objects' ? gitArguments[1] : gitArguments[0];
+
+    if (command === 'rev-parse' || command === 'merge-base') {
+      return runGit(gitArguments);
+    }
+
+    writes.push(gitArguments);
+
+    return refuseGit(gitArguments);
+  };
+
+const thread = reviewThread('thread-1', page([reviewComment('comment-1', account('octocat'))]));
+const gitHub: FeedbackGitHub = { threads: [thread], permissions: { octocat: 'write' } };
+const reply = { threadId: 'thread-1', body: 'Not worth changing.' };
+const digest = 'd'.repeat(64);
+
+describe('fyr pr feedback publish --dry-run', () => {
+  test('prints each write and the digest of the plan, sends nothing and exits 0', () => {
+    const { planPath, digest: planDigest } = writePlan(
+      { replies: [reply], resolves: ['thread-1'] },
+      gitHub,
+    );
+
+    const calls: string[][] = [];
+
+    const result = run([planPath, '--dry-run'], makeFeedbackGh(gitHub, calls));
+
+    expect(result).toEqual({
+      exitCode: 0,
+      stdout: [
+        'Dry run: wrote nothing.',
+        `Pull request: ${pullRequestUrl}`,
+        'Mode: approved',
+        'Reply: planned thread-1 src/cli.ts:12',
+        '  Not worth changing.',
+        'Resolve: planned thread-1 src/cli.ts:12',
+        `Digest: ${planDigest}`,
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+
+    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+  });
+
+  test('prints the drift and exits 1 when a target changed', () => {
+    const { planPath } = writePlan({ replies: [reply] }, gitHub);
+
+    const result = run(['--dry-run', planPath], makeFeedbackGh({ threads: [] }));
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: 'Drift: the thread thread-1 is gone\n',
+      stderr: 'fyr: pr feedback publish wrote nothing\n',
+    });
+  });
+
+  test('prints what a validated plan may not send and exits 1', () => {
+    const { planPath } = writePlan({ mode: 'validated', body: 'New body.' }, gitHub);
+
+    const result = run([planPath, '--dry-run'], makeFeedbackGh(gitHub));
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: 'Refused: a validated plan cannot edit the body of the pull request\n',
+      stderr: 'fyr: pr feedback publish wrote nothing\n',
+    });
+  });
+
+  test('names what is wrong with a plan and exits 2', () => {
+    const { planPath } = writePlan({ mode: 'forced' }, gitHub);
+
+    expect(run([planPath, '--dry-run'])).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: 'fyr: pr feedback publish stopped: plan.mode is not validated or approved\n',
+    });
+  });
+});
+
+describe('fyr pr feedback publish --sha256', () => {
+  test('refuses a plan that was edited after its preview, and exits 2', () => {
+    const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+
+    writeFileSync(planPath, '{}');
+
+    const result = run([planPath, '--sha256', previewed]);
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr:
+        `fyr: pr feedback publish stopped: the plan ${planPath} has the digest ` +
+        '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a, and the given digest ' +
+        `is ${previewed}; preview the plan again\n`,
+    });
+  });
+
+  test('prints the drift, sends nothing and exits 1 when a target changed', () => {
+    const { repository, runGit } = makeHistory();
+    const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+    const calls: string[][] = [];
+
+    const result = run(
+      ['--sha256', previewed, planPath],
+      makeFeedbackGh({ threads: [] }, calls),
+      runGit,
+    );
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: 'Drift: the thread thread-1 is gone\n',
+      stderr: 'fyr: pr feedback publish wrote nothing\n',
+    });
+
+    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+    expect(readdirSync(join(repository.folder, '.git/fyr/pr-feedback'))).toEqual([]);
+  });
+
+  test('sends no write when only the last planned target drifted', () => {
+    const { runGit, head, fix } = makeHistory();
+    const details = { headRefOid: head };
+    const plan = { push: fix, replies: [reply], resolves: ['thread-2'] };
+
+    const lastThread = reviewThread(
+      'thread-2',
+      page([reviewComment('comment-2', account('octocat'))]),
+    );
+
+    const before = { details, threads: [thread, lastThread] };
+    const { planPath, digest: previewed } = writePlan(plan, before);
+    const gitWrites: string[][] = [];
+    const ghCalls: string[][] = [];
+
+    const readGit = recordGitWrites(runGit, gitWrites);
+
+    const runGh = makeFeedbackGh({ details, threads: [thread] }, ghCalls);
+    const result = run([planPath, '--sha256', previewed], runGh, readGit);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: 'Drift: the thread thread-2 is gone\n',
+      stderr: 'fyr: pr feedback publish wrote nothing\n',
+    });
+
+    expect(gitWrites).toEqual([]);
+    expect(ghCalls.filter((call) => !isReadCall(call))).toEqual([]);
+  });
+
+  test('refuses a validated reply to a commenter without write access and sends no writes', () => {
+    const { runGit, head } = makeHistory();
+
+    const live = { ...gitHub, details: { headRefOid: head }, permissions: { octocat: 'read' } };
+    const fixed = { threadId: 'thread-1', body: `Fixed in \`${head}\`.` };
+
+    const { planPath, digest: previewed } = writePlan(
+      { mode: 'validated', replies: [fixed] },
+      live,
+    );
+
+    const gitWrites: string[][] = [];
+    const ghCalls: string[][] = [];
+    const readGit = recordGitWrites(runGit, gitWrites);
+
+    const result = run([planPath, '--sha256', previewed], makeFeedbackGh(live, ghCalls), readGit);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: 'Refused: the thread thread-1 holds a comment by octocat, whose kind is other\n',
+      stderr: 'fyr: pr feedback publish wrote nothing\n',
+    });
+
+    expect(gitWrites).toEqual([]);
+    expect(ghCalls.filter((call) => !isReadCall(call))).toEqual([]);
+  });
+
+  test('reports head drift and exits 1 when a validated push names a missing commit', () => {
+    const { repository, runGit, head, rebasedHead } = makeHistory();
+
+    const { planPath, digest: previewed } = writePlan(
+      { mode: 'validated', push: 'a'.repeat(40) },
+      { details: { headRefOid: head } },
+    );
+
+    const calls: string[][] = [];
+    const runGh = makeFeedbackGh({ details: { headRefOid: rebasedHead } }, calls);
+    const result = run([planPath, '--sha256', previewed], runGh, runGit);
+
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: `Drift: the head is ${rebasedHead}, and the document has ${head}\n`,
+      stderr: 'fyr: pr feedback publish wrote nothing\n',
+    });
+
+    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+    expect(readdirSync(join(repository.folder, '.git/fyr/pr-feedback'))).toEqual([]);
+  });
+
+  test('says that it cannot send yet and exits 2 for a plan whose targets hold', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+    const calls: string[][] = [];
+
+    const result = run([planPath, '--sha256', previewed], makeFeedbackGh(gitHub, calls), runGit);
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr:
+        'fyr: pr feedback publish stopped: this version of fyr checks a plan and cannot send ' +
+        'its writes yet; it sent nothing\n',
+    });
+
+    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+  });
+});
+
+describe('fyr pr feedback publish, with arguments it cannot use', () => {
+  test.each([
+    [[], 'pr feedback publish needs a plan file'],
+    [['--dry-run'], 'pr feedback publish needs a plan file'],
+    [['plan.json'], 'pr feedback publish needs --dry-run or --sha256 <digest>'],
+    [
+      ['plan.json', 'other.json', '--dry-run'],
+      "unexpected argument 'other.json' for pr feedback publish",
+    ],
+    [['plan.json', '--json'], "unknown option '--json' for pr feedback publish"],
+    [['plan.json', '--sha256'], '--sha256 needs the digest that --dry-run printed'],
+    [['--sha256', '--dry-run', 'plan.json'], '--sha256 needs the digest that --dry-run printed'],
+    [
+      ['plan.json', '--sha256', digest, '--dry-run'],
+      'pr feedback publish takes --dry-run or --sha256, not both',
+    ],
+    [['plan.json', '--sha256', digest, '--sha256', digest], '--sha256 was given twice'],
+    [
+      ['plan.json', '--sha256', 'D'.repeat(64)],
+      `'${'D'.repeat(64)}' is not a SHA-256 digest of 64 lowercase hex digits`,
+    ],
+    [
+      ['plan.json', '--sha256', 'd'.repeat(63)],
+      `'${'d'.repeat(63)}' is not a SHA-256 digest of 64 lowercase hex digits`,
+    ],
+    [
+      ['plan.json', '--sha256', 'd'.repeat(65)],
+      `'${'d'.repeat(65)}' is not a SHA-256 digest of 64 lowercase hex digits`,
+    ],
+  ])('rejects %j without reading a file or running gh', (publishArguments, problem) => {
+    expect(run(publishArguments)).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: ${problem}\n${usage}`,
+    });
+  });
+
+  test('takes a plan file whose name is the digest that follows --sha256', () => {
+    const result = run([digest, '--sha256', digest]);
+
+    expect(result.stderr).toMatch(
+      new RegExp(`^fyr: pr feedback publish stopped: ENOENT: .*'${digest}'\\n$`, 'u'),
+    );
+  });
+});

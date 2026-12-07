@@ -10,6 +10,7 @@ import {
 import type { JsonRecord } from './ghJson.ts';
 import { readLaterPages, readPullRequestNodes, runPageQuery } from './ghPages.ts';
 import type { PullRequestTarget } from './ghPages.ts';
+import { hasGhExitStatus } from './ghProcess.ts';
 import type { RunGh } from './ghProcess.ts';
 
 interface ThreadComment {
@@ -70,18 +71,38 @@ const readComment = (node: JsonRecord): ThreadComment => ({
   lastEditedAt: readOptionalString(node, 'lastEditedAt'),
 });
 
-// A thread comes with its first 100 comments. The comments after them are read by the node ID of
-// the thread, one page a call.
-const readThread = (node: JsonRecord, runGh: RunGh): ReviewThread => {
-  const id = readString(node, 'id');
+// A thread deleted after the list of threads was read no longer resolves by its node ID.
+const isDeleted = (error: unknown, id: string): boolean =>
+  hasGhExitStatus(error) &&
+  error.message.includes(`Could not resolve to a node with the global id of '${id}'`);
 
+const readComments = (node: JsonRecord, id: string, runGh: RunGh): JsonRecord[] | undefined => {
   const fetchPage = (cursor: string | undefined): JsonRecord => {
     const data = runPageQuery(threadCommentsQuery, ['-f', `id=${id}`], cursor, runGh);
 
     return readRecord(readRecord(data, 'node'), 'comments');
   };
 
-  const comments = readLaterPages(readRecord(node, 'comments'), fetchPage);
+  try {
+    return readLaterPages(readRecord(node, 'comments'), fetchPage);
+  } catch (error) {
+    if (isDeleted(error, id)) {
+      return undefined;
+    }
+
+    throw error;
+  }
+};
+
+// A thread comes with its first 100 comments. The comments after them are read by the node ID of
+// the thread, one page a call.
+const readThread = (node: JsonRecord, runGh: RunGh): ReviewThread | undefined => {
+  const id = readString(node, 'id');
+  const comments = readComments(node, id, runGh);
+
+  if (comments === undefined) {
+    return undefined;
+  }
 
   return {
     id,
@@ -97,6 +118,8 @@ const pickThreads = (pullRequest: JsonRecord): JsonRecord =>
   readRecord(pullRequest, 'reviewThreads');
 
 export const readReviewThreads = (target: PullRequestTarget, runGh: RunGh): ReviewThread[] =>
-  readPullRequestNodes(target, threadsQuery, pickThreads, runGh).map((thread) =>
-    readThread(thread, runGh),
-  );
+  readPullRequestNodes(target, threadsQuery, pickThreads, runGh).flatMap((node) => {
+    const thread = readThread(node, runGh);
+
+    return thread === undefined ? [] : [thread];
+  });

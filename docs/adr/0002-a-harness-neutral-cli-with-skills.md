@@ -30,6 +30,7 @@ Code holds only what text cannot guarantee:
 - PR read-back;
 - PR status for the ready gate;
 - the read of the feedback on a PR: its threads, review summaries and failing checks;
+- PR feedback publish: the check of a plan of writes to a PR against the live PR, before any write;
 - the PRs a task covers, with their stack;
 - PR wait, which reports what changes on a pull request;
 - resumable Linear slice writes.
@@ -233,7 +234,8 @@ people can become the default.
   thread, reviews, top-level comments and checks. A thread comes with its first 100 comments, and
   the command reads the rest by the node ID of the thread. `fyr pr status` exits 2 past one page.
   This command reads on instead, because a missed thread goes unanswered and a missed check goes
-  unjudged.
+  unjudged. A thread deleted before its later comments are read is left out, because nobody can
+  answer it.
 - **Threads and reviews:** the document holds each thread with every comment, says whether it is
   resolved, and names the author of the last comment. It keeps resolved threads, because a reviewer
   can answer in a thread that was resolved. It holds a review only when the review is submitted and
@@ -264,7 +266,8 @@ people can become the default.
   except that a check of a `pull_request` or `pull_request_target` run matches a `push` run, because
   a base branch gets no run for a pull request. The document holds the conclusion of that job, and
   its failed log when it failed or was cancelled. It says `no-run` when the base branch has no such
-  run, and `no-job` when the run has no job of that name.
+  run, and `no-job` when the run has no job of that name. Checks of one workflow and event share one
+  read of the base run, so they compare with the same run.
 - **Exit codes:** 0 after a read, and 2 for bad input, an unknown PR or a failed `gh` call. The
   command prints the message of `gh`.
 - **Limits:**
@@ -293,6 +296,129 @@ failingChecks[]: kind <actions|other>, name, link
   base: state no-run | state no-job, runId, attempt, headSha, link
         | state found, runId, jobId, attempt, headSha, link, conclusion, log <log|null>
 ```
+
+### PR feedback publish
+
+`fyr pr feedback publish <plan>` takes the writes that the `pr-feedback` skill decided on as one
+plan file and checks them against the live pull request. A skill that sends these writes by hand can
+push over a head that moved, answer a thread twice after a failure, or publish in `validated` mode
+what needs the owner. The command sends no write yet. It parses the plan, prints it with `--dry-run`
+and runs the preflight. With `--sha256` it stops after a preflight that passed, says that it cannot
+send the writes, and exits 2.
+
+- **Plan:** a JSON file with the decisions of one publish. It holds no state of the pull request.
+  That state comes from the read document that the plan names, so the plan and the judgment share
+  one baseline. A key that the command does not know is refused, because a misspelled key would drop
+  a write without a word. The three lists are required, so an empty list is written out.
+
+  ```text
+  document: path <absolute>, sha256 <64 lowercase hex digits>
+  mode: validated | approved
+  push: <full commit SHA, 40 lowercase hex digits>, optional
+  body: <the new body of the pull request>, optional
+  reruns[]: runId, jobId
+  replies[]: threadId, body
+  summaryComment: <body>, optional
+  resolves[]: <thread ID>
+  ```
+
+  The plan takes one rerun per run, one reply per thread and one resolve per thread. A reply and a
+  summary comment need text, and an empty `body` clears the body of the pull request. A plan with
+  `push` holds no rerun, because the push replaces the head that the jobs ran for. `push` must
+  differ from the head in the document.
+
+- **Targets:** each write names its target in the document: a rerun names a failing `actions` check
+  by its run and its job, and a reply or a resolve names a thread. A plan that names a target the
+  document does not hold is bad input, and so is a rerun of a job that ran for another head.
+- **Digest:** the digest of a plan is the SHA-256 of the bytes of its file. `--dry-run` prints it
+  last, and `--sha256 <digest>` runs only the plan that has it, so a plan that was edited after its
+  preview is refused. The command compares the digest before it reads the plan further. It then
+  compares the SHA-256 of the document with the one that the plan names, so the writes rest on the
+  document that was judged.
+- **Dry run:** `--dry-run` reads the live pull request, runs the whole preflight and prints each
+  write in the order that publish sends them: the push, the body, the reruns, the replies, the
+  summary comment and the resolves. It prints the `git push` arguments with the lease and says
+  whether the push is a fast-forward or a force-push. It prints the body as a diff of its lines.
+  When the two line counts multiply to more than 1,000,000, it prints the full removal and addition.
+  It prints each reply and the summary comment in full. It shows control characters as Unicode
+  escapes, apart from line feeds and tabs. Each write is `planned`, or `already` when its target
+  holds the planned state. A dry run takes no lock, because it writes nothing.
+- **Push:** the push names the head repository and the head branch of the document, and its lease
+  names the head of the document. So it reaches the branch of the pull request whatever the remotes
+  of the checkout are, and GitHub refuses it when the head moved after the preflight. It passes
+  `--no-follow-tags`, so it sends one branch and no tag.
+- **Lock:** one publish at a time may run for a pull request, because two would both send each
+  write. The lock is the one of `fyr pr wait`: a file named by the node ID of the pull request that
+  holds the process ID of its holder. It lives in its own folder, `fyr/pr-feedback` in the git
+  folder that the worktrees share, so a watcher of the pull request does not block a publish. A
+  taker holds a separate recovery lock while it checks again that a stale lock can be removed. The
+  preflight runs after the lock is taken.
+- **Preflight:** the command reads the live pull request, its threads and its top-level comments. It
+  exits 2 when `gh` reads another pull request than the one of the document, by the node ID. The
+  pull request must be open and have the head of the document or the pushed head. The head branch
+  and repository must match the document. Each target must then hold the state of the document, or
+  the state that its planned write leaves. Anything else is drift, the command names each drift, and
+  nothing is written.
+  - The body is the one of the document or the planned one.
+  - A thread holds the comments of the document, each with its ID, its body and its edit time. It
+    may hold one more: the planned reply, by the signed-in account, as the last comment. It is
+    resolved as in the document, or resolved by the plan after the planned reply.
+  - A run is at the attempt of the document. It may be one attempt on when the job of the check ran
+    in that attempt, which is the state after the rerun. More than one job with the check's name in
+    the new attempt is drift, because job IDs can change between attempts. A plan can start a rerun
+    only at attempt 1, in either mode.
+  - The summary comment is in place when a top-level comment that the document does not hold has the
+    planned body and is by the signed-in account. A new top-level comment with the planned body from
+    another account is drift. New top-level comments with other text can stay.
+- **Validated mode:** a `validated` plan goes out without the owner's approval, so the command
+  refuses what the skill's exception does not cover. Each refusal has its own message:
+  - the author of the pull request is not the signed-in account;
+  - the plan edits the body or posts a summary comment;
+  - the push is no fast-forward of the head in the document;
+  - a pushed commit touches a guarded path;
+  - a reply is not "Fixed in `<sha>`." with 7 to 40 hex digits, or its commit is not on the head
+    that the pull request has after the plan;
+  - a commenter of an answered thread is not `bot`, `write` or `admin`, read from the live thread;
+  - the plan resolves a thread that it does not answer.
+- **Guarded paths:** a path is guarded when it can change what a check runs or what code a build
+  pulls in. The command reads the paths of each pushed commit by itself and without rename
+  detection, so a rename shows both of its paths, and a file that one commit changes and a later one
+  restores still counts. A merge commit counts the paths against each of its parents. The kinds are:
+  - a workflow: any file under a top folder named `.github`, `.circleci` or `.buildkite`, and a file
+    named `.drone.yml`, `.gitlab-ci.yml`, `.travis.yml`, `Jenkinsfile`, `action.yml`, `action.yaml`,
+    `appveyor.yml`, `azure-pipelines.yml`, `azure-pipelines.yaml`, `cloudbuild.yml` or
+    `cloudbuild.yaml` in any folder;
+  - a lockfile: `Package.resolved`, `go.sum`, `go.work.sum`, `gradle.lockfile`,
+    `npm-shrinkwrap.json`, `packages.lock.json`, and a name that ends in `.lock`, `.lockb`,
+    `-lock.json` or `-lock.yaml`;
+  - a dependency manifest: `.node-version`, `.npmrc`, `.python-version`, `.ruby-version`,
+    `.tool-versions`, `global.json`, `rust-toolchain`, `rust-toolchain.toml`, `nuget.config` in any
+    letter case, `Brewfile`, `Cargo.toml`, `Directory.Packages.props`, `Gemfile`, `Package.swift`,
+    `Pipfile`, `Podfile`, `build.gradle`, `build.gradle.kts`, `composer.json`, `deno.json`,
+    `deno.jsonc`, `go.mod`, `go.work`, `mise.toml`, `package.json`, `pnpm-workspace.yaml`,
+    `pom.xml`, `pyproject.toml`, `renovate.json`, `settings.gradle`, `settings.gradle.kts`,
+    `setup.cfg`, `setup.py`, `requirements*.txt`, `*.csproj`, `*.fsproj`, and
+    `gradle/libs.versions.toml` and `gradle/wrapper/gradle-wrapper.properties` in any project
+    folder;
+  - a check script or its config: any file in a folder named `scripts`, `.husky` or `.vite-hooks`,
+    and a file named `.flake8`, `.pre-commit-config.yaml`, `.prettierignore`, `.ruff.toml`,
+    `GNUmakefile`, `Makefile`, `clippy.toml`, `deny.toml`, `justfile`, `knip.json`, `makefile`,
+    `pytest.ini`, `ruff.toml`, `rustfmt.toml`, `stomme.toml`, `tox.ini`, `*.config.*` or
+    `tsconfig*.json`. A `biome`, `golangci` or `lefthook` config, with or without a leading dot and
+    as `json`, `jsonc`, `toml`, `yml` or `yaml`, also counts. So does a dot file whose name ends in
+    `rc` or `rc` followed by one extension.
+- **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
+  device. Replace refs and legacy grafts cannot change the history that the command reads.
+- **Exit codes:** 0 after a dry run whose preflight passed. 1 on drift or a refusal, with each
+  problem on its own line. 2 for bad input, a digest that differs, a lock that another publish
+  holds, and a failed `gh` or `git` call.
+- **Limits:**
+  - The list of guarded paths is a list of names. A check script under another name, such as a
+    `tools/verify.sh` that a workflow calls, is not guarded.
+  - The rule for a rerun that is in place was not tested against a live rerun on GitHub.
+  - The command does not compare the base branch or the draft state with the document.
+  - A dry run and the run after it read the pull request apart, so a change between them shows only
+    in the second one.
 
 ### PR stack
 
@@ -500,7 +626,8 @@ same rules.
   - The first read sets the node ID that later reads must match. When the watched repository is
     renamed and a new one takes its name between the start and that read, the command watches the
     pull request of the same number in the new repository.
-  - Two watchers that take over the same ended lock in the same instant can both run.
+  - A watcher holds a recovery lock while it checks and removes an ended lock. Only one watcher can
+    take the main lock.
   - A lock stays held after its watcher ended when another process got the process ID of the
     watcher. The same holds for a lock that a process wrote where process IDs are counted apart,
     such as a container that shares the git folder. Deleting the lock file frees it.

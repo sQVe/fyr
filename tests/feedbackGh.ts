@@ -26,6 +26,8 @@ export interface FeedbackGitHub {
   jobs?: Record<number, JsonRecord>;
   baseRuns?: JsonRecord[];
   runJobs?: Record<number, JsonRecord[]>;
+  // The latest attempt of each run. A run without one is at the attempt that a job reports.
+  runAttempts?: Record<number, number>;
   logs?: Record<number, string>;
 }
 
@@ -57,6 +59,7 @@ const answerRest = (path: string, gitHub: FeedbackGitHub): string => {
   const permission = /\/collaborators\/(?<login>[^/]+)\/permission$/u.exec(path);
   const job = /\/actions\/jobs\/(?<id>\d+)$/u.exec(path);
   const runJobs = /\/actions\/runs\/(?<id>\d+)\/attempts\/\d+\/jobs/u.exec(path);
+  const run = /\/actions\/runs\/(?<id>\d+)$/u.exec(path);
 
   if (permission?.groups?.login !== undefined) {
     return JSON.stringify({ permission: gitHub.permissions?.[permission.groups.login] ?? 'read' });
@@ -68,6 +71,10 @@ const answerRest = (path: string, gitHub: FeedbackGitHub): string => {
 
   if (runJobs?.groups?.id !== undefined) {
     return makeRunJobsResponse([gitHub.runJobs?.[Number(runJobs.groups.id)] ?? []]);
+  }
+
+  if (run?.groups?.id !== undefined) {
+    return JSON.stringify({ run_attempt: gitHub.runAttempts?.[Number(run.groups.id)] ?? 2 });
   }
 
   if (/\/actions\/workflows\/\d+\/runs$/u.test(path)) {

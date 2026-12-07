@@ -45,6 +45,7 @@ const usage = [
   '       fyr pr stack --only <pr>...',
   '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
   '       fyr pr feedback <pr> --json',
+  '       fyr pr feedback publish <plan> (--dry-run | --sha256 <digest>)',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
   '         exits 3 when the timeout passes first',
   '',

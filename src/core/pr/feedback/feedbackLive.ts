@@ -1,0 +1,32 @@
+import { readConversationComments, readPullRequestDetails, readReviewThreads } from '../gh/gh.ts';
+import type { ConversationComment, PullRequestDetails, ReviewThread, RunGh } from '../gh/gh.ts';
+import type { PlannedWrites } from './feedbackWrites.ts';
+
+// What the pull request holds now, for the targets of a publish.
+export interface LivePullRequest {
+  details: PullRequestDetails;
+  threads: ReviewThread[];
+  comments: ConversationComment[];
+}
+
+// gh reads the pull request of this number in the repository that it uses now. The node ID tells
+// whether that is the pull request of the document.
+export const readLive = (writes: PlannedWrites, runGh: RunGh): LivePullRequest => {
+  const { number, id, url } = writes.pullRequest;
+  const details = readPullRequestDetails(number, runGh);
+
+  if (details.id !== id) {
+    throw new Error(
+      `gh reads ${details.url} as #${number}, and the document is about ${url}; ` +
+        'run publish in the repository of the document',
+    );
+  }
+
+  const target = { repository: details.repository, number };
+
+  return {
+    details,
+    threads: readReviewThreads(target, runGh),
+    comments: readConversationComments(target, runGh),
+  };
+};

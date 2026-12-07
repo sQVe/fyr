@@ -1,87 +1,16 @@
 import { describe, expect, test } from 'vitest';
 
+import { refuseGit, runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
 import {
   makeOpenPullRequestsResponse,
   makeSummaryResponse,
   pullRequestNode,
-} from '../../tests/stackResponse.ts';
-import { storeFiles } from '../../tests/storeFiles.ts';
-import type { RunGit } from '../core/git.ts';
-import type { InstallPaths } from '../core/install/install.ts';
-import type { RunGh } from '../core/pr/gh/gh.ts';
-import { runCli } from './cli.ts';
+} from '../../../tests/stackResponse.ts';
+import type { RunGit } from '../../core/git.ts';
+import type { RunGh } from '../../core/pr/gh/gh.ts';
 
-interface CliResult {
-  exitCode: number;
-  stdout: string;
-  stderr: string;
-}
-
-const unusedPaths: InstallPaths = {
-  home: '/nonexistent/home',
-  source: '/nonexistent/source',
-  claudeHome: '/nonexistent/home/.claude',
-  codexHome: '/nonexistent/home/.codex',
-};
-
-const refuseGit: RunGit = () => {
-  throw new Error('this command must not run git');
-};
-
-const refuseWait = {
-  sleep: () => {
-    throw new Error('this command must not sleep');
-  },
-  now: () => {
-    throw new Error('this command must not read the clock');
-  },
-  findStateFolder: () => {
-    throw new Error('this command must not look for the state folder');
-  },
-  makeLogFolder: () => {
-    throw new Error('this command must not make a folder for logs');
-  },
-  files: storeFiles,
-};
-
-const run = (
-  cliArguments: string[],
-  runGh: RunGh,
-  runGit = refuseGit,
-  ghRepository?: string,
-): CliResult => {
-  let stdout = '';
-  let stderr = '';
-
-  const exitCode = runCli(
-    cliArguments,
-    {
-      stdout: (text) => {
-        stdout += text;
-      },
-      stderr: (text) => {
-        stderr += text;
-      },
-    },
-    unusedPaths,
-    { ...refuseWait, runGh, runGit, ghRepository },
-  );
-
-  return { exitCode, stdout, stderr };
-};
-
-const usage = [
-  'Usage: fyr [--help]',
-  '       fyr install [--dry-run | --check | --help]',
-  '       fyr pr status [<pr>]',
-  '       fyr pr stack [<pr>...]',
-  '       fyr pr stack --only <pr>...',
-  '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
-  '       fyr pr feedback <pr> --json',
-  '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes>]',
-  '         exits 3 when the timeout passes first',
-  '',
-].join('\n');
+const run = (cliArguments: string[], runGh: RunGh, runGit = refuseGit, ghRepository?: string) =>
+  runCliWith(cliArguments, unusedPaths, { runGh, runGit, ghRepository });
 
 const readNumberArgument = (ghArguments: string[]): number | undefined => {
   const numberArgument = ghArguments.find((argument) => argument.startsWith('number='));

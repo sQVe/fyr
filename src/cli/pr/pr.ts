@@ -1,0 +1,89 @@
+import type { RunGit } from '../../core/git.ts';
+import type { WaitEffects } from '../../core/pr/wait/wait.ts';
+import type { CliOutput } from '../output.ts';
+import { runPrFeedbackCommand } from './feedback/feedback.ts';
+import { runPrRebasedCommand } from './rebased.ts';
+import { runPrStackCommand } from './stack.ts';
+import { runPrStatusCommand } from './status.ts';
+import { runPrWaitCommand } from './wait.ts';
+
+export interface CliEffects extends WaitEffects {
+  runGit: RunGit;
+  ghRepository: string | undefined;
+  // Makes a new folder for the full logs of one `pr feedback` read and returns its path.
+  makeLogFolder: () => string;
+}
+
+export type ParsedNumber = { number: number } | { problem: string };
+
+export type RejectPrArguments = (problem: string) => number;
+
+export interface PrArgumentHandling {
+  parsePullRequestNumber: (number: string) => ParsedNumber;
+  rejectArguments: RejectPrArguments;
+}
+
+const rejectPrArguments = (problem: string, output: CliOutput, usage: string): number => {
+  output.stderr(`fyr: ${problem}\n${usage}`);
+
+  return 2;
+};
+
+const pullRequestNumberPattern = /^[1-9]\d*$/u;
+
+// GitHub's GraphQL `Int` is a signed 32-bit integer.
+const largestPullRequestNumber = 2_147_483_647;
+
+const parsePullRequestNumber = (number: string): ParsedNumber => {
+  if (!pullRequestNumberPattern.test(number)) {
+    return { problem: `'${number}' is not a pull request number` };
+  }
+
+  const parsedNumber = Number(number);
+
+  if (parsedNumber > largestPullRequestNumber) {
+    const limit = String(largestPullRequestNumber);
+
+    return { problem: `'${number}' is above the largest pull request number, ${limit}` };
+  }
+
+  return { number: parsedNumber };
+};
+
+export const runPrCommand = (
+  prArguments: string[],
+  output: CliOutput,
+  effects: CliEffects,
+  usage: string,
+): number => {
+  const [command, ...commandArguments] = prArguments;
+  const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
+
+  const argumentHandling = { parsePullRequestNumber, rejectArguments };
+
+  if (command === undefined) {
+    return rejectArguments('pr needs a command');
+  }
+
+  if (command === 'status') {
+    return runPrStatusCommand(commandArguments, output, effects.runGh, argumentHandling);
+  }
+
+  if (command === 'stack') {
+    return runPrStackCommand(commandArguments, output, effects, argumentHandling);
+  }
+
+  if (command === 'rebased') {
+    return runPrRebasedCommand(commandArguments, output, effects.runGit, rejectArguments);
+  }
+
+  if (command === 'feedback') {
+    return runPrFeedbackCommand(commandArguments, output, effects, argumentHandling);
+  }
+
+  if (command === 'wait') {
+    return runPrWaitCommand(commandArguments, output, effects, argumentHandling);
+  }
+
+  return rejectArguments(`unknown pr command '${command}'`);
+};

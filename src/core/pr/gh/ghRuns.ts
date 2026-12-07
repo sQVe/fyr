@@ -67,6 +67,13 @@ export const readJob = (repository: Repository, jobId: number, runGh: RunGh): Jo
   };
 };
 
+// A rerun of a job starts a new attempt of its run.
+export const readLatestAttempt = (repository: Repository, runId: number, runGh: RunGh): number => {
+  const output = runGh(['api', `${nameApi(repository)}/runs/${runId}`]);
+
+  return readNumber(readResponse(output), 'run_attempt');
+};
+
 // GitHub lists the runs of a workflow from the newest to the oldest. With the method GET, gh sends
 // each field in the query of the address and encodes it.
 export const readLatestCompletedRun = (

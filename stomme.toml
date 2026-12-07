@@ -9,9 +9,19 @@ core = "src/core"
 [modules.cli]
 entry = "src/cli/cli.ts"
 public = []
+imports = ["cli/output", "cli/pr", "install"]
+
+[modules."cli/output"]
+entry = "src/cli/output.ts"
+public = []
+imports = []
+
+[modules."cli/pr"]
+entry = "src/cli/pr/pr.ts"
+public = []
 imports = [
+  "cli/output",
   "git",
-  "install",
   "pr/feedback",
   "pr/gh",
   "pr/restack",
@@ -63,12 +73,17 @@ imports = ["pr/gh", "pr/status"]
 [modules."pr/feedback"]
 entry = "src/core/pr/feedback/feedback.ts"
 public = []
-imports = ["pr/gh"]
+imports = ["git", "pr/gh", "pr/lock"]
 
 [modules."pr/gh"]
 entry = "src/core/pr/gh/gh.ts"
 public = ["src/core/pr/gh/ghJson.ts"]
 imports = []
+
+[modules."pr/lock"]
+entry = "src/core/pr/lock.ts"
+public = []
+imports = ["process"]
 
 [modules."pr/restack"]
 entry = "src/core/pr/restack.ts"
@@ -88,7 +103,7 @@ imports = ["pr/gh"]
 [modules."pr/wait"]
 entry = "src/core/pr/wait/wait.ts"
 public = []
-imports = ["pr/events", "pr/gh", "pr/status", "process"]
+imports = ["pr/events", "pr/gh", "pr/lock", "pr/status", "process"]
 
 [modules.process]
 entry = "src/core/process.ts"

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { kill } from 'node:process';
+import { env, kill } from 'node:process';
 
 // What a write needs of the process: a write to a file descriptor, as `writeSync` of `node:fs`
 // makes it, and a pause.
@@ -65,9 +65,14 @@ export class CommandFailureError extends Error {
 
 const maxOutputBytes = 1_073_741_824;
 
-export const runCommand = (command: string, commandArguments: string[]): string => {
+export const runCommand = (
+  command: string,
+  commandArguments: string[],
+  environment?: NodeJS.ProcessEnv,
+): string => {
   const result = spawnSync(command, commandArguments, {
     encoding: 'utf8',
+    env: { ...env, ...environment },
     maxBuffer: maxOutputBytes,
   });
 
