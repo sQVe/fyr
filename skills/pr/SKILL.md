@@ -97,9 +97,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    and mark the status from step 5. When the owner picks another status than step 4 settled, go back
    to step 4 with it.
    - Lead with the effects: the PR that opens or changes, its status, any force-push, the number of
-     confirmed findings not marked Fixed, and how many triage marked Incorrect after the last round.
-   - Whether `structure` ran complete, or why not, the review rounds, the head the last round saw,
-     and for each word count that rose, what you removed or why nothing could go.
+     confirmed findings not marked Fixed, and how many of those triage marked Incorrect after the
+     last round.
+   - Whether `structure` ran complete, or why not, the number of review rounds, the head the last
+     round saw, and for each word count that rose, what you removed or why nothing could go.
    - The title, the full body, the base and head, the commits to push and the push command, each
      artifact file, and for an open PR what changes. When step 1 found a `link`, that command, the
      stack and position the PR gets, and that it can change any base in that stack.
