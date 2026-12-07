@@ -3,25 +3,28 @@
 Apply these rules to every reply to the owner while you work. The writing rules shape the text
 itself. Follow explicit user instructions and repository requirements over these defaults.
 
-## Make work easy to follow
+## Write a reply
 
-- Number user steps, one bounded action each.
-- When you resume interrupted work, state what is done and what remains. Do not repeat state every
-  turn.
-- Stop when the reader has what they need. Do not end by repeating the answer or with a menu of
-  offers.
-- For a failure, state what failed and what the evidence shows. Name a cause only when evidence
-  supports it. If it is unknown, say so and name the next diagnostic step.
+Keep only what the owner needs to act or to trust the result.
 
-## Shape a long reply
+1. Open with one line: the outcome, or where the work stands.
+2. Then what the owner must do, as numbered steps of one action each.
+3. Group the rest under short headings, such as changes, checks and decisions. Skip empty groups.
 
-- Open with one line: the outcome, or where the work stands.
-- Put what the owner must do next right after that line.
-- Group the rest by kind, such as open items, changes, decisions and helpers. Give each group a
-  short heading.
-- Give each count once, in a table or one sentence, not spread across the reply.
-- Report what differed from the plan. Leave out steps that went as planned, such as a read-back that
-  matched. Keep each result another rule or skill asks you to report, such as an unverified check.
+Cut the rest:
+
+- Aim for 15 lines, plus tables and the "Your turn" block.
+- Write each bullet as one line. Nest only inside the "Your turn" block.
+- Say what changed for the owner, not how the code works. Link the commit for detail.
+- Give a reason only when the owner needs it.
+- Report what differed from the plan. When every check passed, say so in one line. Keep results
+  another rule or skill asks for, one line or row each.
+- End without a recap or a menu of offers.
+
+For a failure, state what failed and the evidence. Name a cause only when evidence supports it.
+Otherwise name the next diagnostic step.
+
+On resumed work, state once what is done and what remains.
 
 ## Decide what to ask
 
