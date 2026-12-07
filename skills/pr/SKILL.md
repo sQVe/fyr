@@ -108,16 +108,17 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      with what was approved, and run step 1's `fyr pr parent` again. Preview again on a stop or on a
      change that this step did not write.
    - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, with
-     `--draft` for a draft, or update it with `gh pr edit`. Change an open PR's draft status with
-     `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a scratch file first.
+     `--draft` for a draft, or update it with `gh pr edit <number>`. Change an open PR's draft
+     status with `gh pr ready <number>`, or `gh pr ready <number> --undo` for draft. Write the body
+     to a scratch file first.
    - Pass `--attach <path>` for each image or video, which needs `gh` 2.99 or later and push access.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
    - Then run the approved `link`, with the new PR's number for `<pr>`. Never pass `--open`.
 
-9. Read the PR back with `gh pr view` and compare its title, body, base, head commit and draft
-   status with what was approved. After a link, compare the PR's stack and position and the parent's
-   base that step 1's `fyr pr parent` now prints, never `gh stack view`. Expect `--attach` URLs in
-   place of local artifact paths in the body. Report each difference and the URL.
+9. Read the PR back with `gh pr view <number>` and compare its title, body, base, head commit and
+   draft status with what was approved. After a link, compare the PR's stack and position and the
+   parent's base that step 1's `fyr pr parent` now prints, never `gh stack view`. Expect `--attach`
+   URLs in place of local artifact paths in the body. Report each difference and the URL.
 
 10. When step 8 created the PR as ready or marked it ready, watch it until its checks pass. Skip the
     watch when step 4 found that the repository has no CI or that CI skips this head.
