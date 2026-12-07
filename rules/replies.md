@@ -22,7 +22,7 @@ Cut the rest:
 - End without a recap or a menu of offers.
 
 For a failure, state what failed and the evidence. Name a cause only when evidence supports it.
-Otherwise name the next diagnostic step.
+Otherwise say it is unknown and name the next diagnostic step.
 
 On resumed work, state once what is done and what remains.
 
