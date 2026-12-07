@@ -3,6 +3,8 @@ import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
+import type { RunGit } from '../src/core/git.ts';
+import { CommandFailureError } from '../src/core/process.ts';
 import {
   countWords,
   findInstructionWordProblems,
@@ -15,6 +17,31 @@ import { makeTemporaryFolder } from './temporaryFolders.ts';
 const writeFile = (path: string, text: string): void => {
   mkdirSync(join(path, '..'), { recursive: true });
   writeFileSync(path, text);
+};
+
+const mergeWithConflict = (runGit: RunGit, path: string): void => {
+  expect(() => runGit(['merge', '--quiet', 'other'])).toThrow(CommandFailureError);
+  expect(runGit(['ls-files', '--unmerged', '--', path])).not.toBe('');
+};
+
+const commitOnBothSides = (
+  repository: string,
+  path: string,
+  sides: { ours: string; theirs: string },
+): void => {
+  const runGit = runGitIn(repository);
+
+  const commitText = (text: string, message: string): void => {
+    writeFile(join(repository, path), text);
+    runGit(['add', '--', path]);
+    runGit(['commit', '--quiet', '-m', message]);
+  };
+
+  runGit(['commit', '--quiet', '-m', 'base']);
+  runGit(['switch', '--quiet', '-c', 'other']);
+  commitText(sides.theirs, 'other');
+  runGit(['switch', '--quiet', '-']);
+  commitText(sides.ours, 'main');
 };
 
 const makeInstructionRepository = (trackedFiles: Record<string, string>): string => {
@@ -196,16 +223,8 @@ describe('measureInstructionWords', () => {
     const repository = makeInstructionRepository({ 'skills/pr/SKILL.md': 'one' });
     const runGit = runGitIn(repository);
 
-    runGit(['commit', '--quiet', '-m', 'base']);
-    runGit(['switch', '--quiet', '-c', 'other']);
-    writeFile(join(repository, 'skills', 'pr', 'SKILL.md'), 'two');
-    runGit(['commit', '--quiet', '-am', 'other']);
-    runGit(['switch', '--quiet', '-']);
-    writeFile(join(repository, 'skills', 'pr', 'SKILL.md'), 'three');
-    runGit(['commit', '--quiet', '-am', 'main']);
-
-    expect(() => runGit(['merge', '--quiet', 'other'])).toThrow('git exited with status 1');
-
+    commitOnBothSides(repository, 'skills/pr/SKILL.md', { ours: 'three', theirs: 'two' });
+    mergeWithConflict(runGit, 'skills/pr/SKILL.md');
     writeFile(join(repository, 'skills', 'pr', 'SKILL.md'), 'four five');
 
     expect(measureInstructionWords(repository, runGit)).toEqual({ 'skills/pr': 2 });
@@ -286,28 +305,18 @@ describe('measureInstructionWords', () => {
     runGit(['switch', '--quiet', '-']);
     replaceWithLink('SKILL.md', 'main');
 
-    expect(() => runGit(['merge', '--quiet', 'other'])).toThrow('git exited with status 1');
+    mergeWithConflict(runGit, 'skills/pr/copy.md');
+
     expect(measureInstructionWords(repository, runGit)).toEqual({ 'skills/pr': 3 });
   });
 
   test('counts a file that both sides added, with a conflict, once', () => {
     const repository = makeInstructionRepository({ 'skills/pr/SKILL.md': 'one' });
     const runGit = runGitIn(repository);
-    const addedPath = join(repository, 'skills', 'pr', 'added.md');
 
-    runGit(['commit', '--quiet', '-m', 'base']);
-    runGit(['switch', '--quiet', '-c', 'other']);
-    writeFile(addedPath, 'two');
-    runGit(['add', '--', 'skills/pr/added.md']);
-    runGit(['commit', '--quiet', '-m', 'other']);
-    runGit(['switch', '--quiet', '-']);
-    writeFile(addedPath, 'three');
-    runGit(['add', '--', 'skills/pr/added.md']);
-    runGit(['commit', '--quiet', '-m', 'main']);
-
-    expect(() => runGit(['merge', '--quiet', 'other'])).toThrow('git exited with status 1');
-
-    writeFile(addedPath, 'four five');
+    commitOnBothSides(repository, 'skills/pr/added.md', { ours: 'three', theirs: 'two' });
+    mergeWithConflict(runGit, 'skills/pr/added.md');
+    writeFile(join(repository, 'skills', 'pr', 'added.md'), 'four five');
 
     expect(measureInstructionWords(repository, runGit)).toEqual({ 'skills/pr': 3 });
   });
