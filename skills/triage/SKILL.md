@@ -44,7 +44,8 @@ findings, report that and stop.
    work that belongs in another change, use an existing ticket that covers it, or offer a new one
    with the `tickets` skill.
    - Also hold the fix of each finding except a low one when the `review` report shows no round left
-     in its [round budget](../review/SKILL.md), because no round would review the fix. The finding
+     in its [round budget](../review/SKILL.md), because no round would review the fix. Past round 3,
+     also hold each fix that is not write safety, unless the owner added the next round. The finding
      is Blocked and held by the budget until the owner adds a round in their own words.
 
 4. Fix each remaining finding at its cause. Use the `fix-bug` skill for a defect and the `tdd` skill
