@@ -93,8 +93,9 @@ someone else's PR, and it does not wait for checks to finish.
      commit on the pushed head with all its fixes.
    - Add a rerun that step 4 planned only when the plan pushes nothing.
    - Run `fyr pr feedback publish <plan> --dry-run`, then
-     `fyr pr feedback publish <plan> --sha256 <digest>` with the digest it printed. Move each write
-     it refuses to step 7. On drift, return to step 1.
+     `fyr pr feedback publish <plan> --sha256 <digest>` with the digest it printed. A refusal sends
+     nothing: move each refused write to step 7, and run both commands again on a plan of the rest,
+     when any remain. On drift, return to step 1.
 
 7. Preview the remaining writes and ask for approval. Dismissals, answers to questions, the summary
    comment, PR body edits, force-pushes and writes that miss step 6 all need approval. Save a new
