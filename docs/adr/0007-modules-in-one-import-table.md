@@ -70,8 +70,10 @@ blocks between its reads.
 
 ### Enforcement
 
-The `stomme-imports` rules that `@sqve/stomme-style` loads check every relative import in a file
-under `src/` against the table and the role directions, and report a source file that no row holds.
+The `stomme-imports` rules that `@sqve/stomme-style` load check each relative import between files
+under `src/` against the table, and report a source file that no row holds. They check the role
+directions only in files that are not tests. Imports of `tests/` support from a test are not
+checked.
 
 ## Consequences
 
