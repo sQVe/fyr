@@ -56,12 +56,17 @@ const readOptionalString = (value: unknown, name: string): string | undefined =>
   value === undefined ? undefined : readString(value, name);
 
 // Publish hands each text to gh as a process argument, and the system cannot pass a NUL in one. A
-// plan with it would fail at its send, after earlier writes landed.
+// plan with it would fail at its send, after earlier writes landed. A lone surrogate has no UTF-8
+// form, so the argument would carry U+FFFD in its place, and GitHub would get another text.
 const readArgumentText = (value: unknown, name: string): string => {
   const text = readString(value, name);
 
   if (text.includes('\0')) {
     throw new Error(`${name} holds a NUL character, which no gh argument can carry`);
+  }
+
+  if (!text.isWellFormed()) {
+    throw new Error(`${name} holds a lone UTF-16 surrogate, which gh would send as U+FFFD`);
   }
 
   return text;

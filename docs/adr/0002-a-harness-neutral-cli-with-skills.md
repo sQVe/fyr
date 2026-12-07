@@ -325,8 +325,9 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   The plan takes one rerun per run, one reply per thread and one resolve per thread. A reply and a
   summary comment need text, and an empty `body` clears the body of the pull request. No `body`,
   reply or summary comment may hold a NUL character, because gh gets each one as a process argument,
-  which cannot carry it. A plan with `push` holds no rerun, because the push replaces the head that
-  the jobs ran for. `push` must differ from the head in the document.
+  which cannot carry it. None may hold a lone UTF-16 surrogate either, because the argument would
+  carry U+FFFD in its place. A plan with `push` holds no rerun, because the push replaces the head
+  that the jobs ran for. `push` must differ from the head in the document.
 
 - **Targets:** each write names its target in the document: a rerun names a failing `actions` check
   by its run and its job, and a reply or a resolve names a thread. A plan that names a target the
