@@ -544,7 +544,7 @@ write.
   because a link of PR numbers must list every PR already in the stack. Otherwise it is
   `gh stack link --base <parent's base> <parent> <pr>`, which keeps the parent's base. Without a PR,
   `<pr>` stays a placeholder for the number of the PR the skill creates.
-- **Problems:** each one stops the skill.
+- **Problems:** each one stops the skill, and the command reports each one that applies.
   - This PR is in a stack and its base would change, with or without a parent. `gh stack` owns a
     stacked base.
   - With a parent, this PR is in a stack the parent is not in.

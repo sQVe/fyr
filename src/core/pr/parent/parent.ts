@@ -192,21 +192,24 @@ const checkStackedPullRequest = (
 
   const name = `#${String(pullRequest.number)}`;
   const stackName = `stack ${String(stack.number)}`;
+  const problems: string[] = [];
 
   if (pullRequest.baseRefName !== base) {
-    return [
+    problems.push(
       `${name} is in ${stackName}, and its base would change from ${pullRequest.baseRefName} to ` +
         `${base}; change a stacked base with gh stack`,
-    ];
+    );
   }
 
   const isInParentStack = parent?.stack?.number === stack.number;
 
   if (parent !== undefined && !isInParentStack) {
-    return [`${name} is in ${stackName}, not in the stack of the parent #${String(parent.number)}`];
+    problems.push(
+      `${name} is in ${stackName}, not in the stack of the parent #${String(parent.number)}`,
+    );
   }
 
-  return [];
+  return problems;
 };
 
 const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
@@ -255,16 +258,18 @@ export const checkParent = (head: string, base: string, effects: ParentEffects):
 
   const { parents } = branches;
   const [parent, otherParent] = parents;
-
-  if (otherParent !== undefined) {
-    return report(place, {
-      pullRequest,
-      problems: [unclearProblem(parents, base, 'the parent')],
-    });
-  }
+  const isParentUnclear = otherParent !== undefined;
+  const knownParent = isParentUnclear ? undefined : parent;
 
   const stackProblems =
-    pullRequest === undefined ? [] : checkStackedPullRequest(pullRequest, base, parent);
+    pullRequest === undefined ? [] : checkStackedPullRequest(pullRequest, base, knownParent);
+
+  if (isParentUnclear) {
+    return report(place, {
+      pullRequest,
+      problems: [unclearProblem(parents, base, 'the parent'), ...stackProblems],
+    });
+  }
 
   if (parent === undefined || stackProblems.length > 0) {
     return report(place, { pullRequest, parent, problems: stackProblems });

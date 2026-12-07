@@ -274,6 +274,32 @@ describe('checkParent with a parent', () => {
     });
   });
 
+  test('reports both a base change and another stack than the parent', () => {
+    const result = check({
+      head: [pullRequest(78, { baseRefName: 'feat/x', ...stackNode(50, 2, 2) })],
+      base: [parent(topOfStack)],
+    });
+
+    expect(readReport(result).problems).toEqual([
+      '#78 is in stack 50, and its base would change from feat/x to feat/a; change a stacked base ' +
+        'with gh stack',
+      '#78 is in stack 50, not in the stack of the parent #77',
+    ]);
+  });
+
+  test('reports a base change of a stacked pull request also when the parent is unclear', () => {
+    const result = check({
+      head: [pullRequest(78, { baseRefName: 'feat/x', ...stackNode(50, 2, 2) })],
+      base: [parent(), branchNode(76, { headRefName: 'feat/a' })],
+    });
+
+    expect(readReport(result).problems).toEqual([
+      'the open pull requests #76 and #77 both have feat/a as head, so the parent is unclear',
+      '#78 is in stack 50, and its base would change from feat/x to feat/a; change a stacked base ' +
+        'with gh stack',
+    ]);
+  });
+
   test('stops when the pull request is in a stack and the parent is in none', () => {
     const result = check({ head: [pullRequest(78, stackNode(50, 1, 2))], base: [parent()] });
 
