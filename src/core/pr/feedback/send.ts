@@ -157,8 +157,13 @@ const recheckAfterFailure = (
   }
 };
 
-// A write whose call failed may still have landed, so its target is read again. A rerun starts its
-// attempt after GitHub answers, so a lost answer leaves a rerun that has not shown unknown.
+// A rerun, a reply or a summary comment that GitHub applies after a lost answer would be sent twice
+// by a second run. Sending a body, a resolve or a leased push again changes nothing.
+const isUnsafeToRepeat = (write: CheckedWrite): boolean =>
+  write.kind === 'rerun' || write.kind === 'reply' || write.kind === 'summaryComment';
+
+// A write whose call failed may still have landed, so its target is read again. GitHub may apply a
+// write after the answer is lost, so a target that lacks it does not prove that it is absent.
 const settleFailedWrite = (
   write: CheckedWrite,
   error: unknown,
@@ -175,9 +180,9 @@ const settleFailedWrite = (
     return 'unknown';
   }
 
-  const isLostRerun = write.kind === 'rerun' && !isRefusedByGitHub(error);
+  const mayLandLater = isUnsafeToRepeat(write) && !isRefusedByGitHub(error);
 
-  return isLostRerun ? 'unknown' : 'not sent';
+  return mayLandLater ? 'unknown' : 'not sent';
 };
 
 const describeError = (error: unknown): string =>

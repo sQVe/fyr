@@ -249,7 +249,7 @@ describe('publishFeedback', () => {
 
   test.each([
     ['refused', 'not sent', 'gh: Validation Failed (HTTP 422)'],
-    ['lost', 'not sent', lostAnswer],
+    ['lost', 'unknown', lostAnswer],
     ['lostAfter', 'landed', lostAnswer],
   ] as const)(
     'stops when a reply call fails as %s, and reports the reply as %s',
@@ -270,6 +270,49 @@ describe('publishFeedback', () => {
       });
 
       expect(fake.writeCalls).toBe(2);
+    },
+  );
+
+  test('reports a reply as unknown when GitHub applies it after the read that missed it', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
+
+    fake.failure = { at: 0, kind: 'late' };
+
+    expect(
+      summarize(publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit))),
+    ).toEqual({ outcome: 'halted', reports: ['reply unknown'], reason: lostAnswer });
+
+    fake.applyLate();
+
+    expect(
+      summarize(publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit))),
+    ).toEqual({ outcome: 'published', reports: ['reply already'] });
+
+    expect(fake.applied).toEqual(['reply thread-1 Not worth changing.']);
+  });
+
+  test.each([
+    ['refused', 'not sent'],
+    ['lost', 'unknown'],
+    ['lostAfter', 'landed'],
+  ] as const)(
+    'reports a summary comment whose call fails as %s as %s, and stops',
+    (kind, outcome) => {
+      const { runGit } = makeHistory();
+      const plan = { body: 'New body.', summaryComment: 'Thanks.', resolves: ['thread-1'] };
+      const { planPath, digest } = writePlan(plan, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+
+      fake.failure = { at: 1, kind };
+
+      const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+      expect(summarize(result)).toMatchObject({
+        outcome: 'halted',
+        reports: ['body landed', `summaryComment ${outcome}`, 'resolve not sent'],
+      });
     },
   );
 

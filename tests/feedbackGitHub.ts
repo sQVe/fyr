@@ -9,8 +9,8 @@ import { account, runJob } from './feedbackResponse.ts';
 type JsonRecord = Record<string, unknown>;
 
 // How one write call fails. `refused` and `lost` leave GitHub as it was. `lostAfter` applies the
-// write and loses the answer.
-export type FailureKind = 'refused' | 'lost' | 'lostAfter';
+// write and loses the answer. `late` loses the answer and holds the write back until `applyLate`.
+export type FailureKind = 'refused' | 'lost' | 'lostAfter' | 'late';
 
 interface Failure {
   // The index of the failing write call among every write call to this GitHub.
@@ -36,6 +36,8 @@ export interface GitHubFake {
   failure: Failure | undefined;
   // Runs after GitHub applied the write call at index `at`, as another actor would change it then.
   afterWrite: ((at: number) => void) | undefined;
+  // Applies the write that a `late` failure held back.
+  applyLate: () => void;
 }
 
 const viewer = 'sQVe';
@@ -211,6 +213,14 @@ const sendWrite = (fake: GitHubFake, apply: () => string, isGit: boolean): strin
     throw lostAnswer();
   }
 
+  if (failure === 'late') {
+    fake.applyLate = () => {
+      apply();
+    };
+
+    throw lostAnswer();
+  }
+
   const output = apply();
 
   fake.afterWrite?.(index);
@@ -232,6 +242,7 @@ export const makeGitHubFake = (state: FeedbackGitHub, realGit: RunGit): GitHubFa
     writeCalls: 0,
     failure: undefined,
     afterWrite: undefined,
+    applyLate: () => undefined,
   };
 
   fake.runGh = (ghArguments) => {

@@ -421,12 +421,15 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
 - **Stop and replay:** the first write call that fails stops the run, a rate limit included. The
   command reads the target of that write again. The write is `landed` when the target holds it and
   `not sent` when it does not. It is `unknown` when the target changed in another way or cannot be
-  read. A rerun whose call got no answer and whose attempt did not start is `unknown` too, because
-  GitHub may start the attempt later. A REST answer with an HTTP status from 400 to 499 is an
-  answer. Every write after the stop is `not sent`. A second run of the same plan finds each landed
-  write in place, so it sends only the writes that had not landed. This needs no marker in a reply:
-  the document holds the comments of each thread, and a new comment by the signed-in account with
-  the planned body is the reply.
+  read. A rerun, a reply or a summary comment whose call got no answer and that the target lacks is
+  `unknown` too, because GitHub may still apply it, and a second run would then send it twice. The
+  run stops, and the owner reads the pull request. A body, a resolve or a leased push sent twice
+  changes nothing, so each of them is `not sent` then. An error that gh ends with an HTTP status
+  from 400 to 499 is an answer. A GraphQL error that names no HTTP status counts as a lost answer.
+  Every write after the stop is `not sent`. A second run of the same plan finds each landed write in
+  place, so it sends only the writes that had not landed. This needs no marker in a reply: the
+  document holds the comments of each thread, and a new comment by the signed-in account with the
+  planned body is the reply.
 - **Output:** one line per write, with its kind, its outcome and its target, in the order of the
   writes. A run that stopped ends with the reason.
 - **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
