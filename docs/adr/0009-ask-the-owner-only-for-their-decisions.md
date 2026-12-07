@@ -48,9 +48,11 @@ each of its conditions. A new exception needs its own check that can fail.
 ### Review rounds stop on their own
 
 The round budget and the growth stop end the review loop without asking for a grant. Past the third
-round, agents fix only confirmed write-safety findings, up to a hard cap. Every other finding stays
-open, and the PR preview says how many it publishes unfixed. The owner can still add rounds in their
-own words.
+round, agents fix only confirmed write-safety findings, up to a hard cap. A follow-up round that
+leaves only low findings, none tagged write safety, ends the fixing early. Its lows stay open, and
+the next round runs only for a rebase or new work. Every other finding stays open, and the PR
+preview says how many it publishes unfixed. Open low findings do not make the PR a draft, and the
+preview names each of them, not the body. The owner can still add rounds in their own words.
 
 ## Consequences
 

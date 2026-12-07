@@ -111,6 +111,7 @@ the change is not independent.
      it: fixes or new work.
    - Ledger: the previous report's ledger, then its entries with no ledger number, numbered on, each
      with its saved triage verdict or "not triaged". A resolved entry is open again when its fix
-     commit is not in the range. Each helper gets the ledger, with that report's intent.
+     commit is not in the range. Each helper gets the ledger, with that report's intent and the
+     merge base.
    - Report: link the previous report, and say which commits this round read. List an entry that is
      still open again, in the section it came from, with its ledger number.
