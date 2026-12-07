@@ -59,7 +59,7 @@ describe('describePreview', () => {
           kind: 'summaryComment',
           state: 'already',
           body: 'Both points are fixed.',
-          knownIds: [],
+          sources: { comments: [], reviews: [] },
         },
         { kind: 'resolve', state: 'planned', thread },
       ],
@@ -103,7 +103,12 @@ describe('describePreview', () => {
           to: 'After\u001b text\n\tSame\t\u0000',
         },
         { kind: 'reply', state: 'planned', thread, body: 'First\u0007\n\tSecond\u007f' },
-        { kind: 'summaryComment', state: 'planned', body: 'Summary\u0085\u009f.', knownIds: [] },
+        {
+          kind: 'summaryComment',
+          state: 'planned',
+          body: 'Summary\u0085\u009f.',
+          sources: { comments: [], reviews: [] },
+        },
       ],
     });
 

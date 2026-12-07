@@ -10,6 +10,7 @@ import {
   conversationComment,
   page,
   reviewComment,
+  reviewSummary,
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
 import { head, pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
@@ -37,6 +38,7 @@ const gitHub: FeedbackGitHub = {
     conversationComment('comment-4', account('octocat')),
     conversationComment('comment-5', null),
   ],
+  reviews: [reviewSummary('review-1', account('octocat'), 'Please split the read.')],
   checks: [actionsCheckRun('Check', 'FAILURE'), appCheckRun('Scan', 'FAILURE')],
   logs: { [jobId]: 'Check\tTest\tAssertionError\n' },
 };
@@ -84,7 +86,11 @@ describe('parseBaseline', () => {
           comments: [{ id: 'comment-3', body: 'Body of comment-3', lastEditedAt: null }],
         },
       ],
-      commentIds: ['comment-4', 'comment-5'],
+      comments: [
+        { id: 'comment-4', body: 'Body of comment-4', lastEditedAt: null },
+        { id: 'comment-5', body: 'Body of comment-5', lastEditedAt: null },
+      ],
+      reviews: [{ id: 'review-1', body: 'Please split the read.', lastEditedAt: null }],
       checks: [{ name: 'Check', runId: 47_669_376_169, jobId, attempt: 2, headSha: head }],
     });
   });

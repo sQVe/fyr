@@ -360,12 +360,12 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   folder that the worktrees share, so a watcher of the pull request does not block a publish. A
   taker holds a separate recovery lock while it checks again that a stale lock can be removed. The
   preflight runs after the lock is taken.
-- **Preflight:** the command reads the live pull request, its threads and its top-level comments. It
-  exits 2 when `gh` reads another pull request than the one of the document, by the node ID. The
-  pull request must be open and have the head of the document or the pushed head. The head branch
-  and repository must match the document. Each target must then hold the state of the document, or
-  the state that its planned write leaves. Anything else is drift, the command names each drift, and
-  nothing is written.
+- **Preflight:** the command reads the live pull request, its threads, its top-level comments and
+  its review summaries. It exits 2 when `gh` reads another pull request than the one of the
+  document, by the node ID. The pull request must be open and have the head of the document or the
+  pushed head. The head branch and repository must match the document. Each target must then hold
+  the state of the document, or the state that its planned write leaves. Anything else is drift, the
+  command names each drift, and nothing is written.
   - The body is the one of the document or the planned one.
   - A thread holds the comments of the document, each with its ID, its body and its edit time. It
     may hold one more: the planned reply, by the signed-in account, as the last comment. It is
@@ -377,6 +377,8 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   - The summary comment is in place when a top-level comment that the document does not hold has the
     planned body and is by the signed-in account. A new top-level comment with the planned body from
     another account is drift. New top-level comments with other text can stay.
+  - The summary comment answers the top-level comments and review summaries of the document, so each
+    one must still be there with its body and its edit time. A new one can stay.
 - **Validated mode:** a `validated` plan goes out without the owner's approval, so the command
   refuses what the skill's exception does not cover. Each refusal has its own message:
   - the author of the pull request is not the signed-in account;
@@ -458,6 +460,8 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
     review of the signed-in account and stay hidden, and the command does not refuse a plan then.
     The replay of a reply assumes that GitHub returns its body as sent.
   - The command does not compare the base branch or the draft state with the document.
+  - A bot that edits its top-level comment during a run, such as after a push, stops the run before
+    the summary comment.
   - A dry run and the run after it read the pull request apart, so a change between them shows only
     in the second one.
 

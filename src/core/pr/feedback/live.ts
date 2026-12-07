@@ -1,5 +1,16 @@
-import { readConversationComments, readPullRequestDetails, readReviewThreads } from '../gh/gh.ts';
-import type { ConversationComment, PullRequestDetails, ReviewThread, RunGh } from '../gh/gh.ts';
+import {
+  readConversationComments,
+  readPullRequestDetails,
+  readReviews,
+  readReviewThreads,
+} from '../gh/gh.ts';
+import type {
+  ConversationComment,
+  PullRequestDetails,
+  ReviewSummary,
+  ReviewThread,
+  RunGh,
+} from '../gh/gh.ts';
 import type { PlannedWrites } from './writes.ts';
 
 // What the pull request holds now, for the targets of a publish.
@@ -7,6 +18,7 @@ export interface LivePullRequest {
   details: PullRequestDetails;
   threads: ReviewThread[];
   comments: ConversationComment[];
+  reviews: ReviewSummary[];
 }
 
 // gh reads the pull request of this number in the repository that it uses now. The node ID tells
@@ -34,5 +46,6 @@ export const readLive = (writes: PlannedWrites, runGh: RunGh): LivePullRequest =
     details,
     threads: readReviewThreads(target, runGh),
     comments: readConversationComments(target, runGh),
+    reviews: readReviews(target, runGh),
   };
 };

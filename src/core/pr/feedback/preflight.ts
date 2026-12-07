@@ -6,7 +6,7 @@ import { findRefusals } from './gate.ts';
 import { findUrlRewrites, isAncestor, isTagObject, resolveCommit } from './git.ts';
 import { readLive } from './live.ts';
 import type { LivePullRequest } from './live.ts';
-import type { PlannedPush, PlannedWrites } from './writes.ts';
+import type { PlannedPush, PlannedWrites, SummarySources } from './writes.ts';
 
 // `already` says that the target holds the planned state, so publish has nothing to send for it.
 export type WriteState = 'planned' | 'already';
@@ -23,8 +23,7 @@ export type CheckedWrite =
   | { kind: 'body'; state: WriteState; from: string; to: string }
   | { kind: 'rerun'; state: WriteState; check: BaselineCheck }
   | { kind: 'reply'; state: WriteState; thread: BaselineThread; body: string }
-  // `knownIds` names the top-level comments of the document, so a later one is known as new.
-  | { kind: 'summaryComment'; state: WriteState; body: string; knownIds: string[] }
+  | { kind: 'summaryComment'; state: WriteState; body: string; sources: SummarySources }
   | { kind: 'resolve'; state: WriteState; thread: BaselineThread };
 
 // A target that left the state of the document.
@@ -45,7 +44,12 @@ export type Checked = CheckedWrite | Problem;
 
 type LiveThread = LivePullRequest['threads'][number];
 
-type LiveComment = LiveThread['comments'][number];
+// A comment of a thread, a top-level comment or a review summary, as the pull request holds it now.
+interface LiveComment {
+  id: string;
+  body: string;
+  lastEditedAt: string | undefined;
+}
 
 interface ThreadTarget {
   thread: BaselineThread;
@@ -407,16 +411,47 @@ const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
   return { replies, resolves, answeredThreads };
 };
 
+// A top-level comment or a review summary that the summary comment answers must still read as in
+// the document. A new one can stay.
+const findSourceDrift = (
+  name: string,
+  known: BaselineComment[],
+  live: LiveComment[],
+): Drift | undefined => {
+  for (const comment of known) {
+    const liveComment = live.find((candidate) => candidate.id === comment.id);
+
+    if (liveComment === undefined) {
+      return drift(`the ${name} ${comment.id} is gone`);
+    }
+
+    if (!isSameComment(comment, liveComment)) {
+      return drift(`the ${name} ${comment.id} changed since the document was read`);
+    }
+  }
+
+  return undefined;
+};
+
 // The summary comment is in place when a comment that the document does not know holds the planned
 // text and is by the signed-in account.
 export const checkSummaryTarget = (
-  summaryComment: { body: string; knownIds: string[] },
+  summaryComment: { body: string; sources: SummarySources },
   live: LivePullRequest,
 ): Checked => {
-  const { body, knownIds } = summaryComment;
+  const { body, sources } = summaryComment;
+  const knownIds = new Set(sources.comments.map((comment) => comment.id));
+
+  const sourceDrift =
+    findSourceDrift('top-level comment', sources.comments, live.comments) ??
+    findSourceDrift('review', sources.reviews, live.reviews);
+
+  if (sourceDrift !== undefined) {
+    return sourceDrift;
+  }
 
   const matches = live.comments.filter(
-    (comment) => comment.body === body && !knownIds.includes(comment.id),
+    (comment) => comment.body === body && !knownIds.has(comment.id),
   );
 
   const otherComment = matches.find((comment) => comment.author !== live.details.viewer);
@@ -427,7 +462,7 @@ export const checkSummaryTarget = (
     );
   }
 
-  return { kind: 'summaryComment', state: findState(matches.length > 0), body, knownIds };
+  return { kind: 'summaryComment', state: findState(matches.length > 0), body, sources };
 };
 
 const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Checked[] => {

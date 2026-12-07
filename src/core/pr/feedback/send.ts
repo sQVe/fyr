@@ -3,6 +3,7 @@ import {
   addPullRequestComment,
   isRefusedByGitHub,
   readConversationComments,
+  readReviews,
   readReviewThreads,
   replyToThread,
   rerunJob,
@@ -107,8 +108,9 @@ const recheckTarget = (
 
   if (write.kind === 'summaryComment') {
     const comments = readConversationComments(target, runGh);
+    const reviews = readReviews(target, runGh);
 
-    return toState(checkSummaryTarget(write, { ...live, comments }));
+    return toState(checkSummaryTarget(write, { ...live, comments, reviews }));
   }
 
   const threads = readReviewThreads(target, runGh);

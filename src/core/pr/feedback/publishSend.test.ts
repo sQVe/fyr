@@ -15,6 +15,7 @@ import {
   bot,
   page,
   reviewComment,
+  reviewSummary,
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
 import { pullRequestId } from '../../../../tests/pullRequestResponse.ts';
@@ -563,6 +564,31 @@ describe('publishFeedback', () => {
       reports: ['body landed', 'reply not sent', 'resolve not sent'],
       reason: 'the thread thread-1 is resolved now, and the document has it open',
     });
+  });
+
+  test('sends no summary comment after a reviewer edited a review summary', () => {
+    const { runGit } = makeHistory();
+    const review = reviewSummary('review-1', account('mallory'), 'Please split the read.');
+    const before = { ...gitHub, reviews: [review] };
+    const plan = { body: 'New body.', summaryComment: 'Split in two.', resolves: ['thread-1'] };
+    const { planPath, digest } = writePlan(plan, before);
+    const fake = makeGitHubFake(before, runGit);
+
+    fake.afterWrite = () => {
+      fake.state.reviews = [
+        { ...review, body: 'Split it in three.', lastEditedAt: '2026-12-07T11:00:00Z' },
+      ];
+    };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['body landed', 'summaryComment not sent', 'resolve not sent'],
+      reason: 'the review review-1 changed since the document was read',
+    });
+
+    expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
   });
 
   test('reports a failed reply as unknown when its thread cannot be read again', () => {

@@ -10,6 +10,7 @@ import {
   conversationComment,
   page,
   reviewComment,
+  reviewSummary,
   reviewThread,
   runJob,
 } from '../../../../tests/feedbackResponse.ts';
@@ -116,7 +117,10 @@ describe('checkPlan', () => {
           kind: 'summaryComment',
           state: 'planned',
           body: 'Both points are fixed.',
-          knownIds: ['comment-4'],
+          sources: {
+            comments: [{ id: 'comment-4', body: 'Body of comment-4', lastEditedAt: null }],
+            reviews: [],
+          },
         },
         { kind: 'resolve', state: 'planned', thread: baselineThread },
       ],
@@ -489,6 +493,7 @@ describe('checkPlan, for two threads', () => {
 describe('checkPlan, for the summary comment', () => {
   const summaryComment = 'Both points are fixed.';
   const known = { ...conversationComment('comment-4', account('sQVe')), body: summaryComment };
+  const knownSource = { id: 'comment-4', body: summaryComment, lastEditedAt: null };
   const before = { comments: [known] };
 
   test('stops when another account posted the planned summary comment', () => {
@@ -520,8 +525,61 @@ describe('checkPlan, for the summary comment', () => {
   ])('says %s: %s', (_name, comments, state) => {
     expect(check({ summaryComment }, before, { comments })).toEqual({
       outcome: 'clear',
-      writes: [{ kind: 'summaryComment', state, body: summaryComment, knownIds: ['comment-4'] }],
+      writes: [
+        {
+          kind: 'summaryComment',
+          state,
+          body: summaryComment,
+          sources: { comments: [knownSource], reviews: [] },
+        },
+      ],
     });
+  });
+});
+
+describe('checkPlan, for the sources of the summary comment', () => {
+  const summaryComment = 'Both points are fixed.';
+  const comment = conversationComment('comment-4', account('octocat'));
+  const review = reviewSummary('review-1', account('octocat'), 'Please split the read.');
+  const before = { comments: [comment], reviews: [review] };
+  const editedAt = '2026-12-07T11:00:00Z';
+
+  test.each<[string, FeedbackGitHub, string]>([
+    [
+      'a top-level comment was edited',
+      { reviews: [review], comments: [{ ...comment, body: 'Edited.', lastEditedAt: editedAt }] },
+      'the top-level comment comment-4 changed since the document was read',
+    ],
+    [
+      'a top-level comment is gone',
+      { reviews: [review], comments: [] },
+      'the top-level comment comment-4 is gone',
+    ],
+    [
+      'a review summary was edited',
+      { comments: [comment], reviews: [{ ...review, body: 'Split it.', lastEditedAt: editedAt }] },
+      'the review review-1 changed since the document was read',
+    ],
+    [
+      'a review summary is gone',
+      { comments: [comment], reviews: [] },
+      'the review review-1 is gone',
+    ],
+  ])('stops when %s', (_name, after, text) => {
+    expect(check({ summaryComment }, before, after)).toEqual(drift(text));
+  });
+
+  test('lets a new review summary stay', () => {
+    const newReview = reviewSummary('review-2', account('octocat'), 'One more point.');
+    const after = { ...before, reviews: [review, newReview] };
+
+    expect(check({ summaryComment }, before, after)).toMatchObject({ outcome: 'clear' });
+  });
+
+  test('leaves the sources alone when the plan posts no summary comment', () => {
+    const after = { comments: [], reviews: [] };
+
+    expect(check({ body: 'New body.' }, before, after)).toMatchObject({ outcome: 'clear' });
   });
 });
 

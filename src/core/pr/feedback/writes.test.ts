@@ -22,6 +22,8 @@ const thread = (id: string): BaselineThread => ({
 
 const check = { name: 'Check', runId: 47, jobId: 146, attempt: 1, headSha: head };
 
+const comment = { id: 'comment-4', body: 'Body of comment-4', lastEditedAt: null };
+
 const baseline: Baseline = {
   pullRequest: {
     number: 30,
@@ -33,7 +35,8 @@ const baseline: Baseline = {
     body: 'Adds the read.',
   },
   threads: [thread('thread-1'), thread('thread-2')],
-  commentIds: ['comment-4'],
+  comments: [comment],
+  reviews: [],
   checks: [check, { ...check, name: 'Lint', runId: 48, jobId: 147 }],
 };
 
@@ -82,7 +85,10 @@ describe('planWrites', () => {
       body: 'Adds the read and the publish.',
       reruns: [],
       replies: [{ thread: thread('thread-2'), body: 'Fixed in `1111111`.' }],
-      summaryComment: { body: 'Both points are fixed.', knownIds: ['comment-4'] },
+      summaryComment: {
+        body: 'Both points are fixed.',
+        sources: { comments: [comment], reviews: [] },
+      },
       resolves: [thread('thread-2'), thread('thread-1')],
     });
   });
