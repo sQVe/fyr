@@ -25,12 +25,14 @@ const run = (publishArguments: string[], runGh = refuseGh, runGit = refuseGit) =
     sleep: () => undefined,
   });
 
+const gitReadCommands = new Set(['rev-parse', 'merge-base', 'config']);
+
 const recordGitWrites =
   (runGit: RunGit, writes: string[][]): RunGit =>
   (gitArguments) => {
     const command = gitArguments[0] === '--no-replace-objects' ? gitArguments[1] : gitArguments[0];
 
-    if (command === 'rev-parse' || command === 'merge-base') {
+    if (gitReadCommands.has(command ?? '')) {
       return runGit(gitArguments);
     }
 

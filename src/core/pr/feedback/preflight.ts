@@ -3,7 +3,7 @@ import { readJob, readLatestAttempt, readRunJobs } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
 import type { BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
 import { findRefusals } from './gate.ts';
-import { isAncestor, isTagObject, resolveCommit } from './git.ts';
+import { findUrlRewrites, isAncestor, isTagObject, resolveCommit } from './git.ts';
 import { readLive } from './live.ts';
 import type { LivePullRequest } from './live.ts';
 import type { PlannedPush, PlannedWrites } from './writes.ts';
@@ -119,6 +119,19 @@ const checkHead = (writes: PlannedWrites, live: LivePullRequest) => {
   const state = holdsTarget && problems.length === 0 ? target : undefined;
 
   return { state, problems };
+};
+
+// git sends a push, and reads its target, at the URL that its `insteadOf` and `pushInsteadOf` rules
+// make of the URL of the head repository. That URL can name another repository.
+export const findPushRewrite = (push: PlannedPush | undefined, runGit: RunGit): Problem[] => {
+  if (push === undefined) {
+    return [];
+  }
+
+  return findUrlRewrites(push.url, runGit).map((rule) => ({
+    kind: 'refused',
+    text: `git rewrites the URL ${push.url} by ${rule}, so the push could reach another repository`,
+  }));
 };
 
 // The lease of the push names the head of the document, so git needs both commits to tell whether
@@ -441,7 +454,7 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
   const checked: Checked[] = [...headDrift];
 
   if (pushCheck !== undefined) {
-    checked.push(pushCheck);
+    checked.push(pushCheck, ...findPushRewrite(writes.push, runGit));
   }
 
   checked.push(

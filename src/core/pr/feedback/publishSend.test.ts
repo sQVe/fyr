@@ -428,6 +428,41 @@ describe('publishFeedback', () => {
     expect(fake.writeCalls).toBe(0);
   });
 
+  test('sends no push when a URL rule that rewrites it appears after the preflight', () => {
+    const { runGit, head: pullRequestHead, fix } = makeHistory();
+    const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+    const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+    const fake = makeGitHubFake(live, runGit);
+    let ruleReads = 0;
+
+    const addRuleAfterPreflight: RunGit = (gitArguments, environment) => {
+      if (gitArguments[0] !== 'config') {
+        return fake.runGit(gitArguments, environment);
+      }
+
+      ruleReads += 1;
+
+      return ruleReads === 1
+        ? ''
+        : 'url.https://github.com/octocat/fyr.pushinsteadof\nhttps://github.com/\0';
+    };
+
+    const result = publishFeedback(
+      planPath,
+      digest,
+      effectsWith(fake.runGh, addRuleAfterPreflight),
+    );
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['push not sent', 'resolve not sent'],
+      reason:
+        'git rewrites the URL https://github.com/sQVe/fyr by url.https://github.com/octocat/fyr.pushinsteadof, so the push could reach another repository',
+    });
+
+    expect(fake.writeCalls).toBe(0);
+  });
+
   test.each([
     [
       'replies',
@@ -487,7 +522,7 @@ describe('publishFeedback', () => {
     const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
     const fake = makeGitHubFake(live, runGit);
 
-    // git sends the push to another repository, as a `pushInsteadOf` rewrite of the URL would.
+    // git reports a push that the pull request does not show, as a push to another branch would.
     const pushElsewhere: RunGit = (gitArguments, environment) =>
       gitArguments[0] === 'push' ? '' : fake.runGit(gitArguments, environment);
 

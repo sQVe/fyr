@@ -169,6 +169,43 @@ describe('checkPlan', () => {
     expect(check({ body: 'New body.', replies }, open, after)).toEqual(drift(text));
   });
 
+  // git prints the key of a rule with its last part in lowercase.
+  test.each([
+    [
+      'pushInsteadOf',
+      'url.https://github.com/octocat/fyr',
+      'pushInsteadOf',
+      'https://github.com/sQVe/',
+    ],
+    ['insteadOf', 'url.git@example.com:fyr', 'insteadOf', 'https://github.com/sQVe/fyr'],
+    ['insteadOf with an empty value', 'url.https://example.com/', 'insteadOf', ''],
+  ])('refuses a push whose URL a %s rule rewrites', (_name, base, variable, prefix) => {
+    const { runGit, head: pullRequestHead, fix } = makeHistory();
+    const gitHub = { details: { headRefOid: pullRequestHead } };
+    const rule = `${base}.${variable.toLowerCase()}`;
+
+    runGit(['config', `${base}.${variable}`, prefix]);
+
+    expect(check({ push: fix }, gitHub, gitHub, runGit)).toEqual({
+      outcome: 'stopped',
+      problems: [
+        {
+          kind: 'refused',
+          text: `git rewrites the URL https://github.com/sQVe/fyr by ${rule}, so the push could reach another repository`,
+        },
+      ],
+    });
+  });
+
+  test('pushes when a URL rule rewrites only other URLs', () => {
+    const { runGit, head: pullRequestHead, fix } = makeHistory();
+    const gitHub = { details: { headRefOid: pullRequestHead } };
+
+    runGit(['config', 'url.git@example.com:.pushInsteadOf', 'https://github.com/sQVe/fyr-other']);
+
+    expect(check({ push: fix }, gitHub, gitHub, runGit)).toMatchObject({ outcome: 'clear' });
+  });
+
   test('stops when the head moved and the plan pushes nothing', () => {
     const after = { ...open, details: { headRefOid: earlierHead } };
 

@@ -348,7 +348,12 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   names the head of the document. So it reaches the branch of the pull request whatever the remotes
   of the checkout are, and GitHub refuses it when the head moved after the preflight. It passes
   `--no-follow-tags` and `--no-recurse-submodules`, so it sends one branch, no tag and no commit of
-  a submodule, whatever the git config of the checkout says.
+  a submodule, whatever the git config of the checkout says. git sends a push, and reads its target,
+  at the URL that its `insteadOf` and `pushInsteadOf` rules make of the given one, and that URL can
+  name another repository. So the command refuses a push when the git config of the checkout has
+  such a rule whose value starts the URL of the head repository. An empty value starts every URL. A
+  rule that only switches the protocol, such as from HTTPS to SSH, is refused too, because the
+  command cannot tell that it names the same repository.
 - **Lock:** one publish at a time may run for a pull request, because two would both send each
   write. The lock is the one of `fyr pr wait`: a file named by the node ID of the pull request that
   holds the process ID of its holder. It lives in its own folder, `fyr/pr-feedback` in the git
@@ -416,13 +421,12 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   that the plan pushes, or at the head of the document when the plan pushes nothing. A resolve also
   needs the planned reply of its thread in place, so the only change to the thread is the reply of
   this plan. The push goes out with `git push`, and its target is read before with `git ls-remote`
-  on the head repository. git rewrites the URL of a push by `pushInsteadOf`, and the URL of
-  `ls-remote` only by `insteadOf`, so the push can reach another repository. The push is `landed`
-  only when the pull request shows the pushed commit after the pause, and `unknown` otherwise. The
-  other writes are GitHub GraphQL mutations, apart from a rerun, which is the REST call that reruns
-  one job. The command waits one second between two writes, as GitHub asks for writes to stay under
-  its secondary rate limit. It reads the target after that wait, so the read stays right before the
-  write.
+  on the head repository, after the command checks the URL rules of the git config again. The push
+  is `landed` only when the pull request shows the pushed commit after the pause, and `unknown`
+  otherwise. The other writes are GitHub GraphQL mutations, apart from a rerun, which is the REST
+  call that reruns one job. The command waits one second between two writes, as GitHub asks for
+  writes to stay under its secondary rate limit. It reads the target after that wait, so the read
+  stays right before the write.
 - **Stop and replay:** the first write call that fails stops the run, a rate limit included. The
   command reads the target of that write again. The write is `landed` when the target holds it and
   `not sent` when it does not. It is `unknown` when the target changed in another way or cannot be

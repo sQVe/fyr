@@ -18,6 +18,7 @@ import {
   checkHeadTarget,
   checkRerun,
   checkSummaryTarget,
+  findPushRewrite,
   recheckThread,
 } from './preflight.ts';
 import type { Checked, CheckedWrite, Problem, WriteState } from './preflight.ts';
@@ -54,7 +55,14 @@ const toState = (checked: Checked): WriteState | Problem =>
   'state' in checked ? checked.state : checked;
 
 const recheckPush = (push: PlannedPush, context: SendContext): WriteState | Problem => {
-  const remoteHead = readRemoteHead(push.url, push.branch, context.effects.runGit);
+  const { runGit } = context.effects;
+  const [rewrite] = findPushRewrite(push, runGit);
+
+  if (rewrite !== undefined) {
+    return rewrite;
+  }
+
+  const remoteHead = readRemoteHead(push.url, push.branch, runGit);
   const baselineHead = context.writes.pullRequest.headRefOid;
 
   return checkHeadTarget(baselineHead, push.sha, remoteHead);
@@ -199,9 +207,9 @@ const halt = (
   reason,
 });
 
-// A push may follow a `pushInsteadOf` rewrite to another repository, so it counts as landed only
-// once the pull request shows its commit. GitHub moves that head a moment after the push, so the
-// read waits for the pause. It returns the reason that the push is unknown, if any.
+// git reports on the branch that it pushed to, so a push counts as landed only once the pull request
+// shows its commit. GitHub moves that head a moment after the push, so the read waits for the pause.
+// It returns the reason that the push is unknown, if any.
 const confirmPush = (push: PlannedPush, context: SendContext): string | undefined => {
   const { writes, effects } = context;
 
