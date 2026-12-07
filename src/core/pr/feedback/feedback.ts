@@ -1,15 +1,11 @@
 import { readPullRequestDetails } from '../gh/gh.ts';
 import type { PullRequestDetails, PullRequestState } from '../gh/gh.ts';
-import { makeAuthorKinds } from './feedbackAuthors.ts';
-import { readFeedbackChecks } from './feedbackChecks.ts';
-import type { FeedbackCheck } from './feedbackChecks.ts';
-import {
-  readFeedbackComments,
-  readFeedbackReviews,
-  readFeedbackThreads,
-} from './feedbackDiscussion.ts';
-import type { FeedbackComment, FeedbackReview, FeedbackThread } from './feedbackDiscussion.ts';
-import type { LogEffects } from './feedbackLog.ts';
+import { makeAuthorKinds } from './authors.ts';
+import { readFeedbackChecks } from './checks.ts';
+import type { FeedbackCheck } from './checks.ts';
+import { readFeedbackComments, readFeedbackReviews, readFeedbackThreads } from './discussion.ts';
+import type { FeedbackComment, FeedbackReview, FeedbackThread } from './discussion.ts';
+import type { LogEffects } from './log.ts';
 
 interface FeedbackPullRequest {
   number: number;
@@ -41,11 +37,11 @@ interface FeedbackDocument {
   failingChecks: FeedbackCheck[];
 }
 
-export { findDigestProblem } from './feedbackPlan.ts';
-export type { Problem as PublishProblem } from './feedbackPreflight.ts';
-export { describePreview, describeProblems } from './feedbackPreview.ts';
-export { previewPublish, publishFeedback } from './feedbackPublish.ts';
-export type { PublishEffects } from './feedbackPublish.ts';
+export { findDigestProblem } from './plan.ts';
+export type { Problem as PublishProblem } from './preflight.ts';
+export { describePreview, describeProblems } from './preview.ts';
+export { previewPublish, publishFeedback } from './publish.ts';
+export type { PublishEffects } from './publish.ts';
 
 export type FeedbackEffects = LogEffects;
 
