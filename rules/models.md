@@ -11,35 +11,37 @@ prefers a native helper. They allow nothing more.
 ## Names
 
 `Sol`, `Astra` and `Luna` are the newest `gpt-*-sol`, `gpt-*-astra` and `gpt-*-luna`. `Fable`,
-`Opus` and `Sonnet` are the newest `claude-fable-*`, `claude-opus-*` and `claude-sonnet-*`. Compare
-version numbers, so `6.10` is newer than `6.2`. Search every place that can run the helper, past any
-short list. Pin the exact ID before you start the helper. `gpt-*` models are one family, and
-`claude-*` models are the other.
+`Opus`, `Sonnet` and `Haiku` are the newest `claude-fable-*`, `claude-opus-*`, `claude-sonnet-*` and
+`claude-haiku-*`. Compare version numbers, so `6.10` is newer than `6.2`. Search every place that
+can run the helper, past any short list. Pin the exact ID before you start the helper. `gpt-*`
+models are one family, and `claude-*` models are the other.
 
 ## Table
 
 A role row wins over a size row. Fable and Astra run only in the huddle rows or when the user names
 them. Never pick either for implementation or review.
 
-| Key                    | Model | Effort | Fallback    |
-| ---------------------- | ----- | ------ | ----------- |
-| `review-finder`        | Sol   | high   | Opus, high  |
-| `review-checker`       | Opus  | high   | Sol, high   |
-| `huddle-member-claude` | Fable | high   | Opus, high  |
-| `huddle-member-openai` | Astra | high   | Sol, high   |
-| size `L`               | Opus  | high   | Sol, high   |
-| size `M`               | Sol   | high   | Opus, high  |
-| size `S`               | Luna  | low    | Sonnet, low |
+| Key                    | Model | Effort | Fallback                |
+| ---------------------- | ----- | ------ | ----------------------- |
+| `review-finder`        | Sol   | high   | Opus, high              |
+| `review-checker`       | Haiku | high   | Sonnet, then Opus, high |
+| `huddle-member-claude` | Fable | high   | Opus, high              |
+| `huddle-member-openai` | Astra | high   | Sol, high               |
+| size `L`               | Opus  | high   | Sol, high               |
+| size `M`               | Sol   | high   | Opus, high              |
+| size `S`               | Luna  | low    | Sonnet, low             |
 
 ## Choose
 
 1. Model: a model the user named for this request, then the role row, then the size row. Effort: an
    effort the user named, then the row's effort. A named model keeps the row's effort.
 2. In a review, a model the user named applies to the finder only.
-3. The review finder runs the family your own model is not, so swap the two review rows when you are
-   a `gpt-*` model. A model the user named wins over this. The checker always runs the family the
-   finder does not: use whichever review row names a model of that family.
-4. When the family you need cannot run, use the other family and say in the reply and the report
+3. The review finder runs the family your own model is not. When you are a `gpt-*` model, the finder
+   runs Opus, with Sol as its fallback. A model the user named wins over this.
+4. The checker always runs the family the finder does not. When the finder runs a `claude-*` model,
+   the checker runs Sol, then the `review-checker` row's models in order. In rules 3 and 4, each
+   helper keeps its role row's effort, unless the user named one.
+5. When the family you need cannot run, use the other family and say in the reply and the report
    that the review lost its independence.
 
 ## When a model cannot run
