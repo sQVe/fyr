@@ -335,6 +335,18 @@ const makeThreadTarget = (thread: BaselineThread, writes: PlannedWrites): Thread
   resolves: writes.resolves.some(({ id }) => id === thread.id),
 });
 
+const readThread = (
+  thread: BaselineThread,
+  writes: PlannedWrites,
+  live: LivePullRequest,
+): CheckedThread => {
+  const target = makeThreadTarget(thread, writes);
+  const liveThread = live.threads.find((candidate) => candidate.id === thread.id);
+  const state = readThreadState(target, liveThread, live.details.viewer);
+
+  return { target, liveThread, state };
+};
+
 // Checks the thread of one write again, right before it is sent. A resolve needs the planned reply
 // in place, so the only change to the thread since the document is the reply of this plan.
 export const recheckThread = (
@@ -343,9 +355,7 @@ export const recheckThread = (
   live: LivePullRequest,
 ): Checked => {
   const { thread } = write;
-  const target = makeThreadTarget(thread, writes);
-  const liveThread = live.threads.find((candidate) => candidate.id === thread.id);
-  const state = readThreadState(target, liveThread, live.details.viewer);
+  const { target, state } = readThread(thread, writes, live);
 
   if ('kind' in state) {
     return state;
@@ -374,10 +384,7 @@ const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
       return checked;
     }
 
-    const target = makeThreadTarget(thread, writes);
-    const liveThread = live.threads.find((candidate) => candidate.id === thread.id);
-    const state = readThreadState(target, liveThread, live.details.viewer);
-    const result = { target, liveThread, state };
+    const result = readThread(thread, writes, live);
 
     checkedThreads.set(thread.id, result);
 
