@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -17,8 +18,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 
 import { createCopy, defaultCacheHome, removeAbandonedCopies } from './copy.ts';
 import type { GitOptions } from './git.ts';
-import { runGit } from './git.ts';
-import { snapshotWorkingTree } from './snapshot.ts';
+import { environmentWithoutGitVariables, runGit } from './git.ts';
 
 const gitHooks = vi.hoisted(() => ({
   beforeWorktreeRemove: undefined as ((directory: string) => Promise<void>) | undefined,
@@ -59,8 +59,28 @@ const relock = async (directory: string, reason: string): Promise<void> => {
 
 const listWorktrees = (): Promise<string> => git(['worktree', 'list', '--porcelain']);
 
+const writeWorkingTree = async (cwd: string): Promise<string> => {
+  const indexPath = await runGit(['rev-parse', '--git-path', 'index'], { cwd });
+  const index = path.resolve(cwd, indexPath);
+  const indexFolder = mkdtempSync(path.join(tmpdir(), 'fyr-index-'));
+  const temporaryIndex = path.join(indexFolder, 'index');
+  const environment = { ...environmentWithoutGitVariables(), GIT_INDEX_FILE: temporaryIndex };
+
+  try {
+    if (existsSync(index)) {
+      copyFileSync(index, temporaryIndex);
+    }
+
+    await runGit(['add', '--all', '--sparse'], { cwd, environment });
+
+    return await runGit(['write-tree'], { cwd, environment });
+  } finally {
+    rmSync(indexFolder, { recursive: true, force: true });
+  }
+};
+
 const repositoryCacheFolder = async (): Promise<string> => {
-  const tree = await snapshotWorkingTree(repository);
+  const tree = await writeWorkingTree(repository);
   const copy = await createCopy({ cwd: repository, tree, cacheHome });
   await copy.remove();
 
@@ -92,7 +112,7 @@ describe('createCopy', () => {
   test('checks out the snapshot tree on a detached HEAD in the cache', async () => {
     writeFile('tracked.txt', 'unstaged\n');
     writeFile('untracked.txt', 'new\n');
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
 
     const { directory } = await createCopy({ cwd: repository, tree, cacheHome });
 
@@ -125,7 +145,7 @@ describe('createCopy', () => {
     writeFileSync(path.join(freshRepository, 'untracked.txt'), 'new\n');
 
     const copyContent = async (): Promise<string> => {
-      const tree = await snapshotWorkingTree(freshRepository);
+      const tree = await writeWorkingTree(freshRepository);
       const { directory } = await createCopy({ cwd: freshRepository, tree, cacheHome });
 
       return readFileSync(path.join(directory, 'untracked.txt'), 'utf8');
@@ -155,7 +175,7 @@ describe('createCopy', () => {
     await runGit(['config', 'commit.gpgsign', 'true'], { cwd: freshRepository });
     await runGit(['config', 'gpg.program', program], { cwd: freshRepository });
     writeFileSync(path.join(freshRepository, 'untracked.txt'), 'new\n');
-    const tree = await snapshotWorkingTree(freshRepository);
+    const tree = await writeWorkingTree(freshRepository);
 
     const copy = createCopy({ cwd: freshRepository, tree, cacheHome });
 
@@ -184,7 +204,7 @@ describe('createCopy', () => {
   });
 
   test('removes the run folder when git cannot register the worktree', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const repositoryDirectory = await repositoryCacheFolder();
     writeFile('.git/worktrees', 'not a folder\n');
 
@@ -207,7 +227,7 @@ describe('createCopy', () => {
   });
 
   test('reports a HEAD that cannot be read instead of copying without it', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     writeFile('.git/refs/heads/main', 'not a commit\n');
 
     const copy = createCopy({ cwd: repository, tree, cacheHome });
@@ -223,7 +243,7 @@ describe('createCopy', () => {
     await git(['add', '.']);
     await git(['commit', '--quiet', '--message', 'add folders']);
     await git(['sparse-checkout', 'set', 'app']);
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
 
     const { directory } = await createCopy({ cwd: repository, tree, cacheHome });
 
@@ -231,7 +251,7 @@ describe('createCopy', () => {
   });
 
   test('keeps two copies of one checkout in separate directories', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
 
     const first = await createCopy({ cwd: repository, tree, cacheHome });
     const second = await createCopy({ cwd: repository, tree, cacheHome });
@@ -245,7 +265,7 @@ describe('createCopy', () => {
   test('keeps copies of different repositories in different folders', async () => {
     const otherRepository = mkdtempSync(path.join(tmpdir(), 'fyr-copy-other-'));
     await runGit(['clone', '--quiet', repository, otherRepository], { cwd: otherRepository });
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
 
     const copy = await createCopy({ cwd: repository, tree, cacheHome });
     const otherCopy = await createCopy({ cwd: otherRepository, tree, cacheHome });
@@ -260,7 +280,7 @@ describe('createCopy', () => {
     writeFileSync(path.join(hooks, 'post-checkout'), `#!/bin/sh\ntouch '${marker}'\n`);
     chmodSync(path.join(hooks, 'post-checkout'), 0o755);
     await git(['config', 'core.hooksPath', hooks]);
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
 
     await createCopy({ cwd: repository, tree, cacheHome });
 
@@ -276,7 +296,7 @@ describe('createCopy', () => {
       rmSync(hooks, { recursive: true, force: true });
     });
 
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const marker = path.join(hooks, 'marker');
     writeFileSync(path.join(hooks, 'post-index-change'), `#!/bin/sh\ntouch '${marker}'\n`);
     chmodSync(path.join(hooks, 'post-index-change'), 0o755);
@@ -294,7 +314,7 @@ describe('createCopy', () => {
     await git(['add', 'tracked.txt']);
     writeFile('tracked.txt', 'unstaged\n');
     writeFile('untracked.txt', 'new\n');
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const stagedBefore = await git(['diff', '--cached']);
     const statusBefore = await git(['status', '--porcelain', '--ignored']);
 
@@ -311,7 +331,7 @@ describe('createCopy', () => {
 describe('the default cache home', () => {
   test('is XDG_CACHE_HOME when it is set', async () => {
     vi.stubEnv('XDG_CACHE_HOME', cacheHome);
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
 
     const { directory } = await createCopy({ cwd: repository, tree });
 
@@ -335,7 +355,7 @@ describe('the default cache home', () => {
   });
 
   test('rejects a cache home inside a checkout of the repository', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const worktreesBefore = await listWorktrees();
     const insideCheckout = path.join(repository, '.cache');
 
@@ -355,7 +375,7 @@ describe('the default cache home', () => {
 
     const linkedCacheHome = path.join(links, 'cache');
     symlinkSync(repository, linkedCacheHome);
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
 
     const copy = createCopy({ cwd: repository, tree, cacheHome: linkedCacheHome });
 
@@ -367,7 +387,7 @@ describe('the default cache home', () => {
     const target = path.join(repository, 'linked-target');
     mkdirSync(target);
     symlinkSync(target, path.join(cacheHome, 'fyr'));
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
 
     const copy = createCopy({ cwd: repository, tree, cacheHome });
 
@@ -376,7 +396,7 @@ describe('the default cache home', () => {
   });
 
   test('rejects a relative cache home before it registers a worktree', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const worktreesBefore = await listWorktrees();
 
     const copy = createCopy({ cwd: repository, tree, cacheHome: 'relative-cache' });
@@ -389,7 +409,7 @@ describe('the default cache home', () => {
 
 describe('remove', () => {
   test('deletes the locked copy and its worktree entry', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const copy = await createCopy({ cwd: repository, tree, cacheHome });
 
     await copy.remove();
@@ -401,7 +421,7 @@ describe('remove', () => {
 
 describe('removeAbandonedCopies', () => {
   test('removes a copy whose process has exited', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const copy = await createCopy({ cwd: repository, tree, cacheHome });
     await relock(copy.directory, `fyr ${exitedProcessIdentifier()}`);
 
@@ -412,7 +432,7 @@ describe('removeAbandonedCopies', () => {
   });
 
   test('removes the entry of an abandoned copy whose directory is gone', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const copy = await createCopy({ cwd: repository, tree, cacheHome });
     await relock(copy.directory, `fyr ${exitedProcessIdentifier()}`);
     rmSync(copy.directory, { recursive: true, force: true });
@@ -431,7 +451,7 @@ describe('removeAbandonedCopies', () => {
 
     const linkedCacheHome = path.join(links, 'linked-cache');
     symlinkSync(cacheHome, linkedCacheHome);
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const copy = await createCopy({ cwd: repository, tree, cacheHome: linkedCacheHome });
     await relock(copy.directory, `fyr ${exitedProcessIdentifier()}`);
 
@@ -441,7 +461,7 @@ describe('removeAbandonedCopies', () => {
   });
 
   test('keeps a copy whose process still runs', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const copy = await createCopy({ cwd: repository, tree, cacheHome });
 
     await removeAbandonedCopies({ cwd: repository, cacheHome });
@@ -451,7 +471,7 @@ describe('removeAbandonedCopies', () => {
   });
 
   test('keeps a copy whose process belongs to another user', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const copy = await createCopy({ cwd: repository, tree, cacheHome });
     await relock(copy.directory, 'fyr 1');
 
@@ -487,7 +507,7 @@ describe('removeAbandonedCopies', () => {
   });
 
   test('reads a worktree path that contains a newline as one path', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const copy = await createCopy({ cwd: repository, tree, cacheHome });
     const forged = `${copy.directory}-forged\nlocked fyr ${exitedProcessIdentifier()}`;
     await git(['worktree', 'add', '--detach', forged]);
@@ -527,7 +547,7 @@ describe('removeAbandonedCopies', () => {
       writeFile(`many/${index}.txt`, `${index}\n`);
     }
 
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const stuck = await createCopy({ cwd: repository, tree, cacheHome });
     const removable = await createCopy({ cwd: repository, tree, cacheHome });
     await relock(stuck.directory, `fyr ${exitedProcessIdentifier()}`);
@@ -542,7 +562,7 @@ describe('removeAbandonedCopies', () => {
   });
 
   test('succeeds when another run removes an abandoned copy first', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const copy = await createCopy({ cwd: repository, tree, cacheHome });
     await relock(copy.directory, `fyr ${exitedProcessIdentifier()}`);
 
@@ -558,7 +578,7 @@ describe('removeAbandonedCopies', () => {
   });
 
   test('reports each copy it could not remove on its own line', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     const first = await createCopy({ cwd: repository, tree, cacheHome });
     const second = await createCopy({ cwd: repository, tree, cacheHome });
 
@@ -579,7 +599,7 @@ describe('removeAbandonedCopies', () => {
 
 describe('inside a git hook', () => {
   test('ignores inherited GIT_DIR and GIT_INDEX_FILE', async () => {
-    const tree = await snapshotWorkingTree(repository);
+    const tree = await writeWorkingTree(repository);
     vi.stubEnv('GIT_DIR', path.join(repository, 'missing-git-dir'));
     vi.stubEnv('GIT_INDEX_FILE', path.join(repository, 'missing-index'));
 
