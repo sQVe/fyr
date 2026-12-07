@@ -13,7 +13,8 @@ export interface SkillDocument {
 }
 
 interface FyrInvocation {
-  commandName: string;
+  // The words before the first argument, such as `pr feedback publish`.
+  commandWords: string[];
   flags: string[];
 }
 
@@ -21,10 +22,11 @@ export const maximumSkillLines = 150;
 
 export const maximumDescriptionWords = 40;
 
-// A square-bracket group or a placeholder such as `<pr>` is one token, so a `|` or `>` inside it is
-// usage notation. Anywhere else a newline, `;`, `&`, `|` and `>` end a shell command.
+// A square-bracket or round-bracket group, or a placeholder such as `<pr>`, is one token, so a `|`
+// or `>` inside it is usage notation. Anywhere else a newline, `;`, `&`, `|` and `>` end a shell
+// command.
 const readTokens = (text: string): string[] =>
-  [...text.matchAll(/\[[^\]]*\]|<[^>]*>|[\n;&|>]|[^\s;&|>]+/g)].map((match) => match[0]);
+  [...text.matchAll(/\[[^\]]*\]|\([^)]*\)|<[^>]*>|[\n;&|>]|[^\s;&|>]+/g)].map((match) => match[0]);
 
 const isShellOperator = (token: string): boolean => /^[\n;&|>]/.test(token);
 
@@ -46,27 +48,24 @@ const readShellCommands = (text: string): string[][] => {
   return commands;
 };
 
-const isArgument = (token: string): boolean => /^[-[<]/.test(token);
+const isArgument = (token: string): boolean => /^[-[(<]/.test(token);
 
-// `pr` only groups commands, so the word after it is part of the command name.
-const readCommandName = (words: string[]): string => {
+const readCommandWords = (words: string[]): string[] => {
   const argumentIndex = words.findIndex(isArgument);
-  const commandWords = argumentIndex === -1 ? words : words.slice(0, argumentIndex);
-  const [first = '', second = ''] = commandWords;
 
-  return first === 'pr' ? `pr ${second}`.trim() : first;
+  return argumentIndex === -1 ? words : words.slice(0, argumentIndex);
 };
 
 const readFlags = (words: string[]): string[] =>
   words
-    .flatMap((word) => (word.startsWith('[') ? word.slice(1, -1).split(/[\s|]/) : [word]))
+    .flatMap((word) => (/^[[(]/.test(word) ? word.slice(1, -1).split(/[\s|]/) : [word]))
     .filter((word) => word.startsWith('-'));
 
 const readFyrInvocations = (text: string): FyrInvocation[] =>
   readShellCommands(text)
     .filter(([program]) => program === 'fyr')
     .map(([, ...words]) => ({
-      commandName: readCommandName(words),
+      commandWords: readCommandWords(words),
       flags: readFlags(words),
     }));
 
@@ -74,7 +73,8 @@ const readFyrCommandFlags = (usageText: string): ReadonlyMap<string, ReadonlySet
   const commandFlags = new Map<string, Set<string>>();
 
   for (const line of usageText.split('\n')) {
-    for (const { commandName, flags } of readFyrInvocations(line.replace(/^Usage:/, ''))) {
+    for (const { commandWords, flags } of readFyrInvocations(line.replace(/^Usage:/, ''))) {
+      const commandName = commandWords.join(' ');
       const knownFlags = commandFlags.get(commandName) ?? new Set<string>();
 
       flags.forEach((flag) => knownFlags.add(flag));
@@ -86,6 +86,23 @@ const readFyrCommandFlags = (usageText: string): ReadonlyMap<string, ReadonlySet
 };
 
 const fyrCommandFlags = readFyrCommandFlags(usage);
+
+// A skill writes a value where the usage text writes a placeholder, as in `fyr pr feedback 30`, so
+// the longest run of leading words that names a command wins. `pr` only groups commands, so an
+// unknown command keeps the word after it.
+const findCommandName = (commandWords: string[]): string => {
+  for (let length = commandWords.length; length > 0; length -= 1) {
+    const commandName = commandWords.slice(0, length).join(' ');
+
+    if (fyrCommandFlags.has(commandName)) {
+      return commandName;
+    }
+  }
+
+  const [first = '', second = ''] = commandWords;
+
+  return first === 'pr' ? `pr ${second}`.trim() : first;
+};
 
 // Names that only ever mean a harness tool, so any mention is a mistake.
 const distinctiveToolNames = [
@@ -209,7 +226,8 @@ const findFyrCommandProblems = (text: string): string[] => {
   const problems: string[] = [];
   const codeSpans = [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
 
-  for (const { commandName, flags } of codeSpans.flatMap(readFyrInvocations)) {
+  for (const { commandWords, flags } of codeSpans.flatMap(readFyrInvocations)) {
+    const commandName = findCommandName(commandWords);
     const knownFlags = fyrCommandFlags.get(commandName);
 
     if (knownFlags === undefined) {

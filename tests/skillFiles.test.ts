@@ -195,6 +195,31 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual([]);
   });
 
+  test('accepts the flags of fyr pr feedback publish', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument(
+          'Run `fyr pr feedback publish <plan> --dry-run`, then ' +
+            '`fyr pr feedback publish <plan> --sha256 <digest>`.',
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  test('rejects a flag that fyr pr feedback publish does not take', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr feedback publish <plan> --json`.'),
+      ),
+    ).toEqual([
+      'names the flag "--json" for "fyr pr feedback publish", which the command does not take',
+    ]);
+  });
+
   test('rejects a fyr pr subcommand that does not exist', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr stats 30`.')),
