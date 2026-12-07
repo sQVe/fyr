@@ -25,7 +25,12 @@ describe('describePreview', () => {
           kind: 'push',
           state: 'planned',
           isForcePush: true,
-          gitArguments: ['push', '--no-follow-tags', 'https://github.com/sQVe/fyr', 'a:b'],
+          push: {
+            sha: 'a',
+            url: 'https://github.com/sQVe/fyr',
+            branch: 'b',
+            gitArguments: ['push', '--no-follow-tags', 'https://github.com/sQVe/fyr', 'a:b'],
+          },
         },
         {
           kind: 'body',
@@ -44,7 +49,12 @@ describe('describePreview', () => {
           thread,
           body: 'Not worth changing.\n\nThe guide says so.',
         },
-        { kind: 'summaryComment', state: 'already', body: 'Both points are fixed.' },
+        {
+          kind: 'summaryComment',
+          state: 'already',
+          body: 'Both points are fixed.',
+          knownIds: [],
+        },
         { kind: 'resolve', state: 'planned', thread },
       ],
     });
@@ -87,7 +97,7 @@ describe('describePreview', () => {
           to: 'After\u001b text\n\tSame\t\u0000',
         },
         { kind: 'reply', state: 'planned', thread, body: 'First\u0007\n\tSecond\u007f' },
-        { kind: 'summaryComment', state: 'planned', body: 'Summary\u0085\u009f.' },
+        { kind: 'summaryComment', state: 'planned', body: 'Summary\u0085\u009f.', knownIds: [] },
       ],
     });
 
@@ -116,7 +126,12 @@ describe('describePreview', () => {
       mode: 'validated',
       digest,
       writes: [
-        { kind: 'push', state: 'already', isForcePush: false, gitArguments: ['push', 'a:b'] },
+        {
+          kind: 'push',
+          state: 'already',
+          isForcePush: false,
+          push: { sha: 'a', url: 'u', branch: 'b', gitArguments: ['push', 'a:b'] },
+        },
         { kind: 'resolve', state: 'already', thread: { ...thread, line: null } },
       ],
     });

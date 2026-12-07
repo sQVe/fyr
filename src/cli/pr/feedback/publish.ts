@@ -1,11 +1,16 @@
 import {
   describePreview,
   describeProblems,
+  describeReports,
   findDigestProblem,
   previewPublish,
   publishFeedback,
 } from '../../../core/pr/feedback/feedback.ts';
-import type { PublishEffects, PublishProblem } from '../../../core/pr/feedback/feedback.ts';
+import type {
+  PublishEffects,
+  PublishProblem,
+  PublishResult,
+} from '../../../core/pr/feedback/feedback.ts';
 import { describeError } from '../../output.ts';
 import type { CliOutput } from '../../output.ts';
 import type { CliEffects, RejectPrArguments } from '../pr.ts';
@@ -101,6 +106,22 @@ const reportStop = (problems: PublishProblem[], output: CliOutput): number => {
   return 1;
 };
 
+const reportPublish = (result: PublishResult, output: CliOutput): number => {
+  if (result.outcome === 'stopped') {
+    return reportStop(result.problems, output);
+  }
+
+  output.stdout(describeReports(result));
+
+  if (result.outcome === 'halted') {
+    output.stderr('fyr: pr feedback publish stopped before it sent every write\n');
+
+    return 1;
+  }
+
+  return 0;
+};
+
 const runPublishSteps = (
   request: PublishRequest,
   output: CliOutput,
@@ -109,7 +130,7 @@ const runPublishSteps = (
   const { planPath, digest } = request;
 
   if (digest !== undefined) {
-    return reportStop(publishFeedback(planPath, digest, effects).problems, output);
+    return reportPublish(publishFeedback(planPath, digest, effects), output);
   }
 
   const preview = previewPublish(planPath, effects);
@@ -154,5 +175,6 @@ export const runPrFeedbackPublishCommand = (
     runGit: effects.runGit,
     readFile: (path) => effects.files.readFileSync(path),
     files: effects.files,
+    sleep: effects.sleep,
   });
 };

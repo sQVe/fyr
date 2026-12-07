@@ -42,7 +42,11 @@ const check = (
   const baseline = parseBaseline(JSON.parse(readDocumentText(before)));
   const writes = planWrites({ ...emptyPlan, ...planChanges }, baseline);
 
-  return checkPlan(writes, { runGh: makeFeedbackGh(after), runGit });
+  const preflight = checkPlan(writes, { runGh: makeFeedbackGh(after), runGit });
+
+  return preflight.outcome === 'clear'
+    ? { outcome: preflight.outcome, writes: preflight.writes }
+    : preflight;
 };
 
 const point = reviewComment('comment-1', account('octocat'));
@@ -87,13 +91,18 @@ describe('checkPlan', () => {
           kind: 'push',
           state: 'planned',
           isForcePush: false,
-          gitArguments: [
-            'push',
-            '--no-follow-tags',
-            `--force-with-lease=refs/heads/feat/read:${pullRequestHead}`,
-            'https://github.com/sQVe/fyr',
-            `${fix}:refs/heads/feat/read`,
-          ],
+          push: {
+            sha: fix,
+            url: 'https://github.com/sQVe/fyr',
+            branch: 'feat/read',
+            gitArguments: [
+              'push',
+              '--no-follow-tags',
+              `--force-with-lease=refs/heads/feat/read:${pullRequestHead}`,
+              'https://github.com/sQVe/fyr',
+              `${fix}:refs/heads/feat/read`,
+            ],
+          },
         },
         {
           kind: 'body',
@@ -102,7 +111,12 @@ describe('checkPlan', () => {
           to: 'Adds the read and the publish.',
         },
         { kind: 'reply', state: 'planned', thread: baselineThread, body: reply },
-        { kind: 'summaryComment', state: 'planned', body: 'Both points are fixed.' },
+        {
+          kind: 'summaryComment',
+          state: 'planned',
+          body: 'Both points are fixed.',
+          knownIds: ['comment-4'],
+        },
         { kind: 'resolve', state: 'planned', thread: baselineThread },
       ],
     });
@@ -468,7 +482,7 @@ describe('checkPlan, for the summary comment', () => {
   ])('says %s: %s', (_name, comments, state) => {
     expect(check({ summaryComment }, before, { comments })).toEqual({
       outcome: 'clear',
-      writes: [{ kind: 'summaryComment', state, body: summaryComment }],
+      writes: [{ kind: 'summaryComment', state, body: summaryComment, knownIds: ['comment-4'] }],
     });
   });
 });

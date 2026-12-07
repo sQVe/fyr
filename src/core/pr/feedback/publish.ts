@@ -11,6 +11,8 @@ import type { PublishPlan } from './plan.ts';
 import { checkPlan } from './preflight.ts';
 import type { Problem } from './preflight.ts';
 import type { Preview } from './preview.ts';
+import { sendWrites } from './send.ts';
+import type { SendResult } from './send.ts';
 import { planWrites } from './writes.ts';
 import type { PlannedWrites } from './writes.ts';
 
@@ -19,6 +21,7 @@ export interface PublishEffects {
   runGit: RunGit;
   readFile: ReadFile;
   files: LockFiles;
+  sleep: (milliseconds: number) => void;
 }
 
 interface Stopped {
@@ -27,6 +30,9 @@ interface Stopped {
 }
 
 export type PreviewResult = ({ outcome: 'clear' } & Preview) | Stopped;
+
+// `stopped` sent nothing. A publish that sent a write reports every write of the plan.
+export type PublishResult = Stopped | SendResult;
 
 // The plan names the digest of the document it was judged from. A document that changed since is
 // another baseline, so the plan no longer says what was judged.
@@ -69,7 +75,7 @@ export const publishFeedback = (
   planPath: string,
   digest: string,
   effects: PublishEffects,
-): Stopped => {
+): PublishResult => {
   const file = readJsonFile(planPath, 'the plan', effects.readFile);
 
   if (file.digest !== digest) {
@@ -94,9 +100,7 @@ export const publishFeedback = (
       return preflight;
     }
 
-    throw new Error(
-      'this version of fyr checks a plan and cannot send its writes yet; it sent nothing',
-    );
+    return sendWrites(preflight.writes, writes, preflight.live, effects);
   } finally {
     lock.release();
   }

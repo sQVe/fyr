@@ -38,6 +38,14 @@ export type { RunJob, WorkflowRun } from './runs.ts';
 export { readReviewThreads } from './threads.ts';
 export type { ReviewThread } from './threads.ts';
 
+export {
+  addPullRequestComment,
+  replyToThread,
+  rerunJob,
+  resolveThread,
+  updatePullRequestBody,
+} from './writes.ts';
+
 export type ListenResult =
   | { outcome: 'event' }
   | { outcome: 'timeout' }

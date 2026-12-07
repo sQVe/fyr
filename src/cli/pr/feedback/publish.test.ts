@@ -12,13 +12,18 @@ import {
 } from '../../../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
+import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
 import { account, page, reviewComment, reviewThread } from '../../../../tests/feedbackResponse.ts';
 import { pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
 import type { RunGit } from '../../../core/git.ts';
 
 const run = (publishArguments: string[], runGh = refuseGh, runGit = refuseGit) =>
-  runCliWith(['pr', 'feedback', 'publish', ...publishArguments], unusedPaths, { runGh, runGit });
+  runCliWith(['pr', 'feedback', 'publish', ...publishArguments], unusedPaths, {
+    runGh,
+    runGit,
+    sleep: () => undefined,
+  });
 
 const recordGitWrites =
   (runGit: RunGit, writes: string[][]): RunGit =>
@@ -221,22 +226,43 @@ describe('fyr pr feedback publish --sha256', () => {
     expect(readdirSync(join(repository.folder, '.git/fyr/pr-feedback'))).toEqual([]);
   });
 
-  test('says that it cannot send yet and exits 2 for a plan whose targets hold', () => {
+  test('sends each write, prints its outcome and exits 0 when every write is in place', () => {
     const { runGit } = makeHistory();
-    const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
-    const calls: string[][] = [];
+    const plan = { body: 'New body.', replies: [reply], resolves: ['thread-1'] };
+    const { planPath, digest: previewed } = writePlan(plan, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
 
-    const result = run([planPath, '--sha256', previewed], makeFeedbackGh(gitHub, calls), runGit);
-
-    expect(result).toEqual({
-      exitCode: 2,
-      stdout: '',
-      stderr:
-        'fyr: pr feedback publish stopped: this version of fyr checks a plan and cannot send ' +
-        'its writes yet; it sent nothing\n',
+    expect(run([planPath, '--sha256', previewed], fake.runGh, fake.runGit)).toEqual({
+      exitCode: 0,
+      stdout: [
+        'Body: landed',
+        'Reply: landed thread-1 src/cli.ts:12',
+        'Resolve: landed thread-1 src/cli.ts:12',
+        '',
+      ].join('\n'),
+      stderr: '',
     });
+  });
 
-    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+  test('prints what landed and why it stopped, and exits 1 when a write fails', () => {
+    const { runGit } = makeHistory();
+    const plan = { body: 'New body.', replies: [reply], resolves: ['thread-1'] };
+    const { planPath, digest: previewed } = writePlan(plan, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
+
+    fake.failure = { at: 1, kind: 'refused' };
+
+    expect(run([planPath, '--sha256', previewed], fake.runGh, fake.runGit)).toEqual({
+      exitCode: 1,
+      stdout: [
+        'Body: landed',
+        'Reply: not sent thread-1 src/cli.ts:12',
+        'Resolve: not sent thread-1 src/cli.ts:12',
+        'Stopped: gh: Validation Failed (HTTP 422)',
+        '',
+      ].join('\n'),
+      stderr: 'fyr: pr feedback publish stopped before it sent every write\n',
+    });
   });
 });
 

@@ -81,3 +81,17 @@ export const listTouchedPaths = (commit: string, runGit: RunGit): string[] =>
   )
     .split('\0')
     .filter((path) => path !== '');
+
+// The commit that a branch of a remote repository points at, read from the remote itself. git
+// matches a pattern against the end of each ref name, so only the line of the full name counts.
+export const readRemoteHead = (url: string, branch: string, runGit: RunGit): string | undefined => {
+  const ref = `refs/heads/${branch}`;
+  const output = runGit(['ls-remote', '--refs', url, ref]);
+
+  const line = output
+    .split('\n')
+    .map((entry) => entry.split('\t'))
+    .find(([, name]) => name === ref);
+
+  return line?.[0];
+};

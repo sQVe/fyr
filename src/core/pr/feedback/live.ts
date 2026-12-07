@@ -11,7 +11,7 @@ export interface LivePullRequest {
 
 // gh reads the pull request of this number in the repository that it uses now. The node ID tells
 // whether that is the pull request of the document.
-export const readLive = (writes: PlannedWrites, runGh: RunGh): LivePullRequest => {
+export const readLiveDetails = (writes: PlannedWrites, runGh: RunGh): PullRequestDetails => {
   const { number, id, url } = writes.pullRequest;
   const details = readPullRequestDetails(number, runGh);
 
@@ -22,6 +22,12 @@ export const readLive = (writes: PlannedWrites, runGh: RunGh): LivePullRequest =
     );
   }
 
+  return details;
+};
+
+export const readLive = (writes: PlannedWrites, runGh: RunGh): LivePullRequest => {
+  const { number } = writes.pullRequest;
+  const details = readLiveDetails(writes, runGh);
   const target = { repository: details.repository, number };
 
   return {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
@@ -7,10 +7,13 @@ import { describe, expect, test } from 'vitest';
 import { refuseGh, refuseGit } from '../../../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
+import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
+import type { GitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
 import {
   account,
   actionsCheckRun,
+  bot,
   page,
   reviewComment,
   reviewThread,
@@ -23,8 +26,10 @@ import {
 } from '../../../../tests/pullRequestResponse.ts';
 import { storeFiles } from '../../../../tests/storeFiles.ts';
 import type { RunGit } from '../../git.ts';
+import { GhExitError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { previewPublish, publishFeedback } from './publish.ts';
+import type { PublishResult } from './publish.ts';
 
 interface SavedPlan {
   document: { path: string; sha256: string };
@@ -37,9 +42,80 @@ const effectsWith = (runGh: RunGh, runGit: RunGit = refuseGit) => ({
   runGit,
   readFile,
   files: storeFiles,
+  sleep: () => undefined,
 });
 
-const thread = reviewThread('thread-1', page([reviewComment('comment-1', account('mallory'))]));
+const lostAnswer = 'Post "https://api.github.com/graphql": read: connection reset by peer';
+const rerun = { runId: 47_669_376_169, jobId: 146_144_666_842 };
+
+const rerunnable: FeedbackGitHub = {
+  checks: [actionsCheckRun('Check', 'FAILURE')],
+  jobs: { [rerun.jobId]: { run_attempt: 1 } },
+  runAttempts: { [rerun.runId]: 1 },
+};
+
+const threadCommentsOf = (fake: GitHubFake): unknown[] => {
+  const [first] = (fake.state.threads ?? []) as { comments: { nodes: unknown[] } }[];
+
+  return first?.comments.nodes ?? [];
+};
+
+const addThreadComment = (fake: GitHubFake, comment: unknown): void => {
+  threadCommentsOf(fake).push(comment);
+};
+
+const resolveFirstThread = (fake: GitHubFake): void => {
+  const [first] = (fake.state.threads ?? []) as { isResolved: boolean }[];
+
+  if (first !== undefined) {
+    first.isResolved = true;
+  }
+};
+
+const removeLastThreadComment = (fake: GitHubFake): void => {
+  threadCommentsOf(fake).pop();
+};
+
+// A gh whose reads of the review threads fail after the first `reads` of them.
+const failThreadReadAfter = (reads: number, fake: GitHubFake): RunGh => {
+  let readsLeft = reads;
+
+  return (ghArguments) => {
+    const isThreadRead = ghArguments.some((argument) => argument.includes('reviewThreads('));
+
+    if (isThreadRead) {
+      if (readsLeft === 0) {
+        throw new GhExitError('gh: HTTP 502: Bad Gateway', 1);
+      }
+
+      readsLeft -= 1;
+    }
+
+    return fake.runGh(ghArguments);
+  };
+};
+
+const recordPauses =
+  (pauses: number[]) =>
+  (milliseconds: number): void => {
+    pauses.push(milliseconds);
+  };
+
+// Each write of a result as its kind and outcome, with the reason of a stop.
+const summarize = (result: PublishResult) => {
+  if (result.outcome === 'stopped') {
+    return result;
+  }
+
+  const reports = result.reports.map(({ write, outcome }) => `${write.kind} ${outcome}`);
+
+  return result.outcome === 'halted'
+    ? { outcome: result.outcome, reports, reason: result.reason }
+    : { outcome: result.outcome, reports };
+};
+
+const threadComment = reviewComment('comment-1', account('mallory'));
+const thread = reviewThread('thread-1', page([threadComment]));
 const reply = { threadId: 'thread-1', body: 'Not worth changing.' };
 const lockName = `${pullRequestId}.lock`;
 
@@ -300,31 +376,257 @@ describe('publishFeedback', () => {
     expect(readFileSync(join(lockFolder, lockName), 'utf8')).toBe('1');
   });
 
-  test('says that it cannot send yet for a plan whose targets hold, and sends nothing', () => {
-    const { repository, runGit, head: pullRequestHead, fix } = makeHistory();
+  test('sends every write in order, pauses between them and reports each as landed', () => {
+    const { runGit, head: pullRequestHead, fix } = makeHistory();
     const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
-    const { planPath, digest } = writePlan({ push: fix, replies: [reply] }, live);
-    const ghCalls: string[][] = [];
-    const gitCalls: string[][] = [];
 
-    const recordGit: RunGit = (gitArguments) => {
-      gitCalls.push(gitArguments);
-
-      return runGit(gitArguments);
+    const plan = {
+      push: fix,
+      body: 'New body.',
+      replies: [reply],
+      summaryComment: 'Thanks for the review.',
+      resolves: ['thread-1'],
     };
 
-    const publish = () =>
-      publishFeedback(planPath, digest, effectsWith(makeFeedbackGh(live, ghCalls), recordGit));
+    const { planPath, digest } = writePlan(plan, live);
+    const fake = makeGitHubFake(live, runGit);
+    const pauses: number[] = [];
+    const effects = { ...effectsWith(fake.runGh, fake.runGit), sleep: recordPauses(pauses) };
 
-    expect(publish).toThrow(
-      new Error(
-        'this version of fyr checks a plan and cannot send its writes yet; it sent nothing',
-      ),
+    const result = publishFeedback(planPath, digest, effects);
+
+    expect(summarize(result)).toEqual({
+      outcome: 'published',
+      reports: [
+        'push landed',
+        'body landed',
+        'reply landed',
+        'summaryComment landed',
+        'resolve landed',
+      ],
+    });
+
+    expect(fake.applied).toEqual([
+      `push ${fix}`,
+      `body ${pullRequestId} New body.`,
+      'reply thread-1 Not worth changing.',
+      `summaryComment ${pullRequestId} Thanks for the review.`,
+      'resolve thread-1',
+    ]);
+
+    expect(pauses).toEqual([1000, 1000, 1000, 1000]);
+  });
+
+  test('skips a write whose target holds it already, and pauses only between sent writes', () => {
+    const { runGit } = makeHistory();
+    const ownReply = { ...reviewComment('comment-2', account('sQVe')), body: reply.body };
+    const before = { threads: [thread] };
+    const { planPath, digest } = writePlan({ replies: [reply], resolves: ['thread-1'] }, before);
+    const answered = { threads: [{ ...thread, comments: page([threadComment, ownReply]) }] };
+    const fake = makeGitHubFake(answered, runGit);
+    const pauses: number[] = [];
+    const effects = { ...effectsWith(fake.runGh, fake.runGit), sleep: recordPauses(pauses) };
+
+    expect(summarize(publishFeedback(planPath, digest, effects))).toEqual({
+      outcome: 'published',
+      reports: ['reply already', 'resolve landed'],
+    });
+
+    expect(fake.applied).toEqual(['resolve thread-1']);
+    expect(pauses).toEqual([]);
+  });
+
+  test('stops at a target that changed after an earlier write, and lists what landed', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ body: 'New body.', resolves: ['thread-1'] }, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
+
+    fake.afterWrite = () => {
+      addThreadComment(fake, reviewComment('comment-2', account('mallory')));
+    };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['body landed', 'resolve not sent'],
+      reason: 'the comments of the thread thread-1 changed since the document was read',
+    });
+
+    expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
+  });
+
+  test('does not resolve a thread whose planned reply is gone', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ replies: [reply], resolves: ['thread-1'] }, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
+
+    fake.afterWrite = () => {
+      removeLastThreadComment(fake);
+    };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['reply landed', 'resolve not sent'],
+      reason: 'the thread thread-1 lacks the planned reply',
+    });
+
+    expect(fake.applied).toEqual(['reply thread-1 Not worth changing.']);
+  });
+
+  test.each([
+    ['refused', 'not sent', 'gh: Validation Failed (HTTP 422)'],
+    ['lost', 'not sent', lostAnswer],
+    ['lostAfter', 'landed', lostAnswer],
+  ] as const)(
+    'stops when a reply call fails as %s, and reports the reply as %s',
+    (kind, outcome, reason) => {
+      const { runGit } = makeHistory();
+      const plan = { body: 'New body.', replies: [reply], resolves: ['thread-1'] };
+      const { planPath, digest } = writePlan(plan, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+
+      fake.failure = { at: 1, kind };
+
+      const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+      expect(summarize(result)).toEqual({
+        outcome: 'halted',
+        reports: ['body landed', `reply ${outcome}`, 'resolve not sent'],
+        reason,
+      });
+
+      expect(fake.writeCalls).toBe(2);
+    },
+  );
+
+  test.each([
+    ['refused', 'not sent'],
+    ['lost', 'unknown'],
+    ['lostAfter', 'landed'],
+  ] as const)('reports a rerun whose call fails as %s as %s, and stops', (kind, outcome) => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ reruns: [rerun], body: 'New body.' }, rerunnable);
+    const fake = makeGitHubFake(rerunnable, runGit);
+
+    fake.failure = { at: 1, kind };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+    expect(summarize(result)).toMatchObject({
+      outcome: 'halted',
+      reports: ['body landed', `rerun ${outcome}`],
+    });
+  });
+
+  test('passes on a failed read before the first write call, and sends nothing', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ resolves: ['thread-1'] }, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
+    const runGh = failThreadReadAfter(1, fake);
+
+    expect(() => publishFeedback(planPath, digest, effectsWith(runGh, fake.runGit))).toThrow(
+      /^gh: HTTP 502: Bad Gateway$/u,
     );
 
-    expect(ghCalls.length).toBeGreaterThan(0);
-    expect(ghCalls.filter((call) => !isReadCall(call))).toEqual([]);
-    expect(gitCalls.filter((call) => call.includes('push'))).toEqual([]);
-    expect(existsSync(join(findLockFolder(repository.folder), lockName))).toBe(false);
+    expect(fake.writeCalls).toBe(0);
+  });
+
+  test('stops on a failed read after the first write call, and lists what landed', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ body: 'New body.', resolves: ['thread-1'] }, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
+    const runGh = failThreadReadAfter(1, fake);
+
+    expect(summarize(publishFeedback(planPath, digest, effectsWith(runGh, fake.runGit)))).toEqual({
+      outcome: 'halted',
+      reports: ['body landed', 'resolve not sent'],
+      reason: 'gh: HTTP 502: Bad Gateway',
+    });
+
+    expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
+  });
+
+  test('sends no push when the remote branch moved after the preflight', () => {
+    const { runGit, head: pullRequestHead, fix, rebasedHead } = makeHistory();
+    const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+    const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+    const fake = makeGitHubFake(live, runGit);
+
+    const movedRemote: RunGit = (gitArguments, environment) =>
+      gitArguments[0] === 'ls-remote'
+        ? `${rebasedHead}\trefs/heads/feat/read\n`
+        : fake.runGit(gitArguments, environment);
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, movedRemote));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['push not sent', 'resolve not sent'],
+      reason: `the head branch points at ${rebasedHead}, and the document has ${pullRequestHead}`,
+    });
+
+    expect(fake.writeCalls).toBe(0);
+  });
+
+  test('sends no reply to a thread that another account resolved after the preflight', () => {
+    const { runGit } = makeHistory();
+
+    const otherThread = reviewThread(
+      'thread-2',
+      page([reviewComment('comment-5', bot('copilot'))]),
+    );
+
+    const before = { threads: [thread, otherThread] };
+    const plan = { body: 'New body.', replies: [reply], resolves: ['thread-2'] };
+    const { planPath, digest } = writePlan(plan, before);
+    const fake = makeGitHubFake(before, runGit);
+    const ownReply = { ...reviewComment('comment-2', account('sQVe')), body: reply.body };
+
+    fake.afterWrite = () => {
+      addThreadComment(fake, ownReply);
+      resolveFirstThread(fake);
+    };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['body landed', 'reply not sent', 'resolve not sent'],
+      reason: 'the thread thread-1 is resolved now, and the document has it open',
+    });
+  });
+
+  test('reports a failed reply as unknown when its thread cannot be read again', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
+    const runGh = failThreadReadAfter(2, fake);
+
+    fake.failure = { at: 0, kind: 'lost' };
+
+    expect(summarize(publishFeedback(planPath, digest, effectsWith(runGh, fake.runGit)))).toEqual({
+      outcome: 'halted',
+      reports: ['reply unknown'],
+      reason: lostAnswer,
+    });
+  });
+
+  test('reports a failed reply as unknown when its thread changed in another way', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
+
+    fake.failure = { at: 0, kind: 'lostAfter' };
+
+    fake.afterWrite = () => {
+      addThreadComment(fake, reviewComment('comment-3', account('mallory')));
+    };
+
+    expect(
+      summarize(publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit))),
+    ).toEqual({ outcome: 'halted', reports: ['reply unknown'], reason: lostAnswer });
   });
 });

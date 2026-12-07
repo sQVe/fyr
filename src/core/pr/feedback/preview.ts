@@ -2,6 +2,7 @@ import type { BaselineThread } from './baseline.ts';
 import { diffLines } from './diff.ts';
 import type { PublishMode } from './plan.ts';
 import type { CheckedWrite, Problem } from './preflight.ts';
+import type { SendResult, WriteReport } from './send.ts';
 
 // A plan whose every target holds, with the digest that a later publish must be given.
 export interface Preview {
@@ -34,37 +35,59 @@ const placeThread = (thread: BaselineThread): string => {
   return `${escapeValue(thread.id)} ${place}`;
 };
 
-// The first line of a write names its state before anything else. The lines after it, each behind
-// two spaces, hold what the write sends in full.
-const describeWrite = (write: CheckedWrite): string[] => {
-  const { state } = write;
-
+// The first line of a write names its state, or its outcome, before anything else.
+const describeHeader = (write: CheckedWrite, state: string): string => {
   if (write.kind === 'push') {
     const kind = write.isForcePush ? 'force-push' : 'fast-forward';
 
-    return [`Push: ${state} ${kind}`, ...indent([`git ${write.gitArguments.join(' ')}`])];
+    return `Push: ${state} ${kind}`;
   }
 
   if (write.kind === 'body') {
-    return [`Body: ${state}`, ...indent(diffLines(write.from, write.to))];
+    return `Body: ${state}`;
   }
 
   if (write.kind === 'rerun') {
     const { runId, jobId, name } = write.check;
 
-    return [`Rerun: ${state} run ${runId} job ${jobId} ${escapeValue(name)}`];
+    return `Rerun: ${state} run ${runId} job ${jobId} ${escapeValue(name)}`;
   }
 
   if (write.kind === 'reply') {
-    return [`Reply: ${state} ${placeThread(write.thread)}`, ...indent(write.body.split('\n'))];
+    return `Reply: ${state} ${placeThread(write.thread)}`;
   }
 
   if (write.kind === 'summaryComment') {
-    return [`Summary comment: ${state}`, ...indent(write.body.split('\n'))];
+    return `Summary comment: ${state}`;
   }
 
-  return [`Resolve: ${state} ${placeThread(write.thread)}`];
+  return `Resolve: ${state} ${placeThread(write.thread)}`;
 };
+
+// The lines after the header of a write, each behind two spaces, hold what the write sends in full.
+const describeContent = (write: CheckedWrite): string[] => {
+  if (write.kind === 'push') {
+    return [`git ${write.push.gitArguments.join(' ')}`];
+  }
+
+  if (write.kind === 'body') {
+    return diffLines(write.from, write.to);
+  }
+
+  if (write.kind === 'reply' || write.kind === 'summaryComment') {
+    return write.body.split('\n');
+  }
+
+  return [];
+};
+
+const describeWrite = (write: CheckedWrite): string[] => [
+  describeHeader(write, write.state),
+  ...indent(describeContent(write)),
+];
+
+const escapeControls = (text: string): string =>
+  text.replaceAll(/(?![\n\t])\p{Cc}/gu, toUnicodeEscape);
 
 export const describePreview = (preview: Preview): string => {
   const lines = [
@@ -74,9 +97,20 @@ export const describePreview = (preview: Preview): string => {
     `Digest: ${preview.digest}`,
   ];
 
-  const text = `${lines.join('\n')}\n`;
+  return escapeControls(`${lines.join('\n')}\n`);
+};
 
-  return text.replaceAll(/(?![\n\t])\p{Cc}/gu, toUnicodeEscape);
+const describeReport = ({ write, outcome }: WriteReport): string => describeHeader(write, outcome);
+
+// One line per write with its outcome, and the reason of a stop last.
+export const describeReports = (result: SendResult): string => {
+  const lines = result.reports.map(describeReport);
+
+  if (result.outcome === 'halted') {
+    lines.push(`Stopped: ${result.reason}`);
+  }
+
+  return escapeControls(`${lines.join('\n')}\n`);
 };
 
 const problemLabels: Record<Problem['kind'], string> = { drift: 'Drift', refused: 'Refused' };

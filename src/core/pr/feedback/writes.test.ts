@@ -68,6 +68,8 @@ describe('planWrites', () => {
       pullRequest: baseline.pullRequest,
       push: {
         sha: pushedHead,
+        url: 'https://github.com/sQVe/fyr',
+        branch: 'feat/read',
         gitArguments: [
           'push',
           '--no-follow-tags',
