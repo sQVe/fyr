@@ -258,9 +258,9 @@ describe('fyr pr feedback publish --sha256', () => {
       exitCode: 1,
       stdout: [
         'Body: landed',
-        'Reply: not sent thread-1 src/cli.ts:12',
+        'Reply: unknown thread-1 src/cli.ts:12',
         'Resolve: not sent thread-1 src/cli.ts:12',
-        'Stopped: gh: Validation Failed (HTTP 422)',
+        "Stopped: gh: Could not resolve to a node with the global id of 'thread-0'",
         '',
       ].join('\n'),
       stderr: 'fyr: pr feedback publish stopped before it sent every write\n',

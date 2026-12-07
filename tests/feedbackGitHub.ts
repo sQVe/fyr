@@ -196,17 +196,28 @@ const isPush = (gitArguments: string[]): boolean => gitArguments[0] === 'push';
 const lostAnswer = (): GhExitError =>
   new GhExitError('Post "https://api.github.com/graphql": read: connection reset by peer', 1);
 
+// What git or gh prints when GitHub refuses the call. gh names an HTTP status only for REST calls.
+const refusal = (callArguments: string[]): Error => {
+  if (callArguments[0] === 'push') {
+    return new Error('! [remote rejected] (pre-receive hook declined)');
+  }
+
+  if (callArguments[1] === 'graphql') {
+    return new GhExitError("gh: Could not resolve to a node with the global id of 'thread-0'", 1);
+  }
+
+  return new GhExitError('gh: Validation Failed (HTTP 422)', 1);
+};
+
 // Sends one write call to GitHub, unless `failure` names it.
-const sendWrite = (fake: GitHubFake, apply: () => string, isGit: boolean): string => {
+const sendWrite = (fake: GitHubFake, apply: () => string, callArguments: string[]): string => {
   const index = fake.writeCalls;
   const failure = fake.failure?.at === index ? fake.failure.kind : undefined;
 
   fake.writeCalls += 1;
 
   if (failure === 'refused') {
-    throw isGit
-      ? new Error('! [remote rejected] (pre-receive hook declined)')
-      : new GhExitError('gh: Validation Failed (HTTP 422)', 1);
+    throw refusal(callArguments);
   }
 
   if (failure === 'lost') {
@@ -250,12 +261,12 @@ export const makeGitHubFake = (state: FeedbackGitHub, realGit: RunGit): GitHubFa
       return makeFeedbackGh(fake.state)(ghArguments);
     }
 
-    return sendWrite(fake, () => applyGhWrite(fake, ghArguments), false);
+    return sendWrite(fake, () => applyGhWrite(fake, ghArguments), ghArguments);
   };
 
   fake.runGit = (gitArguments, environment) => {
     if (isPush(gitArguments)) {
-      return sendWrite(fake, () => applyPush(fake, gitArguments), true);
+      return sendWrite(fake, () => applyPush(fake, gitArguments), gitArguments);
     }
 
     if (gitArguments.includes('ls-remote')) {

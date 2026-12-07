@@ -275,7 +275,7 @@ describe('publishFeedback', () => {
   });
 
   test.each([
-    ['refused', 'not sent', 'gh: Validation Failed (HTTP 422)'],
+    ['refused', 'unknown', "gh: Could not resolve to a node with the global id of 'thread-0'"],
     ['lost', 'unknown', lostAnswer],
     ['lostAfter', 'landed', lostAnswer],
   ] as const)(
@@ -321,7 +321,7 @@ describe('publishFeedback', () => {
   });
 
   test.each([
-    ['refused', 'not sent'],
+    ['refused', 'unknown'],
     ['lost', 'unknown'],
     ['lostAfter', 'landed'],
   ] as const)(
