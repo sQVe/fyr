@@ -32,9 +32,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - This branch's open PR, if any: `gh pr view --json number,title,body,baseRefName,isDraft`.
    - The parent: none for the default branch, else this repository's open PR whose head is the base:
      `gh pr list --head <base> --state open --json number,baseRefName,isCrossRepository`. Stop on
-     more than one. With one, stop when `gh stack --version` fails or
-     `gh api repos/{owner}/{repo}/stacks` answers 404, and say to install `github/gh-stack` or to
-     enable stacked PRs.
+     more than one. With one, stop when `gh stack --version` fails or is below 0.3.0, or
+     `gh api repos/{owner}/{repo}/stacks` answers 404, and say to install `github/gh-stack`, run
+     `gh extension upgrade gh-stack`, or enable stacked PRs.
    - The parent's and this PR's stacks: `gh api repos/{owner}/{repo}/pulls/<pr> --jq .stack`. A new
      PR is in none. Stop when this PR is in a stack other than the parent's. A PR in no stack needs
      a link, so stop when the parent's `position` is below its `size`. When the parent is in no
