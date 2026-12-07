@@ -47,6 +47,7 @@ Round <number>. Budget: <3, or 5 with the finding that raises it>, <rounds left>
 Granted: <each round the owner added, and a growth stop they lifted>.\
 Diff size: <changed lines in round 1, uncommitted changes included>, now <changed lines here>,
 growth stop above <round 1 lines times 1.5, rounded down>.\
+Fixes: <all, high write safety only, or none, with the reason>.\
 Reviewed: <the whole range, or the previous report's head to this head>.\
 Previous: <a link to the previous report, from round 2 on>.
 

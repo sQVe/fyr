@@ -43,14 +43,11 @@ findings, report that and stop.
    change well beyond its purpose. Note what would unblock it: the decision needed, or a ticket. For
    work that belongs in another change, use an existing ticket that covers it, or offer a new one
    with the `tickets` skill.
-   - Also hold a fix when no round would review it. Each such finding is Blocked and held by the
-     budget, until the owner adds a round in their own words. That is when the `review` report shows
-     no round left in its [round budget](../review/SKILL.md), which after round 3 holds every fix
-     but a write-safety one. It is also when the report is a complete round 2 or later, and each of
-     its findings, existing problems, unsure candidates and still-open ledger entries is rated
-     exactly low, with no `write safety` tag.
-   - Mark a low existing problem with no `write safety` tag Blocked as work for another change, also
-     when the budget holds it, and offer one ticket for all of them.
+   - Also hold each fix that the Fixes line in the `review` report's Rounds section leaves out. Each
+     such finding is Blocked and held by the budget, until the owner adds a round in their own
+     words.
+   - Mark an existing problem that is a [nit](../review/SKILL.md) Blocked as work for another
+     change, also when the budget holds it, and offer one ticket for all of them.
 
 4. Fix each remaining finding at its cause. Use the `fix-bug` skill for a defect and the `tdd` skill
    for any other change, which says when a direct edit is enough. Commit in logical groups, one per

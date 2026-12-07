@@ -39,9 +39,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 3. Make sure a review covers every commit from the merge base to the head. When no `review` skill is
    installed, count the whole range as not reviewed in step 5.
-   - A report from this range is a report in `fyr/reviews/` named `<merge base>..<commit>.md`, or
-     `structure-` and that name, with full commit IDs, no `-dirty`, and maybe a number before `.md`.
-     Its commit is the head or an ancestor of the head.
+   - A report from this range is one in `fyr/reviews/`, under `git rev-parse --git-common-dir`, that
+     the `review` skill named for the merge base and the head or an ancestor of it, with
+     `structure-` before the name for a `structure` report, and no `-dirty`.
    - Before the first round, run the `structure` skill once on the range from the merge base to the
      head. Skip it when a `review` report or a complete `structure` report from this range exists,
      when the range has fewer than 100 changed lines outside tests, lockfiles and generated files,
@@ -51,29 +51,21 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      the latest complete `structure` report from this range that its Triage section does not hold,
      and on each Fixed finding whose fix commit is not in the range. The first round then covers the
      fixes.
-   - Look in `fyr/reviews/` under `git rev-parse --git-common-dir` for a `review` report named
-     `<merge base>..<commit>.md`, or with a number before `.md`, with full commit IDs, no `-dirty`
-     and the status complete.
-   - It covers the range when that commit is the head. It also covers the range when that commit is
-     an ancestor of the head and every later commit changes only formatter output or code comments
-     that are not tool directives. Any other later commit needs a round. That includes a commit that
-     fixes a finding, and one that changes Markdown, because a skill or a rule is behavior.
-   - When no report covers the range, run the `review` skill on it. It continues from the change's
-     earlier report.
+   - Run the `review` skill on the range. It continues from the change's earlier report, and says
+     when that report already covers the head.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
-     not hold. An older verdict in the ledger does not count. When triage commits a fix that needs a
-     round, run `review` again. The loop ends when a report covers the range and its Triage section
-     holds each of its findings.
+     not hold. An older verdict in the ledger does not count. When triage commits a fix, run
+     `review` again. The loop ends when `review` says the head is covered and the latest report's
+     Triage section holds each of its findings.
    - The loop also ends when `review` stops without a complete report for the head, or `triage`
      stops without verdicts, such as on someone else's commits. Report the reason. Step 5 then
-     counts what is left as not reviewed or not triaged. When the budget ends, the findings still
-     open stay Blocked, and step 7 lists them. Never ask for a round. When the owner adds one in
-     their own words, run `triage` again on the findings held for the budget.
+     counts what is left as not reviewed or not triaged. Never ask for a round. When the owner adds
+     one in their own words, run `triage` again on the findings held for the budget.
 
 4. Pick and run the checks on the committed head, by the check rules.
    - First settle the status the PR will get: the status the owner picked in step 7, else the PR's
-     current status when `pr-feedback` started this step, else draft while step 5 lists anything
-     besides the checks, else ready.
+     current status when `pr-feedback` started this step, else the status step 5 suggests without
+     the checks.
    - Run the static check and the affected tests.
    - Also run the full check when CI will not run the test suite on this head, or when the change
      touches the lockfile, tool versions, or config that changes the build or tests of more than one
@@ -87,13 +79,12 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      forbids does not count here, because the body reports it as unverified.
    - Commits no review covers.
    - A confirmed finding with no triage verdict.
-   - A confirmed finding that triage marked Blocked, unless its rating is exactly low with no
-     `write safety` tag.
+   - A confirmed finding that triage marked Blocked, unless it is a [nit](../review/SKILL.md).
    - A `structure` finding with no triage verdict, or one that triage marked Blocked.
    - Acceptance items from step 1 that nothing shows are met.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket. The body still
-     lists it, except a held low finding.
+     lists it, except a nit.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
    ran on the head, and which are unverified and why. Say that `structure` ran and was complete, or
@@ -104,11 +95,11 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 7. Preview and ask for approval. Lead with the effects: the PR that opens or changes, its status,
    any force-push, the number of confirmed findings it publishes not marked Fixed, and how many of
    those triage marked Incorrect after the last review round, so no reviewer checked the verdict.
-   Name each held low finding in one line, with the report path. Then show the title, the full body,
-   the base and head branches, the commits to push, the push command and each artifact file. For an
-   open PR, show what changes. Offer to publish as ready, publish as draft, or change something, and
-   mark the status from step 5. When the owner picks a status other than the one step 4 settled, go
-   back to step 4 with the owner's status.
+   Name each held nit in one line, with the report path. Then show the title, the full body, the
+   base and head branches, the commits to push, the push command and each artifact file. For an open
+   PR, show what changes. Offer to publish as ready, publish as draft, or change something, and mark
+   the status from step 5. When the owner picks a status other than the one step 4 settled, go back
+   to step 4 with the owner's status.
 
 8. Publish exactly what was approved.
    - First compare the head, the working tree and the open PR with the preview. If anything changed,
