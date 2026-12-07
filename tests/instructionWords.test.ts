@@ -1,0 +1,222 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, test } from 'vitest';
+
+import {
+  countWords,
+  findInstructionWordProblems,
+  measureInstructionWords,
+  parseRecordedWords,
+} from './instructionWords.ts';
+import { runGitIn } from './rebaseRepository.ts';
+import { makeTemporaryFolder } from './temporaryFolders.ts';
+
+const writeFile = (path: string, text: string): void => {
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, text);
+};
+
+const makeInstructionRepository = (trackedFiles: Record<string, string>): string => {
+  const repository = makeTemporaryFolder('fyr-words-');
+  const runGit = runGitIn(repository);
+
+  runGit(['init', '--quiet']);
+
+  for (const [path, text] of Object.entries(trackedFiles)) {
+    writeFile(join(repository, path), text);
+  }
+
+  runGit(['add', '--', ...Object.keys(trackedFiles)]);
+
+  return repository;
+};
+
+describe('countWords', () => {
+  test('counts words separated by any whitespace', () => {
+    expect(countWords('  Read the\nfile,\tthen   stop.  ')).toBe(5);
+  });
+
+  test('counts no words in blank text', () => {
+    expect(countWords(' \n ')).toBe(0);
+  });
+});
+
+describe('measureInstructionWords', () => {
+  test('counts each skill folder with its briefs and templates, and the rules', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two three',
+      'skills/pr/templates/body.md': 'four five',
+      'skills/review/SKILL.md': 'one',
+      'skills/review/briefs/nested/finder.md': 'two three',
+      'rules/writing.md': 'one two',
+      'rules/checks.md': 'three',
+    });
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 3,
+      'skills/pr': 5,
+      'skills/review': 3,
+    });
+  });
+
+  test('counts every tracked file in a skill folder, hidden ones included', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'skills/pr/templates/body.txt': 'three four',
+      'skills/pr/.templates/body.md': 'five',
+      'rules/writing.md': 'one',
+    });
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 5,
+    });
+  });
+
+  test('counts only Markdown at the top of rules, hidden names included', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one',
+      'rules/writing.md': 'one',
+      'rules/.extra.md': 'two three',
+      'rules/notes.txt': 'four',
+      'rules/examples/notes.md': 'five six seven',
+      'rules/writing.md.bak': 'eight',
+      'rules/skills/pr/notes.md': 'nine',
+      'skills/pr/rules/notes.md': 'two',
+    });
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 3,
+      'skills/pr': 2,
+    });
+  });
+
+  test('skips files Git does not track', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'rules/writing.md': 'one',
+    });
+
+    writeFile(join(repository, 'skills', 'pr', 'SKILL.md~'), 'three');
+    writeFile(join(repository, 'skills', 'pr', '.SKILL.md.swp'), 'four');
+    writeFile(join(repository, 'rules', 'draft.md'), 'two');
+    mkdirSync(join(repository, 'skills', '.cache'));
+    mkdirSync(join(repository, 'rules', '.cache'), { mode: 0 });
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 2,
+    });
+  });
+
+  test('skips files at the top of skills', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'skills/README.md': 'three',
+      'rules/writing.md': 'one',
+    });
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 2,
+    });
+  });
+
+  test('skips a tracked file that the working tree no longer holds', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'skills/pr/templates/body.md': 'three',
+      'rules/writing.md': 'one',
+    });
+
+    rmSync(join(repository, 'skills', 'pr', 'templates', 'body.md'));
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 2,
+    });
+  });
+});
+
+describe('parseRecordedWords', () => {
+  test('reads a record of word counts', () => {
+    expect(parseRecordedWords('{"rules": 3, "skills/pr": 5}')).toEqual({
+      rules: 3,
+      'skills/pr': 5,
+    });
+  });
+
+  test('reads a count of zero', () => {
+    expect(parseRecordedWords('{"skills/empty": 0}')).toEqual({ 'skills/empty': 0 });
+  });
+
+  test('rejects a record that is not valid JSON, and keeps the parse error', () => {
+    let thrown: unknown;
+
+    try {
+      parseRecordedWords('{"rules": 3,}');
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(Error);
+    expect(String(thrown)).toContain('tests/instructionWords.json is not valid JSON:');
+    expect(thrown instanceof Error && thrown.cause).toBeInstanceOf(SyntaxError);
+  });
+
+  test.each(['[3]', 'null', '3'])('rejects the record %s, which is not an object', (text) => {
+    expect(() => parseRecordedWords(text)).toThrow(
+      'tests/instructionWords.json must be an object that maps each folder to its words',
+    );
+  });
+
+  test.each([
+    ['{"rules": "3"}', 'rules', '"3"'],
+    ['{"rules": 3, "skills/pr": 2.5}', 'skills/pr', '2.5'],
+    ['{"rules": -1}', 'rules', '-1'],
+  ])(
+    'rejects the record %s, which holds a count that is not a whole number',
+    (text, folder, value) => {
+      expect(() => parseRecordedWords(text)).toThrow(
+        `tests/instructionWords.json records ${folder} as ${value}, which is not a whole number of words`,
+      );
+    },
+  );
+});
+
+describe('findInstructionWordProblems', () => {
+  test('accepts counts that match the record', () => {
+    expect(findInstructionWordProblems({ rules: 3 }, { rules: 3 })).toEqual([]);
+  });
+
+  test('rejects a folder that grew past its record', () => {
+    expect(findInstructionWordProblems({ 'skills/pr': 5 }, { 'skills/pr': 7 })).toEqual([
+      'skills/pr has 7 words, 2 more than the 5 that tests/instructionWords.json records; record 7',
+    ]);
+  });
+
+  test('rejects a folder that shrank below its record', () => {
+    expect(findInstructionWordProblems({ 'skills/pr': 5 }, { 'skills/pr': 4 })).toEqual([
+      'skills/pr has 4 words, 1 fewer than the 5 that tests/instructionWords.json records; record 4',
+    ]);
+  });
+
+  test('rejects a folder the record does not list', () => {
+    expect(findInstructionWordProblems({}, { 'skills/new': 9 })).toEqual([
+      'skills/new has 9 words, and tests/instructionWords.json does not record it; record 9',
+    ]);
+  });
+
+  test('rejects a record key named after an object member', () => {
+    expect(findInstructionWordProblems({ constructor: 1 }, { rules: 3 })).toContain(
+      'tests/instructionWords.json records constructor, which does not exist; remove it',
+    );
+  });
+
+  test('rejects a record for a folder that no longer exists', () => {
+    expect(findInstructionWordProblems({ 'skills/old': 9 }, {})).toEqual([
+      'tests/instructionWords.json records skills/old, which does not exist; remove it',
+    ]);
+  });
+});

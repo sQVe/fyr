@@ -62,15 +62,22 @@ Shell in a skill has no tests, and each copy drifts on its own.
 - A rule for all work, not one workflow, goes in `rules/`, not in a skill.
 - Do not repeat the procedure as a checklist.
 
-## Add a rule after a mistake
+## Change a skill
 
-Skills grow when every mistake becomes a new paragraph. Before you add a rule:
+Skills grow when each new feature or mistake becomes a new paragraph. Before you add text:
 
-- Name the failure and the future decision the rule changes.
-- Read the skill. If the rule exists, sharpen or move it instead of adding a copy.
-- Prefer removing the wrong path. Next, prefer a `fyr` command or a check that fails with the fix.
-  Keep prose for judgment.
-- Fix a serious first failure at once. Otherwise let a second failure make the case.
+- Name the decision or action that changes. Find the step that already owns it, and rewrite that
+  step. Add a step only when the agent makes a new decision or takes a new action.
+- If the rule exists elsewhere, sharpen or move it instead of adding a copy.
+- Prefer removing the wrong path. Next, prefer a `fyr` command that decides, or a check that fails
+  with the fix. A command that only returns data still needs prose to read it. Keep prose for
+  judgment.
+- After a mistake, fix a serious first failure at once. Otherwise let a second failure make the
+  case.
+
+`tests/instructionWords.json` records the words in the files Git tracks in each skill folder, briefs
+and templates included, and in `rules/`. The full check fails until the record matches. When a count
+rises, say in the PR what you removed, or why nothing could go.
 
 ## Check a skill before you finish
 
