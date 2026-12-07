@@ -98,6 +98,7 @@ describe('checkPlan', () => {
             gitArguments: [
               'push',
               '--no-follow-tags',
+              '--no-recurse-submodules',
               `--force-with-lease=refs/heads/feat/read:${pullRequestHead}`,
               'https://github.com/sQVe/fyr',
               `${fix}:refs/heads/feat/read`,

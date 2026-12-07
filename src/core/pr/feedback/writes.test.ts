@@ -73,6 +73,7 @@ describe('planWrites', () => {
         gitArguments: [
           'push',
           '--no-follow-tags',
+          '--no-recurse-submodules',
           `--force-with-lease=refs/heads/feat/read:${head}`,
           'https://github.com/sQVe/fyr',
           `${pushedHead}:refs/heads/feat/read`,

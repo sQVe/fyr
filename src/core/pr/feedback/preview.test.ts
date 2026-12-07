@@ -29,7 +29,13 @@ describe('describePreview', () => {
             sha: 'a',
             url: 'https://github.com/sQVe/fyr',
             branch: 'b',
-            gitArguments: ['push', '--no-follow-tags', 'https://github.com/sQVe/fyr', 'a:b'],
+            gitArguments: [
+              'push',
+              '--no-follow-tags',
+              '--no-recurse-submodules',
+              'https://github.com/sQVe/fyr',
+              'a:b',
+            ],
           },
         },
         {
@@ -64,7 +70,7 @@ describe('describePreview', () => {
         `Pull request: ${pullRequestUrl}`,
         'Mode: approved',
         'Push: planned force-push',
-        '  git push --no-follow-tags https://github.com/sQVe/fyr a:b',
+        '  git push --no-follow-tags --no-recurse-submodules https://github.com/sQVe/fyr a:b',
         'Body: planned',
         '  -Adds the read.',
         '  +Adds both.',

@@ -346,7 +346,8 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
 - **Push:** the push names the head repository and the head branch of the document, and its lease
   names the head of the document. So it reaches the branch of the pull request whatever the remotes
   of the checkout are, and GitHub refuses it when the head moved after the preflight. It passes
-  `--no-follow-tags`, so it sends one branch and no tag.
+  `--no-follow-tags` and `--no-recurse-submodules`, so it sends one branch, no tag and no commit of
+  a submodule, whatever the git config of the checkout says.
 - **Lock:** one publish at a time may run for a pull request, because two would both send each
   write. The lock is the one of `fyr pr wait`: a file named by the node ID of the pull request that
   holds the process ID of its holder. It lives in its own folder, `fyr/pr-feedback` in the git
