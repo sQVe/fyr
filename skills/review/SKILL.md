@@ -104,11 +104,8 @@ the change is not independent.
      `write safety` finding that the change added. Each round, whole range or not, is one more than
      the previous report's, in any skill or session. A report with no Rounds section is the first
      round. Only the owner adds rounds or lifts the growth stop, in their own words. Never ask for
-     either. Save each grant in the previous report's Rounds section at once, update its rounds left
-     and its Fixes line, and count it in later rounds.
-   - Fixes: say in the Rounds section which fixes a next round would review. `none` when no round is
-     left, or when this is a complete follow-up round and every entry in its Findings, Existing
-     problems and Unsure sections is a nit. `high write safety only` after round 3. Else `all`.
+     either. Save each grant in the previous report's Rounds section at once, update its rounds
+     left, and count it in later rounds.
    - Start no helper, and reply with the reason and the findings still open, when the previous
      report shows no round left, or when the changed lines, uncommitted changes included, grew by
      more than half since round 1 and the owner has not lifted the growth stop. Then say what grew
