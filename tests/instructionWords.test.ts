@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
@@ -209,6 +209,94 @@ describe('measureInstructionWords', () => {
     writeFile(join(repository, 'skills', 'pr', 'SKILL.md'), 'four five');
 
     expect(measureInstructionWords(repository, runGit)).toEqual({ 'skills/pr': 2 });
+  });
+
+  test('counts an executable tracked file', () => {
+    const repository = makeInstructionRepository({ 'skills/pr/SKILL.md': 'one' });
+    const scriptPath = join(repository, 'skills', 'pr', 'run.sh');
+
+    writeFile(scriptPath, 'two three');
+    chmodSync(scriptPath, 0o755);
+    runGitIn(repository)(['add', '--', 'skills/pr/run.sh']);
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({ 'skills/pr': 3 });
+  });
+
+  test.each([
+    [
+      'a folder',
+      (path: string) => {
+        mkdirSync(path);
+      },
+    ],
+    [
+      'a link to a folder',
+      (path: string) => {
+        symlinkSync('/', path);
+      },
+    ],
+  ])('skips a tracked file the working tree replaced with %s', (_name, replace) => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'rules/writing.md': 'one',
+      'rules/checks.md': 'two three',
+    });
+
+    rmSync(join(repository, 'rules', 'checks.md'));
+    replace(join(repository, 'rules', 'checks.md'));
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 2,
+    });
+  });
+
+  test('skips a conflicted file that both sides made a link', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'skills/pr/other.md': 'three',
+      'skills/pr/copy.md': 'four',
+    });
+
+    const runGit = runGitIn(repository);
+    const copyPath = join(repository, 'skills', 'pr', 'copy.md');
+
+    const replaceWithLink = (target: string, branch: string): void => {
+      rmSync(copyPath);
+      symlinkSync(target, copyPath);
+      runGit(['commit', '--quiet', '-am', branch]);
+    };
+
+    runGit(['commit', '--quiet', '-m', 'base']);
+    runGit(['switch', '--quiet', '-c', 'other']);
+    replaceWithLink('other.md', 'other');
+    runGit(['switch', '--quiet', '-']);
+    replaceWithLink('SKILL.md', 'main');
+
+    expect(() => runGit(['merge', '--quiet', 'other'])).toThrow('git exited with status 1');
+    expect(measureInstructionWords(repository, runGit)).toEqual({ 'skills/pr': 3 });
+  });
+
+  test('counts a file that both sides added, with a conflict, once', () => {
+    const repository = makeInstructionRepository({ 'skills/pr/SKILL.md': 'one' });
+    const runGit = runGitIn(repository);
+    const addedPath = join(repository, 'skills', 'pr', 'added.md');
+
+    runGit(['commit', '--quiet', '-m', 'base']);
+    runGit(['switch', '--quiet', '-c', 'other']);
+    writeFile(addedPath, 'two');
+    runGit(['add', '--', 'skills/pr/added.md']);
+    runGit(['commit', '--quiet', '-m', 'other']);
+    runGit(['switch', '--quiet', '-']);
+    writeFile(addedPath, 'three');
+    runGit(['add', '--', 'skills/pr/added.md']);
+    runGit(['commit', '--quiet', '-m', 'main']);
+
+    expect(() => runGit(['merge', '--quiet', 'other'])).toThrow('git exited with status 1');
+
+    writeFile(addedPath, 'four five');
+
+    expect(measureInstructionWords(repository, runGit)).toEqual({ 'skills/pr': 3 });
   });
 });
 

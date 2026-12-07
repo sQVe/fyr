@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RunGit } from '../src/core/git.ts';
@@ -22,20 +22,32 @@ const findInstructionGroup = (path: string): string | undefined => {
   return skillName === undefined ? undefined : `skills/${skillName}`;
 };
 
-// `ls-files --stage` prints one entry per conflict stage, so a path may appear more than once.
+const isRegularFileEntry = (entry: string): boolean => /^100(644|755) /.test(entry);
+
+// `ls-files --stage` prints one entry per conflict stage. A path counts only when every stage holds a
+// regular file, so a side that made it a link keeps it out.
 const listTrackedRegularFiles = (runGit: RunGit): string[] => {
   const entries = runGit(['ls-files', '-z', '--stage', '--', 'skills', 'rules']).split('\0');
-  const paths = new Set<string>();
+  const isRegularByPath = new Map<string, boolean>();
 
   for (const entry of entries) {
-    const match = /^(100644|100755) [0-9a-f]+ [0-3]\t(.+)$/s.exec(entry);
+    const path = /\t(.+)$/s.exec(entry)?.[1];
 
-    if (match?.[2] !== undefined) {
-      paths.add(match[2]);
+    if (path !== undefined) {
+      isRegularByPath.set(path, (isRegularByPath.get(path) ?? true) && isRegularFileEntry(entry));
     }
   }
 
-  return [...paths];
+  return [...isRegularByPath].filter(([, isRegular]) => isRegular).map(([path]) => path);
+};
+
+// The working tree may differ from the index, such as a folder or a link where Git tracks a file.
+const holdsRegularFile = (path: string): boolean => {
+  try {
+    return lstatSync(path).isFile();
+  } catch {
+    return false;
+  }
 };
 
 // Only tracked files count, so a local leftover such as an editor backup does not change the count.
@@ -46,7 +58,7 @@ export const measureInstructionWords = (repositoryRoot: string, runGit: RunGit):
   for (const path of listTrackedRegularFiles(runGit)) {
     const group = findInstructionGroup(path);
 
-    if (group !== undefined && existsSync(join(repositoryRoot, path))) {
+    if (group !== undefined && holdsRegularFile(join(repositoryRoot, path))) {
       counts[group] =
         (counts[group] ?? 0) + countWords(readFileSync(join(repositoryRoot, path), 'utf8'));
     }
