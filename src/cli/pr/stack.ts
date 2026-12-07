@@ -1,6 +1,6 @@
 import { readCurrentBranch } from '../../core/git.ts';
-import { describeStack, planStack } from '../../core/pr/stack.ts';
-import type { StackInput, StackPlan } from '../../core/pr/stack.ts';
+import { describeStack, planStack } from '../../core/pr/stack/stack.ts';
+import type { StackInput, StackPlan } from '../../core/pr/stack/stack.ts';
 import { readOpenPullRequests, readPullRequestSummary } from '../../core/pr/stack/stackReads.ts';
 import { describeError } from '../output.ts';
 import type { CliOutput } from '../output.ts';

@@ -9,7 +9,7 @@ import {
   readString,
 } from '../gh/ghJson.ts';
 import type { JsonRecord } from '../gh/ghJson.ts';
-import type { PullRequestSummary } from '../stack.ts';
+import type { PullRequestSummary } from './stack.ts';
 
 interface RepositoryPullRequests {
   defaultBranch: string;

@@ -1,5 +1,4 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["stryker.vitest.config.ts"],
-  "ignoreBinaries": ["stomme"]
+  "entry": ["stryker.vitest.config.ts"]
 }

@@ -5,11 +5,11 @@
 1. Install [mise](https://mise.jdx.dev).
 2. Run `mise trust mise.toml` after you open `mise.toml` and check the tools it pins. The command
    marks the file as trusted, so mise reads it.
-3. Run `mise install`. It installs the `stomme` binary, Node, and pnpm that `mise.toml` pins.
+3. Run `mise install`. It installs the Node and pnpm that `mise.toml` pins.
 4. For each layer in the `layers` list of `stomme.toml`, follow the steps in `docs/<layer>.md` when
    that file exists. A layer can need tools that `mise install` does not install on every system,
    and `pnpm install` can fail without them.
-5. Run `pnpm install`.
+5. Run `pnpm install`. It installs the `stomme` command from the `@sqve/stomme` package.
 6. On the first run, commit the `pnpm-lock.yaml` that `pnpm install` writes. The CI workflow runs
    `pnpm install` because a new project has no lockfile. Once the lockfile is committed, CI can use
    `pnpm install --frozen-lockfile` and the `cache: pnpm` option of `actions/setup-node`.
@@ -22,10 +22,12 @@ Run the full check before you finish a change:
 pnpm run check
 ```
 
+The `full_check` list in `stomme.toml` names the same command.
+
 The check runs these steps in order and stops at the first step that fails:
 
 1. `tsc --noEmit`
-2. `stomme-ts-style`
+2. `stomme-style`
 3. `vp fmt --check`
 4. `knip`: unused files, exports and dependencies
 5. `vp test`
