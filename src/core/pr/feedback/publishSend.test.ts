@@ -319,7 +319,6 @@ describe('publishFeedback', () => {
   test.each([
     ['refused', 'not sent'],
     ['lost', 'unknown'],
-    ['lostAfter', 'landed'],
   ] as const)('reports a rerun whose call fails as %s as %s, and stops', (kind, outcome) => {
     const { runGit } = makeHistory();
     const { planPath, digest } = writePlan({ reruns: [rerun], body: 'New body.' }, rerunnable);
@@ -332,6 +331,21 @@ describe('publishFeedback', () => {
     expect(summarize(result)).toMatchObject({
       outcome: 'halted',
       reports: ['body landed', `rerun ${outcome}`],
+    });
+  });
+
+  test('reports a run as published when its last write lost the answer but landed', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ reruns: [rerun], body: 'New body.' }, rerunnable);
+    const fake = makeGitHubFake(rerunnable, runGit);
+
+    fake.failure = { at: 1, kind: 'lostAfter' };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'published',
+      reports: ['body landed', 'rerun landed'],
     });
   });
 

@@ -31,6 +31,11 @@ interface Scenario {
   plan: Record<string, unknown>;
 }
 
+interface Failure {
+  at: number;
+  kind: FailureKind;
+}
+
 type History = ReturnType<typeof makeHistory>;
 
 const runId = 47_669_376_169;
@@ -149,10 +154,16 @@ describe('publishFeedback, after a failed write call', () => {
       expect(cleanRuns.outcomes).toEqual(['published']);
       expect(cleanRuns.applied.length).toBeGreaterThanOrEqual(4);
 
+      const lastAt = cleanRuns.applied.length - 1;
+
+      // A last write that landed despite its lost answer leaves nothing to send.
+      const findFirstOutcome = ({ at, kind }: Failure): PublishResult['outcome'] =>
+        at === lastAt && kind === 'lostAfter' ? 'published' : 'halted';
+
       expect(cases).toEqual(
         failures.map((failure) => ({
           failure,
-          outcomes: ['halted', 'published'],
+          outcomes: [findFirstOutcome(failure), 'published'],
           applied: cleanRuns.applied,
           state: cleanRuns.state,
         })),

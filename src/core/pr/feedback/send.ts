@@ -269,8 +269,12 @@ export const sendWrites = (
       send(write, context);
     } catch (error) {
       const outcome = settleFailedWrite(write, error, context);
+      const isLastAndLanded = outcome === 'landed' && rest.length === 0;
 
-      return halt(reports, { write, outcome }, rest, describeError(error));
+      // Nothing is left to send after a last write that landed, so the run ends as published.
+      if (!isLastAndLanded) {
+        return halt(reports, { write, outcome }, rest, describeError(error));
+      }
     }
 
     const pushProblem = write.kind === 'push' ? confirmPush(write.push, context) : undefined;
