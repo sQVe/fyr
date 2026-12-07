@@ -15,16 +15,16 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 
-import { createCopy, defaultCacheHome, removeAbandonedCopies } from './copy.ts';
-import type { GitOptions } from './git.ts';
-import { runGit } from './git.ts';
-import { snapshotWorkingTree } from './snapshot.ts';
+import { createCopy, defaultCacheHome, removeAbandonedCopies } from '../src/core/check/copy.ts';
+import type { GitOptions } from '../src/core/check/git.ts';
+import { runGit } from '../src/core/check/git.ts';
+import { snapshotWorkingTree } from '../src/core/check/snapshot.ts';
 
 const gitHooks = vi.hoisted(() => ({
   beforeWorktreeRemove: undefined as ((directory: string) => Promise<void>) | undefined,
 }));
 
-vi.mock(import('./git.ts'), async (importOriginal) => {
+vi.mock(import('../src/core/check/git.ts'), async (importOriginal) => {
   const original = await importOriginal();
 
   const runGitWithHooks = async (gitArguments: string[], options: GitOptions): Promise<string> => {
