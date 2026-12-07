@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RunGit } from '../src/core/git.ts';
@@ -22,9 +22,16 @@ const findInstructionGroup = (path: string): string | undefined => {
   return skillName === undefined ? undefined : `skills/${skillName}`;
 };
 
+const isRegularFile = (path: string): boolean => {
+  return lstatSync(path, { throwIfNoEntry: false })?.isFile() === true;
+};
+
 // Only tracked files count, so a local leftover such as an editor backup does not change the count.
+// A tracked link counts nothing, because its target counts already or lies outside the group.
 export const measureInstructionWords = (repositoryRoot: string, runGit: RunGit): WordCounts => {
-  const trackedPaths = runGit(['ls-files', '-z', '--', 'skills', 'rules']).split('\0');
+  const trackedPaths = runGit(['ls-files', '-z', '--deduplicate', '--', 'skills', 'rules']).split(
+    '\0',
+  );
 
   const counts: Record<string, number> = {};
 
@@ -33,7 +40,7 @@ export const measureInstructionWords = (repositoryRoot: string, runGit: RunGit):
 
     // Only a path that belongs to a group may reach the file system, so the empty entry after the last
     // NUL never names the repository root.
-    if (group !== undefined && existsSync(join(repositoryRoot, path))) {
+    if (group !== undefined && isRegularFile(join(repositoryRoot, path))) {
       counts[group] =
         (counts[group] ?? 0) + countWords(readFileSync(join(repositoryRoot, path), 'utf8'));
     }

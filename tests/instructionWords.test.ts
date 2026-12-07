@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
@@ -136,6 +136,43 @@ describe('measureInstructionWords', () => {
       rules: 1,
       'skills/pr': 2,
     });
+  });
+
+  test('skips tracked links, to a file or to a folder', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'skills/pr/templates/body.md': 'three',
+      'rules/writing.md': 'one',
+    });
+
+    symlinkSync('SKILL.md', join(repository, 'skills', 'pr', 'copy.md'));
+    symlinkSync('templates', join(repository, 'skills', 'pr', 'shapes'));
+    symlinkSync('writing.md', join(repository, 'rules', 'style.md'));
+    runGitIn(repository)(['add', '--', 'skills/pr/copy.md', 'skills/pr/shapes', 'rules/style.md']);
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 3,
+    });
+  });
+
+  test('counts a file with a merge conflict once', () => {
+    const repository = makeInstructionRepository({ 'skills/pr/SKILL.md': 'one' });
+    const runGit = runGitIn(repository);
+
+    runGit(['commit', '--quiet', '-m', 'base']);
+    runGit(['switch', '--quiet', '-c', 'other']);
+    writeFile(join(repository, 'skills', 'pr', 'SKILL.md'), 'two');
+    runGit(['commit', '--quiet', '-am', 'other']);
+    runGit(['switch', '--quiet', '-']);
+    writeFile(join(repository, 'skills', 'pr', 'SKILL.md'), 'three');
+    runGit(['commit', '--quiet', '-am', 'main']);
+
+    expect(() => runGit(['merge', '--quiet', 'other'])).toThrow('git exited with status 1');
+
+    writeFile(join(repository, 'skills', 'pr', 'SKILL.md'), 'four five');
+
+    expect(measureInstructionWords(repository, runGit)).toEqual({ 'skills/pr': 2 });
   });
 });
 
