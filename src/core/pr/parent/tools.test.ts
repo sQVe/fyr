@@ -58,12 +58,32 @@ describe('checkStackTools', () => {
     expect(checkStackTools(fakeGh(missing))).toBe(`gh-stack is not installed; ${install}`);
   });
 
-  test('stops when the Stacks API refuses, and names the step that turns stacks on', () => {
+  test('throws when gh stack fails for another reason, because gh-stack is installed', () => {
+    const failed = new GhExitError('gh-stack: cannot read config', 1);
+
+    expect(() => checkStackTools(fakeGh(failed))).toThrow(
+      'gh stack --version failed: gh-stack: cannot read config',
+    );
+  });
+
+  test('stops when the Stacks API answers 404, and names the step that turns stacks on', () => {
     const refused = new GhExitError('gh: Not Found (HTTP 404)', 1);
 
     expect(checkStackTools(fakeGh('gh stack version 0.3.0\n', refused))).toBe(
-      'the Stacks API refused: gh: Not Found (HTTP 404); turn on stacked pull requests in the ' +
-        "repository's settings",
+      'the repository has stacked pull requests turned off, as the Stacks API answers 404; turn ' +
+        "them on in the repository's settings",
+    );
+  });
+
+  test.each([
+    'gh: Forbidden (HTTP 403)',
+    'gh: Server Error (HTTP 500)',
+    'error connecting to api.github.com',
+  ])('throws when the Stacks API call fails with %s', (message) => {
+    const failed = new GhExitError(message, 1);
+
+    expect(() => checkStackTools(fakeGh('gh stack version 0.3.0\n', failed))).toThrow(
+      `the Stacks API call failed: ${message}`,
     );
   });
 

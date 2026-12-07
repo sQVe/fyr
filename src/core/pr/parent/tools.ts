@@ -20,25 +20,39 @@ const isBelowMinimum = (version: number[]): boolean => {
   return false;
 };
 
-// gh exits with a status of its own when it has no such command or GitHub refuses. Any other error
-// is a failed call, not a missing tool.
+// gh prints this when no extension adds the `stack` command.
+const missingCommandPattern = /unknown command "stack"/u;
+
+// gh-stack answers 404 when the repository has stacked pull requests turned off.
+const notFoundPattern = /\(HTTP 404\)/u;
+
+// Only a refusal that `pattern` matches is an answer. Any other error is a failed call.
 const runRefusable = (
   ghArguments: string[],
+  pattern: RegExp,
+  failure: string,
   runGh: RunGh,
 ): { output: string } | { refusal: string } => {
   try {
     return { output: runGh(ghArguments) };
   } catch (error) {
-    if (!hasGhExitStatus(error)) {
-      throw error;
+    if (hasGhExitStatus(error) && pattern.test(error.message)) {
+      return { refusal: error.message };
     }
 
-    return { refusal: error.message };
+    const detail = error instanceof Error ? error.message : String(error);
+
+    throw new Error(`${failure}: ${detail}`, { cause: error });
   }
 };
 
 const checkVersion = (runGh: RunGh): string | undefined => {
-  const answer = runRefusable(['stack', '--version'], runGh);
+  const answer = runRefusable(
+    ['stack', '--version'],
+    missingCommandPattern,
+    'gh stack --version failed',
+    runGh,
+  );
 
   if ('refusal' in answer) {
     return `gh-stack is not installed; ${installStep}`;
@@ -60,14 +74,18 @@ const checkVersion = (runGh: RunGh): string | undefined => {
   return undefined;
 };
 
-// A repository with stacked pull requests turned off answers 404.
 const checkStacksApi = (runGh: RunGh): string | undefined => {
-  const answer = runRefusable(['api', 'repos/{owner}/{repo}/stacks?per_page=1'], runGh);
+  const answer = runRefusable(
+    ['api', 'repos/{owner}/{repo}/stacks?per_page=1'],
+    notFoundPattern,
+    'the Stacks API call failed',
+    runGh,
+  );
 
   if ('refusal' in answer) {
     return (
-      `the Stacks API refused: ${answer.refusal}; turn on stacked pull requests in the ` +
-      "repository's settings"
+      'the repository has stacked pull requests turned off, as the Stacks API answers 404; turn ' +
+      "them on in the repository's settings"
     );
   }
 

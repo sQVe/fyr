@@ -570,9 +570,10 @@ write.
   because it is in no stack, and the skill compares that PR itself.
 - **Exit codes:** 0 when nothing stops, 1 with a problem, 2 for bad input, such as an empty branch
   name or a head that is the base, or a failed `gh` or `git` call, and 4 when stack work cannot run:
-  `gh-stack` is missing or older than 0.3.0, or the Stacks API refuses. Exit 4 prints only the
-  reason and the install or enable step. It needs the local repository, so it exits 2 when `GH_REPO`
-  names the repository.
+  `gh` has no `stack` command, `gh-stack` is older than 0.3.0, or the Stacks API answers 404. Exit 4
+  prints only the reason and the install or enable step. A `gh stack --version` that fails another
+  way, or a Stacks API call that fails another way, such as a 403, is a failed call. It needs the
+  local repository, so it exits 2 when `GH_REPO` names the repository.
 
 It prints one line each for this PR, the parent, the link, the remote and the digest, then one line
 per problem:
