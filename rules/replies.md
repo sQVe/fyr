@@ -16,7 +16,7 @@ Cut the rest:
 
 - Aim for 15 lines, plus tables, the "Your turn" block and any shown write.
 - Write each bullet as one line. Nest only in the "Your turn" block or a shown write.
-- Say what changed for the owner, not how the code works. Link the commit for detail.
+- Say what changed for the owner, not how the code works. Link the commit or file for detail.
 - Give a reason only when the owner needs it.
 - Give each count once, in one place.
 - Report what differed from the plan. When every check passed, say so in one line. Keep results
