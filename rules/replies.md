@@ -9,7 +9,8 @@ Keep only what the owner needs to act or to trust the result.
 
 1. Open with one line: the outcome, or where the work stands.
 2. Then what the owner must do, as numbered steps of one action each.
-3. Group the rest under short headings, such as changes, checks and decisions. Skip empty groups.
+3. In a long reply, group the rest under short headings, such as changes, checks and decisions. Skip
+   empty groups.
 
 Cut the rest:
 
