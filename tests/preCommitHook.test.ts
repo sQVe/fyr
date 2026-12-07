@@ -16,19 +16,23 @@ const writeScript = (path: string, text: string): void => {
   chmodSync(path, 0o755);
 };
 
-// The stand-in `mise` runs its command, and the stand-in `pnpm` records the files Git tracks where
-// the check would run.
-const makeStandInTools = (folder: string, recordPath: string): string => {
+// The stand-in `mise` runs its command, and the stand-in `pnpm` records the files Git tracks and the
+// files in the folder where the check would run.
+const makeStandInTools = (folder: string): string => {
   const toolFolder = join(folder, 'bin');
 
   mkdirSync(toolFolder);
   writeScript(join(toolFolder, 'mise'), '#!/bin/sh\nshift 2\nexec "$@"\n');
-  writeScript(join(toolFolder, 'pnpm'), `#!/bin/sh\ngit ls-files > '${recordPath}'\n`);
+
+  writeScript(
+    join(toolFolder, 'pnpm'),
+    '#!/bin/sh\n{ git ls-files; ls -A; } > "$FYR_HOOK_RECORD"\n',
+  );
 
   return toolFolder;
 };
 
-test('the check in the snapshot sees the tracked files of a plain clone', () => {
+test('the check runs in a snapshot that sees the tracked files of a plain clone', () => {
   const folder = makeTemporaryFolder('fyr-hook-');
   const repository = join(folder, 'repository');
   const recordPath = join(folder, 'tracked.txt');
@@ -48,14 +52,19 @@ test('the check in the snapshot sees the tracked files of a plain clone', () => 
   runGit(['add', 'tracked.md']);
   writeFileSync(join(repository, 'untracked.md'), 'three\n');
 
-  const toolFolder = makeStandInTools(folder, recordPath);
+  const toolFolder = makeStandInTools(folder);
 
   const result = spawnSync('git', ['commit', '--quiet', '-m', 'two'], {
     cwd: repository,
-    env: { ...gitEnvironment, PATH: `${toolFolder}:${process.env['PATH'] ?? ''}` },
+    env: {
+      ...gitEnvironment,
+      FYR_HOOK_RECORD: recordPath,
+      PATH: `${toolFolder}:${process.env['PATH'] ?? ''}`,
+    },
     encoding: 'utf8',
   });
 
   expect(result.status, result.stderr).toBe(0);
-  expect(readFileSync(recordPath, 'utf8')).toBe('tracked.md\n');
+  // The snapshot holds the tracked file and the link to `node_modules`, and no untracked file.
+  expect(readFileSync(recordPath, 'utf8')).toBe('tracked.md\nnode_modules\ntracked.md\n');
 });
