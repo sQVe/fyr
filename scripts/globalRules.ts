@@ -53,9 +53,12 @@ const readSyncedFile = (path: string): string => {
   try {
     return readFileSync(path, 'utf8');
   } catch (error) {
-    throw new Error(`${path} cannot be read. Run \`stomme sync\` to restore the synced guides.`, {
-      cause: error,
-    });
+    throw new Error(
+      `${path} cannot be read. Run \`pnpm exec stomme sync\` to restore the synced guides.`,
+      {
+        cause: error,
+      },
+    );
   }
 };
 

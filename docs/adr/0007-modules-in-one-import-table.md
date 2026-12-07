@@ -70,8 +70,8 @@ blocks between its reads.
 
 ### Enforcement
 
-The `stomme-imports` rules that `@sqve/stomme-style` loads check every TypeScript import against the
-table and the role directions, and report a source file that no row holds.
+The `stomme-imports` rules that `@sqve/stomme-style` loads check every relative import in a file
+under `src/` against the table and the role directions, and report a source file that no row holds.
 
 ## Consequences
 

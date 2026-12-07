@@ -10,9 +10,7 @@
    that file exists. A layer can need tools that `mise install` does not install on every system,
    and `pnpm install` can fail without them.
 5. Run `pnpm install`. It installs the `stomme` command from the `@sqve/stomme` package.
-6. On the first run, commit the `pnpm-lock.yaml` that `pnpm install` writes. The CI workflow runs
-   `pnpm install` because a new project has no lockfile. Once the lockfile is committed, CI can use
-   `pnpm install --frozen-lockfile` and the `cache: pnpm` option of `actions/setup-node`.
+6. Commit `pnpm-lock.yaml` with each dependency change. CI runs `pnpm install --frozen-lockfile`.
 
 ## Run the full check
 
