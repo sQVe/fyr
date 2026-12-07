@@ -29,17 +29,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 1. Gather the inputs.
    - The base: the parent branch for a stacked branch, else the repository's default branch, unless
      the owner names one. Find the merge base with it.
-   - This branch's PR, if open: `gh pr view --json number,title,body,baseRefName,isDraft,state`.
-   - The parent: none for the default branch, else the open PR whose head is the base. Stop on more
-     than one: `gh api 'repos/{owner}/{repo}/pulls?head={owner}:<base>&state=open'`. With one, stop
-     when `gh api repos/{owner}/{repo}/stacks` fails, or `gh stack --version` fails or is below
-     0.3.0, and say to run `gh extension install --force github/gh-stack` or enable stacked PRs.
-   - The parent's and this PR's stacks: `gh api repos/{owner}/{repo}/pulls/<pr> --jq .stack`. A new
-     PR is in none. Stop when this PR is in a stack and its base would change, and say to use
-     `gh stack`. With a parent, stop when this PR is in another stack. In no stack, it needs a link,
-     so stop when the parent's `position` is below its `size`, a local branch name is only digits,
-     this PR has auto-merge on or is in a merge queue (GraphQL `autoMergeRequest`,
-     `mergeQueueEntry`), or a parent in no stack does, or has another open PR's head as its base.
+   - Run `fyr pr parent <base> --json` and keep its output. Stop on exit 1, 2 or 4, and report its
+     problems or its message. Its `pullRequest` is this branch's open PR, if any. Read that PR with
+     `gh pr view <number> --json title,body,baseRefName,isDraft`.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
 
@@ -48,9 +40,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 3. Make sure a review covers every commit from the merge base to the head. When no `review` skill is
    installed, count the whole range as not reviewed in step 5.
-   - A report from this range is a report in `fyr/reviews/` under `git rev-parse --git-common-dir`,
-     named `<merge base>..<commit>.md`, or `structure-` and that name, with full commit IDs, no
-     `-dirty`, and maybe a number before `.md`. Its commit is the head or an ancestor of the head.
+   - A report from this range is a report that `review` or `structure` saved for the merge base and
+     a commit that is the head or an ancestor of the head, with no `-dirty`.
    - Before the first round, run the `structure` skill once on the range from the merge base to the
      head. Skip it when a `review` report or a complete `structure` report from this range exists,
      when the range has fewer than 100 changed lines outside tests, lockfiles and generated files,
@@ -65,8 +56,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      code comments that are not tool directives. A low fix is a commit that the report's Triage
      section marks Fixed for [low findings](../review/SKILL.md) only. Any other commit needs a
      round, Markdown included, because a skill or a rule is behavior.
-   - When no report covers the range, run the `review` skill on it. It continues from the change's
-     earlier report.
+   - When no report covers the range, run the `review` skill on it.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
      not hold. An older verdict in the ledger does not count. When triage commits a fix that needs a
      round, run `review` again. The loop ends when a report covers the range and its Triage section
@@ -102,33 +92,32 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    item under "Not verified", check it when you can. Save images and videos in a scratch folder,
    never in the branch. Put each in the body as `![<what it shows>](<local path>)`.
 
-7. Preview and ask for approval. Lead with the effects: the PR that opens or changes, its status,
-   any force-push, the number of confirmed findings not marked Fixed, and how many of those triage
-   marked Incorrect after the last review round, so no reviewer checked the verdict. Say whether
-   `structure` ran and was complete, or why it was skipped or incomplete, the number of review
-   rounds, the head the last round saw, and for each word count that rose, what you removed or why
-   nothing could go. Then show the title, the full body, the base and head branches, the commits to
-   push, the push command and each artifact file. For an open PR, show what changes. For a link,
-   show the `gh stack link` command, the stack and position the PR gets, and that it can change any
-   base in that stack. Offer to publish as ready, publish as draft, or change something, and mark
-   the status from step 5. When the owner picks a status other than the one step 4 settled, go back
-   to step 4 with the owner's status.
+7. Preview and ask for approval. Offer to publish as ready, publish as draft, or change something,
+   and mark the status from step 5. When the owner picks another status than step 4 settled, go back
+   to step 4 with it.
+   - Lead with the effects: the PR that opens or changes, its status, any force-push, the number of
+     confirmed findings not marked Fixed, and how many triage marked Incorrect after the last round.
+   - Whether `structure` ran complete, or why not, the review rounds, the head the last round saw,
+     and for each word count that rose, what you removed or why nothing could go.
+   - The title, the full body, the base and head, the commits to push and the push command, each
+     artifact file, and for an open PR what changes. When step 1 found a `link`, that command, the
+     stack and position the PR gets, and that it can change any base in that stack.
 
 8. Publish exactly what was approved.
-   - Before the push and the link, compare the head, the tree, the PR, the parent's state and base,
-     and the stacks with what was approved. Run step 1's stops. On a change, preview again.
+   - Right before the push, and again right before the link, compare the head, the tree and the PR
+     with what was approved, and run step 1's `fyr pr parent` again. Preview again on a stop or on a
+     change that this step did not write.
    - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, with
      `--draft` for a draft, or update it with `gh pr edit`. Change an open PR's draft status with
      `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a scratch file first.
    - Pass `--attach <path>` for each image or video, which needs `gh` 2.99 or later and push access.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
-   - Then make step 1's link: `gh stack link <stack number> <pr>` when the parent is in a stack,
-     else `gh stack link --base <parent's base> <parent's number> <pr>`. Never pass `--open`.
+   - Then run the approved `link`, with the new PR's number for `<pr>`. Never pass `--open`.
 
 9. Read the PR back with `gh pr view` and compare its title, body, base, head commit and draft
-   status with what was approved. After a link, compare the stack number and position, and the
-   parent's base, read as in step 1, never with `gh stack view`. Expect `--attach` URLs in place of
-   local artifact paths in the body. Report each difference and the PR URL.
+   status with what was approved. After a link, compare the PR's stack and position and the parent's
+   base that step 1's `fyr pr parent` now prints, never `gh stack view`. Expect `--attach` URLs in
+   place of local artifact paths in the body. Report each difference and the URL.
 
 10. When step 8 created the PR as ready or marked it ready, watch it until its checks pass. Skip the
     watch when step 4 found that the repository has no CI or that CI skips this head.
