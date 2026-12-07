@@ -104,7 +104,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    push, the push command and each artifact file. For an open PR, show what changes. Offer to
    publish as ready, publish as draft, or change something, and mark the status from step 5. When
    the owner picks a status other than the one step 4 settled, go back to step 4 with the owner's
-   status.
+   status. When you are a delegate, return the exact preview and stop. The agent that started you
+   asks the owner, then runs steps 8 to 10 in your worktree, or steps 4 to 7 again when the owner
+   picks another status or asks for a change.
 
 8. Publish exactly what was approved.
    - First compare the head, the working tree and the open PR with the preview. If anything changed,
