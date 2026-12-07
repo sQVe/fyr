@@ -60,12 +60,14 @@ test('the check runs in a snapshot that sees the tracked files of a plain clone'
     cwd: repository,
     env: {
       ...gitEnvironment,
+      GIT_INDEX_FILE: '.git/index',
       FYR_HOOK_RECORD: recordPath,
       PATH: `${toolFolder}:${process.env['PATH'] ?? ''}`,
     },
     encoding: 'utf8',
   });
 
+  expect(result.error).toBeUndefined();
   expect(result.status, result.stderr).toBe(0);
   // The snapshot holds the staged text of the tracked file and the link to `node_modules`, and no
   // untracked file.
