@@ -39,8 +39,8 @@ them. Never pick either for implementation or review.
 3. The review finder runs the family your own model is not. When you are a `gpt-*` model, the finder
    runs Opus, with Sol as its fallback. A model the user named wins over this.
 4. The checker always runs the family the finder does not. When the finder runs a `claude-*` model,
-   the checker runs Sol, with Haiku as its fallback. In rules 3 and 4, each helper keeps its role
-   row's effort, unless the user named one.
+   the checker runs Sol, then the `review-checker` row's models in order. In rules 3 and 4, each
+   helper keeps its role row's effort, unless the user named one.
 5. When the family you need cannot run, use the other family and say in the reply and the report
    that the review lost its independence.
 
