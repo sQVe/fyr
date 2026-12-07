@@ -44,7 +44,8 @@ resolved one status, from evidence you gather at the head:
 - `resolved`: the fix removes the path, or the code shows that a verdict of incorrect or not worth
   changing holds.
 - `still open: <reason>`: anything else, such as a fix that leaves the path reachable, a held fix,
-  or an entry with no verdict.
+  or an entry with no verdict. Rate its harm and say whether the change added it again, as for a
+  confirmed candidate.
 
 Return each candidate's number, status and evidence, then the `checker-new` findings, then each
 ledger entry's status and evidence, then what you did not read.

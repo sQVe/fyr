@@ -49,8 +49,8 @@ findings, report that and stop.
      but a write-safety one. It is also when the report is a complete round 2 or later, and each of
      its findings, existing problems, unsure candidates and still-open ledger entries is rated
      exactly low, with no `write safety` tag.
-   - Mark a low existing problem Blocked as work for another change, and offer one ticket for all of
-     them.
+   - Mark a low existing problem with no `write safety` tag Blocked as work for another change, also
+     when the budget holds it, and offer one ticket for all of them.
 
 4. Fix each remaining finding at its cause. Use the `fix-bug` skill for a defect and the `tdd` skill
    for any other change, which says when a direct edit is enough. Commit in logical groups, one per
