@@ -6,7 +6,7 @@ import {
   pullRequestNode,
   rulesConnection,
 } from '../../../../tests/stackResponse.ts';
-import { readOpenPullRequests, readPullRequestSummary } from './stackReads.ts';
+import { readOpenPullRequests, readPullRequestSummary } from './reads.ts';
 
 describe('readOpenPullRequests', () => {
   test('asks gh for the open pull requests of the current repository', () => {

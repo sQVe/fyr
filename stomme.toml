@@ -92,7 +92,7 @@ imports = ["git"]
 
 [modules."pr/stack"]
 entry = "src/core/pr/stack/stack.ts"
-public = ["src/core/pr/stack/stackReads.ts"]
+public = ["src/core/pr/stack/reads.ts"]
 imports = ["pr/gh"]
 
 [modules."pr/status"]
