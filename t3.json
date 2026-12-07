@@ -13,14 +13,19 @@
       "icon": "test"
     },
     {
-      "name": "Test",
-      "command": "pnpm run test",
-      "icon": "test"
+      "name": "Typecheck",
+      "command": "pnpm run typecheck",
+      "icon": "build"
     },
     {
       "name": "Format",
       "command": "pnpm run format",
       "icon": "lint"
+    },
+    {
+      "name": "Test",
+      "command": "pnpm run test",
+      "icon": "test"
     }
   ]
 }
