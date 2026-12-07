@@ -100,7 +100,8 @@ someone else's PR, and it does not wait for checks to finish.
    comment, PR body edits, force-pushes and writes that miss step 6 all need approval. Save a new
    read when step 6 published, and judge again each thread, review summary and top-level comment
    that changed since step 1 for a reason other than step 6's writes. Write an `approved` plan from
-   the newest read. When no writes remain, go to step 9. Lead with the effects others will see, such
+   the newest read. Drop a planned rerun when the head or the run's attempt changed since step 4, or
+   the plan pushes. When no writes remain, go to step 9. Lead with the effects others will see, such
    as a rewritten history or a reply that tells a reviewer they are wrong. Then show each remaining
    finding with its verdict, what you did and a link to its thread, and the `--dry-run` output in
    full. Show PR body changes as the `pr` skill says for an update. Write the plan by these rules:
