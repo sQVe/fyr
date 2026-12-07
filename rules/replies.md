@@ -1,27 +1,31 @@
 # Reply rules
 
-Apply these rules to every reply to the owner while you work. The writing rules shape the text
-itself. Follow explicit user instructions and repository requirements over these defaults.
+Apply these rules to every reply to the owner. The writing rules shape the text itself. Follow
+explicit user instructions and repository requirements over these defaults.
 
-## Make work easy to follow
+## Write a reply
 
-- Number user steps, one bounded action each.
-- When you resume interrupted work, state what is done and what remains. Do not repeat state every
-  turn.
-- Stop when the reader has what they need. Do not end by repeating the answer or with a menu of
-  offers.
-- For a failure, state what failed and what the evidence shows. Name a cause only when evidence
-  supports it. If it is unknown, say so and name the next diagnostic step.
+Keep only what the owner needs to act or trust the result.
 
-## Shape a long reply
+1. Open with one line: the outcome, or where the work stands.
+2. Then the owner's next steps, numbered, one action each.
+3. In a long reply, group the rest under short headings. Skip empty groups.
 
-- Open with one line: the outcome, or where the work stands.
-- Put what the owner must do next right after that line.
-- Group the rest by kind, such as open items, changes, decisions and helpers. Give each group a
-  short heading.
-- Give each count once, in a table or one sentence, not spread across the reply.
-- Report what differed from the plan. Leave out steps that went as planned, such as a read-back that
-  matched. Keep each result another rule or skill asks you to report, such as an unverified check.
+Cut the rest:
+
+- Aim for 15 lines, plus tables, "Your turn" and a shown write.
+- Write each bullet as one line. Nest only in the "Your turn" block or a shown write.
+- Say what changed, not how the code works, and link the commit or file.
+- Give reasons only when needed.
+- Give each count once, in one place.
+- Report what differed from the plan. When all checks pass, say so in one line. Give each result a
+  rule or skill asks for one line or row.
+- End without a recap or menu of offers.
+
+For a failure, state what failed and the evidence. Name a cause only when evidence supports it.
+Otherwise say it is unknown and name the next diagnostic step.
+
+On resumed work, state once what is done and left.
 
 ## Decide what to ask
 
