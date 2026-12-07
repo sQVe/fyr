@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { parsePlan } from './feedbackPlan.ts';
+import { parsePlan } from './plan.ts';
 
 type JsonRecord = Record<string, unknown>;
 

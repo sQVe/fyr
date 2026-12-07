@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { findGuardedKind } from './feedbackPaths.ts';
+import { findGuardedKind } from './paths.ts';
 
 describe('findGuardedKind', () => {
   test.each([

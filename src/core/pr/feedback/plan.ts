@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path';
 
-import { readList, readNumber, readRecord, readString, rejectUnknownKeys } from './feedbackJson.ts';
+import { readList, readNumber, readRecord, readString, rejectUnknownKeys } from './json.ts';
 
 export type PublishMode = 'validated' | 'approved';
 

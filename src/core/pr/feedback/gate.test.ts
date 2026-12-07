@@ -18,11 +18,11 @@ import {
 import { head } from '../../../../tests/pullRequestResponse.ts';
 import { GhExitError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
-import { parseBaseline } from './feedbackBaseline.ts';
-import type { PublishPlan } from './feedbackPlan.ts';
-import { checkPlan } from './feedbackPreflight.ts';
-import { planWrites } from './feedbackWrites.ts';
-import type { PlannedWrites } from './feedbackWrites.ts';
+import { parseBaseline } from './baseline.ts';
+import type { PublishPlan } from './plan.ts';
+import { checkPlan } from './preflight.ts';
+import { planWrites } from './writes.ts';
+import type { PlannedWrites } from './writes.ts';
 
 type JsonRecord = Record<string, unknown>;
 

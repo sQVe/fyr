@@ -1,12 +1,12 @@
 import type { RunGit } from '../../git.ts';
 import { readJob, readLatestAttempt, readRunJobs } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
-import type { BaselineCheck, BaselineComment, BaselineThread } from './feedbackBaseline.ts';
-import { findRefusals } from './feedbackGate.ts';
-import { isAncestor, isTagObject, resolveCommit } from './feedbackGit.ts';
-import { readLive } from './feedbackLive.ts';
-import type { LivePullRequest } from './feedbackLive.ts';
-import type { PlannedWrites } from './feedbackWrites.ts';
+import type { BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
+import { findRefusals } from './gate.ts';
+import { isAncestor, isTagObject, resolveCommit } from './git.ts';
+import { readLive } from './live.ts';
+import type { LivePullRequest } from './live.ts';
+import type { PlannedWrites } from './writes.ts';
 
 // `already` says that the target holds the planned state, so publish has nothing to send for it.
 type WriteState = 'planned' | 'already';

@@ -13,7 +13,7 @@ import {
 } from '../../../../tests/feedbackResponse.ts';
 import { baseHead, head, repository } from '../../../../tests/pullRequestResponse.ts';
 import type { RunGh } from '../gh/gh.ts';
-import { readFeedbackChecks } from './feedbackChecks.ts';
+import { readFeedbackChecks } from './checks.ts';
 
 const jobId = 146_144_666_842;
 const runId = 47_669_376_169;

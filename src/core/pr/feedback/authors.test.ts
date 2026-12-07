@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import { makeAuthorKinds } from './feedbackAuthors.ts';
+import { makeAuthorKinds } from './authors.ts';
 
 describe('makeAuthorKinds', () => {
   test('reads the kind of an account from its permission, once per login', () => {

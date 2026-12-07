@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import { makeLogReader } from './feedbackLog.ts';
+import { makeLogReader } from './log.ts';
 
 interface WrittenFile {
   path: string;

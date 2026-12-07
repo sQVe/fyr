@@ -2,17 +2,17 @@ import type { RunGit } from '../../git.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { takeLock } from '../lock.ts';
 import type { LockFiles } from '../lock.ts';
-import { parseBaseline } from './feedbackBaseline.ts';
-import { findLockFolder } from './feedbackGit.ts';
-import { readJsonFile } from './feedbackJson.ts';
-import type { ReadFile } from './feedbackJson.ts';
-import { parsePlan } from './feedbackPlan.ts';
-import type { PublishPlan } from './feedbackPlan.ts';
-import { checkPlan } from './feedbackPreflight.ts';
-import type { Problem } from './feedbackPreflight.ts';
-import type { Preview } from './feedbackPreview.ts';
-import { planWrites } from './feedbackWrites.ts';
-import type { PlannedWrites } from './feedbackWrites.ts';
+import { parseBaseline } from './baseline.ts';
+import { findLockFolder } from './git.ts';
+import { readJsonFile } from './json.ts';
+import type { ReadFile } from './json.ts';
+import { parsePlan } from './plan.ts';
+import type { PublishPlan } from './plan.ts';
+import { checkPlan } from './preflight.ts';
+import type { Problem } from './preflight.ts';
+import type { Preview } from './preview.ts';
+import { planWrites } from './writes.ts';
+import type { PlannedWrites } from './writes.ts';
 
 export interface PublishEffects {
   runGh: RunGh;

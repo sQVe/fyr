@@ -1,11 +1,11 @@
 import type { RunGit } from '../../git.ts';
 import type { PullRequestDetails, Repository, ReviewThread, RunGh } from '../gh/gh.ts';
-import { makeAuthorKinds } from './feedbackAuthors.ts';
-import type { AuthorKind } from './feedbackAuthors.ts';
-import { isAncestor, listCommits, listTouchedPaths, resolveCommit } from './feedbackGit.ts';
-import { findGuardedKind } from './feedbackPaths.ts';
-import type { PreflightEffects } from './feedbackPreflight.ts';
-import type { PlannedWrites } from './feedbackWrites.ts';
+import { makeAuthorKinds } from './authors.ts';
+import type { AuthorKind } from './authors.ts';
+import { isAncestor, listCommits, listTouchedPaths, resolveCommit } from './git.ts';
+import { findGuardedKind } from './paths.ts';
+import type { PreflightEffects } from './preflight.ts';
+import type { PlannedWrites } from './writes.ts';
 
 interface GateChecks {
   isForcePush: boolean;

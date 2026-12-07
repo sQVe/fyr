@@ -6,7 +6,7 @@ import type {
   ReviewThread,
   RunGh,
 } from '../gh/gh.ts';
-import type { AuthorKind, FindAuthorKind } from './feedbackAuthors.ts';
+import type { AuthorKind, FindAuthorKind } from './authors.ts';
 
 interface FeedbackThreadComment {
   id: string;

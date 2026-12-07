@@ -13,7 +13,7 @@ import {
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
 import { head, pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
-import { parseBaseline } from './feedbackBaseline.ts';
+import { parseBaseline } from './baseline.ts';
 
 type JsonRecord = Record<string, unknown>;
 

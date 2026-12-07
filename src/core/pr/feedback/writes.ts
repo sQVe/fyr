@@ -1,5 +1,5 @@
-import type { Baseline, BaselineCheck, BaselineThread } from './feedbackBaseline.ts';
-import type { PublishMode, PublishPlan } from './feedbackPlan.ts';
+import type { Baseline, BaselineCheck, BaselineThread } from './baseline.ts';
+import type { PublishMode, PublishPlan } from './plan.ts';
 
 // The writes of a plan, each with the target that the document holds for it.
 export interface PlannedWrites {

@@ -6,13 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { makeRebase } from '../../../../tests/rebaseRepository.ts';
 import { runGitProcess } from '../../git.ts';
 import type { RunGit } from '../../git.ts';
-import {
-  findLockFolder,
-  isAncestor,
-  listCommits,
-  listTouchedPaths,
-  resolveCommit,
-} from './feedbackGit.ts';
+import { findLockFolder, isAncestor, listCommits, listTouchedPaths, resolveCommit } from './git.ts';
 
 describe('findLockFolder', () => {
   test('names a folder in the git folder that all worktrees share', () => {

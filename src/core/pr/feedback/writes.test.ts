@@ -6,9 +6,9 @@ import {
   pullRequestId,
   pullRequestUrl,
 } from '../../../../tests/pullRequestResponse.ts';
-import type { Baseline, BaselineThread } from './feedbackBaseline.ts';
-import type { PublishPlan } from './feedbackPlan.ts';
-import { planWrites } from './feedbackWrites.ts';
+import type { Baseline, BaselineThread } from './baseline.ts';
+import type { PublishPlan } from './plan.ts';
+import { planWrites } from './writes.ts';
 
 const pushedHead = '1'.repeat(40);
 

@@ -1,6 +1,6 @@
 import { readConversationComments, readPullRequestDetails, readReviewThreads } from '../gh/gh.ts';
 import type { ConversationComment, PullRequestDetails, ReviewThread, RunGh } from '../gh/gh.ts';
-import type { PlannedWrites } from './feedbackWrites.ts';
+import type { PlannedWrites } from './writes.ts';
 
 // What the pull request holds now, for the targets of a publish.
 export interface LivePullRequest {

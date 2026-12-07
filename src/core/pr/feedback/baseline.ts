@@ -1,4 +1,4 @@
-import { readBoolean, readList, readNumber, readRecord, readString } from './feedbackJson.ts';
+import { readBoolean, readList, readNumber, readRecord, readString } from './json.ts';
 
 export interface BaselineComment {
   id: string;

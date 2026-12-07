@@ -24,7 +24,7 @@ import {
 import { storeFiles } from '../../../../tests/storeFiles.ts';
 import type { RunGit } from '../../git.ts';
 import type { RunGh } from '../gh/gh.ts';
-import { previewPublish, publishFeedback } from './feedbackPublish.ts';
+import { previewPublish, publishFeedback } from './publish.ts';
 
 interface SavedPlan {
   document: { path: string; sha256: string };

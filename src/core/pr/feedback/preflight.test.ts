@@ -14,10 +14,10 @@ import {
   runJob,
 } from '../../../../tests/feedbackResponse.ts';
 import { earlierHead, head } from '../../../../tests/pullRequestResponse.ts';
-import { parseBaseline } from './feedbackBaseline.ts';
-import type { PublishPlan } from './feedbackPlan.ts';
-import { checkPlan } from './feedbackPreflight.ts';
-import { planWrites } from './feedbackWrites.ts';
+import { parseBaseline } from './baseline.ts';
+import type { PublishPlan } from './plan.ts';
+import { checkPlan } from './preflight.ts';
+import { planWrites } from './writes.ts';
 
 type JsonRecord = Record<string, unknown>;
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { diffLines } from './feedbackDiff.ts';
+import { diffLines } from './diff.ts';
 
 // A small generator with a fixed seed, so a failing case shows up again on the next run. Each
 // product stays below 2 ** 53, so no step loses digits.

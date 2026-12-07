@@ -1,7 +1,7 @@
-import type { BaselineThread } from './feedbackBaseline.ts';
-import { diffLines } from './feedbackDiff.ts';
-import type { PublishMode } from './feedbackPlan.ts';
-import type { CheckedWrite, Problem } from './feedbackPreflight.ts';
+import type { BaselineThread } from './baseline.ts';
+import { diffLines } from './diff.ts';
+import type { PublishMode } from './plan.ts';
+import type { CheckedWrite, Problem } from './preflight.ts';
 
 // A plan whose every target holds, with the digest that a later publish must be given.
 export interface Preview {

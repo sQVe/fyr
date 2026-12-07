@@ -1,7 +1,7 @@
 import { readFailingChecks, readJob, readLatestCompletedRun, readRunJobs } from '../gh/gh.ts';
 import type { FailingCheck, Repository, RunGh, RunJob, WorkflowRun } from '../gh/gh.ts';
-import { makeLogReader } from './feedbackLog.ts';
-import type { FeedbackLog, LogEffects, ReadLog } from './feedbackLog.ts';
+import { makeLogReader } from './log.ts';
+import type { FeedbackLog, LogEffects, ReadLog } from './log.ts';
 
 type BaseRun =
   | { state: 'no-run' }

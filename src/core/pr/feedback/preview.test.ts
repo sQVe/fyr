@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 
 import { head, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
-import type { BaselineThread } from './feedbackBaseline.ts';
-import { describePreview, describeProblems } from './feedbackPreview.ts';
+import type { BaselineThread } from './baseline.ts';
+import { describePreview, describeProblems } from './preview.ts';
 
 const thread: BaselineThread = {
   id: 'thread-1',
