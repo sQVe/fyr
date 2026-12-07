@@ -9,7 +9,7 @@ import {
   stackNode,
 } from '../../../../tests/parentFakes.ts';
 import { GhExitError } from '../gh/gh.ts';
-import { checkParent } from './parent.ts';
+import { checkParent, compareWithApproved } from './parent.ts';
 import type { ParentResult } from './parent.ts';
 
 interface Case {
@@ -30,6 +30,8 @@ const parent = (changes: Record<string, unknown> = {}) =>
   branchNode(77, { baseRefName: 'main', headRefName: 'feat/a', ...changes });
 
 const topOfStack = stackNode(46, 3, 3);
+
+const anyDigest: unknown = expect.stringMatching(/^[0-9a-f]{64}$/u);
 
 const check = (testCase: Case, ghCalls: string[][] = [], gitCalls: string[][] = []) => {
   const runGh = fakeParentGh(
@@ -73,6 +75,7 @@ describe('checkParent without a parent', () => {
       pullRequest: undefined,
       parent: undefined,
       link: undefined,
+      digest: anyDigest,
       problems: [],
     });
 
@@ -211,6 +214,7 @@ describe('checkParent with a parent', () => {
         isInMergeQueue: false,
       },
       link: 'gh stack link 46 <pr>',
+      digest: anyDigest,
       problems: [],
     });
   });
@@ -353,6 +357,45 @@ describe('checkParent with a parent', () => {
     expect(readReport(result).problems).toEqual([
       "feat/b pushes to the remote 'origin', which is not sQVe/fyr; " +
         'GitHub stacks only branches of the same repository',
+    ]);
+  });
+});
+
+describe('the digest of a report', () => {
+  const approved = readReport(check({ base: [parent(topOfStack)] }));
+
+  test('stays the same when only the pull request this step created is new', () => {
+    const later = readReport(check({ head: [pullRequest(78)], base: [parent(topOfStack)] }));
+
+    expect(later.digest).toBe(approved.digest);
+    expect(compareWithApproved(later, approved.digest).problems).toEqual([]);
+  });
+
+  test.each<[string, Case]>([
+    ['the parent closed', {}],
+    ['another parent', { base: [branchNode(76, { headRefName: 'feat/a', ...topOfStack })] }],
+    ['a new parent base', { base: [parent({ baseRefName: 'feat/z', ...topOfStack })] }],
+    ['a new parent place', { base: [parent(stackNode(46, 3, 4))] }],
+    ['a stack for the pull request', { head: [pullRequest(78, topOfStack)], base: [parent()] }],
+    [
+      'another remote',
+      {
+        base: [parent(topOfStack)],
+        config: {
+          'branch.feat/b.pushRemote': 'mine',
+          'remote.mine.url': 'git@github.com:sQVe/fyr.git',
+        },
+      },
+    ],
+  ])('changes with %s, and the compare reports it', (_name, testCase) => {
+    const later = readReport(check(testCase));
+    const compared = compareWithApproved(later, approved.digest);
+
+    expect(later.digest).not.toBe(approved.digest);
+
+    expect(compared.problems).toEqual([
+      ...later.problems,
+      'the parent, a stack or the remote changed since the approved output; preview again',
     ]);
   });
 });

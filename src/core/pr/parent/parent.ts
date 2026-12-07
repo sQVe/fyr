@@ -1,5 +1,6 @@
 import type { RunGit } from '../../git.ts';
 import type { RunGh } from '../gh/gh.ts';
+import { digestApprovedState } from './digest.ts';
 import { checkPushRemote, findPushRemote, readDigitBranches, readPushRepositories } from './git.ts';
 import { readBranches, readOpenHeads } from './reads.ts';
 import type { BranchPullRequest, Branches } from './reads.ts';
@@ -20,6 +21,7 @@ export interface ParentReport {
   pullRequest: BranchPullRequest | undefined;
   parent: BranchPullRequest | undefined;
   link: string | undefined;
+  digest: string;
   problems: string[];
 }
 
@@ -28,6 +30,8 @@ export type ParentResult =
   | { outcome: 'noStackTools'; problem: string };
 
 type ReportPlace = Pick<ParentReport, 'head' | 'base' | 'remote'>;
+
+type ReportChanges = Partial<Pick<ParentReport, 'pullRequest' | 'parent' | 'link' | 'problems'>>;
 
 interface LinkInput {
   head: string;
@@ -199,17 +203,15 @@ const checkStackedPullRequest = (
   return [];
 };
 
-const report = (place: ReportPlace, changes: Partial<ParentReport>): ParentResult => ({
-  outcome: 'checked',
-  report: {
-    ...place,
-    pullRequest: undefined,
-    parent: undefined,
-    link: undefined,
-    problems: [],
-    ...changes,
-  },
-});
+const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
+  const { pullRequest, parent, link, problems = [] } = changes;
+  const digest = digestApprovedState({ remote: place.remote, pullRequest, parent });
+
+  return {
+    outcome: 'checked',
+    report: { ...place, pullRequest, parent, link, digest, problems },
+  };
+};
 
 // The pull request of a branch has its head in this repository, or in the repository that the branch
 // pushes to, as a fork does. A pull request from any other fork only shares the branch name.
@@ -279,3 +281,12 @@ export const checkParent = (head: string, base: string, effects: ParentEffects):
     problems,
   });
 };
+
+const changedProblem =
+  'the parent, a stack or the remote changed since the approved output; preview again';
+
+// Compares a report with the digest of the output that the owner approved.
+export const compareWithApproved = (checked: ParentReport, approvedDigest: string): ParentReport =>
+  checked.digest === approvedDigest
+    ? checked
+    : { ...checked, problems: [...checked.problems, changedProblem] };

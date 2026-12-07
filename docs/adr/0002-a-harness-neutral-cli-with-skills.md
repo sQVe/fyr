@@ -520,11 +520,11 @@ PR: <open|merged|closed> <number> <given|current|stack> base=<branch> head=<bran
 
 ### PR parent
 
-`fyr pr parent <base> [--head <branch>] [--json]` tells whether the PR of a branch must join its
-parent's GitHub stack, and what would stop that. It writes nothing, so a skill runs it before a
-preview, runs it again right before each write and compares the two outputs: any difference means
-the approved write is stale. It is its own command, not a part of `fyr pr stack`, because
-`fyr pr stack` lists the PRs a task covers, while this command guards one write.
+`fyr pr parent <base> [--head <branch>] [--sha256 <digest>] [--json]` tells whether the PR of a
+branch must join its parent's GitHub stack, and what would stop that. It writes nothing, so a skill
+runs it before a preview and again right before each write. It is its own command, not a part of
+`fyr pr stack`, because `fyr pr stack` lists the PRs a task covers, while this command guards one
+write.
 
 - **This PR:** the open PR whose head is the branch, by default the current branch, in this
   repository or in the repository that the branch's remote pushes to. So a PR from the owner's fork
@@ -560,12 +560,19 @@ the approved write is stale. It is its own command, not a part of `fyr pr stack`
 - **Remote:** the remote that `git push` picks for the branch: `branch.<name>.pushRemote`,
   `remote.pushDefault`, `branch.<name>.remote`, then `origin`. The skill's push names it, so the
   remote that the command checked is the one the push uses.
+- **Digest:** the SHA-256 digest of what an approved push and link depend on but the skill does not
+  write: the remote, the parent with its base and stack, and the stack of this PR. With
+  `--sha256 <digest>` of the approved output, a different digest is a problem. So the rerun before
+  each write checks these facts in code, not by the skill's reading. A parent that merged or closed
+  reads as none, so the digest also covers its state. A PR that the skill created keeps the digest,
+  because it is in no stack, and the skill compares that PR itself.
 - **Exit codes:** 0 when nothing stops, 1 with a problem, 2 for bad input or a failed `gh` or `git`
   call, and 4 when stack work cannot run: `gh-stack` is missing or older than 0.3.0, or the Stacks
   API refuses. Exit 4 prints only the reason and the install or enable step. It needs the local
   repository, so it exits 2 when `GH_REPO` names the repository.
 
-It prints one line each for this PR, the parent, the link and the remote, then one line per problem:
+It prints one line each for this PR, the parent, the link, the remote and the digest, then one line
+per problem:
 
 ```text
 PR: none | PR: <number> base=<branch> stack=none
@@ -573,12 +580,13 @@ PR: none | PR: <number> base=<branch> stack=none
 Parent: none | Parent: <number> base=<branch> stack=...
 Link: none | Link: <command>
 Remote: <name>
+Digest: <sha256>
 Problem: <text>
 ```
 
 `--json` prints the same as one document: `head`, `base`, `remote`, `pullRequest` and `parent` as
 `null` or `number`, `baseRefName` and `stack` (`null` or `number`, `position`, `size`,
-`baseRefName`), `link` as `null` or the command, and `problems`.
+`baseRefName`), `link` as `null` or the command, `digest`, and `problems`.
 
 ### PR rebased
 

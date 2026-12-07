@@ -105,7 +105,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 8. Publish exactly what was approved.
    - Right before the push, and again right before the link, compare the head, the tree and the PR
-     with what was approved, and run step 1's `fyr pr parent` again. Preview again on a stop or on a
+     with what was approved. Run step 1's `fyr pr parent` again with `--sha256` and step 1's
+     `digest`, which reports a changed parent, stack or remote. Preview again on a stop or on a
      change that this step did not write.
    - Push the branch to the `remote` that `fyr pr parent` printed, then create the PR with
      `gh pr create --base <base> --body-file <file>`, with `--draft` for a draft, or update it with

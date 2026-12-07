@@ -1,5 +1,6 @@
 import { readCurrentBranch } from '../../core/git.ts';
-import { checkParent } from '../../core/pr/parent/parent.ts';
+import { findDigestProblem } from '../../core/pr/feedback/feedback.ts';
+import { checkParent, compareWithApproved } from '../../core/pr/parent/parent.ts';
 import type { BranchPullRequest, ParentReport } from '../../core/pr/parent/parent.ts';
 import { describeError } from '../output.ts';
 import type { CliOutput } from '../output.ts';
@@ -8,6 +9,8 @@ import type { CliEffects, RejectPrArguments } from './pr.ts';
 interface ParentRequest {
   base: string | undefined;
   head: string | undefined;
+  // The digest of the output that the owner approved, to compare this run with.
+  sha256: string | undefined;
   isJson: boolean;
 }
 
@@ -15,26 +18,7 @@ type ParsedRequest = { request: ParentRequest } | { problem: string };
 
 const noStackToolsExitCode = 4;
 
-// Takes the value of `--head` from the front of `words`.
-const readOption = (
-  request: ParentRequest,
-  option: string,
-  words: string[],
-): string | undefined => {
-  if (option === '--json') {
-    if (request.isJson) {
-      return 'pr parent takes --json once';
-    }
-
-    request.isJson = true;
-
-    return undefined;
-  }
-
-  if (option !== '--head') {
-    return `unknown option '${option}' for pr parent`;
-  }
-
+const readHead = (request: ParentRequest, words: string[]): string | undefined => {
   if (request.head !== undefined) {
     return 'pr parent takes --head once';
   }
@@ -50,8 +34,62 @@ const readOption = (
   return undefined;
 };
 
+const readDigest = (request: ParentRequest, words: string[]): string | undefined => {
+  if (request.sha256 !== undefined) {
+    return 'pr parent takes --sha256 once';
+  }
+
+  const value = words.shift();
+
+  if (value === undefined || value.startsWith('-')) {
+    return 'pr parent --sha256 needs the digest of the approved output';
+  }
+
+  const problem = findDigestProblem(value, `'${value}'`);
+
+  if (problem !== undefined) {
+    return problem;
+  }
+
+  request.sha256 = value;
+
+  return undefined;
+};
+
+// Takes the value of an option from the front of `words`.
+const readOption = (
+  request: ParentRequest,
+  option: string,
+  words: string[],
+): string | undefined => {
+  if (option === '--head') {
+    return readHead(request, words);
+  }
+
+  if (option === '--sha256') {
+    return readDigest(request, words);
+  }
+
+  if (option !== '--json') {
+    return `unknown option '${option}' for pr parent`;
+  }
+
+  if (request.isJson) {
+    return 'pr parent takes --json once';
+  }
+
+  request.isJson = true;
+
+  return undefined;
+};
+
 const parseRequest = (parentArguments: string[]): ParsedRequest => {
-  const request: ParentRequest = { base: undefined, head: undefined, isJson: false };
+  const request: ParentRequest = {
+    base: undefined,
+    head: undefined,
+    sha256: undefined,
+    isJson: false,
+  };
 
   const words = [...parentArguments];
 
@@ -104,6 +142,7 @@ const describeReport = (report: ParentReport): string => {
     `Parent: ${describePullRequest(report.parent)}\n` +
     `Link: ${report.link ?? 'none'}\n` +
     `Remote: ${report.remote}\n` +
+    `Digest: ${report.digest}\n` +
     problems
   );
 };
@@ -126,6 +165,7 @@ const toJsonReport = (report: ParentReport): string => {
     pullRequest: toJsonPullRequest(report.pullRequest),
     parent: toJsonPullRequest(report.parent),
     link: report.link ?? null,
+    digest: report.digest,
     problems: report.problems,
   };
 
@@ -155,7 +195,11 @@ const runPrParent = (
       return noStackToolsExitCode;
     }
 
-    const { report } = result;
+    const { sha256 } = request;
+
+    const report =
+      sha256 === undefined ? result.report : compareWithApproved(result.report, sha256);
+
     const text = request.isJson ? toJsonReport(report) : describeReport(report);
 
     output.stdout(text);

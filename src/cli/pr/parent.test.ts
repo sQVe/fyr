@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
+import type { CliResult } from '../../../tests/cliHarness.ts';
 import {
   branchNode,
   fakeParentGh,
@@ -27,6 +28,16 @@ const run = (
   ghRepository?: string,
 ) => runCliWith(['pr', 'parent', ...cliArguments], unusedPaths, { runGh, runGit, ghRepository });
 
+const digestLinePattern = /^Digest: [0-9a-f]{64}$/mu;
+
+// The digest is a hash, so a text test checks its form and reads it as `<sha256>`.
+const maskDigest = (result: CliResult): CliResult => ({
+  ...result,
+  stdout: result.stdout.replace(digestLinePattern, 'Digest: <sha256>'),
+});
+
+const anyDigest: unknown = expect.stringMatching(/^[0-9a-f]{64}$/u);
+
 const unresolvedGh: RunGh = () => {
   throw new Error('gh: Could not resolve to a Repository');
 };
@@ -37,13 +48,14 @@ describe('fyr pr parent', () => {
   test('prints the parent and the link for a new pull request, and exits 0', () => {
     const result = run(['feat/a'], answerBranches([], [parent(stackNode(46, 3, 3))]));
 
-    expect(result).toEqual({
+    expect(maskDigest(result)).toEqual({
       exitCode: 0,
       stdout: [
         'PR: none',
         'Parent: 77 base=main stack=46 position=3 size=3 stack-base=main',
         'Link: gh stack link 46 <pr>',
         'Remote: origin',
+        'Digest: <sha256>',
         '',
       ].join('\n'),
       stderr: '',
@@ -57,13 +69,14 @@ describe('fyr pr parent', () => {
 
     const result = run(['feat/a'], answerBranches(head, [parent(stackNode(46, 2, 3))]));
 
-    expect(result).toEqual({
+    expect(maskDigest(result)).toEqual({
       exitCode: 1,
       stdout: [
         'PR: 78 base=feat/a stack=none',
         'Parent: 77 base=main stack=46 position=2 size=3 stack-base=main',
         'Link: gh stack link 46 78',
         'Remote: origin',
+        'Digest: <sha256>',
         'Problem: the parent #77 is at position 2 of 3 in stack 46, not at the top',
         'Problem: #78 has auto-merge on, and gh stack link refuses it',
         '',
@@ -75,9 +88,9 @@ describe('fyr pr parent', () => {
   test('prints no parent and no link for a base without an open pull request', () => {
     const result = run(['main'], answerBranches([], []));
 
-    expect(result).toEqual({
+    expect(maskDigest(result)).toEqual({
       exitCode: 0,
-      stdout: 'PR: none\nParent: none\nLink: none\nRemote: origin\n',
+      stdout: 'PR: none\nParent: none\nLink: none\nRemote: origin\nDigest: <sha256>\n',
       stderr: '',
     });
   });
@@ -104,6 +117,7 @@ describe('fyr pr parent', () => {
         stack: { number: 46, position: 2, size: 3, baseRefName: 'main' },
       },
       link: null,
+      digest: anyDigest,
       problems: [],
     });
   });
@@ -121,10 +135,38 @@ describe('fyr pr parent', () => {
       pullRequest: null,
       parent: null,
       link: null,
+      digest: anyDigest,
       problems: [
         'the open pull requests #76 and #77 both have feat/a as head, so the parent is unclear',
       ],
     });
+  });
+
+  test('exits 0 with --sha256 when the parent, the stacks and the remote are as approved', () => {
+    const gh = answerBranches([], [parent(stackNode(46, 3, 3))]);
+    const approved: unknown = JSON.parse(run(['feat/a', '--json'], gh).stdout);
+    const digest = (approved as { digest: string }).digest;
+
+    const result = run(['feat/a', '--sha256', digest], gh);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain(`Digest: ${digest}\n`);
+  });
+
+  test('prints a problem and exits 1 with --sha256 when the parent base moved', () => {
+    const approved: unknown = JSON.parse(
+      run(['feat/a', '--json'], answerBranches([], [parent(stackNode(46, 3, 3))])).stdout,
+    );
+
+    const digest = (approved as { digest: string }).digest;
+    const moved = answerBranches([], [parent({ baseRefName: 'feat/z', ...stackNode(46, 3, 3) })]);
+    const result = run(['feat/a', '--sha256', digest], moved);
+
+    expect(result.exitCode).toBe(1);
+
+    expect(result.stdout).toContain(
+      'Problem: the parent, a stack or the remote changed since the approved output; preview again\n',
+    );
   });
 
   test('reads the pull request of the branch --head names', () => {
@@ -194,6 +236,12 @@ describe('fyr pr parent', () => {
     [['feat/a', '--head', 'x', '--head', 'y'], 'pr parent takes --head once'],
     [['--draft'], "unknown option '--draft' for pr parent"],
     [['feat/a', '--json', '--json'], 'pr parent takes --json once'],
+    [['feat/a', '--sha256'], 'pr parent --sha256 needs the digest of the approved output'],
+    [['feat/a', '--sha256', 'ABC'], "'ABC' is not a SHA-256 digest of 64 lowercase hex digits"],
+    [
+      ['feat/a', '--sha256', 'a'.repeat(64), '--sha256', 'a'.repeat(64)],
+      'pr parent takes --sha256 once',
+    ],
   ])('rejects %j with usage', (parentArguments, problem) => {
     expect(run(parentArguments, answerBranches([], []))).toEqual({
       exitCode: 2,

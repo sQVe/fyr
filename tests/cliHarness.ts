@@ -88,7 +88,7 @@ export const usage = [
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',
-  '       fyr pr parent <base> [--head <branch>] [--json]',
+  '       fyr pr parent <base> [--head <branch>] [--sha256 <digest>] [--json]',
   '         exits 4 when stack work cannot run',
   '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
   '       fyr pr feedback <pr> --json',
