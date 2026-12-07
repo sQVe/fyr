@@ -549,23 +549,26 @@ describe('publishFeedback', () => {
     expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
   });
 
-  test('sends no push when the remote branch moved after the preflight', () => {
+  test.each([
+    ['moved', true],
+    ['was deleted', false],
+  ] as const)('sends no push when the remote branch %s after the preflight', (_name, hasHead) => {
     const { runGit, head: pullRequestHead, fix, rebasedHead } = makeHistory();
     const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
     const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
     const fake = makeGitHubFake(live, runGit);
+    const remoteHead = hasHead ? rebasedHead : undefined;
+    const remoteOutput = remoteHead === undefined ? '' : `${remoteHead}\trefs/heads/feat/read\n`;
 
-    const movedRemote: RunGit = (gitArguments, environment) =>
-      gitArguments[0] === 'ls-remote'
-        ? `${rebasedHead}\trefs/heads/feat/read\n`
-        : fake.runGit(gitArguments, environment);
+    const readChangedRemote: RunGit = (gitArguments, environment) =>
+      gitArguments[0] === 'ls-remote' ? remoteOutput : fake.runGit(gitArguments, environment);
 
-    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, movedRemote));
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, readChangedRemote));
 
     expect(summarize(result)).toEqual({
       outcome: 'halted',
       reports: ['push not sent', 'resolve not sent'],
-      reason: `the head branch points at ${rebasedHead}, and the document has ${pullRequestHead}`,
+      reason: `the head is ${String(remoteHead)}, and the document has ${pullRequestHead}`,
     });
 
     expect(fake.writeCalls).toBe(0);

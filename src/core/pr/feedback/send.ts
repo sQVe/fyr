@@ -15,8 +15,8 @@ import { readLiveDetails } from './live.ts';
 import type { LivePullRequest } from './live.ts';
 import {
   checkBodyTarget,
+  checkHeadTarget,
   checkRerun,
-  drift,
   checkSummaryTarget,
   recheckThread,
 } from './preflight.ts';
@@ -53,22 +53,11 @@ const writePauseMilliseconds = 1000;
 const toState = (checked: Checked): WriteState | Problem =>
   'state' in checked ? checked.state : checked;
 
-// The lease of the push names the head of the document, so only that head or the pushed one hold.
 const recheckPush = (push: PlannedPush, context: SendContext): WriteState | Problem => {
   const remoteHead = readRemoteHead(push.url, push.branch, context.effects.runGit);
   const baselineHead = context.writes.pullRequest.headRefOid;
 
-  if (remoteHead === push.sha) {
-    return 'already';
-  }
-
-  if (remoteHead === baselineHead) {
-    return 'planned';
-  }
-
-  return drift(
-    `the head branch points at ${String(remoteHead)}, and the document has ${baselineHead}`,
-  );
+  return checkHeadTarget(baselineHead, push.sha, remoteHead);
 };
 
 // Reads the target of one write again and says whether it still holds the state of the document,
