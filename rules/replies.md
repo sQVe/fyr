@@ -1,27 +1,26 @@
 # Reply rules
 
-Apply these rules to every reply to the owner while you work. The writing rules shape the text
-itself. Follow explicit user instructions and repository requirements over these defaults.
+Apply these rules to every reply to the owner. The writing rules shape the text itself. Follow
+explicit user instructions and repository requirements over these defaults.
 
 ## Write a reply
 
-Keep only what the owner needs to act or to trust the result.
+Keep only what the owner needs to act or trust the result.
 
 1. Open with one line: the outcome, or where the work stands.
-2. Then what the owner must do, as numbered steps of one action each.
-3. In a long reply, group the rest under short headings, such as changes, checks and decisions. Skip
-   empty groups.
+2. Then the owner's next steps, numbered, one action each.
+3. In a long reply, group the rest under short headings. Skip empty groups.
 
 Cut the rest:
 
 - Aim for 15 lines, plus tables, the "Your turn" block and any shown write.
 - Write each bullet as one line. Nest only in the "Your turn" block or a shown write.
-- Say what changed for the owner, not how the code works. Link the commit or file for detail.
-- Give a reason only when the owner needs it.
+- Say what changed, not how the code works, and link the commit or file.
+- Give reasons only when needed.
 - Give each count once, in one place.
-- Report what differed from the plan. When every check passed, say so in one line. Keep results
-  another rule or skill asks for, one line or row each.
-- End without a recap or a menu of offers.
+- Report what differed from the plan. Report passing checks in one line. Give each result a rule or
+  skill asks for one line or row.
+- End without a recap or menu of offers.
 
 For a failure, state what failed and the evidence. Name a cause only when evidence supports it.
 Otherwise say it is unknown and name the next diagnostic step.
