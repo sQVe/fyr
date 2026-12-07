@@ -36,9 +36,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      0.3.0, and say to run `gh extension install --force github/gh-stack` or enable stacked PRs.
    - The parent's and this PR's stacks: `gh api repos/{owner}/{repo}/pulls/<pr> --jq .stack`. A new
      PR is in none. Stop when this PR is in a stack and its base would change, and say to use
-     `gh stack`. With a parent, stop when this PR is in another stack. A PR in no stack needs a
-     link, so stop when the parent's `position` is below its `size`, a local branch name is only
-     digits, this PR has auto-merge on or is in a merge queue (GraphQL `autoMergeRequest`,
+     `gh stack`. With a parent, stop when this PR is in another stack. In no stack, it needs a link,
+     so stop when the parent's `position` is below its `size`, a local branch name is only digits,
+     this PR has auto-merge on or is in a merge queue (GraphQL `autoMergeRequest`,
      `mergeQueueEntry`), or a parent in no stack does, or has another open PR's head as its base.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
@@ -115,8 +115,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    to step 4 with the owner's status.
 
 8. Publish exactly what was approved.
-   - Before the push and again before the link, compare the head, the working tree, the open PR and
-     step 1's stacks with the preview, and run step 1's stops. If anything changed, preview again.
+   - Before the push and the link, compare the head, the tree, the PR, the parent's state and base,
+     and the stacks with what was approved. Run step 1's stops. On a change, preview again.
    - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, with
      `--draft` for a draft, or update it with `gh pr edit`. Change an open PR's draft status with
      `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a scratch file first.
