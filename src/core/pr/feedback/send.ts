@@ -1,7 +1,7 @@
 import type { RunGit } from '../../git.ts';
 import {
   addPullRequestComment,
-  GhExitError,
+  isRefusedByGitHub,
   readConversationComments,
   readReviewThreads,
   replyToThread,
@@ -123,10 +123,6 @@ const send = (write: CheckedWrite, context: SendContext): void => {
   }
 };
 
-// gh ends the message of a refused REST request with its HTTP status, as in `(HTTP 422)`.
-const isRefusedRequest = (error: unknown): boolean =>
-  error instanceof GhExitError && /\(HTTP 4\d\d\)/u.test(error.message);
-
 const recheckAfterFailure = (
   write: CheckedWrite,
   context: SendContext,
@@ -156,7 +152,7 @@ const settleFailedWrite = (
     return 'unknown';
   }
 
-  const isLostRerun = write.kind === 'rerun' && !isRefusedRequest(error);
+  const isLostRerun = write.kind === 'rerun' && !isRefusedByGitHub(error);
 
   return isLostRerun ? 'unknown' : 'not sent';
 };
