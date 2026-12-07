@@ -18,6 +18,7 @@ Cut the rest:
 - Write each bullet as one line. Nest only inside the "Your turn" block.
 - Say what changed for the owner, not how the code works. Link the commit for detail.
 - Give a reason only when the owner needs it.
+- Give each count once, in one place.
 - Report what differed from the plan. When every check passed, say so in one line. Keep results
   another rule or skill asks for, one line or row each.
 - End without a recap or a menu of offers.
