@@ -21,6 +21,7 @@ Use the imperative mood.
 - Proof is a list. Each item names the command or scenario and what was observed on the head commit.
   List only checks that ran on the head commit. Put everything else under "Not verified".
 - Tickets: `Fixes <id>` for the ticket the PR completes, `References <id>` for the rest.
+- Write commit SHAs bare, never in a code span, so GitHub links them.
 - Artifacts: when a reviewer can see the change, show it, captured from the head commit.
   - A screen change: before and after screenshots.
   - An interaction: one short, silent recording of a scripted run that checks each step.
