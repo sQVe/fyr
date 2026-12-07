@@ -2,6 +2,6 @@
 'fyr': patch
 ---
 
-Start a follow-up review round in `pr` only after a fix of a medium, high or write-safety finding. A
-fix of a low finding counts as covered by triage and the focused checks, and the round budget no
-longer holds it.
+A fix of a finding the checker rated low no longer needs a follow-up review round in `pr`, unless it
+is write safety. Triage and the focused checks cover it, and the round budget no longer holds it.
+Other fixes and new work still need a round.
