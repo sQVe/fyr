@@ -7,7 +7,7 @@ import { baseHead, head, pullRequestId } from '../../../../tests/pullRequestResp
 import { storeFiles } from '../../../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import type { Snapshot } from '../events.ts';
-import { loadSnapshot, saveSnapshot } from './waitStore.ts';
+import { loadSnapshot, saveSnapshot } from './store.ts';
 
 const otherId = 'PR_kwDOWDyK-M6otHer';
 const stateName = `${pullRequestId}.json`;

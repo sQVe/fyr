@@ -52,10 +52,10 @@ place of `gh`. `pr/events` compares two reads and touches no file or process. `p
 the document that `fyr pr feedback` prints, and it writes the full logs of failed jobs only through
 the functions its caller passes. It also checks a publish plan against that document and the live
 pull request, and it reads the commits of a push through `git`. `pr/wait` runs the loop that reads,
-compares and waits, and its `waitStore.ts` owns the saved state of a watcher. `pr/lock` owns the
-lock of one pull request, which each command that must run alone on a pull request takes. The
-launcher imports `pr/gh`, `git`, `pr/wait` and `process` to hand the CLI the functions that run the
-real `gh` and `git`, find the state folder, sleep and write output.
+compares and waits, and its `store.ts` owns the saved state of a watcher. `pr/lock` owns the lock of
+one pull request, which each command that must run alone on a pull request takes. The launcher
+imports `pr/gh`, `git`, `pr/wait` and `process` to hand the CLI the functions that run the real `gh`
+and `git`, find the state folder, sleep and write output.
 
 `src/core/process.ts` holds what a command needs from its own process and from others. It says
 whether a process has exited, which the lock of a check copy and the lock of a pull request watcher
