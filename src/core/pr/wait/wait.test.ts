@@ -30,9 +30,9 @@ import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import { takeSnapshot } from '../events.ts';
 import { GhExitError, readPullRequest } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
+import { loadSnapshot, saveSnapshot } from './store.ts';
 import { findStateFolder, waitForPullRequest } from './wait.ts';
 import type { WaitCondition, WaitOutcome, WaitRequest } from './wait.ts';
-import { loadSnapshot, saveSnapshot } from './waitStore.ts';
 
 interface LateFailure {
   afterSeconds: number;

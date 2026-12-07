@@ -77,7 +77,7 @@ describe('buildGlobalRules', () => {
     const recordPath = join(folder, '.sync-record.toml');
 
     expect(() => buildGlobalRules(folder)).toThrow(
-      `${recordPath} cannot be read. Run \`stomme sync\` to restore the synced guides.`,
+      `${recordPath} cannot be read. Run \`pnpm exec stomme sync\` to restore the synced guides.`,
     );
   });
 

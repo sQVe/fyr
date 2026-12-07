@@ -3,7 +3,7 @@ import type { FeedbackEffects } from '../../../core/pr/feedback/feedback.ts';
 import { describeError } from '../../output.ts';
 import type { CliOutput } from '../../output.ts';
 import type { CliEffects, ParsedNumber, PrArgumentHandling } from '../pr.ts';
-import { runPrFeedbackPublishCommand } from './feedbackPublish.ts';
+import { runPrFeedbackPublishCommand } from './publish.ts';
 
 const runPrFeedback = (number: number, output: CliOutput, effects: FeedbackEffects): number => {
   try {

@@ -14,8 +14,8 @@ import type { BaseChanges, PullRequestFacts, Repository, RunGh } from '../gh/gh.
 import { takeLock } from '../lock.ts';
 import type { LockFiles } from '../lock.ts';
 import { describeStatus, isGreen } from '../status.ts';
-import { loadSnapshot, saveSnapshot } from './waitStore.ts';
-import type { StoreFiles } from './waitStore.ts';
+import { loadSnapshot, saveSnapshot } from './store.ts';
+import type { StoreFiles } from './store.ts';
 
 export type WaitCondition = 'ready' | 'green' | 'any-change';
 
