@@ -121,9 +121,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      `--draft` for a draft, or update it with `gh pr edit`. Change an open PR's draft status with
      `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a scratch file first.
    - Pass `--attach <path>` for each image or video, which needs `gh` 2.99 or later and push access.
-   - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack. Then
-     make step 1's link: `gh stack link <stack number> <pr>` when the parent is in a stack, else
-     `gh stack link --base <parent's base> <parent> <pr>`. Never pass `--open`.
+   - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
+   - Then make step 1's link: `gh stack link <stack number> <pr>` when the parent is in a stack,
+     else `gh stack link --base <parent's base> <parent> <pr>`. Never pass `--open`.
 
 9. Read the PR back with `gh pr view` and compare its title, body, base, head commit and draft
    status with what was approved. After a link, compare the stack number and position, and the
