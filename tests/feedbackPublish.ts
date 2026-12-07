@@ -98,7 +98,7 @@ const apiOptionsWithValues = new Set([
 ]);
 
 const apiOption = /^(--[^=]+|-[A-Za-z])(?:=?([\s\S]+))?$/u;
-const graphqlQuery = /^(?:[\s,]|#[^\r\n]*)*(?:query\b|\{)/u;
+const graphqlQuery = /^(?:[\s,]|#[^\r\n]*(?![^\r\n]))*(?:query\b|\{)/u;
 
 const graphqlToken =
   /#[^\r\n]*|"""(?:\\"""|(?!""")[\s\S])*"""|"(?:\\[\s\S]|[^"\\])*"|[_A-Za-z][_0-9A-Za-z]*|[{}()]/gu;
