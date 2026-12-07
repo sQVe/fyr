@@ -51,6 +51,10 @@ const resolveFirstThread = (fake: GitHubFake): void => {
   }
 };
 
+const changeDetails = (fake: GitHubFake, details: Record<string, unknown>): void => {
+  fake.state.details = { ...fake.state.details, ...details };
+};
+
 const removeLastThreadComment = (fake: GitHubFake): void => {
   threadCommentsOf(fake).pop();
 };
@@ -339,6 +343,59 @@ describe('publishFeedback', () => {
     });
 
     expect(fake.writeCalls).toBe(0);
+  });
+
+  test.each([
+    [
+      'replies',
+      { replies: [reply], resolves: ['thread-1'] },
+      ['reply not sent', 'resolve not sent'],
+    ],
+    ['resolves', { resolves: ['thread-1'] }, ['resolve not sent']],
+    ['reruns', { reruns: [rerun] }, ['rerun not sent']],
+  ] as const)(
+    'sends no write after the pull request closed, when the plan %s',
+    (_name, planChanges, reports) => {
+      const { runGit } = makeHistory();
+      const before = { ...rerunnable, ...gitHub };
+      const { planPath, digest } = writePlan({ body: 'New body.', ...planChanges }, before);
+      const fake = makeGitHubFake(before, runGit);
+
+      fake.afterWrite = () => {
+        changeDetails(fake, { state: 'CLOSED' });
+      };
+
+      const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+      expect(summarize(result)).toEqual({
+        outcome: 'halted',
+        reports: ['body landed', ...reports],
+        reason: 'the pull request is closed',
+      });
+
+      expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
+    },
+  );
+
+  test('sends no reply after the head moved, and names the head that the plan expects', () => {
+    const { runGit, head: pullRequestHead, fix, rebasedHead } = makeHistory();
+    const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+    const { planPath, digest } = writePlan({ push: fix, replies: [reply] }, live);
+    const fake = makeGitHubFake(live, runGit);
+
+    fake.afterWrite = () => {
+      changeDetails(fake, { headRefOid: rebasedHead });
+    };
+
+    const result = publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+    expect(summarize(result)).toEqual({
+      outcome: 'halted',
+      reports: ['push landed', 'reply not sent'],
+      reason: `the head is ${rebasedHead}, and the plan expects ${fix}`,
+    });
+
+    expect(fake.applied).toEqual([`push ${fix}`]);
   });
 
   test('sends no reply to a thread that another account resolved after the preflight', () => {

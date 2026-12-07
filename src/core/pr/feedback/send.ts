@@ -9,7 +9,7 @@ import {
   resolveThread,
   updatePullRequestBody,
 } from '../gh/gh.ts';
-import type { RunGh } from '../gh/gh.ts';
+import type { PullRequestDetails, RunGh } from '../gh/gh.ts';
 import { readRemoteHead } from './git.ts';
 import { readLiveDetails } from './live.ts';
 import type { LivePullRequest } from './live.ts';
@@ -60,21 +60,37 @@ const recheckPush = (push: PlannedPush, context: SendContext): WriteState | Prob
   return checkHeadTarget(baselineHead, push.sha, remoteHead);
 };
 
-// Reads the target of one write again and says whether it still holds the state of the document,
-// or the state that the write leaves.
-const recheck = (write: CheckedWrite, context: SendContext): WriteState | Problem => {
-  const { writes, live, effects } = context;
-  const { runGh } = effects;
-  const target = { repository: live.details.repository, number: writes.pullRequest.number };
+// The push goes first, so every later write expects the head that the plan pushes.
+const checkPullRequest = (
+  details: PullRequestDetails,
+  writes: PlannedWrites,
+): Problem | undefined => {
+  const expectedHead = writes.push?.sha ?? writes.pullRequest.headRefOid;
 
-  if (write.kind === 'push') {
-    return recheckPush(write.push, context);
+  if (details.state !== 'open') {
+    return { kind: 'drift', text: `the pull request is ${details.state}` };
   }
 
-  if (write.kind === 'body') {
-    const details = readLiveDetails(writes, runGh);
+  if (details.headRefOid !== expectedHead) {
+    return {
+      kind: 'drift',
+      text: `the head is ${details.headRefOid}, and the plan expects ${expectedHead}`,
+    };
+  }
 
-    return toState(checkBodyTarget(write.from, write.to, details.body));
+  return undefined;
+};
+
+const recheckTarget = (
+  write: Exclude<CheckedWrite, { kind: 'push' }>,
+  writes: PlannedWrites,
+  live: LivePullRequest,
+  runGh: RunGh,
+): WriteState | Problem => {
+  const target = { repository: live.details.repository, number: writes.pullRequest.number };
+
+  if (write.kind === 'body') {
+    return toState(checkBodyTarget(write.from, write.to, live.details.body));
   }
 
   if (write.kind === 'rerun') {
@@ -90,6 +106,24 @@ const recheck = (write: CheckedWrite, context: SendContext): WriteState | Proble
   const threads = readReviewThreads(target, runGh);
 
   return toState(recheckThread(write, writes, { ...live, threads }));
+};
+
+// Reads the target of one write again and says whether it still holds the state of the document,
+// or the state that the write leaves. A GitHub write also needs the pull request open at the head
+// that the plan expects.
+const recheck = (write: CheckedWrite, context: SendContext): WriteState | Problem => {
+  const { writes, live, effects } = context;
+  const { runGh } = effects;
+
+  if (write.kind === 'push') {
+    return recheckPush(write.push, context);
+  }
+
+  const details = readLiveDetails(writes, runGh);
+
+  return (
+    checkPullRequest(details, writes) ?? recheckTarget(write, writes, { ...live, details }, runGh)
+  );
 };
 
 const send = (write: CheckedWrite, context: SendContext): void => {

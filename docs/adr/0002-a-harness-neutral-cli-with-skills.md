@@ -409,7 +409,9 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
     `rc` or `rc` followed by one extension.
 - **Writes:** after a preflight that passed, the command sends the writes in the order of the dry
   run. Before each write it reads that target again by the rules of the preflight. A write whose
-  target holds the planned state is `already` and is not sent. Drift stops the run. A resolve also
+  target holds the planned state is `already` and is not sent. Drift stops the run. Before each
+  write but the push, the command also reads the pull request. It must still be open, at the commit
+  that the plan pushes, or at the head of the document when the plan pushes nothing. A resolve also
   needs the planned reply of its thread in place, so the only change to the thread is the reply of
   this plan. The push goes out with `git push`, and its target is read with `git ls-remote` on the
   head repository, so the check reads the branch that the push changes. The other writes are GitHub
