@@ -35,7 +35,7 @@ Keep the table below in sync with that file.
 | `main`           | `src/main.ts`                      | none                              | none                                                                                          |
 | `pr/events`      | `src/core/pr/events.ts`            | none                              | `pr/gh`, `pr/status`                                                                          |
 | `pr/feedback`    | `src/core/pr/feedback/feedback.ts` | none                              | `git`, `pr/gh`, `pr/lock`                                                                     |
-| `pr/gh`          | `src/core/pr/gh/gh.ts`             | `src/core/pr/gh/ghJson.ts`        | none                                                                                          |
+| `pr/gh`          | `src/core/pr/gh/gh.ts`             | `src/core/pr/gh/json.ts`          | none                                                                                          |
 | `pr/lock`        | `src/core/pr/lock.ts`              | none                              | `process`                                                                                     |
 | `pr/restack`     | `src/core/pr/restack.ts`           | none                              | `git`                                                                                         |
 | `pr/stack`       | `src/core/pr/stack/stack.ts`       | `src/core/pr/stack/stackReads.ts` | `pr/gh`                                                                                       |

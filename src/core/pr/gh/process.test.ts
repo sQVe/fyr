@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { makeGhExecutable } from '../../../../tests/ghExecutable.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
-import { GhExitError, runGhProcess } from './ghProcess.ts';
+import { GhExitError, runGhProcess } from './process.ts';
 
 describe('GhExitError', () => {
   test('carries its own name, the message and the exit status of gh', () => {

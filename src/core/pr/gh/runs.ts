@@ -5,11 +5,11 @@ import {
   readResponse,
   readResponsePages,
   readString,
-} from './ghJson.ts';
-import type { JsonRecord } from './ghJson.ts';
-import { hasGhExitStatus } from './ghProcess.ts';
-import type { RunGh } from './ghProcess.ts';
-import type { Repository } from './ghRepository.ts';
+} from './json.ts';
+import type { JsonRecord } from './json.ts';
+import { hasGhExitStatus } from './process.ts';
+import type { RunGh } from './process.ts';
+import type { Repository } from './repository.ts';
 
 interface Job {
   attempt: number;

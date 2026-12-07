@@ -1,8 +1,8 @@
-import { readRecordList, readResponse, readString, unexpected } from './ghJson.ts';
-import type { JsonRecord } from './ghJson.ts';
-import { hasGhExitStatus } from './ghProcess.ts';
-import type { RunGh } from './ghProcess.ts';
-import type { Repository } from './ghRepository.ts';
+import { readRecordList, readResponse, readString, unexpected } from './json.ts';
+import type { JsonRecord } from './json.ts';
+import { hasGhExitStatus } from './process.ts';
+import type { RunGh } from './process.ts';
+import type { Repository } from './repository.ts';
 
 export type BaseChanges = { outcome: 'listed'; files: string[] } | { outcome: 'unknown' };
 

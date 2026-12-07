@@ -7,8 +7,8 @@ import {
   readRecord,
   readRecordList,
   readString,
-} from './ghJson.ts';
-import type { JsonRecord } from './ghJson.ts';
+} from './json.ts';
+import type { JsonRecord } from './json.ts';
 
 export type CheckState = 'passed' | 'failed' | 'pending' | 'skipped' | 'neutral';
 

@@ -1,17 +1,17 @@
-import { readAuthor } from './ghAuthor.ts';
-import type { Author } from './ghAuthor.ts';
+import { readAuthor } from './author.ts';
+import type { Author } from './author.ts';
 import {
   readBoolean,
   readOptionalNumber,
   readOptionalString,
   readRecord,
   readString,
-} from './ghJson.ts';
-import type { JsonRecord } from './ghJson.ts';
-import { readLaterPages, readPullRequestNodes, runPageQuery } from './ghPages.ts';
-import type { PullRequestTarget } from './ghPages.ts';
-import { hasGhExitStatus } from './ghProcess.ts';
-import type { RunGh } from './ghProcess.ts';
+} from './json.ts';
+import type { JsonRecord } from './json.ts';
+import { readLaterPages, readPullRequestNodes, runPageQuery } from './pages.ts';
+import type { PullRequestTarget } from './pages.ts';
+import { hasGhExitStatus } from './process.ts';
+import type { RunGh } from './process.ts';
 
 interface ThreadComment {
   id: string;

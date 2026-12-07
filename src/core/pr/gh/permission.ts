@@ -1,7 +1,7 @@
-import { readResponse, readString } from './ghJson.ts';
-import { GhExitError } from './ghProcess.ts';
-import type { RunGh } from './ghProcess.ts';
-import type { Repository } from './ghRepository.ts';
+import { readResponse, readString } from './json.ts';
+import { GhExitError } from './process.ts';
+import type { RunGh } from './process.ts';
+import type { Repository } from './repository.ts';
 
 // `unknown` when the signed-in account may not read permissions, as without push access.
 export type Permission = 'admin' | 'write' | 'other' | 'unknown';

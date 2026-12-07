@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 
 import { baseHead, earlierHead, repository } from '../../../../tests/pullRequestResponse.ts';
-import { listBaseChanges } from './ghBaseChanges.ts';
-import type { BaseChanges } from './ghBaseChanges.ts';
-import { GhExitError } from './ghProcess.ts';
+import { listBaseChanges } from './baseChanges.ts';
+import type { BaseChanges } from './baseChanges.ts';
+import { GhExitError } from './process.ts';
 
 const compare = (comparison: unknown): BaseChanges =>
   listBaseChanges(repository, earlierHead, baseHead, () => JSON.stringify(comparison));

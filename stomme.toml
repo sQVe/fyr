@@ -77,7 +77,7 @@ imports = ["git", "pr/gh", "pr/lock"]
 
 [modules."pr/gh"]
 entry = "src/core/pr/gh/gh.ts"
-public = ["src/core/pr/gh/ghJson.ts"]
+public = ["src/core/pr/gh/json.ts"]
 imports = []
 
 [modules."pr/lock"]

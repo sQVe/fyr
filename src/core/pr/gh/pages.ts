@@ -1,8 +1,8 @@
-import { readBoolean, readData, readRecord, readRecordList, readString } from './ghJson.ts';
-import type { JsonRecord } from './ghJson.ts';
-import type { RunGh } from './ghProcess.ts';
-import { nameRepository } from './ghRepository.ts';
-import type { Repository } from './ghRepository.ts';
+import { readBoolean, readData, readRecord, readRecordList, readString } from './json.ts';
+import type { JsonRecord } from './json.ts';
+import type { RunGh } from './process.ts';
+import { nameRepository } from './repository.ts';
+import type { Repository } from './repository.ts';
 
 export interface PullRequestTarget {
   repository: Repository;

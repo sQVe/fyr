@@ -1,5 +1,5 @@
-import { readOptionalRecord, readString } from './ghJson.ts';
-import type { JsonRecord } from './ghJson.ts';
+import { readOptionalRecord, readString } from './json.ts';
+import type { JsonRecord } from './json.ts';
 
 export interface Author {
   login: string;

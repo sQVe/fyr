@@ -1,5 +1,5 @@
-import { nameApp, readBaseBranch, readChecks, satisfies } from './ghChecks.ts';
-import type { Check } from './ghChecks.ts';
+import { nameApp, readBaseBranch, readChecks, satisfies } from './checks.ts';
+import type { Check } from './checks.ts';
 import {
   readBoolean,
   readData,
@@ -8,10 +8,10 @@ import {
   readRecord,
   readRecordList,
   readString,
-} from './ghJson.ts';
-import type { JsonRecord } from './ghJson.ts';
-import { readActivityByOthers, readBotReviews, readChangeRequesters } from './ghReviews.ts';
-import type { Activity, BotReview } from './ghReviews.ts';
+} from './json.ts';
+import type { JsonRecord } from './json.ts';
+import { readActivityByOthers, readBotReviews, readChangeRequesters } from './reviews.ts';
+import type { Activity, BotReview } from './reviews.ts';
 
 export type PullRequestState = 'open' | 'merged' | 'closed';
 

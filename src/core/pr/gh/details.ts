@@ -5,12 +5,12 @@ import {
   readOptionalRecord,
   readRecord,
   readString,
-} from './ghJson.ts';
-import type { RunGh } from './ghProcess.ts';
-import { readPullRequestState } from './ghPullRequest.ts';
-import type { PullRequestState } from './ghPullRequest.ts';
-import { repositoryOfGh } from './ghRepository.ts';
-import type { Repository } from './ghRepository.ts';
+} from './json.ts';
+import type { RunGh } from './process.ts';
+import { readPullRequestState } from './pullRequest.ts';
+import type { PullRequestState } from './pullRequest.ts';
+import { repositoryOfGh } from './repository.ts';
+import type { Repository } from './repository.ts';
 
 export interface PullRequestDetails {
   // The repository that gh used for this read. Every later read of the run names it.

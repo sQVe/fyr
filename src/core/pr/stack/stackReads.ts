@@ -7,8 +7,8 @@ import {
   readOptionalRecord,
   readRecord,
   readString,
-} from '../gh/ghJson.ts';
-import type { JsonRecord } from '../gh/ghJson.ts';
+} from '../gh/json.ts';
+import type { JsonRecord } from '../gh/json.ts';
 import type { PullRequestSummary } from './stack.ts';
 
 interface RepositoryPullRequests {

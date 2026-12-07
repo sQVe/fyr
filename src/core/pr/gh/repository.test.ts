@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { makeRepositoryResponse } from '../../../../tests/pullRequestResponse.ts';
-import { findRepository } from './ghRepository.ts';
+import { findRepository } from './repository.ts';
 
 describe('findRepository', () => {
   test('asks gh once which repository it uses', () => {

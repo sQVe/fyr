@@ -1,5 +1,5 @@
-import { readData, readRecord, readString } from './ghJson.ts';
-import type { RunGh } from './ghProcess.ts';
+import { readData, readRecord, readString } from './json.ts';
+import type { RunGh } from './process.ts';
 
 export interface Repository {
   owner: string;

@@ -1,5 +1,5 @@
-import { keepLatestRuns, readCheckRunState, readCommitStatusState } from './ghChecks.ts';
-import type { RunIdentity } from './ghChecks.ts';
+import { keepLatestRuns, readCheckRunState, readCommitStatusState } from './checks.ts';
+import type { RunIdentity } from './checks.ts';
 import {
   readNumber,
   readOptionalNumber,
@@ -7,11 +7,11 @@ import {
   readOptionalString,
   readRecord,
   readString,
-} from './ghJson.ts';
-import type { JsonRecord } from './ghJson.ts';
-import { readPullRequestNodes } from './ghPages.ts';
-import type { PullRequestTarget } from './ghPages.ts';
-import type { RunGh } from './ghProcess.ts';
+} from './json.ts';
+import type { JsonRecord } from './json.ts';
+import { readPullRequestNodes } from './pages.ts';
+import type { PullRequestTarget } from './pages.ts';
+import type { RunGh } from './process.ts';
 
 interface OtherCheck {
   kind: 'other';

@@ -1,10 +1,10 @@
-import { readAuthor } from './ghAuthor.ts';
-import type { Author } from './ghAuthor.ts';
-import { readOptionalString, readRecord, readString } from './ghJson.ts';
-import type { JsonRecord } from './ghJson.ts';
-import { readPullRequestNodes } from './ghPages.ts';
-import type { PullRequestTarget } from './ghPages.ts';
-import type { RunGh } from './ghProcess.ts';
+import { readAuthor } from './author.ts';
+import type { Author } from './author.ts';
+import { readOptionalString, readRecord, readString } from './json.ts';
+import type { JsonRecord } from './json.ts';
+import { readPullRequestNodes } from './pages.ts';
+import type { PullRequestTarget } from './pages.ts';
+import type { RunGh } from './process.ts';
 
 export interface ReviewSummary {
   id: string;

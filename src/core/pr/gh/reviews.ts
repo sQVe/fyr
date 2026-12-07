@@ -1,7 +1,7 @@
-import { readAuthor } from './ghAuthor.ts';
-import type { Author } from './ghAuthor.ts';
-import { readLatestNodes, readNodes, readOptionalRecord, readString } from './ghJson.ts';
-import type { JsonRecord } from './ghJson.ts';
+import { readAuthor } from './author.ts';
+import type { Author } from './author.ts';
+import { readLatestNodes, readNodes, readOptionalRecord, readString } from './json.ts';
+import type { JsonRecord } from './json.ts';
 
 type BotReviewState = 'this-head' | 'earlier-head' | 'pending';
 
