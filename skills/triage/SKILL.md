@@ -43,18 +43,15 @@ findings, report that and stop.
    change well beyond its purpose. Note what would unblock it: the decision needed, or a ticket. For
    work that belongs in another change, use an existing ticket that covers it, or offer a new one
    with the `tickets` skill.
-   - Also hold a fix that needs a review round when the `review` report shows no round left in its
-     [round budget](../review/SKILL.md) for it, because no round would review the fix. Every fix
-     needs one except the fix of a finding the checker rated low and did not tag write safety. After
-     round 3, unless the owner added the next round, that holds every such fix except for a
-     write-safety finding. Each such finding is Blocked and held by the budget, until the owner adds
-     a round in their own words.
+   - Also hold the fix of each finding except a low one when the `review` report shows no round left
+     in its [round budget](../review/SKILL.md), because no round would review the fix. The finding
+     is Blocked and held by the budget until the owner adds a round in their own words.
 
 4. Fix each remaining finding at its cause. Use the `fix-bug` skill for a defect and the `tdd` skill
    for any other change, which says when a direct edit is enough. Commit in logical groups, one per
-   finding where practical, so each verdict can name its commit. Commit the fix of a finding the
-   checker rated low apart from other fixes, which need a review round. When that skill stops
-   without a fix, mark the finding Blocked, with its stop reason as the block.
+   finding where practical, so each verdict can name its commit. Commit low fixes apart from other
+   fixes, so they need no round. When that skill stops without a fix, mark the finding Blocked, with
+   its stop reason as the block.
 
 5. Run the focused checks on the committed head, by the check rules.
    - When a fix causes a failure you cannot fix without weakening a check, revert the fix, mark the
