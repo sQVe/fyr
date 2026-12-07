@@ -20,8 +20,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 - Never commit, stash or discard changes that are not part of the task. List them in the report.
 - On an update, keep title and body text you did not write in this session. Change only wrong or
   missing facts, and text the PR writing rules leave out, and show each change in the preview.
-- If a push, a PR write or a stack link fails, stop and report what landed. Before a retry, read the
-  remote branch, the PR and its stack, and send only what has not landed.
+- If a push, a PR write, a stack link or its recheck fails, stop and report what landed. Before a
+  retry, read the remote branch, the PR and its stack, and send only what has not landed.
 - Do not merge or request reviewers. Of the `gh stack` commands that write, run only `link`.
 
 ## Procedure
@@ -29,15 +29,15 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 1. Gather the inputs.
    - The base: the parent branch for a stacked branch, else the repository's default branch, unless
      the owner names one. Find the merge base with it.
-   - This branch's open PR, if any: `gh pr view --json number,title,body,baseRefName,isDraft`.
-   - The parent: none for the default branch, else this repository's open PR whose head is the base:
-     `gh pr list --head <base> --state open --json number,baseRefName,isCrossRepository`. Stop on
-     more than one. With one, stop when `gh stack --version` fails or is below 0.3.0, or
-     `gh api repos/{owner}/{repo}/stacks` answers 404, and say to install `github/gh-stack`, run
-     `gh extension upgrade gh-stack`, or enable stacked PRs.
+   - This branch's PR, if open: `gh pr view --json number,title,body,baseRefName,isDraft,state`.
+   - The parent: none for the default branch, else the open PR whose head is the base. Stop on more
+     than one: `gh api 'repos/{owner}/{repo}/pulls?head={owner}:<base>&state=open'`. With one, stop
+     when `gh api repos/{owner}/{repo}/stacks` fails, or `gh stack --version` fails or is below
+     0.3.0, and say to run `gh extension install --force github/gh-stack` or enable stacked PRs.
    - The parent's and this PR's stacks: `gh api repos/{owner}/{repo}/pulls/<pr> --jq .stack`. A new
-     PR is in none. Stop when this PR is in a stack other than the parent's. A PR in no stack needs
-     a link, so stop when the parent's `position` is below its `size`, a local branch name is only
+     PR is in none. Stop when this PR is in a stack and its base would change, and say to use
+     `gh stack`. With a parent, stop when this PR is in another stack. A PR in no stack needs a
+     link, so stop when the parent's `position` is below its `size`, a local branch name is only
      digits, this PR has auto-merge on or is in a merge queue (GraphQL `autoMergeRequest`,
      `mergeQueueEntry`), or a parent in no stack does, or has another open PR's head as its base.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
@@ -115,20 +115,20 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    to step 4 with the owner's status.
 
 8. Publish exactly what was approved.
-   - First compare the head, the working tree, the open PR, and the parent's base and stack with the
-     preview. If anything changed, preview again.
+   - Before the push and again before the link, compare the head, the working tree, the open PR and
+     step 1's stacks with the preview, and run step 1's stops. If anything changed, preview again.
    - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, with
      `--draft` for a draft, or update it with `gh pr edit`. Change an open PR's draft status with
      `gh pr ready`, or `gh pr ready --undo` for draft. Write the body to a scratch file first.
    - Pass `--attach <path>` for each image or video, which needs `gh` 2.99 or later and push access.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
    - Then make step 1's link: `gh stack link <stack number> <pr>` when the parent is in a stack,
-     else `gh stack link --base <parent's base> <parent> <pr>`. Never pass `--open`.
+     else `gh stack link --base <parent's base> <parent's number> <pr>`. Never pass `--open`.
 
 9. Read the PR back with `gh pr view` and compare its title, body, base, head commit and draft
    status with what was approved. After a link, compare the stack number and position, and the
-   parent's base, read as in step 1, never with `gh stack view`. Check that no local artifact path
-   is left in the body. Report each difference and the PR URL.
+   parent's base, read as in step 1, never with `gh stack view`. Expect `--attach` URLs in place of
+   local artifact paths in the body. Report each difference and the PR URL.
 
 10. When step 8 created the PR as ready or marked it ready, watch it until its checks pass. Skip the
     watch when step 4 found that the repository has no CI or that CI skips this head.

@@ -76,14 +76,14 @@ A PR whose base is another open PR's head joins GitHub's native stack through `g
 the parent is in a stack, the command names the stack's number and adds the PR on top, because a
 link of PR numbers must list every PR already in the stack. Stack and PR numbers keep no local state
 and push nothing, unless a local branch has the same name, which `link` pushes. So the skill stops
-when a local branch name is only digits. Before it creates the PR, the skill stops on what `link`
-would reject, such as a parent with auto-merge on, so a PR never lands without its link. The link
-can change the base of any PR in the stack, so the preview shows it. Skills never pass `--open`,
-which marks the linked PRs ready whatever status the owner picked. Skills run no other `gh stack`
-command that writes, and never merge: `gh pr merge` cannot merge a stacked PR, and only the owner
-runs `gh stack merge`. When the extension is missing, or the repository has stacked PRs turned off,
-the skill stops and names the install or enable step. A PR outside a stack never needs the
-extension.
+when a local branch name is only digits. Before the push, and again before the link, the skill stops
+on what `link` would reject, such as a PR with auto-merge on. A PR still lands unlinked when the
+link or that recheck fails, and a retry then sends only the link. The link can change the base of
+any PR in the stack, so the preview shows it. Skills never pass `--open`, which marks the linked PRs
+ready whatever status the owner picked. Skills run no other `gh stack` command that writes, and
+never merge: `gh pr merge` cannot merge a stacked PR, and only the owner runs `gh stack merge`. When
+the extension is missing, or the repository has stacked PRs turned off, the skill stops and names
+the install or enable step. A PR outside a stack never needs the extension.
 
 ### What fyr does not do
 
