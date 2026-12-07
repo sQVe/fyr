@@ -1,0 +1,61 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+import { expect, test } from 'vitest';
+
+import { gitEnvironment, runGitIn } from './rebaseRepository.ts';
+import { makeTemporaryFolder } from './temporaryFolders.ts';
+
+const hookPath = fileURLToPath(new URL('../.vite-hooks/pre-commit', import.meta.url));
+
+const writeScript = (path: string, text: string): void => {
+  writeFileSync(path, text);
+  chmodSync(path, 0o755);
+};
+
+// The stand-in `mise` runs its command, and the stand-in `pnpm` records the files Git tracks where
+// the check would run.
+const makeStandInTools = (folder: string, recordPath: string): string => {
+  const toolFolder = join(folder, 'bin');
+
+  mkdirSync(toolFolder);
+  writeScript(join(toolFolder, 'mise'), '#!/bin/sh\nshift 2\nexec "$@"\n');
+  writeScript(join(toolFolder, 'pnpm'), `#!/bin/sh\ngit ls-files > '${recordPath}'\n`);
+
+  return toolFolder;
+};
+
+test('the check in the snapshot sees the tracked files of a plain clone', () => {
+  const folder = makeTemporaryFolder('fyr-hook-');
+  const repository = join(folder, 'repository');
+  const recordPath = join(folder, 'tracked.txt');
+  const runGit = runGitIn(repository);
+
+  mkdirSync(join(repository, '.hooks'), { recursive: true });
+  runGit(['init', '--quiet']);
+  writeFileSync(join(repository, 'tracked.md'), 'one\n');
+  runGit(['add', 'tracked.md']);
+  runGit(['commit', '--quiet', '-m', 'one']);
+
+  copyFileSync(hookPath, join(repository, '.hooks', 'pre-commit'));
+  chmodSync(join(repository, '.hooks', 'pre-commit'), 0o755);
+  runGit(['config', 'core.hooksPath', '.hooks']);
+
+  writeFileSync(join(repository, 'tracked.md'), 'two\n');
+  runGit(['add', 'tracked.md']);
+  writeFileSync(join(repository, 'untracked.md'), 'three\n');
+
+  const toolFolder = makeStandInTools(folder, recordPath);
+
+  const result = spawnSync('git', ['commit', '--quiet', '-m', 'two'], {
+    cwd: repository,
+    env: { ...gitEnvironment, PATH: `${toolFolder}:${process.env['PATH'] ?? ''}` },
+    encoding: 'utf8',
+  });
+
+  expect(result.status, result.stderr).toBe(0);
+  expect(readFileSync(recordPath, 'utf8')).toBe('tracked.md\n');
+});
