@@ -551,26 +551,29 @@ the approved write is stale. It is its own command, not a part of `fyr pr stack`
     bottom, so the same holds for it, and its base must not be the head of another open PR. `link`
     refuses the first two after the PR is created, and the third needs the parent linked first.
   - With a link, the branch pushes to a remote that is not this repository. GitHub stacks only
-    branches of one repository. The remote is the one `git push` picks: `branch.<name>.pushRemote`,
-    `remote.pushDefault`, `branch.<name>.remote`, then `origin`.
+    branches of one repository. The problem names the remote, never its URL, which may hold a token.
+- **Remote:** the remote that `git push` picks for the branch: `branch.<name>.pushRemote`,
+  `remote.pushDefault`, `branch.<name>.remote`, then `origin`. The skill's push names it, so the
+  remote that the command checked is the one the push uses.
 - **Exit codes:** 0 when nothing stops, 1 with a problem, 2 for bad input or a failed `gh` or `git`
   call, and 4 when stack work cannot run: `gh-stack` is missing or older than 0.3.0, or the Stacks
   API refuses. Exit 4 prints only the reason and the install or enable step. It needs the local
   repository, so it exits 2 when `GH_REPO` names the repository.
 
-It prints one line each for this PR, the parent and the link, then one line per problem:
+It prints one line each for this PR, the parent, the link and the remote, then one line per problem:
 
 ```text
 PR: none | PR: <number> base=<branch> stack=none
          | PR: <number> base=<branch> stack=<number> position=<n> size=<n> stack-base=<branch>
 Parent: none | Parent: <number> base=<branch> stack=...
 Link: none | Link: <command>
+Remote: <name>
 Problem: <text>
 ```
 
-`--json` prints the same as one document: `head`, `base`, `pullRequest` and `parent` as `null` or
-`number`, `baseRefName` and `stack` (`null` or `number`, `position`, `size`, `baseRefName`), `link`
-as `null` or the command, and `problems`.
+`--json` prints the same as one document: `head`, `base`, `remote`, `pullRequest` and `parent` as
+`null` or `number`, `baseRefName` and `stack` (`null` or `number`, `position`, `size`,
+`baseRefName`), `link` as `null` or the command, and `problems`.
 
 ### PR rebased
 

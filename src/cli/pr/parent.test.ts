@@ -43,6 +43,7 @@ describe('fyr pr parent', () => {
         'PR: none',
         'Parent: 77 base=main stack=46 position=3 size=3 stack-base=main',
         'Link: gh stack link 46 <pr>',
+        'Remote: origin',
         '',
       ].join('\n'),
       stderr: '',
@@ -62,6 +63,7 @@ describe('fyr pr parent', () => {
         'PR: 78 base=feat/a stack=none',
         'Parent: 77 base=main stack=46 position=2 size=3 stack-base=main',
         'Link: gh stack link 46 78',
+        'Remote: origin',
         'Problem: the parent #77 is at position 2 of 3 in stack 46, not at the top',
         'Problem: #78 has auto-merge on, and gh stack link refuses it',
         '',
@@ -75,7 +77,7 @@ describe('fyr pr parent', () => {
 
     expect(result).toEqual({
       exitCode: 0,
-      stdout: 'PR: none\nParent: none\nLink: none\n',
+      stdout: 'PR: none\nParent: none\nLink: none\nRemote: origin\n',
       stderr: '',
     });
   });
@@ -90,6 +92,7 @@ describe('fyr pr parent', () => {
     expect(JSON.parse(result.stdout)).toEqual({
       head: 'feat/b',
       base: 'feat/a',
+      remote: 'origin',
       pullRequest: {
         number: 78,
         baseRefName: 'feat/a',
@@ -114,6 +117,7 @@ describe('fyr pr parent', () => {
     expect(JSON.parse(result.stdout)).toEqual({
       head: 'feat/b',
       base: 'feat/a',
+      remote: 'origin',
       pullRequest: null,
       parent: null,
       link: null,

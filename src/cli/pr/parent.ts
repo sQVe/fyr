@@ -103,6 +103,7 @@ const describeReport = (report: ParentReport): string => {
     `PR: ${describePullRequest(report.pullRequest)}\n` +
     `Parent: ${describePullRequest(report.parent)}\n` +
     `Link: ${report.link ?? 'none'}\n` +
+    `Remote: ${report.remote}\n` +
     problems
   );
 };
@@ -121,6 +122,7 @@ const toJsonReport = (report: ParentReport): string => {
   const document = {
     head: report.head,
     base: report.base,
+    remote: report.remote,
     pullRequest: toJsonPullRequest(report.pullRequest),
     parent: toJsonPullRequest(report.parent),
     link: report.link ?? null,

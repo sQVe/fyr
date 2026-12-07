@@ -16,7 +16,7 @@ const readConfig = (key: string, runGit: RunGit): string | undefined => {
 };
 
 // The order in which `git push` picks a remote for a branch.
-const findPushRemote = (branch: string, runGit: RunGit): string =>
+export const findPushRemote = (branch: string, runGit: RunGit): string =>
   readConfig(`branch.${branch}.pushRemote`, runGit) ??
   readConfig('remote.pushDefault', runGit) ??
   readConfig(`branch.${branch}.remote`, runGit) ??
@@ -41,11 +41,10 @@ const isSameRepository = (url: string, repository: Repository): boolean => {
 // link fails.
 export const checkPushRemote = (
   branch: string,
+  remote: string,
   repository: Repository,
   runGit: RunGit,
 ): string | undefined => {
-  const remote = findPushRemote(branch, runGit);
-
   if (readConfig(`remote.${remote}.url`, runGit) === undefined) {
     return `${branch} pushes to the remote '${remote}', which does not exist`;
   }

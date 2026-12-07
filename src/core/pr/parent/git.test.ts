@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import type { RunGit } from '../../git.ts';
 import { CommandFailureError } from '../../process.ts';
-import { checkPushRemote, readDigitBranches } from './git.ts';
+import { checkPushRemote, findPushRemote, readDigitBranches } from './git.ts';
 
 const repository = { owner: 'sQVe', name: 'fyr' };
 
@@ -42,43 +42,61 @@ const brokenGit: RunGit = () => {
 };
 
 const fork = 'git@github.com:someone/fyr.git';
-const own = 'git@github.com:sQVe/fyr.git';
 
-describe('checkPushRemote', () => {
-  test('passes a branch that pushes to origin of this repository when nothing else is set', () => {
-    const problem = checkPushRemote('feat/b', repository, fakeGit({ 'remote.origin.url': own }));
+const checkOrigin = (url: string) =>
+  checkPushRemote('feat/b', 'origin', repository, fakeGit({ 'remote.origin.url': url }));
 
-    expect(problem).toBeUndefined();
+describe('findPushRemote', () => {
+  test('takes origin when nothing else is set', () => {
+    expect(findPushRemote('feat/b', fakeGit({}))).toBe('origin');
   });
 
-  test.each([
-    'https://github.com/sQVe/fyr',
-    'https://github.com/sqve/FYR.git',
-    'ssh://git@github.com/sQVe/fyr.git/',
-  ])('reads %s as this repository', (url) => {
-    const problem = checkPushRemote('feat/b', repository, fakeGit({ 'remote.origin.url': url }));
-
-    expect(problem).toBeUndefined();
-  });
-
-  test('stops when the push remote of the branch is a fork', () => {
+  test('takes the push remote of the branch first', () => {
     const runGit = fakeGit({
       'branch.feat/b.pushRemote': 'mine',
       'remote.pushDefault': 'origin',
       'branch.feat/b.remote': 'origin',
-      'remote.origin.url': own,
-      'remote.mine.url': fork,
     });
 
-    expect(checkPushRemote('feat/b', repository, runGit)).toBe(
+    expect(findPushRemote('feat/b', runGit)).toBe('mine');
+  });
+
+  test('takes remote.pushDefault before the remote of the branch', () => {
+    const runGit = fakeGit({ 'remote.pushDefault': 'mine', 'branch.feat/b.remote': 'origin' });
+
+    expect(findPushRemote('feat/b', runGit)).toBe('mine');
+  });
+
+  test('takes the remote of the branch before origin', () => {
+    expect(findPushRemote('feat/b', fakeGit({ 'branch.feat/b.remote': 'mine' }))).toBe('mine');
+  });
+
+  test('throws when git config fails for another reason than a missing key', () => {
+    expect(() => findPushRemote('feat/b', brokenGit)).toThrow('bad config line 1');
+  });
+});
+
+describe('checkPushRemote', () => {
+  test.each([
+    'git@github.com:sQVe/fyr.git',
+    'https://github.com/sQVe/fyr',
+    'https://github.com/sqve/FYR.git',
+    'ssh://git@github.com/sQVe/fyr.git/',
+  ])('reads %s as this repository', (url) => {
+    expect(checkOrigin(url)).toBeUndefined();
+  });
+
+  test('stops when the remote is a fork, and names the remote', () => {
+    const runGit = fakeGit({ 'remote.mine.url': fork });
+
+    expect(checkPushRemote('feat/b', 'mine', repository, runGit)).toBe(
       "feat/b pushes to the remote 'mine', which is not sQVe/fyr; " +
         'GitHub stacks only branches of the same repository',
     );
   });
 
   test('never prints the push URL, which may hold a token', () => {
-    const url = 'https://x-access-token:secret@github.com/someone/fyr.git';
-    const problem = checkPushRemote('feat/b', repository, fakeGit({ 'remote.origin.url': url }));
+    const problem = checkOrigin('https://x-access-token:secret@github.com/someone/fyr.git');
 
     expect(problem).toBe(
       "feat/b pushes to the remote 'origin', which is not sQVe/fyr; " +
@@ -86,46 +104,19 @@ describe('checkPushRemote', () => {
     );
   });
 
-  test('takes remote.pushDefault before the remote of the branch', () => {
-    const runGit = fakeGit({
-      'remote.pushDefault': 'mine',
-      'branch.feat/b.remote': 'origin',
-      'remote.origin.url': own,
-      'remote.mine.url': fork,
-    });
-
-    expect(checkPushRemote('feat/b', repository, runGit)).toContain("the remote 'mine'");
-  });
-
-  test('takes the remote of the branch before origin', () => {
-    const runGit = fakeGit({
-      'branch.feat/b.remote': 'mine',
-      'remote.origin.url': own,
-      'remote.mine.url': fork,
-    });
-
-    expect(checkPushRemote('feat/b', repository, runGit)).toContain("the remote 'mine'");
-  });
-
   test.each([
     ['git@github.com:sQVe/other.git', 'another name'],
     ['git@github.com:other/fyr.git', 'another owner'],
     ['fyr', 'no owner'],
   ])('stops when the push URL %s has %s', (url) => {
-    const problem = checkPushRemote('feat/b', repository, fakeGit({ 'remote.origin.url': url }));
-
-    expect(problem).toBe(
+    expect(checkOrigin(url)).toBe(
       "feat/b pushes to the remote 'origin', which is not sQVe/fyr; GitHub stacks only " +
         'branches of the same repository',
     );
   });
 
-  test('throws when git config fails for another reason than a missing key', () => {
-    expect(() => checkPushRemote('feat/b', repository, brokenGit)).toThrow('bad config line 1');
-  });
-
   test('stops when the push remote does not exist', () => {
-    expect(checkPushRemote('feat/b', repository, fakeGit({}))).toBe(
+    expect(checkPushRemote('feat/b', 'origin', repository, fakeGit({}))).toBe(
       "feat/b pushes to the remote 'origin', which does not exist",
     );
   });

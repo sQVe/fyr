@@ -107,10 +107,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Right before the push, and again right before the link, compare the head, the tree and the PR
      with what was approved, and run step 1's `fyr pr parent` again. Preview again on a stop or on a
      change that this step did not write.
-   - Push the branch, then create the PR with `gh pr create --base <base> --body-file <file>`, with
-     `--draft` for a draft, or update it with `gh pr edit <number>`. Change an open PR's draft
-     status with `gh pr ready <number>`, or `gh pr ready <number> --undo` for draft. Write the body
-     to a scratch file first.
+   - Push the branch to the `remote` that `fyr pr parent` printed, then create the PR with
+     `gh pr create --base <base> --body-file <file>`, with `--draft` for a draft, or update it with
+     `gh pr edit <number>`. Change an open PR's draft status with `gh pr ready <number>`, or
+     `gh pr ready <number> --undo` for draft. Write the body to a scratch file first.
    - Pass `--attach <path>` for each image or video, which needs `gh` 2.99 or later and push access.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
    - Then run the approved `link`, with the new PR's number for `<pr>`. Never pass `--open`.

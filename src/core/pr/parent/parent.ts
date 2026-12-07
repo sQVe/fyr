@@ -1,6 +1,6 @@
 import type { RunGit } from '../../git.ts';
 import type { RunGh } from '../gh/gh.ts';
-import { checkPushRemote, readDigitBranches } from './git.ts';
+import { checkPushRemote, findPushRemote, readDigitBranches } from './git.ts';
 import { readBranches, readOpenHeads } from './reads.ts';
 import type { BranchPullRequest, Branches } from './reads.ts';
 import { checkStackTools } from './tools.ts';
@@ -15,6 +15,8 @@ export interface ParentEffects {
 export interface ParentReport {
   head: string;
   base: string;
+  // The remote that `git push` picks for the head, which the push must name.
+  remote: string;
   pullRequest: BranchPullRequest | undefined;
   parent: BranchPullRequest | undefined;
   link: string | undefined;
@@ -25,8 +27,11 @@ export type ParentResult =
   | { outcome: 'checked'; report: ParentReport }
   | { outcome: 'noStackTools'; problem: string };
 
+type ReportPlace = Pick<ParentReport, 'head' | 'base' | 'remote'>;
+
 interface LinkInput {
   head: string;
+  remote: string;
   branches: Branches;
   pullRequest: BranchPullRequest | undefined;
   parent: BranchPullRequest;
@@ -134,7 +139,12 @@ const checkLink = (input: LinkInput, effects: ParentEffects): string[] => {
       ? []
       : describeRefusals(pullRequest, `#${String(pullRequest.number)}`);
 
-  const pushProblem = checkPushRemote(input.head, input.branches.repository, effects.runGit);
+  const pushProblem = checkPushRemote(
+    input.head,
+    input.remote,
+    input.branches.repository,
+    effects.runGit,
+  );
 
   return [
     ...checkParentPlace(parent, effects.runGh),
@@ -174,11 +184,10 @@ const checkStackedPullRequest = (
   return [];
 };
 
-const report = (head: string, base: string, changes: Partial<ParentReport>): ParentResult => ({
+const report = (place: ReportPlace, changes: Partial<ParentReport>): ParentResult => ({
   outcome: 'checked',
   report: {
-    head,
-    base,
+    ...place,
     pullRequest: undefined,
     parent: undefined,
     link: undefined,
@@ -193,11 +202,13 @@ const findParents = (branches: Branches, base: string): BranchPullRequest[] =>
 // Reads only what GitHub and the local repository say now, and writes nothing. Running it again
 // right before a write and comparing the reports shows what changed since a preview.
 export const checkParent = (head: string, base: string, effects: ParentEffects): ParentResult => {
+  const remote = findPushRemote(head, effects.runGit);
+  const place = { head, base, remote };
   const branches = readBranches(head, base, effects.runGh);
   const [pullRequest, otherPullRequest] = branches.pullRequests;
 
   if (otherPullRequest !== undefined) {
-    return report(head, base, {
+    return report(place, {
       problems: [unclearProblem(branches.pullRequests, head, 'this pull request')],
     });
   }
@@ -206,7 +217,7 @@ export const checkParent = (head: string, base: string, effects: ParentEffects):
   const [parent, otherParent] = parents;
 
   if (otherParent !== undefined) {
-    return report(head, base, {
+    return report(place, {
       pullRequest,
       problems: [unclearProblem(parents, base, 'the parent')],
     });
@@ -216,7 +227,7 @@ export const checkParent = (head: string, base: string, effects: ParentEffects):
     pullRequest === undefined ? [] : checkStackedPullRequest(pullRequest, base, parent);
 
   if (parent === undefined || stackProblems.length > 0) {
-    return report(head, base, { pullRequest, parent, problems: stackProblems });
+    return report(place, { pullRequest, parent, problems: stackProblems });
   }
 
   const toolProblem = checkStackTools(effects.runGh);
@@ -226,12 +237,12 @@ export const checkParent = (head: string, base: string, effects: ParentEffects):
   }
 
   if (pullRequest?.stack !== undefined) {
-    return report(head, base, { pullRequest, parent });
+    return report(place, { pullRequest, parent });
   }
 
-  const problems = checkLink({ head, branches, pullRequest, parent }, effects);
+  const problems = checkLink({ head, remote, branches, pullRequest, parent }, effects);
 
-  return report(head, base, {
+  return report(place, {
     pullRequest,
     parent,
     link: describeLink(parent, pullRequest),

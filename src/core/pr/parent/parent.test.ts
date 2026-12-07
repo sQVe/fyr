@@ -58,19 +58,18 @@ const readReport = (result: ParentResult) => {
 };
 
 describe('checkParent without a parent', () => {
-  test('finds no parent for the default branch, and needs neither gh-stack nor git', () => {
+  test('finds no parent for the default branch, and needs no gh-stack', () => {
     const ghCalls: string[][] = [];
-    const gitCalls: string[][] = [];
 
     const result = check(
       { base: [branchNode(5, { headRefName: 'main' })], baseBranch: 'main' },
       ghCalls,
-      gitCalls,
     );
 
     expect(readReport(result)).toEqual({
       head: 'feat/b',
       base: 'main',
+      remote: 'origin',
       pullRequest: undefined,
       parent: undefined,
       link: undefined,
@@ -78,7 +77,18 @@ describe('checkParent without a parent', () => {
     });
 
     expect(ghCalls).toHaveLength(1);
-    expect(gitCalls).toEqual([]);
+  });
+
+  test('reports the remote that git push picks for the branch, so the push can name it', () => {
+    const result = check({
+      baseBranch: 'main',
+      config: {
+        'branch.feat/b.pushRemote': 'mine',
+        'remote.mine.url': 'git@github.com:sQVe/fyr.git',
+      },
+    });
+
+    expect(readReport(result).remote).toBe('mine');
   });
 
   test('finds no parent when no open pull request has the base as head', () => {
@@ -159,6 +169,7 @@ describe('checkParent with a parent', () => {
     expect(readReport(result)).toEqual({
       head: 'feat/b',
       base: 'feat/a',
+      remote: 'origin',
       pullRequest: undefined,
       parent: {
         number: 77,
@@ -187,7 +198,7 @@ describe('checkParent with a parent', () => {
     });
   });
 
-  test('needs no link for a pull request already in the parent stack, and reads no git', () => {
+  test('needs no link for a pull request already in the parent stack, and runs no link check', () => {
     const gitCalls: string[][] = [];
 
     const result = check(
@@ -201,7 +212,8 @@ describe('checkParent with a parent', () => {
     );
 
     expect(readReport(result)).toMatchObject({ link: undefined, problems: [] });
-    expect(gitCalls).toEqual([]);
+    expect(gitCalls.map(([command]) => command)).not.toContain('for-each-ref');
+    expect(gitCalls.map(([command]) => command)).not.toContain('remote');
   });
 
   test('stops when the pull request is in another stack than the parent', () => {
