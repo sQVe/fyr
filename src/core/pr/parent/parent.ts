@@ -1,7 +1,13 @@
 import type { RunGit } from '../../git.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { digestApprovedState } from './digest.ts';
-import { checkPushRemote, findPushRemote, readDigitBranches, readPushRepositories } from './git.ts';
+import {
+  checkPushRemote,
+  describeAddress,
+  findPushRemote,
+  readDigitBranches,
+  readPushAddresses,
+} from './git.ts';
 import { readBranches, readOpenHeads } from './reads.ts';
 import type { BranchPullRequest, Branches } from './reads.ts';
 import { checkStackTools } from './tools.ts';
@@ -213,18 +219,20 @@ const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
   };
 };
 
-// The pull request of a branch has its head in this repository, or in the repository that the branch
-// pushes to, as a fork does. A pull request from any other fork only shares the branch name.
+// The pull request of a branch has its head in this repository, or in a repository that the branch
+// pushes to on the same host, as a fork does. A pull request from any other fork only shares the
+// branch name.
 const findBranchPullRequests = (
   branches: Branches,
-  pushRepositories: string[],
+  pushAddresses: string[],
 ): BranchPullRequest[] => {
-  const { owner, name } = branches.repository;
-  const repositories = new Set([`${owner}/${name}`.toLowerCase(), ...pushRepositories]);
+  const { repository } = branches;
+  const addresses = new Set([describeAddress(repository), ...pushAddresses]);
 
   return branches.pullRequests.filter(
     ({ headRepository }) =>
-      headRepository !== undefined && repositories.has(headRepository.toLowerCase()),
+      headRepository !== undefined &&
+      addresses.has(`${repository.host}/${headRepository}`.toLowerCase()),
   );
 };
 
@@ -232,11 +240,11 @@ const findBranchPullRequests = (
 // right before a write and comparing the reports shows what changed since a preview.
 export const checkParent = (head: string, base: string, effects: ParentEffects): ParentResult => {
   const remote = findPushRemote(head, effects.runGit);
-  const pushRepositories = readPushRepositories(remote, effects.runGit);
+  const pushAddresses = readPushAddresses(remote, effects.runGit);
   const place = { head, base, remote };
 
   const branches = readBranches(head, base, effects.runGh);
-  const pullRequests = findBranchPullRequests(branches, pushRepositories);
+  const pullRequests = findBranchPullRequests(branches, pushAddresses);
   const [pullRequest, otherPullRequest] = pullRequests;
 
   if (otherPullRequest !== undefined) {

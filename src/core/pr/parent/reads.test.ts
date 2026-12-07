@@ -51,7 +51,7 @@ describe('readBranches', () => {
     );
 
     expect(result).toEqual({
-      repository: { owner: 'sQVe', name: 'fyr' },
+      repository: { host: 'github.com', owner: 'sQVe', name: 'fyr' },
       defaultBranch: 'trunk',
       pullRequests: [
         {

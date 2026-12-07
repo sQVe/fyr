@@ -133,6 +133,17 @@ describe('checkParent without a parent', () => {
     });
   });
 
+  test('leaves out a pull request from a fork of the same name on another host', () => {
+    const result = check({
+      head: [
+        pullRequest(78, { isCrossRepository: true, headRepository: { nameWithOwner: 'me/fyr' } }),
+      ],
+      config: { 'remote.origin.url': 'https://gitlab.com/me/fyr.git' },
+    });
+
+    expect(readReport(result).pullRequest).toBeUndefined();
+  });
+
   test('leaves out a pull request from a fork the branch does not push to', () => {
     const result = check({
       head: [

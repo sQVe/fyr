@@ -4,27 +4,29 @@ import type { RunGit } from '../../git.ts';
 import { CommandFailureError } from '../../process.ts';
 import { checkPushRemote, findPushRemote, readDigitBranches } from './git.ts';
 
-const repository = { owner: 'sQVe', name: 'fyr' };
+const repository = { host: 'github.com', owner: 'sQVe', name: 'fyr' };
 
-// Reads the key of `git config --get <key>`, or the remote of `git remote get-url --push <remote>`
+// Reads the key of `git config --get <key>`, or the remote of `git remote get-url --push --all <remote>`
 // as `remote.<remote>.url`. Any other call is a mistake of the code under test.
 const readGitKey = (gitArguments: string[]): string => {
   const [command, option, name, extra] = gitArguments;
   const isConfigRead = command === 'config' && option === '--get' && extra === undefined;
   const isUrlRead = command === 'remote' && option === 'get-url' && name === '--push';
+  const remote = gitArguments[4];
 
   if (isConfigRead && name !== undefined) {
     return name;
   }
 
-  if (isUrlRead && extra !== undefined) {
-    return `remote.${extra}.url`;
+  if (isUrlRead && extra === '--all' && remote !== undefined) {
+    return `remote.${remote}.url`;
   }
 
   throw new Error(`unexpected git call: ${gitArguments.join(' ')}`);
 };
 
-// Answers both reads from `config`. Git exits 1 for a key that is not set.
+// Answers both reads from `config`, where a remote's URL may hold several lines. Git exits 1 for a
+// key that is not set.
 const fakeGit = (config: Record<string, string>): RunGit => {
   return (gitArguments) => {
     const value = config[readGitKey(gitArguments)];
@@ -82,6 +84,8 @@ describe('checkPushRemote', () => {
     'https://github.com/sQVe/fyr',
     'https://github.com/sqve/FYR.git',
     'ssh://git@github.com/sQVe/fyr.git/',
+    'ssh://git@github.com:22/sQVe/fyr.git',
+    'https://GitHub.com/sQVe/fyr.git',
   ])('reads %s as this repository', (url) => {
     expect(checkOrigin(url)).toBeUndefined();
   });
@@ -108,8 +112,20 @@ describe('checkPushRemote', () => {
     ['git@github.com:sQVe/other.git', 'another name'],
     ['git@github.com:other/fyr.git', 'another owner'],
     ['fyr', 'no owner'],
+    ['git@gitlab.com:sQVe/fyr.git', 'another host'],
+    ['https://ghe.example.com/sQVe/fyr', 'another host'],
+    ['/srv/git/sQVe/fyr.git', 'no host'],
   ])('stops when the push URL %s has %s', (url) => {
     expect(checkOrigin(url)).toBe(
+      "feat/b pushes to the remote 'origin', which is not sQVe/fyr; GitHub stacks only " +
+        'branches of the same repository',
+    );
+  });
+
+  test('stops when any push URL of the remote is not this repository', () => {
+    const urls = 'git@github.com:sQVe/fyr.git\ngit@github.com:someone/fyr.git';
+
+    expect(checkOrigin(urls)).toBe(
       "feat/b pushes to the remote 'origin', which is not sQVe/fyr; GitHub stacks only " +
         'branches of the same repository',
     );

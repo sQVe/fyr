@@ -59,6 +59,7 @@ export const makeBranchesResponse = ({
       repository: {
         owner: { login: 'sQVe' },
         name: 'fyr',
+        url: 'https://github.com/sQVe/fyr',
         defaultBranchRef: { name: defaultBranch },
         head: connection(head),
         base: connection(base, hasNextPage),
@@ -108,19 +109,20 @@ export const fakeParentGh = (answers: GhAnswers, calls: string[][] = []): RunGh 
   };
 };
 
-// Reads the key of `git config --get <key>`, or the remote of `git remote get-url --push <remote>`
+// Reads the key of `git config --get <key>`, or the remote of `git remote get-url --push --all <remote>`
 // as `remote.<remote>.url`. Any other call is a mistake of the code under test.
 const readGitKey = (gitArguments: string[]): string => {
   const [command, option, name, extra] = gitArguments;
   const isConfigRead = command === 'config' && option === '--get' && extra === undefined;
   const isUrlRead = command === 'remote' && option === 'get-url' && name === '--push';
+  const remote = gitArguments[4];
 
   if (isConfigRead && name !== undefined) {
     return name;
   }
 
-  if (isUrlRead && extra !== undefined) {
-    return `remote.${extra}.url`;
+  if (isUrlRead && extra === '--all' && remote !== undefined) {
+    return `remote.${remote}.url`;
   }
 
   throw new Error(`unexpected git call: ${gitArguments.join(' ')}`);

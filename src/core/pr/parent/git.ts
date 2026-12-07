@@ -22,35 +22,41 @@ export const findPushRemote = (branch: string, runGit: RunGit): string =>
   readConfig(`branch.${branch}.remote`, runGit) ??
   'origin';
 
-// Takes the last two path parts of an HTTPS, SSH or scp-like URL.
-const urlRepositoryPattern = /[:/]([^/:]+)\/([^/]+?)(?:\.git)?\/*$/u;
+// Takes the host and the last two path parts of an HTTPS, SSH or scp-like URL, after any user and
+// before any port.
+const urlAddressPattern =
+  /^(?:[a-z][\w+.-]*:\/\/)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[:/]([^/:]+)\/([^/]+?)(?:\.git)?\/*$/iu;
 
-// Returns `owner/name` in lower case, as GitHub ignores case in both.
-const readRepositoryName = (url: string): string | undefined => {
-  const match = urlRepositoryPattern.exec(url);
+// Returns `host/owner/name` in lower case, as GitHub ignores case in each.
+const readUrlAddress = (url: string): string | undefined => {
+  const match = urlAddressPattern.exec(url);
 
-  return match === null ? undefined : `${String(match[1])}/${String(match[2])}`.toLowerCase();
+  if (match === null) {
+    return undefined;
+  }
+
+  return `${String(match[1])}/${String(match[2])}/${String(match[3])}`.toLowerCase();
 };
 
-const isSameRepository = (url: string, repository: Repository): boolean =>
-  readRepositoryName(url) === `${repository.owner}/${repository.name}`.toLowerCase();
+export const describeAddress = ({ host, owner, name }: Repository): string =>
+  `${host}/${owner}/${name}`.toLowerCase();
 
-const readPushUrl = (remote: string, runGit: RunGit): string | undefined => {
+// Git pushes to every push URL of a remote. None means the remote does not exist.
+const readPushUrls = (remote: string, runGit: RunGit): string[] | undefined => {
   if (readConfig(`remote.${remote}.url`, runGit) === undefined) {
     return undefined;
   }
 
-  return runGit(['remote', 'get-url', '--push', remote]).trim();
+  return runGit(['remote', 'get-url', '--push', '--all', remote])
+    .split('\n')
+    .map((url) => url.trim())
+    .filter((url) => url !== '');
 };
 
-// The repository the remote pushes to, as `owner/name` in lower case, or none for a remote that does
-// not exist or a URL that names no repository.
-export const readPushRepositories = (remote: string, runGit: RunGit): string[] => {
-  const url = readPushUrl(remote, runGit);
-  const name = url === undefined ? undefined : readRepositoryName(url);
-
-  return name === undefined ? [] : [name];
-};
+// The repositories the remote pushes to, as `host/owner/name` in lower case. A remote that does not
+// exist or a URL that names no repository adds none.
+export const readPushAddresses = (remote: string, runGit: RunGit): string[] =>
+  (readPushUrls(remote, runGit) ?? []).flatMap((url) => readUrlAddress(url) ?? []);
 
 // A fork's branch cannot join this repository's stack, and the pull request would open before the
 // link fails.
@@ -60,13 +66,15 @@ export const checkPushRemote = (
   repository: Repository,
   runGit: RunGit,
 ): string | undefined => {
-  const url = readPushUrl(remote, runGit);
+  const urls = readPushUrls(remote, runGit);
 
-  if (url === undefined) {
+  if (urls === undefined) {
     return `${branch} pushes to the remote '${remote}', which does not exist`;
   }
 
-  if (isSameRepository(url, repository)) {
+  const address = describeAddress(repository);
+
+  if (urls.every((url) => readUrlAddress(url) === address)) {
     return undefined;
   }
 

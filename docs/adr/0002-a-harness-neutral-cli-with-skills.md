@@ -556,7 +556,9 @@ write.
     that base is the default branch. `link` refuses the first two after the PR is created, and the
     third needs the parent linked first.
   - With a link, the branch pushes to a remote that is not this repository. GitHub stacks only
-    branches of one repository. The problem names the remote, never its URL, which may hold a token.
+    branches of one repository. Git pushes to every push URL of the remote, so each must name this
+    repository's host, owner and name. A host alias from the SSH config reads as another host. The
+    problem names the remote, never its URL, which may hold a token.
 - **Remote:** the remote that `git push` picks for the branch: `branch.<name>.pushRemote`,
   `remote.pushDefault`, `branch.<name>.remote`, then `origin`. The skill's push names it, so the
   remote that the command checked is the one the push uses.

@@ -28,6 +28,7 @@ export interface BranchPullRequest {
 }
 
 export interface Repository {
+  host: string;
   owner: string;
   name: string;
 }
@@ -56,6 +57,7 @@ const branchesQuery = `query($owner: String!, $name: String!, $head: String!, $b
   repository(owner: $owner, name: $name) {
     owner { login }
     name
+    url
     defaultBranchRef { name }
     head: pullRequests(headRefName: $head, states: OPEN, first: 100) {
       ${branchFields}
@@ -138,7 +140,11 @@ export const readBranches = (head: string, base: string, runGh: RunGh): Branches
   const isDefaultBase = base === defaultBranch;
 
   return {
-    repository: { owner: readString(owner, 'login'), name: readString(repository, 'name') },
+    repository: {
+      host: new URL(readString(repository, 'url')).hostname,
+      owner: readString(owner, 'login'),
+      name: readString(repository, 'name'),
+    },
     defaultBranch,
     pullRequests: readNodes(repository, 'head').map(readBranchPullRequest),
     parents: isDefaultBase ? [] : readOwnNodes(repository, 'base').map(readBranchPullRequest),
