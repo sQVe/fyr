@@ -13,19 +13,19 @@ Keep only what the owner needs to act or trust the result.
 
 Cut the rest:
 
-- Aim for 15 lines, plus tables, the "Your turn" block and any shown write.
+- Aim for 15 lines, plus tables, "Your turn" and a shown write.
 - Write each bullet as one line. Nest only in the "Your turn" block or a shown write.
 - Say what changed, not how the code works, and link the commit or file.
 - Give reasons only when needed.
 - Give each count once, in one place.
-- Report what differed from the plan. Report passing checks in one line. Give each result a rule or
-  skill asks for one line or row.
+- Report what differed from the plan. When all checks pass, say so in one line. Give each result a
+  rule or skill asks for one line or row.
 - End without a recap or menu of offers.
 
 For a failure, state what failed and the evidence. Name a cause only when evidence supports it.
 Otherwise say it is unknown and name the next diagnostic step.
 
-On resumed work, state once what is done and what remains.
+On resumed work, state once what is done and left.
 
 ## Decide what to ask
 
