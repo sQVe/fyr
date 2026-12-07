@@ -114,4 +114,4 @@ the change is not independent.
      commit is not in the range. Each helper gets the ledger, with that report's intent, and this
      round's merge base.
    - Report: link the previous report, and say which commits this round read. List an entry that is
-     still open again, in the section it came from, with its ledger number.
+     still open again, with its ledger number, in the section the checker's status puts it in.

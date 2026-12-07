@@ -93,7 +93,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Acceptance items from step 1 that nothing shows are met.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket. The body still
-     lists it.
+     lists it, except a held low finding.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
    ran on the head, and which are unverified and why. Say that `structure` ran and was complete, or
