@@ -99,6 +99,44 @@ describe('findGuardedKind', () => {
     expect(Object.fromEntries(kinds)).toEqual(paths);
   });
 
+  test('guards other CI definitions as workflows', () => {
+    const paths = [
+      '.travis.yml',
+      'azure-pipelines.yml',
+      'Jenkinsfile',
+      '.buildkite/pipeline.yml',
+      '.drone.yml',
+      'appveyor.yml',
+      'cloudbuild.yaml',
+      'action.yml',
+      'action.yaml',
+      '.circleci/continue.yml',
+    ];
+
+    expect(paths.map(findGuardedKind)).toEqual(paths.map(() => 'a workflow'));
+  });
+
+  test('guards tool versions and check configs with other extensions', () => {
+    const paths = {
+      'global.json': 'a dependency manifest',
+      'rust-toolchain.toml': 'a dependency manifest',
+      'rust-toolchain': 'a dependency manifest',
+      '.ruby-version': 'a dependency manifest',
+      'nuget.config': 'a dependency manifest',
+      'NuGet.Config': 'a dependency manifest',
+      'gradle/wrapper/gradle-wrapper.properties': 'a dependency manifest',
+      '.golangci.yaml': 'a check script or its config',
+      '.golangci.toml': 'a check script or its config',
+      'biome.jsonc': 'a check script or its config',
+      'lefthook.yaml': 'a check script or its config',
+      '.ruff.toml': 'a check script or its config',
+    };
+
+    const kinds = Object.keys(paths).map((path) => [path, findGuardedKind(path)]);
+
+    expect(Object.fromEntries(kinds)).toEqual(paths);
+  });
+
   test('guards config names with multiple suffix segments', () => {
     const paths = [
       'webpack.config.dev.js',

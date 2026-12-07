@@ -6,6 +6,22 @@ type GuardedKind =
   | 'a dependency manifest'
   | 'a check script or its config';
 
+const workflowFolders: ReadonlySet<string> = new Set(['.github', '.circleci', '.buildkite']);
+
+const workflowPaths: ReadonlySet<string> = new Set([
+  '.drone.yml',
+  '.gitlab-ci.yml',
+  '.travis.yml',
+  'Jenkinsfile',
+  'action.yaml',
+  'action.yml',
+  'appveyor.yml',
+  'azure-pipelines.yaml',
+  'azure-pipelines.yml',
+  'cloudbuild.yaml',
+  'cloudbuild.yml',
+]);
+
 const lockfileNames: ReadonlySet<string> = new Set([
   'Package.resolved',
   'go.sum',
@@ -21,6 +37,7 @@ const manifestNames: ReadonlySet<string> = new Set([
   '.node-version',
   '.npmrc',
   '.python-version',
+  '.ruby-version',
   '.tool-versions',
   'Brewfile',
   'Cargo.toml',
@@ -34,6 +51,7 @@ const manifestNames: ReadonlySet<string> = new Set([
   'composer.json',
   'deno.json',
   'deno.jsonc',
+  'global.json',
   'go.mod',
   'go.work',
   'mise.toml',
@@ -42,30 +60,38 @@ const manifestNames: ReadonlySet<string> = new Set([
   'pom.xml',
   'pyproject.toml',
   'renovate.json',
+  'rust-toolchain',
+  'rust-toolchain.toml',
   'settings.gradle',
   'settings.gradle.kts',
   'setup.cfg',
   'setup.py',
 ]);
 
-const manifestNamePattern = /(?:^requirements[^/]*\.txt|\.[cf]sproj)$/u;
+const manifestNamePattern = /(?:^requirements[^/]*\.txt|\.[cf]sproj|^nuget\.config)$/iu;
 
-const gradleCatalogPattern = /(?:^|\/)gradle\/libs\.versions\.toml$/u;
+const gradlePattern =
+  /(?:^|\/)gradle\/(?:libs\.versions\.toml|wrapper\/gradle-wrapper\.properties)$/u;
 
 const checkFolders: ReadonlySet<string> = new Set(['scripts', '.husky', '.vite-hooks']);
 
 const checkNames: ReadonlySet<string> = new Set([
   '.flake8',
+  '.golangci.toml',
+  '.golangci.yaml',
   '.golangci.yml',
   '.pre-commit-config.yaml',
   '.prettierignore',
+  '.ruff.toml',
   'GNUmakefile',
   'Makefile',
   'biome.json',
+  'biome.jsonc',
   'clippy.toml',
   'deny.toml',
   'justfile',
   'knip.json',
+  'lefthook.yaml',
   'lefthook.yml',
   'makefile',
   'pytest.ini',
@@ -84,7 +110,9 @@ export const findGuardedKind = (path: string): GuardedKind | undefined => {
   const folders = path.split('/').slice(0, -1);
   const name = path.slice(path.lastIndexOf('/') + 1);
 
-  if (folders[0] === '.github' || path === '.gitlab-ci.yml' || path === '.circleci/config.yml') {
+  const isWorkflowFolder = folders[0] !== undefined && workflowFolders.has(folders[0]);
+
+  if (isWorkflowFolder || workflowPaths.has(path)) {
     return 'a workflow';
   }
 
@@ -94,7 +122,7 @@ export const findGuardedKind = (path: string): GuardedKind | undefined => {
 
   const isManifestName = manifestNames.has(name) || manifestNamePattern.test(name);
 
-  if (isManifestName || gradleCatalogPattern.test(path)) {
+  if (isManifestName || gradlePattern.test(path)) {
     return 'a dependency manifest';
   }
 
