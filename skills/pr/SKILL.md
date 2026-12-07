@@ -19,7 +19,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 - Force-push only when the preview shows the force-push.
 - Never commit, stash or discard changes that are not part of the task. List them in the report.
 - On an update, keep title and body text you did not write in this session. Change only facts that
-  are wrong or missing, and show each change in the preview.
+  are wrong or missing, and text the PR writing rules leave out, and show each change in the
+  preview.
 - If a push or a PR write fails, stop and report what landed. Read the remote branch and the PR
   before you retry, because a failed write may still have landed.
 - Do not merge or request reviewers.
@@ -97,12 +98,13 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 7. Preview and ask for approval. Lead with the effects: the PR that opens or changes, its status,
    any force-push, the number of confirmed findings not marked Fixed, and how many of those triage
    marked Incorrect after the last review round, so no reviewer checked the verdict. Say whether
-   `structure` ran and was complete, or why it was skipped, the number of review rounds, the head
-   the last round saw, and why any word count rose. Then show the title, the full body, the base and
-   head branches, the commits to push, the push command and each artifact file. For an open PR, show
-   what changes. Offer to publish as ready, publish as draft, or change something, and mark the
-   status from step 5. When the owner picks a status other than the one step 4 settled, go back to
-   step 4 with the owner's status.
+   `structure` ran and was complete, or why it was skipped or incomplete, the number of review
+   rounds, the head the last round saw, and for each word count that rose, what you removed or why
+   nothing could go. Then show the title, the full body, the base and head branches, the commits to
+   push, the push command and each artifact file. For an open PR, show what changes. Offer to
+   publish as ready, publish as draft, or change something, and mark the status from step 5. When
+   the owner picks a status other than the one step 4 settled, go back to step 4 with the owner's
+   status.
 
 8. Publish exactly what was approved.
    - First compare the head, the working tree and the open PR with the preview. If anything changed,
