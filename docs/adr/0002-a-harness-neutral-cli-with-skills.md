@@ -30,7 +30,8 @@ Code holds only what text cannot guarantee:
 - PR read-back;
 - PR status for the ready gate;
 - the read of the feedback on a PR: its threads, review summaries and failing checks;
-- PR feedback publish: the check of a plan of writes to a PR against the live PR, before any write;
+- PR feedback publish: a plan of writes to a PR, checked against the live PR before any write, and
+  sent in a fixed order that a second run can resume;
 - the PRs a task covers, with their stack;
 - PR wait, which reports what changes on a pull request;
 - resumable Linear slice writes.
@@ -300,11 +301,10 @@ failingChecks[]: kind <actions|other>, name, link
 ### PR feedback publish
 
 `fyr pr feedback publish <plan>` takes the writes that the `pr-feedback` skill decided on as one
-plan file and checks them against the live pull request. A skill that sends these writes by hand can
-push over a head that moved, answer a thread twice after a failure, or publish in `validated` mode
-what needs the owner. The command sends no write yet. It parses the plan, prints it with `--dry-run`
-and runs the preflight. With `--sha256` it stops after a preflight that passed, says that it cannot
-send the writes, and exits 2.
+plan file, checks them against the live pull request and sends them. A skill that sends these writes
+by hand can push over a head that moved, answer a thread twice after a failure, or publish in
+`validated` mode what needs the owner. `--dry-run` prints the plan and runs the preflight.
+`--sha256` runs the preflight and then sends the writes.
 
 - **Plan:** a JSON file with the decisions of one publish. It holds no state of the pull request.
   That state comes from the read document that the plan names, so the plan and the judgment share
@@ -407,15 +407,39 @@ send the writes, and exits 2.
     `tsconfig*.json`. A `biome`, `golangci` or `lefthook` config, with or without a leading dot and
     as `json`, `jsonc`, `toml`, `yml` or `yaml`, also counts. So does a dot file whose name ends in
     `rc` or `rc` followed by one extension.
+- **Writes:** after a preflight that passed, the command sends the writes in the order of the dry
+  run. Before each write it reads that target again by the rules of the preflight. A write whose
+  target holds the planned state is `already` and is not sent. Drift stops the run. A resolve also
+  needs the planned reply of its thread in place, so the only change to the thread is the reply of
+  this plan. The push goes out with `git push`, and its target is read with `git ls-remote` on the
+  head repository, so the check reads the branch that the push changes. The other writes are GitHub
+  GraphQL mutations, apart from a rerun, which is the REST call that reruns one job. The command
+  waits one second between two writes, as GitHub asks for writes to stay under its secondary rate
+  limit.
+- **Stop and replay:** the first write call that fails stops the run, a rate limit included. The
+  command reads the target of that write again. The write is `landed` when the target holds it and
+  `not sent` when it does not. It is `unknown` when the target changed in another way or cannot be
+  read. A rerun whose call got no answer and whose attempt did not start is `unknown` too, because
+  GitHub may start the attempt later. A REST answer with an HTTP status from 400 to 499 is an
+  answer. Every write after the stop is `not sent`. A second run of the same plan finds each landed
+  write in place, so it sends only the writes that had not landed. This needs no marker in a reply:
+  the document holds the comments of each thread, and a new comment by the signed-in account with
+  the planned body is the reply.
+- **Output:** one line per write, with its kind, its outcome and its target, in the order of the
+  writes. A run that stopped ends with the reason.
 - **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
   device. Replace refs and legacy grafts cannot change the history that the command reads.
-- **Exit codes:** 0 after a dry run whose preflight passed. 1 on drift or a refusal, with each
-  problem on its own line. 2 for bad input, a digest that differs, a lock that another publish
-  holds, and a failed `gh` or `git` call.
+- **Exit codes:** 0 after a dry run whose preflight passed, and after a run whose every write landed
+  or was in place. 1 on drift or a refusal, with each problem on its own line, and on a run that
+  stopped after its first write call. 2 for bad input, a digest that differs, a lock that another
+  publish holds, and a failed `gh` or `git` call before the first write call.
 - **Limits:**
   - The list of guarded paths is a list of names. A check script under another name, such as a
     `tools/verify.sh` that a workflow calls, is not guarded.
   - The rule for a rerun that is in place was not tested against a live rerun on GitHub.
+  - The writes were tested against an in-memory GitHub, not the live one. A reply may join a pending
+    review of the signed-in account and stay hidden, and the command does not refuse a plan then.
+    The replay of a reply assumes that GitHub returns its body as sent.
   - The command does not compare the base branch or the draft state with the document.
   - A dry run and the run after it read the pull request apart, so a change between them shows only
     in the second one.
