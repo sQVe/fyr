@@ -135,5 +135,7 @@ describe('readOpenHeads', () => {
 
     expect(numbers).toEqual([3]);
     expect(calls[0]?.slice(6, 8)).toEqual(['-f', 'branch=feat/a+b']);
+
+    expect(calls[0]?.[9]).toContain('pullRequests(headRefName: $branch, states: OPEN, first: 100)');
   });
 });
