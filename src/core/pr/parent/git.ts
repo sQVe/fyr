@@ -49,7 +49,6 @@ const readPushUrls = (remote: string, runGit: RunGit): string[] | undefined => {
 
   return runGit(['remote', 'get-url', '--push', '--all', remote])
     .split('\n')
-    .map((url) => url.trim())
     .filter((url) => url !== '');
 };
 

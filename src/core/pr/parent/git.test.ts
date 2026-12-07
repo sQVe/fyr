@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import type { RunGit } from '../../git.ts';
 import { CommandFailureError } from '../../process.ts';
-import { checkPushRemote, findPushRemote, readDigitBranches } from './git.ts';
+import { checkPushRemote, findPushRemote, readDigitBranches, readPushAddresses } from './git.ts';
 
 const repository = { host: 'github.com', owner: 'sQVe', name: 'fyr' };
 
@@ -135,6 +135,24 @@ describe('checkPushRemote', () => {
     expect(checkPushRemote('feat/b', 'origin', repository, fakeGit({}))).toBe(
       "feat/b pushes to the remote 'origin', which does not exist",
     );
+  });
+});
+
+describe('readPushAddresses', () => {
+  test('returns the host, owner and name of each push URL that names a repository', () => {
+    const runGit = fakeGit({
+      'remote.origin.url':
+        'git@github.com:sQVe/fyr.git\n/srv/git/fyr.git\nhttps://github.com/Me/fyr',
+    });
+
+    expect(readPushAddresses('origin', runGit)).toEqual([
+      'github.com/sqve/fyr',
+      'github.com/me/fyr',
+    ]);
+  });
+
+  test('returns none for a remote that does not exist', () => {
+    expect(readPushAddresses('origin', fakeGit({}))).toEqual([]);
   });
 });
 

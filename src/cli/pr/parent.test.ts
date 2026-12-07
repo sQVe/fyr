@@ -252,6 +252,10 @@ describe('fyr pr parent', () => {
     [[''], 'pr parent needs a base branch, not an empty name'],
     [['feat/a', '--head', ''], 'pr parent --head needs a branch, not an empty name'],
     [['feat/a', '--sha256'], 'pr parent --sha256 needs the digest of the approved output'],
+    [
+      ['feat/a', '--sha256', '--json'],
+      'pr parent --sha256 needs the digest of the approved output',
+    ],
     [['feat/a', '--sha256', 'ABC'], "'ABC' is not a SHA-256 digest of 64 lowercase hex digits"],
     [
       ['feat/a', '--sha256', 'a'.repeat(64), '--sha256', 'a'.repeat(64)],
