@@ -45,8 +45,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Before the first round, run the `structure` skill once on the range from the merge base to the
      head. Skip it when a `review` report or a complete `structure` report from this range exists,
      when the range has fewer than 100 changed lines outside tests, lockfiles and generated files,
-     or when the change is mechanical, such as a rename. Say whether it ran, or the skip reason.
-     After a complete run, never run `structure` again on this range, also after fixes.
+     or when the change is mechanical, such as a rename. After a complete run, never run `structure`
+     again on this range, also after fixes.
    - While no `review` report from this range exists, act with the `triage` skill on each finding of
      the latest complete `structure` report from this range that its Triage section does not hold,
      and on each Fixed finding whose fix commit is not in the range. The first round then covers the
@@ -82,7 +82,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 5. Suggest a status: draft while anything below is open, else ready.
    - A check from step 4 failed, could not run, or did not run on the head. A check the repository
-     forbids does not count here, because the body reports it as unverified.
+     forbids does not count here.
    - Commits no review covers.
    - A confirmed finding with no triage verdict, or one that triage marked Blocked.
    - A `structure` finding with no triage verdict, or one that triage marked Blocked.
@@ -90,19 +90,19 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket.
 
-6. Write the title and the body by the [PR writing rules](templates/writing.md). Say which checks
-   ran on the head, and which are unverified and why. Save images and videos in a scratch folder,
+6. Write the title and the body by the [PR writing rules](templates/writing.md). Before you list an
+   item under "Not verified", check it when you can. Save images and videos in a scratch folder,
    never in the branch. Put each in the body as `![<what it shows>](<local path>)`.
 
 7. Preview and ask for approval. Lead with the effects: the PR that opens or changes, its status,
-   any force-push, the number of confirmed findings it publishes not marked Fixed, and how many of
-   those triage marked Incorrect after the last review round, so no reviewer checked the verdict.
-   Say, here and not in the body, whether `structure` ran and was complete, the number of review
-   rounds and the head the last round saw. Then show the title, the full body, the base and head
-   branches, the commits to push, the push command and each artifact file. For an open PR, show what
-   changes. Offer to publish as ready, publish as draft, or change something, and mark the status
-   from step 5. When the owner picks a status other than the one step 4 settled, go back to step 4
-   with the owner's status.
+   any force-push, the number of confirmed findings not marked Fixed, and how many of those triage
+   marked Incorrect after the last review round, so no reviewer checked the verdict. Say whether
+   `structure` ran and was complete, or why it was skipped, the number of review rounds, the head
+   the last round saw, and why any word count rose. Then show the title, the full body, the base and
+   head branches, the commits to push, the push command and each artifact file. For an open PR, show
+   what changes. Offer to publish as ready, publish as draft, or change something, and mark the
+   status from step 5. When the owner picks a status other than the one step 4 settled, go back to
+   step 4 with the owner's status.
 
 8. Publish exactly what was approved.
    - First compare the head, the working tree and the open PR with the preview. If anything changed,

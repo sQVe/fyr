@@ -20,15 +20,14 @@ A PR explains the change as it stands, not the work that led to it.
 - **Lead:** one or two bold sentences that say what changes for whom. A reader can stop after them.
 - **What and why:** why this is the fix. A short paragraph, no history.
 - **Proof:** the command, test or demo that shows it works, with its result on the head commit.
-- **Not verified:** what the reviewer must check by hand: a behavior or case of the change that no
-  proof covers, a check that failed or did not run, and a known defect the PR leaves in. Leave it
+- **Not verified:** what the proof does not cover: a behavior or case of the change with no test, a
+  check that failed or did not run, and a defect the PR leaves in, stated as the defect. Leave it
   out when empty.
 
-How the agent worked, such as skipped skills, review rounds and model choices, stays out of the
-body. The owner sees it in the preview before publishing.
-
-Attempts that were dropped, dead ends and the order of the work stay out of the body. A rejected
-approach appears only when a reviewer would otherwise ask for it, in one sentence with the reason.
+Attempts that were dropped, dead ends, the order of the work and how the agent worked, such as
+skills run, review rounds and model choices, stay out of the body. The owner sees the agent's work
+in the preview before publishing. A rejected approach appears only when a reviewer would otherwise
+ask for it, in one sentence with the reason.
 
 ### Proof that fits the change
 
