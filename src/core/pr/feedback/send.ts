@@ -22,8 +22,8 @@ import {
   checkSummaryTarget,
   findPushRewrite,
   recheckThread,
-} from './preflight.ts';
-import type { Checked, CheckedWrite, Problem, WriteState } from './preflight.ts';
+} from './targets.ts';
+import type { Checked, CheckedWrite, Problem, WriteState } from './targets.ts';
 import type { PlannedPush, PlannedWrites } from './writes.ts';
 
 // `not sent` is a write that GitHub does not hold, and `unknown` one that it may hold.

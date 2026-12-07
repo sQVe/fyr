@@ -9,10 +9,10 @@ import type { ReadFile } from './json.ts';
 import { parsePlan } from './plan.ts';
 import type { PublishPlan } from './plan.ts';
 import { checkPlan } from './preflight.ts';
-import type { Problem } from './preflight.ts';
 import type { Preview } from './preview.ts';
 import { sendWrites } from './send.ts';
 import type { SendResult } from './send.ts';
+import type { Problem } from './targets.ts';
 import { planWrites } from './writes.ts';
 import type { PlannedWrites } from './writes.ts';
 

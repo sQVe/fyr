@@ -38,7 +38,7 @@ interface FeedbackDocument {
 }
 
 export { findDigestProblem } from './plan.ts';
-export type { Problem as PublishProblem } from './preflight.ts';
+export type { Problem as PublishProblem } from './targets.ts';
 export { describePreview, describeProblems, describeReports } from './preview.ts';
 export { previewPublish, publishFeedback } from './publish.ts';
 export type { PublishEffects, PublishResult } from './publish.ts';
