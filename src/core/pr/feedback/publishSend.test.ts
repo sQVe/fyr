@@ -188,6 +188,32 @@ describe('publishFeedback', () => {
     ]);
   });
 
+  test('sends a rerun after the body and before the replies', () => {
+    const { runGit } = makeHistory();
+    const before = { ...rerunnable, ...gitHub };
+
+    const plan = {
+      body: 'New body.',
+      reruns: [rerun],
+      replies: [reply],
+      summaryComment: 'Thanks for the review.',
+      resolves: ['thread-1'],
+    };
+
+    const { planPath, digest } = writePlan(plan, before);
+    const fake = makeGitHubFake(before, runGit);
+
+    publishFeedback(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+    expect(fake.applied).toEqual([
+      `body ${pullRequestId} New body.`,
+      `rerun ${rerun.runId} ${rerun.jobId}`,
+      'reply thread-1 Not worth changing.',
+      `summaryComment ${pullRequestId} Thanks for the review.`,
+      'resolve thread-1',
+    ]);
+  });
+
   test('skips a write whose target holds it already, and pauses only between sent writes', () => {
     const { runGit } = makeHistory();
     const ownReply = { ...reviewComment('comment-2', account('sQVe')), body: reply.body };
