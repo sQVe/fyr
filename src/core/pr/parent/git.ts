@@ -58,8 +58,9 @@ export const checkPushRemote = (
 
   const name = `${repository.owner}/${repository.name}`;
 
+  // A push URL may hold a token, so the problem names only the remote.
   return (
-    `${branch} pushes to the remote '${remote}' (${url}), not to ${name}; ` +
+    `${branch} pushes to the remote '${remote}', which is not ${name}; ` +
     'GitHub stacks only branches of the same repository'
   );
 };

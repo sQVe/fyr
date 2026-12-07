@@ -71,7 +71,17 @@ describe('checkPushRemote', () => {
     });
 
     expect(checkPushRemote('feat/b', repository, runGit)).toBe(
-      `feat/b pushes to the remote 'mine' (${fork}), not to sQVe/fyr; ` +
+      "feat/b pushes to the remote 'mine', which is not sQVe/fyr; " +
+        'GitHub stacks only branches of the same repository',
+    );
+  });
+
+  test('never prints the push URL, which may hold a token', () => {
+    const url = 'https://x-access-token:secret@github.com/someone/fyr.git';
+    const problem = checkPushRemote('feat/b', repository, fakeGit({ 'remote.origin.url': url }));
+
+    expect(problem).toBe(
+      "feat/b pushes to the remote 'origin', which is not sQVe/fyr; " +
         'GitHub stacks only branches of the same repository',
     );
   });
@@ -105,7 +115,7 @@ describe('checkPushRemote', () => {
     const problem = checkPushRemote('feat/b', repository, fakeGit({ 'remote.origin.url': url }));
 
     expect(problem).toBe(
-      `feat/b pushes to the remote 'origin' (${url}), not to sQVe/fyr; GitHub stacks only ` +
+      "feat/b pushes to the remote 'origin', which is not sQVe/fyr; GitHub stacks only " +
         'branches of the same repository',
     );
   });

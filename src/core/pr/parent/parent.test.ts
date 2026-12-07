@@ -299,7 +299,7 @@ describe('checkParent with a parent', () => {
     });
 
     expect(readReport(result).problems).toEqual([
-      "feat/b pushes to the remote 'origin' (git@github.com:someone/fyr.git), not to sQVe/fyr; " +
+      "feat/b pushes to the remote 'origin', which is not sQVe/fyr; " +
         'GitHub stacks only branches of the same repository',
     ]);
   });
