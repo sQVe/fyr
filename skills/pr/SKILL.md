@@ -20,8 +20,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 - Never commit, stash or discard changes that are not part of the task. List them in the report.
 - On an update, keep title and body text you did not write in this session. Change only wrong or
   missing facts, and text the PR writing rules leave out, and show each change in the preview.
-- If a push, a PR write, a stack link or its recheck fails, stop and report what landed. Before a
-  retry, read the remote branch, the PR and its stack, and send only what has not landed.
+- If a push, a PR write or a stack link fails, or the recheck before the link finds a stop or a
+  change that step 8 did not write, stop and report what landed. Before a retry, read the remote
+  branch, the PR and its stack, and send only what has not landed.
 - Do not merge or request reviewers. Of the `gh stack` commands that write, run only `link`.
 
 ## Procedure
@@ -106,8 +107,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 8. Publish exactly what was approved.
    - Right before the push, and again right before the link, compare the head, the tree and the PR
      with what was approved. Run step 1's `fyr pr parent` again with `--sha256` and step 1's
-     `digest`, which reports a changed parent, stack or remote. Preview again on a stop or on a
-     change that this step did not write.
+     `digest`, which reports a changed parent, stack or remote. Before the push, preview again on a
+     stop or on a change that this step did not write.
    - Push the branch to the `remote` that `fyr pr parent` printed, then create the PR with
      `gh pr create --base <base> --body-file <file>`, with `--draft` for a draft, or update it with
      `gh pr edit <number>`. Change an open PR's draft status with `gh pr ready <number>`, or
