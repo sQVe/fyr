@@ -176,6 +176,11 @@ export const sendWrites = (
     const rest = checkedWrites.slice(index + 1);
     let state: WriteState | Problem;
 
+    // The pause comes before the read, so the read stays right before the write.
+    if (hasSent) {
+      effects.sleep(writePauseMilliseconds);
+    }
+
     try {
       state = recheck(write, context);
     } catch (error) {
@@ -194,10 +199,6 @@ export const sendWrites = (
 
     if (state !== 'planned') {
       return halt(reports, { write, outcome: 'not sent' }, rest, state.text);
-    }
-
-    if (hasSent) {
-      effects.sleep(writePauseMilliseconds);
     }
 
     hasSent = true;

@@ -80,6 +80,45 @@ const recordPauses =
     pauses.push(milliseconds);
   };
 
+// Effects that note each pause, GitHub read and GitHub write in the order they happen. A run of the
+// same event is noted once. Local git reads are left out.
+const recordTimeline = (fake: GitHubFake, timeline: string[]) => {
+  const note = (event: string): void => {
+    if (timeline.at(-1) !== event) {
+      timeline.push(event);
+    }
+  };
+
+  const noteCall = <T>(call: () => T): T => {
+    const writeCalls = fake.writeCalls;
+    const output = call();
+    const event = fake.writeCalls > writeCalls ? 'write' : 'read';
+
+    note(event);
+
+    return output;
+  };
+
+  const runGh: RunGh = (ghArguments) => noteCall(() => fake.runGh(ghArguments));
+
+  const runGit: RunGit = (gitArguments, environment) => {
+    const isRemote = gitArguments[0] === 'push' || gitArguments[0] === 'ls-remote';
+    const call = () => fake.runGit(gitArguments, environment);
+
+    if (isRemote) {
+      return noteCall(call);
+    }
+
+    return call();
+  };
+
+  const sleep = (milliseconds: number): void => {
+    note(`pause ${milliseconds}`);
+  };
+
+  return { ...effectsWith(runGh, runGit), sleep };
+};
+
 // Each write of a result as its kind and outcome, with the reason of a stop.
 const summarize = (result: PublishResult) => {
   if (result.outcome === 'stopped') {
@@ -96,7 +135,7 @@ const summarize = (result: PublishResult) => {
 describe('publishFeedback', () => {
   const { gitHub, reply, thread, threadComment } = publishThreadFixture;
 
-  test('sends every write in order, pauses between them and reports each as landed', () => {
+  test('sends every write in order, pauses and reads again before each one after the first', () => {
     const { runGit, head: pullRequestHead, fix } = makeHistory();
     const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
 
@@ -110,10 +149,9 @@ describe('publishFeedback', () => {
 
     const { planPath, digest } = writePlan(plan, live);
     const fake = makeGitHubFake(live, runGit);
-    const pauses: number[] = [];
-    const effects = { ...effectsWith(fake.runGh, fake.runGit), sleep: recordPauses(pauses) };
+    const timeline: string[] = [];
 
-    const result = publishFeedback(planPath, digest, effects);
+    const result = publishFeedback(planPath, digest, recordTimeline(fake, timeline));
 
     expect(summarize(result)).toEqual({
       outcome: 'published',
@@ -134,7 +172,16 @@ describe('publishFeedback', () => {
       'resolve thread-1',
     ]);
 
-    expect(pauses).toEqual([1000, 1000, 1000, 1000]);
+    const pausedWrite = ['pause 1000', 'read', 'write'];
+
+    expect(timeline).toEqual([
+      'read',
+      'write',
+      ...pausedWrite,
+      ...pausedWrite,
+      ...pausedWrite,
+      ...pausedWrite,
+    ]);
   });
 
   test('skips a write whose target holds it already, and pauses only between sent writes', () => {

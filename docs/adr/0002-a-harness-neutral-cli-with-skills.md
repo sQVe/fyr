@@ -415,7 +415,7 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   head repository, so the check reads the branch that the push changes. The other writes are GitHub
   GraphQL mutations, apart from a rerun, which is the REST call that reruns one job. The command
   waits one second between two writes, as GitHub asks for writes to stay under its secondary rate
-  limit.
+  limit. It reads the target after that wait, so the read stays right before the write.
 - **Stop and replay:** the first write call that fails stops the run, a rate limit included. The
   command reads the target of that write again. The write is `landed` when the target holds it and
   `not sent` when it does not. It is `unknown` when the target changed in another way or cannot be
