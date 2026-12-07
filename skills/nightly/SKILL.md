@@ -31,25 +31,30 @@ tickets the owner filed for later, so filing a ticket is enough to get it fixed.
    - is in the ledger;
    - has the label `human`, `hitl` or `agent-ticket`;
    - is assigned to someone other than the owner;
-   - has no Linear project, or a project whose name matches the GitHub repository name of no local
-     checkout, or of more than one, ignoring case. The one match is the ticket's repository.
+   - is blocked by an open ticket, as its inverse relations show. Do not add it to the ledger, so a
+     later run takes it once the blocker closes;
+   - has no Linear project, or a project whose name matches no GitHub repository, or more than one,
+     among the checkouts under `~/code`, ignoring case. Count repositories, not checkouts: the
+     worktrees of one repository are one match. The match is the ticket's repository.
 
-3. In each repository left, list its open PRs with `gh pr list --state open --search "<id>"`, and
-   drop each ticket that an open PR names.
+3. In each repository left, list its open PRs with
+   `gh pr list --state open --search "<id> in:title,body"`, and drop each ticket that an open PR
+   names.
 
 4. Read each remaining ticket with `linear issue view <id> --json`, until 3 tickets pass. A ticket
-   passes when it has no children, no open ticket blocks it, it asks for one clear fix or chore, the
-   change likely stays in one area of the code, and it leaves no design question open. Add each
-   failed ticket to the ledger as too big, with the reason. Keep at most 1 passing ticket per
-   repository.
+   passes when it has no children, it asks for one clear fix or chore, the change likely stays in
+   one area of the code, and it leaves no design question open. Add each failed ticket to the ledger
+   as too big, with the reason. Keep at most 1 passing ticket per repository.
 
 5. When no ticket passes, post "No small tickets tonight" with the number of tickets checked and the
    tickets judged too big, listed as step 8 lists them, and stop.
 
-6. For each passing ticket, add it to the ledger as taken. Then start one helper in a new worktree
-   of that ticket's repository, using the model rules for size `M`. Give it the full text of the
-   [ticket brief](briefs/ticket.md), the ticket ID, its title and body, and the repository. Start
-   all helpers before you wait for any.
+6. For each passing ticket, fetch its repository and add a detached worktree at the tip of its
+   default branch with `git worktree add --detach <path> origin/<default branch>`. Start one helper,
+   using the model rules for size `M`. Give it the full text of the
+   [ticket brief](briefs/ticket.md), the ticket ID, its title and body, the repository and the
+   worktree path. Add the ticket to the ledger as taken once its helper starts. Start all helpers
+   before you wait for any.
 
 7. Wait for every helper. When a helper fails with no usable result, record the failure and do not
    retry it in this run.
