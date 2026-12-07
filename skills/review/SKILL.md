@@ -103,7 +103,8 @@ the change is not independent.
      finding: one the checker rated high and tagged write safety, that the change added. Each round,
      whole range or not, is one more than the previous report's, in any skill or session. A report
      with no Rounds section is the first round. Only the owner adds rounds or lifts the growth stop,
-     in their own words. Never ask for either. Save each grant in the previous report's Rounds
+     in their own words. Never ask for either. A low finding is one the checker rated low and did
+     not tag write safety. Its fix needs no round. Save each grant in the previous report's Rounds
      section at once, update its rounds left, and count it in later rounds.
    - Start no helper, and reply with the reason and the findings still open, when the previous
      report shows no round left, or when the changed lines, uncommitted changes included, grew by
