@@ -87,7 +87,7 @@ the change is not independent.
      summary and no verdict, using `gh api repos/{owner}/{repo}/pulls/<number>/reviews` without an
      `event`. Only the owner sees a pending review, and they finish and submit it. Never submit it.
      Anchor each comment on a line in the diff. When its line is outside the diff, move it to the
-     nearest related changed line and say so.
+     nearest related changed line, and cite the line with a permalink.
 
 8. When the scope is a range and its branch has an earlier range report, run a follow-up round from
    the latest one, the previous report: steps 1 to 7 with these changes. When no report names the

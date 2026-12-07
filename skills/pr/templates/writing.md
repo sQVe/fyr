@@ -37,7 +37,7 @@ Leave out a section with nothing to say, except "Not verified" when something is
 <Why this is the fix, and the cause or constraint the diff cannot show. One short paragraph, no
 history.>
 
-**Proof** on `<head commit>`:
+**Proof** on <head commit SHA>:
 
 - <A command, test or scenario, and what it showed.>
 
