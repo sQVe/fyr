@@ -35,10 +35,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      more than one. With one, stop when `gh stack --version` fails or
      `gh api repos/{owner}/{repo}/stacks` answers 404, and say to install `github/gh-stack` or to
      enable stacked PRs.
-   - The stacks of the parent and this PR, from
-     `gh api repos/{owner}/{repo}/pulls/<pr> --jq .stack`. Link only a PR in no stack. Stop when it
-     is in another stack, when the parent's `position` is below its `size`, or when the parent is in
-     no stack and its base is another open PR's head.
+   - The parent's and this PR's stacks: `gh api repos/{owner}/{repo}/pulls/<pr> --jq .stack`. Stop
+     when this PR is in a stack other than the parent's. A PR in no stack needs a link, so stop when
+     the parent's `position` is below its `size`. When the parent is in no stack, also stop when its
+     base is another open PR's head.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
 
