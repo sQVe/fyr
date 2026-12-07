@@ -50,6 +50,13 @@ interface SendContext {
   effects: SendEffects;
 }
 
+type SendCall =
+  | { kind: 'sent' }
+  | { kind: 'landedAfterFailure'; reason: string }
+  | { kind: 'failed'; outcome: Exclude<WriteOutcome, 'landed'>; reason: string };
+
+type WriteStep = { kind: 'report'; report: WriteReport } | { kind: 'end'; result: SendResult };
+
 // GitHub asks for at least one second between writes, to stay under its secondary rate limit.
 const writePauseMilliseconds = 1000;
 
@@ -214,11 +221,14 @@ const halt = (
   stopped: WriteReport,
   rest: CheckedWrite[],
   reason: string,
-): SendResult => ({
-  outcome: 'halted',
-  reports: [...reports, stopped, ...rest.map((write) => ({ write, outcome: 'not sent' as const }))],
-  reason,
-});
+): WriteStep => {
+  const notSent = rest.map((write) => ({ write, outcome: 'not sent' as const }));
+
+  return {
+    kind: 'end',
+    result: { outcome: 'halted', reports: [...reports, stopped, ...notSent], reason },
+  };
+};
 
 // git reports on the branch that it pushed to, so a push counts as landed only once the pull request
 // shows its commit. GitHub moves that head a moment after the push, so the read waits for the pause.
@@ -264,21 +274,81 @@ const settleRest = (
     : { outcome: 'halted', reports: allReports, reason };
 };
 
-const sendOne = (
-  write: CheckedWrite,
-  context: SendContext,
-): { outcome: WriteOutcome; reason: string } | undefined => {
+const sendOne = (write: CheckedWrite, context: SendContext): SendCall => {
   try {
     send(write, context);
 
-    return undefined;
+    return { kind: 'sent' };
   } catch (error) {
-    return { outcome: settleFailedWrite(write, error, context), reason: describeError(error) };
+    const outcome = settleFailedWrite(write, error, context);
+    const reason = describeError(error);
+
+    return outcome === 'landed'
+      ? { kind: 'landedAfterFailure', reason }
+      : { kind: 'failed', outcome, reason };
   }
 };
 
-// Sends the writes in their order and stops at the first one that drifted or failed. A failed read
+const hasSent = (reports: WriteReport[]): boolean =>
+  reports.some(({ outcome }) => outcome === 'landed');
+
+// `confirmPush` has paused after a push already.
+const isPauseDue = (reports: WriteReport[]): boolean => {
+  const last = reports.at(-1);
+
+  return last?.outcome === 'landed' && last.write.kind !== 'push';
+};
+
+// Reads the target of one write again and sends the write when it is still planned. A failed read
 // before the first write call is passed on, because nothing was sent then.
+const recheckAndSend = (
+  write: CheckedWrite,
+  rest: CheckedWrite[],
+  reports: WriteReport[],
+  context: SendContext,
+): WriteStep => {
+  let state: WriteState | Problem;
+
+  try {
+    state = recheck(write, context);
+  } catch (error) {
+    if (!hasSent(reports)) {
+      throw error;
+    }
+
+    return halt(reports, { write, outcome: 'not sent' }, rest, describeError(error));
+  }
+
+  if (state === 'already') {
+    return { kind: 'report', report: { write, outcome: 'already' } };
+  }
+
+  if (state !== 'planned') {
+    return halt(reports, { write, outcome: 'not sent' }, rest, state.text);
+  }
+
+  const call = sendOne(write, context);
+
+  if (call.kind === 'failed') {
+    return halt(reports, { write, outcome: call.outcome }, rest, call.reason);
+  }
+
+  const pushProblem = write.kind === 'push' ? confirmPush(write.push, context) : undefined;
+
+  if (pushProblem !== undefined) {
+    return halt(reports, { write, outcome: 'unknown' }, rest, pushProblem);
+  }
+
+  const report: WriteReport = { write, outcome: 'landed' };
+
+  if (call.kind === 'landedAfterFailure') {
+    return { kind: 'end', result: settleRest([...reports, report], rest, call.reason, context) };
+  }
+
+  return { kind: 'report', report };
+};
+
+// Sends the writes in their order and stops at the first one that drifted or failed.
 export const sendWrites = (
   checkedWrites: CheckedWrite[],
   writes: PlannedWrites,
@@ -287,60 +357,21 @@ export const sendWrites = (
 ): SendResult => {
   const context = { writes, live, effects };
   const reports: WriteReport[] = [];
-  let hasSent = false;
-  let isPauseDue = false;
 
   for (const [index, write] of checkedWrites.entries()) {
-    const rest = checkedWrites.slice(index + 1);
-    let state: WriteState | Problem;
-
     // The pause comes before the read, so the read stays right before the write.
-    if (isPauseDue) {
+    if (isPauseDue(reports)) {
       effects.sleep(writePauseMilliseconds);
-      isPauseDue = false;
     }
 
-    try {
-      state = recheck(write, context);
-    } catch (error) {
-      if (!hasSent) {
-        throw error;
-      }
+    const rest = checkedWrites.slice(index + 1);
+    const step = recheckAndSend(write, rest, reports, context);
 
-      return halt(reports, { write, outcome: 'not sent' }, rest, describeError(error));
+    if (step.kind === 'end') {
+      return step.result;
     }
 
-    if (state === 'already') {
-      reports.push({ write, outcome: 'already' });
-
-      continue;
-    }
-
-    if (state !== 'planned') {
-      return halt(reports, { write, outcome: 'not sent' }, rest, state.text);
-    }
-
-    hasSent = true;
-
-    const failure = sendOne(write, context);
-
-    if (failure !== undefined && failure.outcome !== 'landed') {
-      return halt(reports, { write, outcome: failure.outcome }, rest, failure.reason);
-    }
-
-    const pushProblem = write.kind === 'push' ? confirmPush(write.push, context) : undefined;
-
-    if (pushProblem !== undefined) {
-      return halt(reports, { write, outcome: 'unknown' }, rest, pushProblem);
-    }
-
-    // `confirmPush` has paused already.
-    isPauseDue = write.kind !== 'push';
-    reports.push({ write, outcome: 'landed' });
-
-    if (failure !== undefined) {
-      return settleRest(reports, rest, failure.reason, context);
-    }
+    reports.push(step.report);
   }
 
   return { outcome: 'published', reports };
