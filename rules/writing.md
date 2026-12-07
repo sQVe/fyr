@@ -47,8 +47,9 @@ In text that GitHub renders, such as a pull request, a comment or a commit messa
 - Write a commit SHA bare, with at least 7 characters, never in a code span. GitHub links it. Write
   a range as `<sha>...<sha>`, and a commit in another repository as `owner/repo@<sha>`.
 - Cite code with a bare permalink to a pushed commit, from
-  `gh browse <path>:<start>-<end> --commit=<sha> -n`. GitHub shows the lines inline only when the
-  URL has the full SHA, is not inside `[text](url)`, and points to the repository of the comment.
+  `gh browse <path>:<start>-<end> --commit=<sha> -R <owner>/<repo> -n`. GitHub shows the lines
+  inline only when the URL has the full SHA, is not inside `[text](url)`, and points to the
+  repository of the comment.
 
 ## Match the document to its purpose
 
