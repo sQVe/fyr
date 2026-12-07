@@ -19,8 +19,12 @@ Use the imperative mood.
   code names out of the lead. With a repository template, put the lead first in its summary section.
 - Aim for 100 to 200 words, not counting artifacts.
 - Proof is a list. Each item names the command or scenario and what was observed on the head commit.
-  List only checks that ran on the head commit. Put everything else under "Not verified".
+  Name that commit by its SHA. List only checks that ran on the head commit. Put everything else
+  under "Not verified".
 - Tickets: `Fixes <id>` for the ticket the PR completes, `References <id>` for the rest.
+- Write commit SHAs bare, never in a code span, so GitHub links them. Cite code with a bare
+  `https://github.com/<owner>/<repo>/blob/<full SHA>/<path>#L<start>-L<end>` URL, never link text,
+  so GitHub shows the lines.
 - Artifacts: when a reviewer can see the change, show it, captured from the head commit.
   - A screen change: before and after screenshots.
   - An interaction: one short, silent recording of a scripted run that checks each step.
@@ -37,7 +41,7 @@ Leave out a section with nothing to say, except "Not verified" when something is
 <Why this is the fix, and the cause or constraint the diff cannot show. One short paragraph, no
 history.>
 
-**Proof** on `<head commit>`:
+**Proof** on <head commit SHA>:
 
 - <A command, test or scenario, and what it showed.>
 

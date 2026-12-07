@@ -40,6 +40,17 @@ and code comment. Follow explicit user instructions and repository requirements 
 - Use colons before lists or examples, not to join unrelated thoughts.
 - Tag every code block with a language.
 
+## Link commits and code on GitHub
+
+In text that GitHub renders, such as a pull request, a comment or a commit message:
+
+- Write a commit SHA bare, with at least 7 characters, never in a code span. GitHub links it. Write
+  a range as `<sha>...<sha>`, and a commit in another repository as `owner/repo@<sha>`.
+- Cite code with a bare permalink to a pushed commit, from
+  `gh browse <path>:<start>-<end> --commit=<sha> -R <owner>/<repo> -n`, with `<path>` from the
+  repository root. GitHub shows the lines inline only when the URL has the full SHA, is not inside
+  `[text](url)`, and points to the repository of the comment.
+
 ## Match the document to its purpose
 
 - Do not create a document just because code changed. Name its reader and question, and reuse an
