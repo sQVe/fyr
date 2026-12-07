@@ -156,6 +156,42 @@ describe('measureInstructionWords', () => {
     });
   });
 
+  test('skips a tracked link that the checkout wrote as a plain file', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'rules/writing.md': 'one',
+    });
+
+    const runGit = runGitIn(repository);
+
+    writeFile(join(repository, 'skills', 'pr', 'copy.md'), 'SKILL.md');
+
+    const blob = runGit(['hash-object', '-w', 'skills/pr/copy.md']).trim();
+
+    runGit(['update-index', '--add', '--cacheinfo', `120000,${blob},skills/pr/copy.md`]);
+
+    expect(measureInstructionWords(repository, runGit)).toEqual({
+      rules: 1,
+      'skills/pr': 2,
+    });
+  });
+
+  test('skips a tracked file whose folder the working tree replaced with a file', () => {
+    const repository = makeInstructionRepository({
+      'skills/pr/SKILL.md': 'one two',
+      'skills/pr/templates/body.md': 'three',
+      'rules/writing.md': 'one',
+    });
+
+    rmSync(join(repository, 'skills', 'pr', 'templates'), { recursive: true });
+    writeFile(join(repository, 'skills', 'pr', 'templates'), 'four');
+
+    expect(measureInstructionWords(repository, runGitIn(repository))).toEqual({
+      rules: 1,
+      'skills/pr': 2,
+    });
+  });
+
   test('counts a file with a merge conflict once', () => {
     const repository = makeInstructionRepository({ 'skills/pr/SKILL.md': 'one' });
     const runGit = runGitIn(repository);

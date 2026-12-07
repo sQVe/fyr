@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RunGit } from '../src/core/git.ts';
@@ -22,25 +22,31 @@ const findInstructionGroup = (path: string): string | undefined => {
   return skillName === undefined ? undefined : `skills/${skillName}`;
 };
 
-const isRegularFile = (path: string): boolean => {
-  return lstatSync(path, { throwIfNoEntry: false })?.isFile() === true;
+// `ls-files --stage` prints one entry per conflict stage, so a path may appear more than once.
+const listTrackedRegularFiles = (runGit: RunGit): string[] => {
+  const entries = runGit(['ls-files', '-z', '--stage', '--', 'skills', 'rules']).split('\0');
+  const paths = new Set<string>();
+
+  for (const entry of entries) {
+    const match = /^(100644|100755) [0-9a-f]+ [0-3]\t(.+)$/s.exec(entry);
+
+    if (match?.[2] !== undefined) {
+      paths.add(match[2]);
+    }
+  }
+
+  return [...paths];
 };
 
 // Only tracked files count, so a local leftover such as an editor backup does not change the count.
-// A tracked link counts nothing, because its target counts already or lies outside the group.
+// A tracked link counts nothing, even where the checkout writes it as a plain file.
 export const measureInstructionWords = (repositoryRoot: string, runGit: RunGit): WordCounts => {
-  const trackedPaths = runGit(['ls-files', '-z', '--deduplicate', '--', 'skills', 'rules']).split(
-    '\0',
-  );
-
   const counts: Record<string, number> = {};
 
-  for (const path of trackedPaths) {
+  for (const path of listTrackedRegularFiles(runGit)) {
     const group = findInstructionGroup(path);
 
-    // Only a path that belongs to a group may reach the file system, so the empty entry after the last
-    // NUL never names the repository root.
-    if (group !== undefined && isRegularFile(join(repositoryRoot, path))) {
+    if (group !== undefined && existsSync(join(repositoryRoot, path))) {
       counts[group] =
         (counts[group] ?? 0) + countWords(readFileSync(join(repositoryRoot, path), 'utf8'));
     }
