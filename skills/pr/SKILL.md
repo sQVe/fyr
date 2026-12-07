@@ -64,8 +64,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      holds each of its findings.
    - The loop also ends when `review` stops without a complete report for the head, or `triage`
      stops without verdicts, such as on someone else's commits. Report the reason. Step 5 then
-     counts what is left as not reviewed or not triaged. When the owner adds a round, run `triage`
-     again on the findings held for the budget.
+     counts what is left as not reviewed or not triaged. Never ask for a round, and list each
+     finding held for the budget in step 7. When the owner adds a round, run `triage` again on those
+     findings.
 
 4. Pick and run the checks on the committed head, by the check rules.
    - First settle the status the PR will get: the status the owner picked in step 7, else the PR's
