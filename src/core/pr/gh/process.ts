@@ -9,7 +9,11 @@ export type RunGh = (ghArguments: string[]) => string;
 export class GhCommandError extends Schema.TaggedError<
   GhCommandError,
   { readonly brand: unique symbol }
->()('GhCommandError', { message: Schema.String, exitStatus: Schema.NullOr(Schema.Int) }) {}
+>()('GhCommandError', {
+  message: Schema.String,
+  exitStatus: Schema.NullOr(Schema.Int),
+  isToolMissing: Schema.optionalKey(Schema.Boolean),
+}) {}
 
 // gh exits with a status of its own when GitHub refuses a request. Any other error means gh did not
 // run to the end.
@@ -45,7 +49,10 @@ export const runGhProcess: RunGh = (ghArguments) => {
   if (result.error !== undefined) {
     const message = `gh could not start: ${result.error.message}`;
 
-    throw new GhCommandError({ message, exitStatus: null });
+    // spawn fails with `ENOENT` when no file on the path is named gh.
+    const isToolMissing = 'code' in result.error && result.error.code === 'ENOENT';
+
+    throw new GhCommandError({ message, exitStatus: null, isToolMissing });
   }
 
   if (result.status !== 0) {

@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { Context, Effect, Layer, Schema } from 'effect';
 
-import { CommandFailureError, runCommand } from './process.ts';
+import { CommandFailureError, isMissingCommand, runCommand } from './process.ts';
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
@@ -35,7 +35,11 @@ export const readCurrentBranch = (runGit: RunGit): string | undefined => {
 export class GitCommandError extends Schema.TaggedError<
   GitCommandError,
   { readonly brand: unique symbol }
->()('GitCommandError', { message: Schema.String, exitStatus: Schema.NullOr(Schema.Int) }) {}
+>()('GitCommandError', {
+  message: Schema.String,
+  exitStatus: Schema.NullOr(Schema.Int),
+  isToolMissing: Schema.Boolean,
+}) {}
 
 // A failure with no exit status ended before git did, as when git could not start or a signal ended
 // it.
@@ -43,7 +47,7 @@ const toGitCommandError = (error: unknown): GitCommandError => {
   const exitStatus = error instanceof CommandFailureError ? error.exitStatus : null;
   const message = error instanceof Error ? error.message : String(error);
 
-  return new GitCommandError({ message, exitStatus });
+  return new GitCommandError({ message, exitStatus, isToolMissing: isMissingCommand(error) });
 };
 
 export class Git extends Context.Service<

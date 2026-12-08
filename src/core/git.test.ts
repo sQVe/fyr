@@ -76,7 +76,11 @@ describe('Git', () => {
       const failure = yield* Effect.flip(git.run(['config', '--file', '/dev/null', 'fyr.none']));
 
       expect(failure).toEqual(
-        new GitCommandError({ message: 'git exited with status 1', exitStatus: 1 }),
+        new GitCommandError({
+          message: 'git exited with status 1',
+          exitStatus: 1,
+          isToolMissing: false,
+        }),
       );
     }).pipe(Effect.provide(Git.layer)),
   );
@@ -89,7 +93,8 @@ describe('Git', () => {
       expect({
         saysItCouldNotStart: failure.message.startsWith('git could not start: '),
         exitStatus: failure.exitStatus,
-      }).toEqual({ saysItCouldNotStart: true, exitStatus: null });
+        isToolMissing: failure.isToolMissing,
+      }).toEqual({ saysItCouldNotStart: true, exitStatus: null, isToolMissing: true });
     }).pipe(Effect.provide(Git.layer)),
   );
 });

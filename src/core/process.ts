@@ -55,6 +55,10 @@ export const writeNow = (fileDescriptor: number, text: string, effects: WriteEff
   }
 };
 
+// spawn fails with `ENOENT` when no file on the path has the name of the command.
+export const isMissingCommand = (error: unknown): boolean =>
+  error instanceof Error && hasErrorCode(error.cause, 'ENOENT');
+
 // Carries the exit status, because a status such as 1 can be an answer and not an error.
 export class CommandFailureError extends Error {
   readonly exitStatus: number;
@@ -80,7 +84,7 @@ export const runCommand = (
   });
 
   if (result.error !== undefined) {
-    throw new Error(`${command} could not start: ${result.error.message}`);
+    throw new Error(`${command} could not start: ${result.error.message}`, { cause: result.error });
   }
 
   if (result.status !== 0) {

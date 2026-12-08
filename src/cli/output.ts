@@ -1,4 +1,4 @@
-import { Console, Effect } from 'effect';
+import { Console, Effect, Predicate } from 'effect';
 
 export interface CliOutput {
   stdout: (text: string) => void;
@@ -16,4 +16,13 @@ export const reportArgumentProblem = (problem: string, usage: string): Effect.Ef
   const lines = describeArgumentProblem(problem, usage).slice(0, -1);
 
   return Console.error(lines).pipe(Effect.as(2));
+};
+
+const missingToolExitCode = 4;
+
+// A command that could not run exits 4 when a tool it runs is not installed, and 2 otherwise.
+export const findStopExitCode = (stop: unknown): number => {
+  const isToolMissing = Predicate.hasProperty(stop, 'isToolMissing') && stop.isToolMissing === true;
+
+  return isToolMissing ? missingToolExitCode : 2;
 };

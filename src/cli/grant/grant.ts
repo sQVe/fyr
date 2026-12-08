@@ -23,7 +23,7 @@ import type {
 import type { LockFiles } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../digest.ts';
-import { describeError, reportArgumentProblem } from '../output.ts';
+import { describeError, findStopExitCode, reportArgumentProblem } from '../output.ts';
 import { parseOptions } from './options.ts';
 
 type GrantServices = Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom;
@@ -124,7 +124,9 @@ const parseStartArguments = (startArguments: string[]): Parsed<StartRequest> => 
 };
 
 const reportStop = (command: string) => (error: { message: string }) =>
-  Console.error(`fyr: grant ${command} stopped: ${error.message}`).pipe(Effect.as(2));
+  Console.error(`fyr: grant ${command} stopped: ${error.message}`).pipe(
+    Effect.as(findStopExitCode(error)),
+  );
 
 // Each failure that reaches here leaves the call to fix or the command unable to run.
 const catchStops =

@@ -857,8 +857,8 @@ approval checks it, so a skill cannot skip a preview on its own say.
   did not start.
 - **Exit codes:** 0 when the step is done, 1 for a refusal, and 2 for bad input, a digest that
   differs, a lock that another run holds, a ceiling that names no kind, a record that cannot be
-  read, and a failed `gh` or `git` call. The last line names the result, and `--json` holds it as
-  `result`.
+  read, and a failed `gh` or `git` call. It exits 4 when `gh` or `git` is not installed, and names
+  the tool. The last line names the result, and `--json` holds it as `result`.
 
 It prints one fact per line, and a state comes before a name. The dry run prints the record as JSON
 first, because the task and the words can hold any text:

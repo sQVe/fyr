@@ -4,13 +4,15 @@ import { join } from 'node:path';
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
 import { TestClock, TestConsole } from 'effect/testing';
-import { describe, expect } from 'vitest';
+import { afterEach, describe, expect, vi } from 'vitest';
 
 import { usage } from '../../../tests/cliHarness.ts';
 import { findGrantFile, grantToken, inGrantRepository } from '../../../tests/grantRepository.ts';
 import type { GrantServices } from '../../../tests/grantRepository.ts';
 import { storeFiles } from '../../../tests/storeFiles.ts';
+import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import type { LockFiles } from '../../core/lock.ts';
+import { runGhProcess } from '../../core/pr/gh/gh.ts';
 import { runGrantCommand } from './grant.ts';
 
 const startArguments = [
@@ -92,6 +94,10 @@ const inRepository = <Value, Failure>(
   ceiling: string | undefined,
   effect: (folder: string) => Effect.Effect<Value, Failure, GrantServices>,
 ) => inGrantRepository(ceiling, effect).pipe(Effect.provide(TestConsole.layer));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('fyr grant start', () => {
   it.effect('prints the record a dry run would write and its digest, and writes nothing', () =>
@@ -292,6 +298,25 @@ describe('fyr grant start', () => {
     ).pipe(Effect.provide(TestConsole.layer)),
   );
 
+  it.effect('exits 4 and names gh when gh is not installed', () =>
+    inGrantRepository(
+      'full-stop',
+      () =>
+        Effect.gen(function* () {
+          vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-gh-'));
+
+          const result = yield* runGrant([...startArguments, '--dry-run']);
+
+          expect(result).toEqual({
+            exitCode: 4,
+            stdout: '',
+            stderr: 'fyr: grant start stopped: gh could not start: spawnSync gh ENOENT\n',
+          });
+        }),
+      runGhProcess,
+    ).pipe(Effect.provide(TestConsole.layer)),
+  );
+
   const withoutOption = (option: string): string[] => {
     const index = startArguments.indexOf(option);
 
@@ -448,6 +473,22 @@ describe('fyr grant show', () => {
 
         expect(result.exitCode).toBe(2);
         expect(result.stderr).toContain("'2026-02-30T10:00:00.000Z' is not a real instant");
+      }),
+    ),
+  );
+
+  it.effect('exits 4 and names git when git is not installed', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-git-'));
+
+        const result = yield* runGrant(['show']);
+
+        expect(result).toEqual({
+          exitCode: 4,
+          stdout: '',
+          stderr: 'fyr: grant show stopped: git could not start: spawnSync git ENOENT\n',
+        });
       }),
     ),
   );
