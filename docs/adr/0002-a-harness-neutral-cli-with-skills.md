@@ -867,7 +867,8 @@ approval checks it, so a skill cannot skip a preview on its own say.
   last line names the result, and `--json` holds it as `result`.
 
 It prints one fact per line, and a state comes before a name. The dry run prints the record as JSON
-first, because the task and the words can hold any text:
+first, because the task and the words can hold any text except a value that starts with `--`, which
+reads as the next option:
 
 ```text
 Digest: <sha256>
