@@ -2,7 +2,6 @@ import {
   existsSync,
   linkSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -16,6 +15,7 @@ import process from 'node:process';
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { Console, Effect, Layer } from 'effect';
+import type { FileSystem } from 'effect';
 
 import { runCli } from './cli/cli.ts';
 import { Git, runGitProcess } from './core/git.ts';
@@ -31,7 +31,9 @@ const findHarnessHome = (variable: string | undefined, defaultFolder: string): s
 
 const writeEffects = { write: writeSync, sleep: sleepProcess };
 
-const runCommandLine = (source: string): Effect.Effect<number, never, Gh> => {
+const runCommandLine = (
+  source: string,
+): Effect.Effect<number, never, Gh | FileSystem.FileSystem> => {
   const home = homedir();
   const claudeHome = findHarnessHome(process.env.CLAUDE_CONFIG_DIR, join(home, '.claude'));
   const codexHome = findHarnessHome(process.env.CODEX_HOME, join(home, '.codex'));
@@ -51,7 +53,7 @@ const runCommandLine = (source: string): Effect.Effect<number, never, Gh> => {
       runGh: runGhProcess,
       runGit: runGitProcess,
       ghRepository: process.env.GH_REPO,
-      makeLogFolder: () => mkdtempSync(join(tmpdir(), 'fyr-pr-feedback-')),
+      temporaryFolder: tmpdir(),
       sleep: sleepProcess,
       now: () => performance.now(),
       findStateFolder: () => findStateFolder(process.cwd(), process.env),

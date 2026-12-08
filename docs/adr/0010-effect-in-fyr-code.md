@@ -36,7 +36,8 @@ the [Effect guide](../stomme/layers/effect/guide.md), through a staged port.
 ### What moves to Effect
 
 - A function that runs `gh` or `git`, touches a file, or fails in a way its caller handles returns
-  an `Effect`. It reaches `gh` through the `Gh` service and `git` through the `Git` service.
+  an `Effect`. It reaches `gh` through the `Gh` service, `git` through the `Git` service and files
+  through Effect's `FileSystem`.
 - Pure rules, such as the verdict of `fyr pr status`, stay plain TypeScript and take decoded values.
 - The process entry provides the layers once and runs the program with `NodeRuntime.runMain`.
 - fyr parses its arguments by hand, as stomme does. A move to `effect/cli` needs a spike first and
@@ -51,7 +52,8 @@ its first commit, and a change that ports a module removes it from the list.
 `check/copy`, `check/git`, `check/snapshot`, `cli`, `cli/output`, `cli/pr`, `git`, `install`,
 `pr/feedback`, `pr/gh`, `pr/lock`, `pr/parent`, `pr/restack`, `pr/stack`, `pr/wait`, `process`
 
-A listed module may already hold ported parts, such as the `pr status` command in `cli/pr`. In
+A listed module may already hold ported parts, such as the `pr status` command in `cli/pr`. The read
+of `pr feedback` is ported in `cli/pr` and `pr/feedback`, and `pr feedback publish` is not. In
 `pr/gh`, the `Gh` service and the readers of the repository, pull requests, checks, workflow runs,
 reviews, threads, permissions and base changes are ported. Its writes and the hand-written JSON
 readers in `json.ts`, which `pr/stack` and `pr/parent` use, are not. An unported command runs inside

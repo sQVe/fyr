@@ -1,4 +1,5 @@
 import type { RunGit } from '../../git.ts';
+import { runOnRunGh } from '../gh/gh.ts';
 import type { PullRequestDetails, Repository, ReviewThread, RunGh } from '../gh/gh.ts';
 import { makeAuthorKinds } from './authors.ts';
 import type { AuthorKind } from './authors.ts';
@@ -106,11 +107,11 @@ const refuseCommenters = (
   repository: Repository,
   runGh: RunGh,
 ): string[] => {
-  const findKind = makeAuthorKinds(repository, runGh);
+  const findKind = makeAuthorKinds(repository);
 
   const refusals = threads.flatMap((thread) =>
     thread.comments.flatMap((comment) => {
-      const kind = findKind(comment.author);
+      const kind = runOnRunGh(findKind(comment.author), runGh);
       const name = comment.author?.login ?? 'a deleted account';
 
       return trustedKinds.has(kind)

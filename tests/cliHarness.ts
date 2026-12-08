@@ -1,4 +1,6 @@
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { Effect } from 'effect';
+import type { FileSystem } from 'effect';
 import { TestConsole } from 'effect/testing';
 
 import { runCli } from '../src/cli/cli.ts';
@@ -31,9 +33,8 @@ export const refuseGh: RunGh = () => {
   throw new Error('this command must not run gh');
 };
 
-const refuseLogFolder = (): string => {
-  throw new Error('this command must not make a folder for logs');
-};
+// A folder that does not exist, so a command that must not write logs fails when it tries.
+const missingTemporaryFolder = '/nonexistent/tmp';
 
 export const refuseWait: Omit<WaitEffects, 'runGh'> = {
   sleep: () => {
@@ -51,11 +52,12 @@ export const refuseWait: Omit<WaitEffects, 'runGh'> = {
 const joinLines = (lines: readonly unknown[]): string =>
   lines.map((line) => `${String(line)}\n`).join('');
 
-export const runCliWith = (
+// Runs the CLI as an Effect, for a command that touches files, which does not run synchronously.
+export const runCliEffect = (
   cliArguments: string[],
   paths: InstallPaths,
   effects: Partial<CliEffects>,
-): CliResult => {
+): Effect.Effect<CliResult, never, FileSystem.FileSystem> => {
   let stdout = '';
   let stderr = '';
 
@@ -64,7 +66,7 @@ export const runCliWith = (
     runGh: refuseGh,
     runGit: refuseGit,
     ghRepository: undefined,
-    makeLogFolder: refuseLogFolder,
+    temporaryFolder: missingTemporaryFolder,
     ...effects,
   };
 
@@ -89,7 +91,17 @@ export const runCliWith = (
     };
   });
 
-  return Effect.runSync(run.pipe(withGh(cliEffects.runGh), Effect.provide(TestConsole.layer)));
+  return run.pipe(withGh(cliEffects.runGh), Effect.provide(TestConsole.layer));
+};
+
+export const runCliWith = (
+  cliArguments: string[],
+  paths: InstallPaths,
+  effects: Partial<CliEffects>,
+): CliResult => {
+  const run = runCliEffect(cliArguments, paths, effects).pipe(Effect.provide(NodeFileSystem.layer));
+
+  return Effect.runSync(run);
 };
 
 export const runCliTest = (

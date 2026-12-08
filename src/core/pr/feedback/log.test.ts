@@ -1,95 +1,90 @@
-import { describe, expect, test } from 'vitest';
+import { basename } from 'node:path';
+
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
+import { describe, expect } from 'vitest';
 
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
+import { logPathIn, readWithLogs } from '../../../../tests/feedbackLogs.ts';
+import { withGh } from '../../../../tests/ghService.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
 import { makeLogReader } from './log.ts';
-
-interface WrittenFile {
-  path: string;
-  text: string;
-}
+import type { ReadLog } from './log.ts';
 
 const numberLines = (count: number): string[] =>
   Array.from({ length: count }, (_unused, index) => `line ${index + 1}`);
 
-const makeReader = (gitHub: FeedbackGitHub) => {
-  const files: WrittenFile[] = [];
-  let folderCount = 0;
-
-  const readLog = makeLogReader(repository, {
-    runGh: makeFeedbackGh(gitHub),
-    makeLogFolder: () => {
-      folderCount += 1;
-
-      return `/logs-${folderCount}`;
-    },
-    writeFile: (path, text) => {
-      files.push({ path, text });
-    },
-  });
-
-  return { readLog, files, countFolders: () => folderCount };
-};
+const readLogs = <Value, Failure>(
+  gitHub: FeedbackGitHub,
+  read: (readLog: ReadLog) => Effect.Effect<Value, Failure, Effect.Services<ReturnType<ReadLog>>>,
+) =>
+  readWithLogs((temporaryFolder) => read(makeLogReader(repository, temporaryFolder))).pipe(
+    withGh(makeFeedbackGh(gitHub)),
+  );
 
 describe('makeLogReader', () => {
-  test('keeps a log of 200 lines whole and writes it to a file', () => {
-    const tail = numberLines(200).join('\n');
-    const text = `${tail}\n`;
-    const { readLog, files } = makeReader({ logs: { 7: text } });
+  it.effect('keeps a log of 200 lines whole and writes it to a file', () =>
+    Effect.gen(function* () {
+      const tail = numberLines(200).join('\n');
+      const text = `${tail}\n`;
+      const read = yield* readLogs({ logs: { 7: text } }, (readLog) => readLog(7, 1));
+      const path = logPathIn(read.logFolders, 7);
 
-    const log = readLog(7, 1);
+      expect({ log: read.value, files: read.logFiles }).toEqual({
+        log: { state: 'available', tail, isCut: false, path },
+        files: [{ path, text }],
+      });
+    }),
+  );
 
-    expect({ log, files }).toEqual({
-      log: {
-        state: 'available',
-        tail,
-        isCut: false,
-        path: '/logs-1/job-7.log',
-      },
-      files: [{ path: '/logs-1/job-7.log', text }],
-    });
-  });
+  it.effect('keeps the last 200 lines of a longer log, marks it as cut and writes all of it', () =>
+    Effect.gen(function* () {
+      const text = numberLines(201).join('\n');
+      const tail = numberLines(201).slice(1).join('\n');
+      const read = yield* readLogs({ logs: { 7: text } }, (readLog) => readLog(7, 1));
+      const path = logPathIn(read.logFolders, 7);
 
-  test('keeps the last 200 lines of a longer log, marks it as cut and writes all of it', () => {
-    const text = numberLines(201).join('\n');
-    const tail = numberLines(201).slice(1).join('\n');
-    const { readLog, files } = makeReader({ logs: { 7: text } });
+      expect({ log: read.value, files: read.logFiles }).toEqual({
+        log: { state: 'available', tail, isCut: true, path },
+        files: [{ path, text }],
+      });
+    }),
+  );
 
-    const log = readLog(7, 1);
+  it.effect('reports a log that gh cannot serve with the message of gh, and writes nothing', () =>
+    Effect.gen(function* () {
+      const read = yield* readLogs({}, (readLog) => readLog(7, 1));
 
-    expect({ log, files }).toEqual({
-      log: {
-        state: 'available',
-        tail,
-        isCut: true,
-        path: '/logs-1/job-7.log',
-      },
-      files: [{ path: '/logs-1/job-7.log', text }],
-    });
-  });
+      expect({ log: read.value, files: read.logFiles, folders: read.logFolders }).toEqual({
+        log: { state: 'unavailable', reason: 'failed to get job: HTTP 404: Not Found (job 7)' },
+        files: [],
+        folders: [],
+      });
+    }),
+  );
 
-  test('reports a log that gh cannot serve with the message of gh, and writes nothing', () => {
-    const { readLog, files, countFolders } = makeReader({});
+  it.effect('writes every log of a read to one folder', () =>
+    Effect.gen(function* () {
+      const read = yield* readLogs({ logs: { 7: 'first', 8: 'second' } }, (readLog) =>
+        Effect.all([readLog(7, 1), readLog(8, 1)]),
+      );
 
-    const log = readLog(7, 1);
+      const paths = read.logFiles.map((file) => file.path);
 
-    expect({ log, files, folders: countFolders() }).toEqual({
-      log: { state: 'unavailable', reason: 'failed to get job: HTTP 404: Not Found (job 7)' },
-      files: [],
-      folders: 0,
-    });
-  });
+      expect({ paths, folders: read.logFolders.length }).toEqual({
+        paths: [logPathIn(read.logFolders, 7), logPathIn(read.logFolders, 8)],
+        folders: 1,
+      });
+    }),
+  );
 
-  test('writes every log of a read to one folder', () => {
-    const { readLog, files, countFolders } = makeReader({ logs: { 7: 'first', 8: 'second' } });
+  it.effect('names the folder of the logs after fyr pr feedback', () =>
+    Effect.gen(function* () {
+      const read = yield* readLogs({ logs: { 7: 'first' } }, (readLog) => readLog(7, 1));
+      const names = read.logFolders.map((folder) => basename(folder));
 
-    readLog(7, 1);
-    readLog(8, 1);
-
-    expect({ paths: files.map((file) => file.path), folders: countFolders() }).toEqual({
-      paths: ['/logs-1/job-7.log', '/logs-1/job-8.log'],
-      folders: 1,
-    });
-  });
+      expect(names).toEqual([expect.stringMatching(/^fyr-pr-feedback-[^/]+$/u)]);
+    }),
+  );
 });

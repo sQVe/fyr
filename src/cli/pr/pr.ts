@@ -1,4 +1,5 @@
 import { Console, Effect } from 'effect';
+import type { FileSystem } from 'effect';
 
 import type { RunGit } from '../../core/git.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
@@ -14,8 +15,8 @@ import { runPrWaitCommand } from './wait.ts';
 export interface CliEffects extends WaitEffects {
   runGit: RunGit;
   ghRepository: string | undefined;
-  // Makes a new folder for the full logs of one `pr feedback` read and returns its path.
-  makeLogFolder: () => string;
+  // The folder in which each `pr feedback` read makes a new folder for its full logs.
+  temporaryFolder: string;
 }
 
 export type ParsedNumber = { number: number } | { problem: string };
@@ -80,10 +81,6 @@ const runSynchronousPrCommand = (
     return runPrRebasedCommand(commandArguments, output, effects.runGit, rejectArguments);
   }
 
-  if (command === 'feedback') {
-    return runPrFeedbackCommand(commandArguments, output, effects, argumentHandling);
-  }
-
   if (command === 'wait') {
     return runPrWaitCommand(commandArguments, output, effects, argumentHandling);
   }
@@ -96,7 +93,7 @@ export const runPrCommand = (
   output: CliOutput,
   effects: CliEffects,
   usage: string,
-): Effect.Effect<number, never, Gh> => {
+): Effect.Effect<number, never, Gh | FileSystem.FileSystem> => {
   const [command, ...commandArguments] = prArguments;
   const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
 
@@ -115,6 +112,10 @@ export const runPrCommand = (
 
   if (command === 'status') {
     return runPrStatusCommand(commandArguments, argumentHandling);
+  }
+
+  if (command === 'feedback') {
+    return runPrFeedbackCommand(commandArguments, output, effects, argumentHandling);
   }
 
   return Effect.sync(() =>

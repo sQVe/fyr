@@ -1,10 +1,12 @@
-import { readConversationCommentsSync, readReviewsSync, readReviewThreadsSync } from '../gh/gh.ts';
+import { Effect } from 'effect';
+
+import { readConversationComments, readReviews, readReviewThreads } from '../gh/gh.ts';
 import type {
   ConversationComment,
+  GhRead,
   PullRequestTarget,
   ReviewSummary,
   ReviewThread,
-  RunGh,
 } from '../gh/gh.ts';
 import type { AuthorKind, FindAuthorKind } from './authors.ts';
 
@@ -44,26 +46,29 @@ export interface FeedbackComment {
   lastEditedAt: string | null;
 }
 
-const describeThread = (thread: ReviewThread, findKind: FindAuthorKind): FeedbackThread => {
-  const comments = thread.comments.map((comment) => ({
-    id: comment.id,
-    author: comment.author?.login ?? null,
-    authorKind: findKind(comment.author),
-    body: comment.body,
-    createdAt: comment.createdAt,
-    lastEditedAt: comment.lastEditedAt ?? null,
-  }));
-
-  return {
-    id: thread.id,
-    path: thread.path,
-    line: thread.line ?? null,
-    isResolved: thread.isResolved,
-    isOutdated: thread.isOutdated,
-    lastCommentAuthor: comments.at(-1)?.author ?? null,
-    comments,
-  };
-};
+const describeThread = (thread: ReviewThread, findKind: FindAuthorKind): GhRead<FeedbackThread> =>
+  Effect.forEach(thread.comments, (comment) =>
+    findKind(comment.author).pipe(
+      Effect.map((authorKind) => ({
+        id: comment.id,
+        author: comment.author?.login ?? null,
+        authorKind,
+        body: comment.body,
+        createdAt: comment.createdAt,
+        lastEditedAt: comment.lastEditedAt ?? null,
+      })),
+    ),
+  ).pipe(
+    Effect.map((comments) => ({
+      id: thread.id,
+      path: thread.path,
+      line: thread.line ?? null,
+      isResolved: thread.isResolved,
+      isOutdated: thread.isOutdated,
+      lastCommentAuthor: comments.at(-1)?.author ?? null,
+      comments,
+    })),
+  );
 
 // Only its author sees a review that is not submitted yet. GitHub makes a review with an empty body
 // for comments in threads, and such a review says nothing beside its threads.
@@ -74,14 +79,17 @@ const hasSummary = (review: ReviewSummary): boolean => {
   return isSubmitted && hasBody;
 };
 
-const describeReview = (review: ReviewSummary, findKind: FindAuthorKind): FeedbackReview => ({
-  id: review.id,
-  author: review.author?.login ?? null,
-  authorKind: findKind(review.author),
-  state: review.state,
-  body: review.body,
-  lastEditedAt: review.lastEditedAt ?? null,
-});
+const describeReview = (review: ReviewSummary, findKind: FindAuthorKind): GhRead<FeedbackReview> =>
+  findKind(review.author).pipe(
+    Effect.map((authorKind) => ({
+      id: review.id,
+      author: review.author?.login ?? null,
+      authorKind,
+      state: review.state,
+      body: review.body,
+      lastEditedAt: review.lastEditedAt ?? null,
+    })),
+  );
 
 const describeComment = (comment: ConversationComment): FeedbackComment => ({
   id: comment.id,
@@ -93,18 +101,22 @@ const describeComment = (comment: ConversationComment): FeedbackComment => ({
 export const readFeedbackThreads = (
   target: PullRequestTarget,
   findKind: FindAuthorKind,
-  runGh: RunGh,
-): FeedbackThread[] =>
-  readReviewThreadsSync(target, runGh).map((thread) => describeThread(thread, findKind));
+): GhRead<FeedbackThread[]> =>
+  readReviewThreads(target).pipe(
+    Effect.flatMap((threads) =>
+      Effect.forEach(threads, (thread) => describeThread(thread, findKind)),
+    ),
+  );
 
 export const readFeedbackReviews = (
   target: PullRequestTarget,
   findKind: FindAuthorKind,
-  runGh: RunGh,
-): FeedbackReview[] =>
-  readReviewsSync(target, runGh)
-    .filter(hasSummary)
-    .map((review) => describeReview(review, findKind));
+): GhRead<FeedbackReview[]> =>
+  readReviews(target).pipe(
+    Effect.flatMap((reviews) =>
+      Effect.forEach(reviews.filter(hasSummary), (review) => describeReview(review, findKind)),
+    ),
+  );
 
-export const readFeedbackComments = (target: PullRequestTarget, runGh: RunGh): FeedbackComment[] =>
-  readConversationCommentsSync(target, runGh).map(describeComment);
+export const readFeedbackComments = (target: PullRequestTarget): GhRead<FeedbackComment[]> =>
+  readConversationComments(target).pipe(Effect.map((comments) => comments.map(describeComment)));
