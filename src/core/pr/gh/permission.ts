@@ -1,7 +1,10 @@
-import { readResponse, readString } from './json.ts';
+import { Effect, Result, Schema } from 'effect';
+
 import { GhCommandError } from './process.ts';
-import type { RunGh } from './process.ts';
+import type { Gh, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
+import { decodeGhResponse, runAndParse, runAndParseSync } from './response.ts';
+import type { GhResponseError } from './response.ts';
 
 // `unknown` when the signed-in account may not read permissions, as without push access.
 export type Permission = 'admin' | 'write' | 'other' | 'unknown';
@@ -12,36 +15,59 @@ const permissions = new Map<string, Permission>([
   ['write', 'write'],
 ]);
 
-// GitHub answers 404 for an author that is no user, such as an account from an import.
-const isUnknownUser = (error: unknown): boolean =>
-  error instanceof GhCommandError && error.message.includes('(HTTP 404)');
+const decodePermission = decodeGhResponse(Schema.Struct({ permission: Schema.String }));
 
-// GitHub answers 403 to an account without push access to the repository. It also answers 403 for a
-// rate limit, which says nothing about the permission.
-const isHidden = (error: unknown): boolean => {
-  const isRefused = error instanceof GhCommandError && error.message.includes('(HTTP 403)');
-  const isRateLimit = error instanceof Error && /rate limit/iu.test(error.message);
+const askForPermission = (repository: Repository, login: string): string[] => [
+  'api',
+  `repos/${repository.owner}/${repository.name}/collaborators/${login}/permission`,
+];
 
-  return isRefused && !isRateLimit;
+const parsePermission = (output: string): Result.Result<Permission, GhResponseError> =>
+  Result.map(decodePermission(output), ({ permission }) => permissions.get(permission) ?? 'other');
+
+// GitHub answers 404 for an author that is no user, such as an account from an import. It answers
+// 403 to an account without push access to the repository, and also for a rate limit, which says
+// nothing about the permission. Any other failure has no answer.
+const answerFailure = ({ message }: GhCommandError): Permission | undefined => {
+  if (message.includes('(HTTP 404)')) {
+    return 'other';
+  }
+
+  const isRateLimit = /rate limit/iu.test(message);
+
+  if (message.includes('(HTTP 403)') && !isRateLimit) {
+    return 'unknown';
+  }
+
+  return undefined;
 };
 
-export const readPermission = (repository: Repository, login: string, runGh: RunGh): Permission => {
-  const path = `repos/${repository.owner}/${repository.name}/collaborators/${login}/permission`;
+export const readPermission = (
+  repository: Repository,
+  login: string,
+): Effect.Effect<Permission, GhCommandError | GhResponseError, Gh> =>
+  runAndParse(askForPermission(repository, login), parsePermission).pipe(
+    Effect.catchTag('GhCommandError', (error) => {
+      const answer = answerFailure(error);
 
+      return answer === undefined ? Effect.fail(error) : Effect.succeed(answer);
+    }),
+  );
+
+export const readPermissionSync = (
+  repository: Repository,
+  login: string,
+  runGh: RunGh,
+): Permission => {
   try {
-    const answer = readResponse(runGh(['api', path]));
-    const reported = readString(answer, 'permission');
-
-    return permissions.get(reported) ?? 'other';
+    return runAndParseSync(runGh, askForPermission(repository, login), parsePermission);
   } catch (error) {
-    if (isHidden(error)) {
-      return 'unknown';
-    }
+    const answer = error instanceof GhCommandError ? answerFailure(error) : undefined;
 
-    if (!isUnknownUser(error)) {
+    if (answer === undefined) {
       throw error;
     }
 
-    return 'other';
+    return answer;
   }
 };

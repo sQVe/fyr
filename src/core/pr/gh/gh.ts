@@ -21,7 +21,7 @@ export type { PullRequestDetails } from './details.ts';
 export { readFailingChecks } from './failingChecks.ts';
 export type { FailingCheck } from './failingChecks.ts';
 export type { PullRequestTarget } from './pages.ts';
-export { readPermission } from './permission.ts';
+export { readPermissionSync } from './permission.ts';
 export type { Permission } from './permission.ts';
 
 export {
