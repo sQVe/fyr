@@ -87,6 +87,17 @@ const makeRepository = (): string => {
 // The body of a `case` branch in a `gh` script that prints `response`.
 const answerWith = (response: string): string => `/bin/cat <<'JSON'\n${response}\nJSON\n;;`;
 
+// Throws with the output, so a failed step shows its own reason and not the next step's.
+const findOutputLine = (stdout: string, pattern: RegExp): string => {
+  const value = pattern.exec(stdout)?.groups?.value;
+
+  if (value === undefined) {
+    throw new Error(`no match for ${String(pattern)} in:\n${stdout}`);
+  }
+
+  return value;
+};
+
 test('runs fyr through a link to the original executable path', () => {
   const binDirectory = makeTemporaryFolder('fyr-bin-');
   const command = join(binDirectory, 'fyr');
@@ -705,9 +716,9 @@ describe('fyr grant', () => {
     ];
 
     const dryRun = runFyr([...startArguments, '--dry-run']);
-    const digest = /^Digest: (?<digest>[0-9a-f]{64})$/mu.exec(dryRun.stdout)?.groups?.digest ?? '';
+    const digest = findOutputLine(dryRun.stdout, /^Digest: (?<value>[0-9a-f]{64})$/mu);
     const start = runFyr([...startArguments, '--sha256', digest]);
-    const token = /^Token: (?<token>[0-9a-f]{32})$/mu.exec(start.stdout)?.groups?.token ?? '';
+    const token = findOutputLine(start.stdout, /^Token: (?<value>[0-9a-f]{32})$/mu);
     const show = runFyr(['show', '--json']);
     const end = runFyr(['end', '--branch', 'feat/grant', '--token', token]);
 
