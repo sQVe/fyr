@@ -134,14 +134,14 @@ export const keepLatestRuns = <Reported>(
 const identifyReportedRun = (check: ReportedCheck): RunIdentity | undefined =>
   check.kind === 'run' ? check : undefined;
 
-const appAnswer = Schema.NullOr(Schema.Struct({ databaseId: Schema.NullOr(Schema.Finite) }));
+const appAnswer = Schema.NullOr(Schema.Struct({ databaseId: Schema.NullOr(Schema.Int) }));
 
 const checkRunAnswer = Schema.Struct({
   __typename: Schema.Literal('CheckRun'),
   name: Schema.String,
   status: Schema.String,
   conclusion: Schema.NullOr(Schema.String),
-  databaseId: Schema.Finite,
+  databaseId: Schema.Int,
   isRequired: Schema.Boolean,
   checkSuite: Schema.Struct({ app: appAnswer }),
 });
@@ -168,7 +168,7 @@ const ruleAnswer = Schema.Struct({
       strictRequiredStatusChecksPolicy: Schema.optionalKey(Schema.Boolean),
       requiredStatusChecks: Schema.optionalKey(
         Schema.Array(
-          Schema.Struct({ context: Schema.String, integrationId: Schema.NullOr(Schema.Finite) }),
+          Schema.Struct({ context: Schema.String, integrationId: Schema.NullOr(Schema.Int) }),
         ),
       ),
     }),

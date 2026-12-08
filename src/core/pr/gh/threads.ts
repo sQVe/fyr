@@ -78,7 +78,7 @@ const threadAnswer = Schema.Struct({
   isResolved: Schema.Boolean,
   isOutdated: Schema.Boolean,
   path: Schema.String,
-  line: Schema.NullOr(Schema.Finite),
+  line: Schema.NullOr(Schema.Int),
   comments: pageAnswer(commentAnswer),
 });
 

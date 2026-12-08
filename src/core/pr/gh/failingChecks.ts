@@ -90,15 +90,15 @@ const checkRunAnswer = Schema.Struct({
   name: Schema.String,
   status: Schema.String,
   conclusion: Schema.NullOr(Schema.String),
-  databaseId: Schema.Finite,
+  databaseId: Schema.Int,
   detailsUrl: Schema.NullOr(Schema.String),
   checkSuite: Schema.Struct({
-    app: Schema.NullOr(Schema.Struct({ databaseId: Schema.NullOr(Schema.Finite) })),
+    app: Schema.NullOr(Schema.Struct({ databaseId: Schema.NullOr(Schema.Int) })),
     workflowRun: Schema.NullOr(
       Schema.Struct({
-        databaseId: Schema.Finite,
+        databaseId: Schema.Int,
         event: Schema.String,
-        workflow: Schema.Struct({ databaseId: Schema.Finite }),
+        workflow: Schema.Struct({ databaseId: Schema.Int }),
       }),
     ),
   }),

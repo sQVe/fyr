@@ -53,7 +53,7 @@ const nameApi = (repository: Repository): string =>
   `repos/${repository.owner}/${repository.name}/actions`;
 
 const decodeJob = decodeGhResponse(
-  Schema.Struct({ run_attempt: Schema.Finite, head_sha: Schema.String }),
+  Schema.Struct({ run_attempt: Schema.Int, head_sha: Schema.String }),
 );
 
 const askForJob = (repository: Repository, jobId: number): string[] => [
@@ -70,7 +70,7 @@ export const readJob = (repository: Repository, jobId: number): GhRead<Job> =>
 export const readJobSync = (repository: Repository, jobId: number, runGh: RunGh): Job =>
   runOnRunGh(readJob(repository, jobId), runGh);
 
-const decodeRun = decodeGhResponse(Schema.Struct({ run_attempt: Schema.Finite }));
+const decodeRun = decodeGhResponse(Schema.Struct({ run_attempt: Schema.Int }));
 
 const askForRun = (repository: Repository, runId: number): string[] => [
   'api',
@@ -94,8 +94,8 @@ const decodeRuns = decodeGhResponse(
   Schema.Struct({
     workflow_runs: Schema.Array(
       Schema.Struct({
-        id: Schema.Finite,
-        run_attempt: Schema.Finite,
+        id: Schema.Int,
+        run_attempt: Schema.Int,
         head_sha: Schema.String,
         html_url: Schema.String,
       }),
@@ -154,7 +154,7 @@ const failedConclusions: ReadonlySet<string | undefined> = new Set([
 ]);
 
 const runJobAnswer = Schema.Struct({
-  id: Schema.Finite,
+  id: Schema.Int,
   name: Schema.String,
   conclusion: Schema.NullOr(Schema.String),
   html_url: Schema.String,

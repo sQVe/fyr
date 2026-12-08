@@ -129,7 +129,7 @@ const decodeBranchPullRequests = decodeGhResponse(
     data: Schema.Struct({
       repository: Schema.Struct({
         pullRequests: firstPageAnswer(
-          Schema.Struct({ number: Schema.Finite, isCrossRepository: Schema.Boolean }),
+          Schema.Struct({ number: Schema.Int, isCrossRepository: Schema.Boolean }),
         ),
       }),
     }),

@@ -63,7 +63,7 @@ const detailsAnswer = Schema.Struct({
       owner: Schema.Struct({ login: Schema.String }),
       name: Schema.String,
       pullRequest: Schema.Struct({
-        number: Schema.Finite,
+        number: Schema.Int,
         id: Schema.String,
         url: Schema.String,
         state: Schema.String,

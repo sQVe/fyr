@@ -313,6 +313,18 @@ describe('findBranchPullRequest', () => {
         'gh returned an unexpected response at data.repository.pullRequests.nodes[0].number: Expected number',
     },
     {
+      name: 'a pull request number that is not a whole number',
+      output: JSON.stringify({
+        data: {
+          repository: {
+            pullRequests: connection([{ number: 31.5, isCrossRepository: false }]),
+          },
+        },
+      }),
+      message:
+        'gh returned an unexpected response at data.repository.pullRequests.nodes[0].number: Expected an integer',
+    },
+    {
       name: 'a pull request without its fork flag',
       output: JSON.stringify({
         data: { repository: { pullRequests: connection([{ number: 31 }]) } },
