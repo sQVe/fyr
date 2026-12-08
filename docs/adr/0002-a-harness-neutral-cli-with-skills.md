@@ -560,8 +560,9 @@ write.
     repository's host, owner and name. A host alias from the SSH config reads as another host. The
     problem names the remote, never its URL, which may hold a token.
 - **Remote:** the remote that `git push` picks for the branch: `branch.<name>.pushRemote`,
-  `remote.pushDefault`, `branch.<name>.remote`, then `origin`. The skill's push names it, so the
-  remote that the command checked is the one the push uses.
+  `remote.pushDefault`, `branch.<name>.remote`, then `origin` when it exists, else the only remote.
+  With none, it prints `none` and a problem. The skill's push names it, so the remote that the
+  command checked is the one the push uses.
 - **Digest:** the SHA-256 digest of what an approved push and link depend on but the skill does not
   write: the remote, the parent with its base and stack, and the stack of this PR. With
   `--sha256 <digest>` of the approved output, a different digest is a problem. So the rerun before
@@ -583,7 +584,7 @@ PR: none | PR: <number> base=<branch> stack=none
          | PR: <number> base=<branch> stack=<number> position=<n> size=<n> stack-base=<branch>
 Parent: none | Parent: <number> base=<branch> stack=...
 Link: none | Link: <command>
-Remote: <name>
+Remote: none | Remote: <name>
 Digest: <sha256>
 Problem: <text>
 ```

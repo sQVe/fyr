@@ -19,6 +19,7 @@ interface Case {
   baseBranch?: string;
   branches?: string[];
   config?: Record<string, string>;
+  hasOrigin?: boolean;
 }
 
 const version = 'gh stack version 0.3.0\n';
@@ -44,7 +45,11 @@ const check = (testCase: Case, ghCalls: string[][] = [], gitCalls: string[][] = 
   );
 
   const runGit = fakeParentGit(
-    { branches: testCase.branches ?? [], config: testCase.config ?? {} },
+    {
+      branches: testCase.branches ?? [],
+      config: testCase.config ?? {},
+      hasOrigin: testCase.hasOrigin ?? true,
+    },
     gitCalls,
   );
 
@@ -92,6 +97,18 @@ describe('checkParent without a parent', () => {
     });
 
     expect(readReport(result).remote).toBe('mine');
+  });
+
+  test('reports no remote and a problem when the branch has no push remote', () => {
+    const result = check({ baseBranch: 'main', hasOrigin: false });
+
+    expect(readReport(result)).toMatchObject({
+      remote: undefined,
+      problems: [
+        'feat/b has no push remote, since no setting names one, and the repository has no ' +
+          'origin and not exactly one remote',
+      ],
+    });
   });
 
   test('finds no parent when no open pull request has the base as head', () => {

@@ -2,6 +2,10 @@ import { exitedWithStatusOne } from '../../git.ts';
 import type { RunGit } from '../../git.ts';
 import type { Repository } from './reads.ts';
 
+export type PushRemote =
+  | { outcome: 'named'; name: string }
+  | { outcome: 'unusable'; problem: string };
+
 // Git exits 1 for a key that is not set.
 const readConfig = (key: string, runGit: RunGit): string | undefined => {
   try {
@@ -15,12 +19,46 @@ const readConfig = (key: string, runGit: RunGit): string | undefined => {
   }
 };
 
+const readRemoteNames = (runGit: RunGit): string[] =>
+  runGit(['remote'])
+    .split('\n')
+    .filter((name) => name !== '');
+
+// Without a setting, Git pushes to origin, and else to the only remote.
+const findDefaultRemote = (branch: string, names: string[]): PushRemote => {
+  const [onlyName, otherName] = names;
+
+  if (names.includes('origin')) {
+    return { outcome: 'named', name: 'origin' };
+  }
+
+  if (onlyName !== undefined && otherName === undefined) {
+    return { outcome: 'named', name: onlyName };
+  }
+
+  return {
+    outcome: 'unusable',
+    problem:
+      `${branch} has no push remote, since no setting names one, and the repository has no ` +
+      'origin and not exactly one remote',
+  };
+};
+
 // The order in which `git push` picks a remote for a branch.
-export const findPushRemote = (branch: string, runGit: RunGit): string =>
-  readConfig(`branch.${branch}.pushRemote`, runGit) ??
-  readConfig('remote.pushDefault', runGit) ??
-  readConfig(`branch.${branch}.remote`, runGit) ??
-  'origin';
+export const findPushRemote = (branch: string, runGit: RunGit): PushRemote => {
+  const names = readRemoteNames(runGit);
+
+  const name =
+    readConfig(`branch.${branch}.pushRemote`, runGit) ??
+    readConfig('remote.pushDefault', runGit) ??
+    readConfig(`branch.${branch}.remote`, runGit);
+
+  if (name === undefined) {
+    return findDefaultRemote(branch, names);
+  }
+
+  return { outcome: 'named', name };
+};
 
 // Takes the host and the last two path parts of an HTTPS, SSH or scp-like URL, after any user and
 // before any port.

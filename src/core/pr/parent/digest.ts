@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { BranchPullRequest } from './reads.ts';
 
 interface ApprovedState {
-  remote: string;
+  remote: string | undefined;
   pullRequest: BranchPullRequest | undefined;
   parent: BranchPullRequest | undefined;
 }
@@ -17,7 +17,11 @@ export const digestApprovedState = ({ remote, pullRequest, parent }: ApprovedSta
       ? null
       : { number: parent.number, baseRefName: parent.baseRefName, stack: parent.stack ?? null };
 
-  const state = { remote, parent: parentState, pullRequestStack: pullRequest?.stack ?? null };
+  const state = {
+    remote: remote ?? null,
+    parent: parentState,
+    pullRequestStack: pullRequest?.stack ?? null,
+  };
 
   return createHash('sha256').update(JSON.stringify(state)).digest('hex');
 };

@@ -8,6 +8,7 @@ import {
   readDigitBranches,
   readPushAddresses,
 } from './git.ts';
+import type { PushRemote } from './git.ts';
 import { readBranches, readOpenHeads } from './reads.ts';
 import type { BranchPullRequest, Branches } from './reads.ts';
 import { checkStackTools } from './tools.ts';
@@ -22,8 +23,8 @@ export interface ParentEffects {
 export interface ParentReport {
   head: string;
   base: string;
-  // The remote that `git push` picks for the head, which the push must name.
-  remote: string;
+  // The remote that `git push` picks for the head, which the push must name, unless it picks none.
+  remote: string | undefined;
   pullRequest: BranchPullRequest | undefined;
   parent: BranchPullRequest | undefined;
   link: string | undefined;
@@ -35,13 +36,17 @@ export type ParentResult =
   | { outcome: 'checked'; report: ParentReport }
   | { outcome: 'noStackTools'; problem: string };
 
-type ReportPlace = Pick<ParentReport, 'head' | 'base' | 'remote'>;
+interface ReportPlace {
+  head: string;
+  base: string;
+  pushRemote: PushRemote;
+}
 
 type ReportChanges = Partial<Pick<ParentReport, 'pullRequest' | 'parent' | 'link' | 'problems'>>;
 
 interface LinkInput {
   head: string;
-  remote: string;
+  remote: string | undefined;
   branches: Branches;
   pullRequest: BranchPullRequest | undefined;
   parent: BranchPullRequest;
@@ -164,12 +169,10 @@ const checkLink = (input: LinkInput, effects: ParentEffects): string[] => {
       ? []
       : describeRefusals(pullRequest, `#${String(pullRequest.number)}`);
 
-  const pushProblem = checkPushRemote(
-    input.head,
-    input.remote,
-    input.branches.repository,
-    effects.runGit,
-  );
+  const pushProblem =
+    input.remote === undefined
+      ? undefined
+      : checkPushRemote(input.head, input.remote, input.branches.repository, effects.runGit);
 
   return [
     ...checkParentPlace(parent, input.branches, effects.runGh),
@@ -212,13 +215,28 @@ const checkStackedPullRequest = (
   return problems;
 };
 
+const readRemoteName = (pushRemote: PushRemote): string | undefined =>
+  pushRemote.outcome === 'named' ? pushRemote.name : undefined;
+
 const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
+  const { head, base, pushRemote } = place;
   const { pullRequest, parent, link, problems = [] } = changes;
-  const digest = digestApprovedState({ remote: place.remote, pullRequest, parent });
+  const remote = readRemoteName(pushRemote);
+  const remoteProblems = pushRemote.outcome === 'named' ? [] : [pushRemote.problem];
+  const digest = digestApprovedState({ remote, pullRequest, parent });
 
   return {
     outcome: 'checked',
-    report: { ...place, pullRequest, parent, link, digest, problems },
+    report: {
+      head,
+      base,
+      remote,
+      pullRequest,
+      parent,
+      link,
+      digest,
+      problems: [...remoteProblems, ...problems],
+    },
   };
 };
 
@@ -242,9 +260,10 @@ const findBranchPullRequests = (
 // Reads only what GitHub and the local repository say now, and writes nothing. Running it again
 // right before a write and comparing the reports shows what changed since a preview.
 export const checkParent = (head: string, base: string, effects: ParentEffects): ParentResult => {
-  const remote = findPushRemote(head, effects.runGit);
-  const pushAddresses = readPushAddresses(remote, effects.runGit);
-  const place = { head, base, remote };
+  const pushRemote = findPushRemote(head, effects.runGit);
+  const remote = readRemoteName(pushRemote);
+  const pushAddresses = remote === undefined ? [] : readPushAddresses(remote, effects.runGit);
+  const place = { head, base, pushRemote };
 
   const branches = readBranches(head, base, effects.runGh);
   const pullRequests = findBranchPullRequests(branches, pushAddresses);

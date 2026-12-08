@@ -95,6 +95,35 @@ describe('fyr pr parent', () => {
     });
   });
 
+  test('prints no remote when the branch has none, and exits 1', () => {
+    const result = run(['main'], answerBranches([], []), fakeParentGit({ hasOrigin: false }));
+
+    expect(maskDigest(result)).toEqual({
+      exitCode: 1,
+      stdout: [
+        'PR: none',
+        'Parent: none',
+        'Link: none',
+        'Remote: none',
+        'Digest: <sha256>',
+        'Problem: feat/b has no push remote, since no setting names one, and the repository has ' +
+          'no origin and not exactly one remote',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test('prints a null remote with --json when the branch has none', () => {
+    const result = run(
+      ['main', '--json'],
+      answerBranches([], []),
+      fakeParentGit({ hasOrigin: false }),
+    );
+
+    expect(JSON.parse(result.stdout)).toMatchObject({ remote: null });
+  });
+
   test('prints one JSON document with --json', () => {
     const head = [branchNode(78, { baseRefName: 'feat/a', ...stackNode(46, 3, 3) })];
     const result = run(['feat/a', '--json'], answerBranches(head, [parent(stackNode(46, 2, 3))]));

@@ -25,10 +25,19 @@ const readGitKey = (gitArguments: string[]): string => {
   throw new Error(`unexpected git call: ${gitArguments.join(' ')}`);
 };
 
-// Answers both reads from `config`, where a remote's URL may hold several lines. Git exits 1 for a
-// key that is not set.
+const remoteUrlPattern = /^remote\.(.+)\.url$/u;
+
+// Answers each read from `config`, where a remote's URL may hold several lines, and lists the remotes
+// that have a URL there. Git exits 1 for a key that is not set.
 const fakeGit = (config: Record<string, string>): RunGit => {
   return (gitArguments) => {
+    if (gitArguments.join(' ') === 'remote') {
+      return Object.keys(config)
+        .flatMap((key) => remoteUrlPattern.exec(key)?.[1] ?? [])
+        .map((name) => `${name}\n`)
+        .join('');
+    }
+
     const value = config[readGitKey(gitArguments)];
 
     if (value === undefined) {
@@ -49,28 +58,63 @@ const checkOrigin = (url: string) =>
   checkPushRemote('feat/b', 'origin', repository, fakeGit({ 'remote.origin.url': url }));
 
 describe('findPushRemote', () => {
-  test('takes origin when nothing else is set', () => {
-    expect(findPushRemote('feat/b', fakeGit({}))).toBe('origin');
+  const origin = { 'remote.origin.url': 'git@github.com:sQVe/fyr.git' };
+  const mine = { 'remote.mine.url': 'git@github.com:me/fyr.git' };
+  const other = { 'remote.other.url': 'git@github.com:other/fyr.git' };
+
+  test('takes origin when no setting names a remote and origin exists', () => {
+    expect(findPushRemote('feat/b', fakeGit({ ...mine, ...origin }))).toEqual({
+      outcome: 'named',
+      name: 'origin',
+    });
   });
+
+  test('takes the sole remote when no setting names a remote and origin does not exist', () => {
+    expect(findPushRemote('feat/b', fakeGit(mine))).toEqual({ outcome: 'named', name: 'mine' });
+  });
+
+  test.each<[string, Record<string, string>]>([
+    ['no remote', {}],
+    ['two remotes and no origin', { ...mine, ...other }],
+  ])(
+    'reports a problem when no setting names a remote and the repository has %s',
+    (_name, config) => {
+      expect(findPushRemote('feat/b', fakeGit(config))).toEqual({
+        outcome: 'unusable',
+        problem:
+          'feat/b has no push remote, since no setting names one, and the repository has no ' +
+          'origin and not exactly one remote',
+      });
+    },
+  );
 
   test('takes the push remote of the branch first', () => {
     const runGit = fakeGit({
+      ...origin,
+      ...mine,
       'branch.feat/b.pushRemote': 'mine',
       'remote.pushDefault': 'origin',
       'branch.feat/b.remote': 'origin',
     });
 
-    expect(findPushRemote('feat/b', runGit)).toBe('mine');
+    expect(findPushRemote('feat/b', runGit)).toEqual({ outcome: 'named', name: 'mine' });
   });
 
   test('takes remote.pushDefault before the remote of the branch', () => {
-    const runGit = fakeGit({ 'remote.pushDefault': 'mine', 'branch.feat/b.remote': 'origin' });
+    const runGit = fakeGit({
+      ...origin,
+      ...mine,
+      'remote.pushDefault': 'mine',
+      'branch.feat/b.remote': 'origin',
+    });
 
-    expect(findPushRemote('feat/b', runGit)).toBe('mine');
+    expect(findPushRemote('feat/b', runGit)).toEqual({ outcome: 'named', name: 'mine' });
   });
 
   test('takes the remote of the branch before origin', () => {
-    expect(findPushRemote('feat/b', fakeGit({ 'branch.feat/b.remote': 'mine' }))).toBe('mine');
+    const runGit = fakeGit({ ...origin, ...mine, 'branch.feat/b.remote': 'mine' });
+
+    expect(findPushRemote('feat/b', runGit)).toEqual({ outcome: 'named', name: 'mine' });
   });
 
   test('throws when git config fails for another reason than a missing key', () => {

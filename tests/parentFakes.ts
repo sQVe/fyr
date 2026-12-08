@@ -24,6 +24,7 @@ interface GitState {
   currentBranch?: string;
   branches?: string[];
   config?: Record<string, string>;
+  hasOrigin?: boolean;
 }
 
 export const stackNode = (
@@ -128,21 +129,32 @@ const readGitKey = (gitArguments: string[]): string => {
   throw new Error(`unexpected git call: ${gitArguments.join(' ')}`);
 };
 
-// Answers the reads of the current branch, the local branches, `git config --get` and the push URL
-// of a remote. Git exits 1 for a config key that is not set.
+const remoteUrlPattern = /^remote\.(.+)\.url$/u;
+
+const listRemotes = (settings: Record<string, string>): string =>
+  Object.keys(settings)
+    .flatMap((key) => remoteUrlPattern.exec(key)?.[1] ?? [])
+    .map((name) => `${name}\n`)
+    .join('');
+
+// Answers the reads of the current branch, the local branches, the remotes, `git config --get` and
+// the push URL of a remote. A remote exists when `config` has its URL. Git exits 1 for a config key
+// that is not set.
 export const fakeParentGit = (
-  { currentBranch = 'feat/b', branches = [], config = {} }: GitState,
+  { currentBranch = 'feat/b', branches = [], config = {}, hasOrigin = true }: GitState,
   calls: string[][] = [],
 ): RunGit => {
-  const settings: Record<string, string> = {
-    'remote.origin.url': 'git@github.com:sQVe/fyr.git',
-    ...config,
-  };
+  const origin = hasOrigin ? { 'remote.origin.url': 'git@github.com:sQVe/fyr.git' } : {};
+  const settings: Record<string, string> = { ...origin, ...config };
 
   return (gitArguments) => {
     calls.push(gitArguments);
 
     const [command] = gitArguments;
+
+    if (gitArguments.join(' ') === 'remote') {
+      return listRemotes(settings);
+    }
 
     if (command === 'rev-parse') {
       return 'false\n';
