@@ -1,4 +1,4 @@
-export interface OptionNames {
+interface OptionNames {
   values: readonly string[];
   flags: readonly string[];
 }
