@@ -14,11 +14,11 @@ export type { Author } from './author.ts';
 export { listBaseChangesSync } from './baseChanges.ts';
 export type { BaseChanges } from './baseChanges.ts';
 export type { CheckState } from './checks.ts';
-export { readConversationComments, readReviews } from './conversation.ts';
+export { readConversationCommentsSync, readReviewsSync } from './conversation.ts';
 export type { ConversationComment, ReviewSummary } from './conversation.ts';
 export { readPullRequestDetailsSync } from './details.ts';
 export type { PullRequestDetails } from './details.ts';
-export { readFailingChecks } from './failingChecks.ts';
+export { readFailingChecksSync } from './failingChecks.ts';
 export type { FailingCheck } from './failingChecks.ts';
 export type { PullRequestTarget } from './pages.ts';
 export { readPermissionSync } from './permission.ts';
@@ -48,7 +48,7 @@ export {
 } from './runs.ts';
 
 export type { RunJob, WorkflowRun } from './runs.ts';
-export { readReviewThreads } from './threads.ts';
+export { readReviewThreadsSync } from './threads.ts';
 export type { ReviewThread } from './threads.ts';
 
 export {

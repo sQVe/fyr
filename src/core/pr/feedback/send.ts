@@ -2,9 +2,9 @@ import type { RunGit } from '../../git.ts';
 import {
   addPullRequestComment,
   isRefusedByGitHub,
-  readConversationComments,
-  readReviews,
-  readReviewThreads,
+  readConversationCommentsSync,
+  readReviewsSync,
+  readReviewThreadsSync,
   replyToThread,
   rerunJob,
   resolveThread,
@@ -116,13 +116,13 @@ const readTarget = (write: CheckedWrite, context: SendContext): WriteState | Pro
   }
 
   if (write.kind === 'summaryComment') {
-    const comments = readConversationComments(target, runGh);
-    const reviews = readReviews(target, runGh);
+    const comments = readConversationCommentsSync(target, runGh);
+    const reviews = readReviewsSync(target, runGh);
 
     return toState(checkSummaryTarget(write, { ...live, comments, reviews }));
   }
 
-  const threads = readReviewThreads(target, runGh);
+  const threads = readReviewThreadsSync(target, runGh);
 
   return toState(recheckThread(write, writes, { ...live, threads }));
 };

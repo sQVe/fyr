@@ -1,4 +1,4 @@
-import { readConversationComments, readReviews, readReviewThreads } from '../gh/gh.ts';
+import { readConversationCommentsSync, readReviewsSync, readReviewThreadsSync } from '../gh/gh.ts';
 import type {
   ConversationComment,
   PullRequestTarget,
@@ -95,16 +95,16 @@ export const readFeedbackThreads = (
   findKind: FindAuthorKind,
   runGh: RunGh,
 ): FeedbackThread[] =>
-  readReviewThreads(target, runGh).map((thread) => describeThread(thread, findKind));
+  readReviewThreadsSync(target, runGh).map((thread) => describeThread(thread, findKind));
 
 export const readFeedbackReviews = (
   target: PullRequestTarget,
   findKind: FindAuthorKind,
   runGh: RunGh,
 ): FeedbackReview[] =>
-  readReviews(target, runGh)
+  readReviewsSync(target, runGh)
     .filter(hasSummary)
     .map((review) => describeReview(review, findKind));
 
 export const readFeedbackComments = (target: PullRequestTarget, runGh: RunGh): FeedbackComment[] =>
-  readConversationComments(target, runGh).map(describeComment);
+  readConversationCommentsSync(target, runGh).map(describeComment);

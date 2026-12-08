@@ -1,8 +1,8 @@
 import {
-  readConversationComments,
+  readConversationCommentsSync,
   readPullRequestDetailsSync,
-  readReviews,
-  readReviewThreads,
+  readReviewsSync,
+  readReviewThreadsSync,
 } from '../gh/gh.ts';
 import type {
   ConversationComment,
@@ -44,8 +44,8 @@ export const readLive = (writes: PlannedWrites, runGh: RunGh): LivePullRequest =
 
   return {
     details,
-    threads: readReviewThreads(target, runGh),
-    comments: readConversationComments(target, runGh),
-    reviews: readReviews(target, runGh),
+    threads: readReviewThreadsSync(target, runGh),
+    comments: readConversationCommentsSync(target, runGh),
+    reviews: readReviewsSync(target, runGh),
   };
 };

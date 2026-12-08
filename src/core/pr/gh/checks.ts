@@ -1,3 +1,5 @@
+import { Result } from 'effect';
+
 import {
   readBoolean,
   readNodes,
@@ -9,6 +11,8 @@ import {
   readString,
 } from './json.ts';
 import type { JsonRecord } from './json.ts';
+import { failResponse } from './response.ts';
+import type { GhResponseError } from './response.ts';
 
 export type CheckState = 'passed' | 'failed' | 'pending' | 'skipped' | 'neutral';
 
@@ -75,31 +79,50 @@ const commitStatusStates = new Map<string, CheckState>([
   ['EXPECTED', 'pending'],
 ]);
 
-export const readCheckRunState = (node: JsonRecord): CheckState => {
-  if (readString(node, 'status') !== 'COMPLETED') {
-    return 'pending';
+export const toCheckRunState = (
+  status: string,
+  conclusion: string | null,
+): Result.Result<CheckState, GhResponseError> => {
+  if (status !== 'COMPLETED') {
+    return Result.succeed('pending');
   }
 
-  const conclusion = readString(node, 'conclusion');
+  if (conclusion === null) {
+    return failResponse('gh returned a completed check run without a conclusion');
+  }
+
   const state = checkRunStates.get(conclusion);
 
   if (state === undefined) {
-    throw new Error(`gh returned an unknown check conclusion: '${conclusion}'`);
+    return failResponse(`gh returned an unknown check conclusion: '${conclusion}'`);
   }
 
-  return state;
+  return Result.succeed(state);
 };
 
-export const readCommitStatusState = (node: JsonRecord): CheckState => {
-  const reported = readString(node, 'state');
+export const toCommitStatusState = (
+  reported: string,
+): Result.Result<CheckState, GhResponseError> => {
   const state = commitStatusStates.get(reported);
 
   if (state === undefined) {
-    throw new Error(`gh returned an unknown commit status state: '${reported}'`);
+    return failResponse(`gh returned an unknown commit status state: '${reported}'`);
   }
 
-  return state;
+  return Result.succeed(state);
 };
+
+const throwPlain = (error: GhResponseError): Error => new Error(error.message);
+
+const readCheckRunState = (node: JsonRecord): CheckState => {
+  const status = readString(node, 'status');
+  const conclusion = status === 'COMPLETED' ? readString(node, 'conclusion') : null;
+
+  return Result.getOrThrowWith(toCheckRunState(status, conclusion), throwPlain);
+};
+
+const readCommitStatusState = (node: JsonRecord): CheckState =>
+  Result.getOrThrowWith(toCommitStatusState(readString(node, 'state')), throwPlain);
 
 const readRun = (node: JsonRecord): ReportedRun => {
   const checkSuite = readRecord(node, 'checkSuite');

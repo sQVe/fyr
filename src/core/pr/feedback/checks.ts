@@ -1,5 +1,5 @@
 import {
-  readFailingChecks,
+  readFailingChecksSync,
   readJobSync,
   readLatestCompletedRunSync,
   readRunJobsSync,
@@ -175,5 +175,5 @@ export const readFeedbackChecks = (
     runGh,
   };
 
-  return readFailingChecks(pullRequest, runGh).map((check) => describeCheck(check, reads));
+  return readFailingChecksSync(pullRequest, runGh).map((check) => describeCheck(check, reads));
 };

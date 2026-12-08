@@ -1,5 +1,8 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
+import { errorFields } from '../../../../tests/errorFields.ts';
 import {
   actionsCheckRun,
   appCheckRun,
@@ -8,15 +11,20 @@ import {
   makeChecksResponse,
   page,
 } from '../../../../tests/feedbackResponse.ts';
+import { failureFields } from '../../../../tests/ghFailure.ts';
+import { readBothWays, withGh } from '../../../../tests/ghService.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import { readFailingChecks } from './gh.ts';
+import { readFailingChecks, readFailingChecksSync } from './failingChecks.ts';
+import { GhResponseError } from './response.ts';
 
 const target = { repository, number: 30 };
 
 const readNames = (contexts: Record<string, unknown>[]): string[] =>
-  readFailingChecks(target, () => makeChecksResponse(page(contexts))).map((check) => check.name);
+  readFailingChecksSync(target, () => makeChecksResponse(page(contexts))).map(
+    (check) => check.name,
+  );
 
-describe('readFailingChecks', () => {
+describe('readFailingChecksSync', () => {
   test('reads each failing check, from every page', () => {
     const calls: string[][] = [];
 
@@ -25,7 +33,7 @@ describe('readFailingChecks', () => {
       page([appCheckRun('Scan', 'CANCELLED'), commitStatus('deploy', 'ERROR')]),
     ];
 
-    const checks = readFailingChecks(target, (ghArguments) => {
+    const checks = readFailingChecksSync(target, (ghArguments) => {
       calls.push(ghArguments);
 
       return makeChecksResponse(pages[calls.length - 1] ?? page([]));
@@ -50,7 +58,7 @@ describe('readFailingChecks', () => {
   });
 
   test('reads no check for a head that has no check', () => {
-    const checks = readFailingChecks(target, () => makeChecksResponse(null));
+    const checks = readFailingChecksSync(target, () => makeChecksResponse(null));
 
     expect(checks).toEqual([]);
   });
@@ -67,7 +75,7 @@ describe('readFailingChecks', () => {
 
     const otherApp = { ...checkSuite, app: null };
 
-    const checks = readFailingChecks(target, () =>
+    const checks = readFailingChecksSync(target, () =>
       makeChecksResponse(
         page([
           actionsCheckRun('Rerun passed', 'SUCCESS', { databaseId: 12, checkSuite }),
@@ -118,7 +126,72 @@ describe('readFailingChecks', () => {
 
   test('refuses a kind of check that it does not know', () => {
     expect(() => readNames([{ __typename: 'Deployment' }])).toThrow(
-      "gh returned an unknown kind of check: 'Deployment'",
+      new GhResponseError({ message: "gh returned an unknown kind of check: 'Deployment'" }),
     );
   });
+});
+
+describe('readFailingChecks', () => {
+  it.effect('reads each failing check, from every page, as the synchronous read does', () =>
+    Effect.gen(function* () {
+      const pages = [
+        page([actionsCheckRun('Check', 'FAILURE'), actionsCheckRun('Lint', 'SUCCESS')], 'next'),
+        page([appCheckRun('Scan', 'CANCELLED'), commitStatus('deploy', 'ERROR')]),
+      ];
+
+      const answerPages = () => {
+        let calls = 0;
+
+        return () => {
+          calls += 1;
+
+          return makeChecksResponse(pages[calls - 1] ?? page([]));
+        };
+      };
+
+      const both = yield* readBothWays(
+        readFailingChecks(target),
+        (runGh) => readFailingChecksSync(target, runGh),
+        answerPages,
+      );
+
+      expect(both.effect).toEqual(both.sync);
+    }),
+  );
+
+  it.effect('reads no check when no check reported on the head', () =>
+    Effect.gen(function* () {
+      const checks = yield* readFailingChecks(target).pipe(withGh(() => makeChecksResponse(null)));
+
+      expect(checks).toEqual([]);
+    }),
+  );
+
+  it.effect('fails on a check run without a name', () =>
+    Effect.gen(function* () {
+      const output = makeChecksResponse(
+        page([{ ...actionsCheckRun('Check', 'FAILURE'), name: 7 }]),
+      );
+
+      const reading = readFailingChecks(target).pipe(withGh(() => output));
+      const failure = yield* failureFields(reading);
+
+      const message =
+        'gh returned an unexpected response at ' +
+        'data.repository.pullRequest.statusCheckRollup.contexts.nodes[0].name: Expected string';
+
+      expect(failure).toEqual(errorFields(new GhResponseError({ message })));
+    }),
+  );
+
+  it.effect('fails on a kind of check that it does not know', () =>
+    Effect.gen(function* () {
+      const output = makeChecksResponse(page([{ __typename: 'Deployment' }]));
+      const reading = readFailingChecks(target).pipe(withGh(() => output));
+      const failure = yield* failureFields(reading);
+      const message = "gh returned an unknown kind of check: 'Deployment'";
+
+      expect(failure).toEqual(errorFields(new GhResponseError({ message })));
+    }),
+  );
 });
