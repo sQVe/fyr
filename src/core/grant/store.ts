@@ -31,6 +31,9 @@ export const grantFolder = findStateFolder('grants');
 export const nameGrantFile = (branch: string): string =>
   createHash('sha256').update(branch).digest('hex');
 
+const findGrantFile = (folder: string, branch: string): string =>
+  join(folder, `${nameGrantFile(branch)}.json`);
+
 // Unset allows no grant. git exits 1 when the key is unset.
 export const readCeiling = Effect.fn('readCeiling')(function* (): Effect.fn.Return<
   GrantKind | undefined,
@@ -93,7 +96,7 @@ export const readGrant = (
   Grant | undefined,
   GrantFileError | PlatformError.PlatformError,
   FileSystem.FileSystem
-> => readGrantFile(join(folder, `${nameGrantFile(branch)}.json`));
+> => readGrantFile(findGrantFile(folder, branch));
 
 export const readAllGrants = Effect.fn('readAllGrants')(function* (
   folder: string,
@@ -116,7 +119,7 @@ export const writeGrant = Effect.fn('writeGrant')(function* (
   grant: Grant,
 ): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
   const fileSystem = yield* FileSystem.FileSystem;
-  const file = join(folder, `${nameGrantFile(grant.branch)}.json`);
+  const file = findGrantFile(folder, grant.branch);
   const partFile = `${file}.${grant.token}.part`;
 
   yield* fileSystem.makeDirectory(folder, { recursive: true });
@@ -130,5 +133,5 @@ export const removeGrant = Effect.fn('removeGrant')(function* (
 ): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
   const fileSystem = yield* FileSystem.FileSystem;
 
-  yield* fileSystem.remove(join(folder, `${nameGrantFile(branch)}.json`));
+  yield* fileSystem.remove(findGrantFile(folder, branch));
 });
