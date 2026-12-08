@@ -8,7 +8,7 @@ core = "src/core"
 
 [modules.cli]
 path = "src/cli"
-imports = ["cli/output", "cli/pr", "install"]
+imports = ["cli/output", "cli/pr", "install", "pr/gh"]
 
 [modules."cli/output"]
 path = "src/cli/output.ts"

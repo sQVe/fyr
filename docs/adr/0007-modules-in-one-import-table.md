@@ -24,7 +24,7 @@ Keep the table below in sync with that file.
 
 | Module           | Path                         | Public files                 | May import                                                                                                 |
 | ---------------- | ---------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `cli`            | `src/cli`                    | none                         | `cli/output`, `cli/pr`, `install`                                                                          |
+| `cli`            | `src/cli`                    | none                         | `cli/output`, `cli/pr`, `install`, `pr/gh`                                                                 |
 | `cli/output`     | `src/cli/output.ts`          | none                         | none                                                                                                       |
 | `cli/pr`         | `src/cli/pr`                 | none                         | `cli/output`, `git`, `pr/feedback`, `pr/gh`, `pr/parent`, `pr/restack`, `pr/stack`, `pr/status`, `pr/wait` |
 | `cliLauncher`    | `src/cli.ts`                 | none                         | `program`                                                                                                  |

@@ -1,3 +1,5 @@
+import { Effect } from 'effect';
+
 import {
   applyInstall,
   describePlan,
@@ -5,6 +7,7 @@ import {
   planInstall,
 } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
+import type { Gh } from '../core/pr/gh/gh.ts';
 import { describeError } from './output.ts';
 import type { CliOutput } from './output.ts';
 import { runPrCommand } from './pr/pr.ts';
@@ -121,24 +124,26 @@ export const runCli = (
   output: CliOutput,
   paths: InstallPaths,
   effects: CliEffects,
-): number => {
+): Effect.Effect<number, never, Gh> => {
   const [command, ...options] = cliArguments;
-
-  if (command === undefined || command === '--help') {
-    output.stdout(usage);
-
-    return 0;
-  }
-
-  if (command === 'install') {
-    return runInstallCommand(options, output, paths);
-  }
 
   if (command === 'pr') {
     return runPrCommand(options, output, effects, usage);
   }
 
-  output.stderr(`fyr: unknown command '${command}'\n${usage}`);
+  return Effect.sync(() => {
+    if (command === undefined || command === '--help') {
+      output.stdout(usage);
 
-  return 2;
+      return 0;
+    }
+
+    if (command === 'install') {
+      return runInstallCommand(options, output, paths);
+    }
+
+    output.stderr(`fyr: unknown command '${command}'\n${usage}`);
+
+    return 2;
+  });
 };

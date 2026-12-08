@@ -31,6 +31,7 @@ import {
   checkRun,
   connection,
   head,
+  makeBranchResponse,
   makePullRequestResponse,
   pullRequestId,
 } from './pullRequestResponse.ts';
@@ -219,11 +220,74 @@ describe('the fyr command', () => {
       env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
     });
 
-    expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 1, stderr: '' });
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 1,
+      stdout: [
+        `Head: ${head}`,
+        'Draft: no',
+        'Checks: required',
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Bot review: this-head copilot-pull-request-reviewer',
+        'Threads: 0 unresolved',
+        'Changes requested: none',
+        'Merge state: DIRTY',
+        'Mergeable: CONFLICTING',
+        'Ready: not ready: merge state is DIRTY',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
 
-    expect(result.stdout.split('\n')).toEqual(
-      expect.arrayContaining([`Head: ${head}`, 'Ready: not ready: merge state is DIRTY']),
+  test('reads the pull request of the current branch through the gh on PATH and exits 0 when it is ready', () => {
+    const ghFolder = makeGhExecutable(
+      [
+        'case "$*" in',
+        `  *branch=*) /bin/cat <<'JSON'\n${makeBranchResponse([30])}\nJSON\n;;`,
+        `  *number=30*) /bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON\n;;`,
+        '  *) exit 1 ;;',
+        'esac',
+      ].join('\n'),
     );
+
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status'], {
+      encoding: 'utf8',
+      env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: '' });
+    expect(result.stdout).toMatch(/^Head: \w+\n[^]*\nReady: ready\n$/u);
+  });
+
+  test('exits 2 with the problem when the current branch has no open pull request', () => {
+    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makeBranchResponse([])}\nJSON`);
+
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status'], {
+      encoding: 'utf8',
+      env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 2,
+      stdout: '',
+      stderr:
+        'fyr: pr status stopped: no open pull request from this repository has the current ' +
+        'branch as its head; pass a pull request number\n',
+    });
+  });
+
+  test('rejects a second pull request number with the usage and exits 2', () => {
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status', '30', '31'], {
+      encoding: 'utf8',
+      env: { ...childEnv, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 2,
+      stdout: '',
+      stderr: `fyr: unexpected argument '31' for pr status\n${usage}`,
+    });
   });
 
   test('exits 2 with the message of gh when gh fails', () => {

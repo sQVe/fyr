@@ -1,3 +1,5 @@
+import { Context, Effect, Layer, Schema } from 'effect';
+
 import { CommandFailureError, runCommand } from './process.ts';
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
@@ -21,3 +23,35 @@ export const readCurrentBranch = (runGit: RunGit): string | undefined => {
 
   return branch === '' ? undefined : branch;
 };
+
+export class GitCommandError extends Schema.TaggedError<
+  GitCommandError,
+  { readonly brand: unique symbol }
+>()('GitCommandError', { message: Schema.String, exitStatus: Schema.NullOr(Schema.Int) }) {}
+
+// A failure with no exit status ended before git did, as when git could not start or a signal ended
+// it.
+const toGitCommandError = (error: unknown): GitCommandError => {
+  const exitStatus = error instanceof CommandFailureError ? error.exitStatus : null;
+  const message = error instanceof Error ? error.message : String(error);
+
+  return new GitCommandError({ message, exitStatus });
+};
+
+export class Git extends Context.Service<
+  Git,
+  {
+    readonly run: (
+      gitArguments: readonly string[],
+      environment?: NodeJS.ProcessEnv,
+    ) => Effect.Effect<string, GitCommandError>;
+  }
+>()('fyr/core/git/Git') {
+  static readonly layer = Layer.succeed(Git, {
+    run: (gitArguments, environment) =>
+      Effect.try({
+        try: () => runGitProcess([...gitArguments], environment),
+        catch: toGitCommandError,
+      }),
+  });
+}

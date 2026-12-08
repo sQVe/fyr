@@ -1,4 +1,7 @@
+import { Effect } from 'effect';
+
 import type { RunGit } from '../../core/git.ts';
+import type { Gh } from '../../core/pr/gh/gh.ts';
 import type { WaitEffects } from '../../core/pr/wait/wait.ts';
 import type { CliOutput } from '../output.ts';
 import { runPrFeedbackCommand } from './feedback/feedback.ts';
@@ -51,24 +54,14 @@ const parsePullRequestNumber = (number: string): ParsedNumber => {
   return { number: parsedNumber };
 };
 
-export const runPrCommand = (
-  prArguments: string[],
+const runSynchronousPrCommand = (
+  command: string,
+  commandArguments: string[],
   output: CliOutput,
   effects: CliEffects,
-  usage: string,
+  argumentHandling: PrArgumentHandling,
 ): number => {
-  const [command, ...commandArguments] = prArguments;
-  const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
-
-  const argumentHandling = { parsePullRequestNumber, rejectArguments };
-
-  if (command === undefined) {
-    return rejectArguments('pr needs a command');
-  }
-
-  if (command === 'status') {
-    return runPrStatusCommand(commandArguments, output, effects.runGh, argumentHandling);
-  }
+  const { rejectArguments } = argumentHandling;
 
   if (command === 'stack') {
     return runPrStackCommand(commandArguments, output, effects, argumentHandling);
@@ -91,4 +84,28 @@ export const runPrCommand = (
   }
 
   return rejectArguments(`unknown pr command '${command}'`);
+};
+
+export const runPrCommand = (
+  prArguments: string[],
+  output: CliOutput,
+  effects: CliEffects,
+  usage: string,
+): Effect.Effect<number, never, Gh> => {
+  const [command, ...commandArguments] = prArguments;
+  const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
+
+  const argumentHandling = { parsePullRequestNumber, rejectArguments };
+
+  if (command === undefined) {
+    return Effect.sync(() => rejectArguments('pr needs a command'));
+  }
+
+  if (command === 'status') {
+    return runPrStatusCommand(commandArguments, argumentHandling);
+  }
+
+  return Effect.sync(() =>
+    runSynchronousPrCommand(command, commandArguments, output, effects, argumentHandling),
+  );
 };

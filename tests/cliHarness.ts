@@ -1,9 +1,13 @@
+import { Effect } from 'effect';
+import { TestConsole } from 'effect/testing';
+
 import { runCli } from '../src/cli/cli.ts';
 import type { CliEffects } from '../src/cli/pr/pr.ts';
 import type { RunGit } from '../src/core/git.ts';
 import type { InstallPaths } from '../src/core/install/install.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';
 import type { WaitEffects } from '../src/core/pr/wait/wait.ts';
+import { withGh } from './ghService.ts';
 import { storeFiles } from './storeFiles.ts';
 
 export interface CliResult {
@@ -44,6 +48,9 @@ export const refuseWait: Omit<WaitEffects, 'runGh'> = {
   files: storeFiles,
 };
 
+const joinLines = (lines: readonly unknown[]): string =>
+  lines.map((line) => `${String(line)}\n`).join('');
+
 export const runCliWith = (
   cliArguments: string[],
   paths: InstallPaths,
@@ -52,28 +59,37 @@ export const runCliWith = (
   let stdout = '';
   let stderr = '';
 
-  const exitCode = runCli(
-    cliArguments,
-    {
-      stdout: (text) => {
-        stdout += text;
-      },
-      stderr: (text) => {
-        stderr += text;
-      },
-    },
-    paths,
-    {
-      ...refuseWait,
-      runGh: refuseGh,
-      runGit: refuseGit,
-      ghRepository: undefined,
-      makeLogFolder: refuseLogFolder,
-      ...effects,
-    },
-  );
+  const cliEffects: CliEffects = {
+    ...refuseWait,
+    runGh: refuseGh,
+    runGit: refuseGit,
+    ghRepository: undefined,
+    makeLogFolder: refuseLogFolder,
+    ...effects,
+  };
 
-  return { exitCode, stdout, stderr };
+  const output = {
+    stdout: (text: string) => {
+      stdout += text;
+    },
+    stderr: (text: string) => {
+      stderr += text;
+    },
+  };
+
+  const run = Effect.gen(function* () {
+    const exitCode = yield* runCli(cliArguments, output, paths, cliEffects);
+    const logLines = yield* TestConsole.logLines;
+    const errorLines = yield* TestConsole.errorLines;
+
+    return {
+      exitCode,
+      stdout: stdout + joinLines(logLines),
+      stderr: stderr + joinLines(errorLines),
+    };
+  });
+
+  return Effect.runSync(run.pipe(withGh(cliEffects.runGh), Effect.provide(TestConsole.layer)));
 };
 
 export const runCliTest = (

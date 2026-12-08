@@ -1,10 +1,14 @@
+import { Effect, Schema } from 'effect';
+
 import { readBoolean, readData, readNodes, readNumber, readRecord } from './json.ts';
-import { GhExitError } from './process.ts';
-import type { RunGh } from './process.ts';
+import { Gh, GhExitError } from './process.ts';
+import type { GhCommandError, RunGh } from './process.ts';
 import { parsePullRequest, pullRequestQuery } from './pullRequest.ts';
 import type { PullRequestFacts } from './pullRequest.ts';
 import { nameRepository, repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
+
+type BranchPullRequest = { number: number } | { problem: string };
 
 export type { Author } from './author.ts';
 export { listBaseChanges } from './baseChanges.ts';
@@ -19,7 +23,17 @@ export type { FailingCheck } from './failingChecks.ts';
 export type { PullRequestTarget } from './pages.ts';
 export { readPermission } from './permission.ts';
 export type { Permission } from './permission.ts';
-export { GhExitError, hasGhExitStatus, isRefusedByGitHub, runGhProcess } from './process.ts';
+
+export {
+  Gh,
+  GhCommandError,
+  GhExitError,
+  hasGhExitStatus,
+  isRefusedByGitHub,
+  runGhProcess,
+  runGhWith,
+} from './process.ts';
+
 export type { RunGh } from './process.ts';
 export type { PullRequestFacts, PullRequestState } from './pullRequest.ts';
 export { findRepository } from './repository.ts';
@@ -51,22 +65,46 @@ export type ListenResult =
   | { outcome: 'timeout' }
   | { outcome: 'failed'; message: string };
 
-const fetchPullRequest = (repositoryFields: string[], number: number, runGh: RunGh): string =>
-  runGh([
-    'api',
-    'graphql',
-    ...repositoryFields,
-    '-F',
-    `number=${number}`,
-    '-f',
-    `query=${pullRequestQuery}`,
-  ]);
+// gh's output did not hold what fyr reads.
+export class GhResponseError extends Schema.TaggedError<
+  GhResponseError,
+  { readonly brand: unique symbol }
+>()('GhResponseError', { message: Schema.String }) {}
 
-export const readPullRequest = (number: number, runGh: RunGh): PullRequestFacts => {
-  const output = fetchPullRequest(repositoryOfGh, number, runGh);
+// The current branch is the head of no open pull request, or of several.
+export class BranchPullRequestError extends Schema.TaggedError<
+  BranchPullRequestError,
+  { readonly brand: unique symbol }
+>()('BranchPullRequestError', { message: Schema.String }) {}
 
-  return parsePullRequest(output, 'verdict');
-};
+const readGhOutput = <Value>(read: () => Value): Effect.Effect<Value, GhResponseError> =>
+  Effect.try({
+    try: read,
+    catch: (error) => {
+      const message = error instanceof Error ? error.message : String(error);
+
+      return new GhResponseError({ message });
+    },
+  });
+
+const askForPullRequest = (repositoryFields: string[], number: number): string[] => [
+  'api',
+  'graphql',
+  ...repositoryFields,
+  '-F',
+  `number=${number}`,
+  '-f',
+  `query=${pullRequestQuery}`,
+];
+
+export const readPullRequest = Effect.fn('readPullRequest')(function* (
+  number: number,
+): Effect.fn.Return<PullRequestFacts, GhCommandError | GhResponseError, Gh> {
+  const gh = yield* Gh;
+  const output = yield* gh.run(askForPullRequest(repositoryOfGh, number));
+
+  return yield* readGhOutput(() => parsePullRequest(output, 'verdict'));
+});
 
 // Reads a pull request for a watcher. A pull request that merged or closed can outlive its base
 // branch, and a watcher still reports how it ended. No rule of the base applies to it then.
@@ -76,7 +114,7 @@ export const readWatchedPullRequest = (
   runGh: RunGh,
 ): PullRequestFacts => {
   const repositoryFields = nameRepository(repository);
-  const output = fetchPullRequest(repositoryFields, number, runGh);
+  const output = runGh(askForPullRequest(repositoryFields, number));
 
   return parsePullRequest(output, 'watcher');
 };
@@ -90,50 +128,76 @@ const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
   }
 }`;
 
-// gh fills `{branch}` from the branch that is checked out in the working directory. A fork can
-// open a pull request from a branch of the same name, and that one is never the caller's.
-const findBranchPullRequestIn = (repositoryFields: string[], runGh: RunGh): number => {
-  const output = runGh([
-    'api',
-    'graphql',
-    ...repositoryFields,
-    '-F',
-    'branch={branch}',
-    '-f',
-    `query=${branchQuery}`,
-  ]);
+// gh fills `{branch}` from the branch that is checked out in the working directory.
+const askForBranchPullRequests = (repositoryFields: string[]): string[] => [
+  'api',
+  'graphql',
+  ...repositoryFields,
+  '-F',
+  'branch={branch}',
+  '-f',
+  `query=${branchQuery}`,
+];
 
+// A fork can open a pull request from a branch of the same name, and that one is never the
+// caller's.
+const readBranchPullRequests = (output: string): number[] => {
   const data = readData(output);
   const repository = readRecord(data, 'repository');
 
-  const [first, second] = readNodes(repository, 'pullRequests')
+  return readNodes(repository, 'pullRequests')
     .filter((node) => !readBoolean(node, 'isCrossRepository'))
     .map((node) => readNumber(node, 'number'));
+};
 
+const pickBranchPullRequest = ([first, second]: number[]): BranchPullRequest => {
   if (first === undefined) {
-    throw new Error(
-      'no open pull request from this repository has the current branch as its head; ' +
+    return {
+      problem:
+        'no open pull request from this repository has the current branch as its head; ' +
         'pass a pull request number',
-    );
+    };
   }
 
   if (second !== undefined) {
-    throw new Error(
-      `the open pull requests #${first} and #${second} both have the current branch as their ` +
+    return {
+      problem:
+        `the open pull requests #${first} and #${second} both have the current branch as their ` +
         'head; pass a pull request number',
-    );
+    };
   }
 
-  return first;
+  return { number: first };
 };
 
-export const findBranchPullRequest = (runGh: RunGh): number =>
-  findBranchPullRequestIn(repositoryOfGh, runGh);
+export const findBranchPullRequest = Effect.fn('findBranchPullRequest')(
+  function* (): Effect.fn.Return<
+    number,
+    GhCommandError | GhResponseError | BranchPullRequestError,
+    Gh
+  > {
+    const gh = yield* Gh;
+    const output = yield* gh.run(askForBranchPullRequests(repositoryOfGh));
+    const numbers = yield* readGhOutput(() => readBranchPullRequests(output));
+    const found = pickBranchPullRequest(numbers);
+
+    if ('problem' in found) {
+      return yield* new BranchPullRequestError({ message: found.problem });
+    }
+
+    return found.number;
+  },
+);
 
 export const findBranchPullRequestOf = (repository: Repository, runGh: RunGh): number => {
-  const repositoryFields = nameRepository(repository);
+  const output = runGh(askForBranchPullRequests(nameRepository(repository)));
+  const found = pickBranchPullRequest(readBranchPullRequests(output));
 
-  return findBranchPullRequestIn(repositoryFields, runGh);
+  if ('problem' in found) {
+    throw new Error(found.problem);
+  }
+
+  return found.number;
 };
 
 // The event types `gh event listen` offers for a pull request. A review comment and a reply in a

@@ -1,47 +1,55 @@
+import { Console, Effect } from 'effect';
+
 import { findBranchPullRequest, readPullRequest } from '../../core/pr/gh/gh.ts';
-import type { RunGh } from '../../core/pr/gh/gh.ts';
+import type { Gh } from '../../core/pr/gh/gh.ts';
 import { describeStatus } from '../../core/pr/status.ts';
-import { describeError } from '../output.ts';
-import type { CliOutput } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
 
-const runPrStatus = (givenNumber: number | undefined, output: CliOutput, runGh: RunGh): number => {
-  try {
-    const number = givenNumber ?? findBranchPullRequest(runGh);
-    const facts = readPullRequest(number, runGh);
-    const report = describeStatus(facts);
+const reportStop = (error: { message: string }) =>
+  Console.error(`fyr: pr status stopped: ${error.message}`).pipe(Effect.as(2));
 
-    output.stdout(report.text);
+const runPrStatus: (givenNumber: number | undefined) => Effect.Effect<number, never, Gh> =
+  Effect.fn('runPrStatus')(
+    function* (givenNumber: number | undefined) {
+      const number = givenNumber ?? (yield* findBranchPullRequest());
+      const facts = yield* readPullRequest(number);
+      const report = describeStatus(facts);
 
-    return report.isReady ? 0 : 1;
-  } catch (error) {
-    output.stderr(`fyr: pr status stopped: ${describeError(error)}\n`);
+      // The report ends with a line feed, and `Console.log` adds its own.
+      const lines = report.text.slice(0, -1);
 
-    return 2;
-  }
-};
+      yield* Console.log(lines);
+
+      return report.isReady ? 0 : 1;
+    },
+    Effect.catchTags({
+      BranchPullRequestError: reportStop,
+      GhCommandError: reportStop,
+      GhResponseError: reportStop,
+    }),
+  );
 
 export const runPrStatusCommand = (
   statusArguments: string[],
-  output: CliOutput,
-  runGh: RunGh,
   { parsePullRequestNumber, rejectArguments }: PrArgumentHandling,
-): number => {
+): Effect.Effect<number, never, Gh> => {
   const [number, extraArgument] = statusArguments;
 
   if (extraArgument !== undefined) {
-    return rejectArguments(`unexpected argument '${extraArgument}' for pr status`);
+    return Effect.sync(() =>
+      rejectArguments(`unexpected argument '${extraArgument}' for pr status`),
+    );
   }
 
   if (number === undefined) {
-    return runPrStatus(undefined, output, runGh);
+    return runPrStatus(undefined);
   }
 
   const parsed = parsePullRequestNumber(number);
 
   if ('problem' in parsed) {
-    return rejectArguments(parsed.problem);
+    return Effect.sync(() => rejectArguments(parsed.problem));
   }
 
-  return runPrStatus(parsed.number, output, runGh);
+  return runPrStatus(parsed.number);
 };

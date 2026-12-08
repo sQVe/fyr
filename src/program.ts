@@ -15,11 +15,11 @@ import process from 'node:process';
 
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 
 import { runCli } from './cli/cli.ts';
-import { runGitProcess } from './core/git.ts';
-import { runGhProcess } from './core/pr/gh/gh.ts';
+import { Git, runGitProcess } from './core/git.ts';
+import { Gh, runGhProcess } from './core/pr/gh/gh.ts';
 import { findStateFolder } from './core/pr/wait/wait.ts';
 import { sleepProcess, writeNow } from './core/process.ts';
 
@@ -29,7 +29,7 @@ const findHarnessHome = (variable: string | undefined, defaultFolder: string): s
   return isSet ? resolve(variable) : defaultFolder;
 };
 
-const runCommandLine = (source: string): number => {
+const runCommandLine = (source: string): Effect.Effect<number, never, Gh> => {
   const home = homedir();
   const claudeHome = findHarnessHome(process.env.CLAUDE_CONFIG_DIR, join(home, '.claude'));
   const codexHome = findHarnessHome(process.env.CODEX_HOME, join(home, '.codex'));
@@ -99,11 +99,16 @@ const withDefaultSignals = <Value, Failure, Services>(
 
 // Runs fyr in the process. `source` is the real path of the checkout that holds this file.
 export const runProgram = (source: string): void => {
-  const command = Effect.sync(() => {
-    process.exitCode = runCommandLine(source);
+  const command = Effect.gen(function* () {
+    const exitCode = yield* runCommandLine(source);
+
+    yield* Effect.sync(() => {
+      process.exitCode = exitCode;
+    });
   });
 
+  const layers = Layer.mergeAll(NodeServices.layer, Gh.layer, Git.layer);
   const main = withDefaultSignals(command);
 
-  NodeRuntime.runMain(main.pipe(Effect.provide(NodeServices.layer)));
+  NodeRuntime.runMain(main.pipe(Effect.provide(layers)));
 };
