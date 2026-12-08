@@ -128,8 +128,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
     the owner names.
     - When step 8 neither created the PR as ready nor marked it ready, or step 4 found that the
       repository has no CI or that CI skips this head, start no watch. Run one round when
-      `fyr pr feedback <pr> --json` shows an unresolved thread whose `lastCommentAuthor` is not
-      `pullRequest.viewer`, then stop.
+      `fyr pr feedback <pr> --json` shows an `open` PR with an unresolved thread, then stop. On exit
+      2, report its message and that no thread was read.
     - Otherwise watch it until its checks pass.
     - Note the repository that `gh repo view --json nameWithOwner` prints. Before each later wait or
       round, stop when it prints another one.
