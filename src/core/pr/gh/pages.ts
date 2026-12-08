@@ -1,5 +1,6 @@
 import { Effect, Result, Schema } from 'effect';
 
+import type { Gh, GhCommandError } from './process.ts';
 import { nameRepository } from './repository.ts';
 import type { Repository } from './repository.ts';
 import { failResponse, runAndParse } from './response.ts';
@@ -92,33 +93,32 @@ const findNextCursor = <Node>({
 
 // Collects the entries of `firstPage` and of every page after it. A cursor that gh names twice
 // would ask for the same page forever.
-export const readLaterPages = <Node>(
+export const readLaterPages = Effect.fn('readLaterPages')(function* <Node>(
   firstPage: Page<Node>,
   askPage: AskPage,
   parsePage: ParsePage<Node>,
-): GhRead<Node[]> =>
-  Effect.gen(function* () {
-    const nodes = [...firstPage.nodes];
-    const askedCursors = new Set<string>();
-    let cursor = yield* Effect.fromResult(findNextCursor(firstPage));
+): Effect.fn.Return<Node[], GhCommandError | GhResponseError, Gh> {
+  const nodes = [...firstPage.nodes];
+  const askedCursors = new Set<string>();
+  let cursor = yield* Effect.fromResult(findNextCursor(firstPage));
 
-    while (cursor !== undefined) {
-      if (askedCursors.has(cursor)) {
-        return yield* Effect.fromResult(
-          failResponse(`gh returned the page cursor '${cursor}' twice`),
-        );
-      }
-
-      askedCursors.add(cursor);
-
-      const page = yield* runAndParse(askPage(cursor), parsePage);
-
-      nodes.push(...page.nodes);
-      cursor = yield* Effect.fromResult(findNextCursor(page));
+  while (cursor !== undefined) {
+    if (askedCursors.has(cursor)) {
+      return yield* Effect.fromResult(
+        failResponse(`gh returned the page cursor '${cursor}' twice`),
+      );
     }
 
-    return nodes;
-  });
+    askedCursors.add(cursor);
+
+    const page = yield* runAndParse(askPage(cursor), parsePage);
+
+    nodes.push(...page.nodes);
+    cursor = yield* Effect.fromResult(findNextCursor(page));
+  }
+
+  return nodes;
+});
 
 // Reads one list to its end. `askPage` asks for one page of the list, and `parsePage` finds the
 // list in the answer.
