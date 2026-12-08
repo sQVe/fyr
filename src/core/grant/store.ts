@@ -71,16 +71,13 @@ const describeUnreadable = (file: string, problem: string): GrantFileError =>
 // A copied or edited file can hold a record that its name or the clock contradicts.
 const readGrantFile = Effect.fn('readGrantFile')(function* (
   file: string,
-): Effect.fn.Return<
-  Grant | undefined,
-  GrantFileError | PlatformError.PlatformError,
-  FileSystem.FileSystem
-> {
+): Effect.fn.Return<Grant | undefined, GrantFileError, FileSystem.FileSystem> {
   const fileSystem = yield* FileSystem.FileSystem;
 
-  const text = yield* fileSystem
-    .readFileString(file)
-    .pipe(Effect.catchIf(isNotFound, () => Effect.undefined));
+  const text = yield* fileSystem.readFileString(file).pipe(
+    Effect.catchIf(isNotFound, () => Effect.undefined),
+    Effect.mapError((error) => describeUnreadable(file, error.message)),
+  );
 
   if (text === undefined) {
     return undefined;
@@ -108,11 +105,8 @@ const readGrantFile = Effect.fn('readGrantFile')(function* (
 export const readGrant = (
   folder: string,
   branch: string,
-): Effect.Effect<
-  Grant | undefined,
-  GrantFileError | PlatformError.PlatformError,
-  FileSystem.FileSystem
-> => readGrantFile(findGrantFile(folder, branch));
+): Effect.Effect<Grant | undefined, GrantFileError, FileSystem.FileSystem> =>
+  readGrantFile(findGrantFile(folder, branch));
 
 export const readAllGrants = Effect.fn('readAllGrants')(function* (
   folder: string,

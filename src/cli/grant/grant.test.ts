@@ -504,6 +504,24 @@ describe('fyr grant show', () => {
     ),
   );
 
+  it.effect('prints the problem as JSON with --json when a directory stands at the record', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const file = findGrantFile(folder, 'feat/grant');
+
+        yield* fileSystem.makeDirectory(file, { recursive: true });
+
+        const result = yield* runGrant(['show', '--json']);
+        const problem = result.stderr.replace('fyr: grant show stopped: ', '').trimEnd();
+
+        expect(result.exitCode).toBe(2);
+        expect(problem).toContain(`the grant ${file} is unreadable: `);
+        expect(JSON.parse(result.stdout)).toEqual({ problem, result: 'unreadable' });
+      }),
+    ),
+  );
+
   it.effect('exits 2 on a start time that names no real instant', () =>
     inRepository('full-stop', (folder) =>
       Effect.gen(function* () {
