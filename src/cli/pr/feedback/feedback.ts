@@ -4,13 +4,10 @@ import type { PlatformError } from 'effect/PlatformError';
 
 import { readFeedback } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
-import { describeError } from '../../output.ts';
 import type { CliOutput } from '../../output.ts';
 import type { CliEffects, ParsedNumber, PrArgumentHandling } from '../pr.ts';
+import { reportStop, stopOnGhFailure } from '../stop.ts';
 import { runPrFeedbackPublishCommand } from './publish.ts';
-
-const reportStop = (message: string) =>
-  Console.error(`fyr: pr feedback stopped: ${message}`).pipe(Effect.as(2));
 
 // The platform's message names only the operation and the path. The message of the system's error
 // also says what went wrong, such as `ENOSPC: no space left on device`.
@@ -28,12 +25,8 @@ const runPrFeedback: (
 
     return 0;
   },
-  Effect.catchTags({
-    GhCommandError: (error) => reportStop(error.message),
-    GhResponseError: (error) => reportStop(error.message),
-    PlatformError: (error) => reportStop(describePlatformError(error)),
-  }),
-  Effect.catchDefect((defect) => reportStop(describeError(defect))),
+  Effect.catchTag('PlatformError', (error) => reportStop('feedback', describePlatformError(error))),
+  stopOnGhFailure('feedback'),
 );
 
 // The document is the only output for now, so `--json` is required and a later output can become
