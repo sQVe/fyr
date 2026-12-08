@@ -1,3 +1,5 @@
+import { Effect } from 'effect';
+
 import type { RunGit } from '../../git.ts';
 import { runOnRunGh } from '../gh/gh.ts';
 import type { PullRequestDetails, Repository, ReviewThread, RunGh } from '../gh/gh.ts';
@@ -109,16 +111,23 @@ const refuseCommenters = (
 ): string[] => {
   const findKind = makeAuthorKinds(repository);
 
-  const refusals = threads.flatMap((thread) =>
-    thread.comments.flatMap((comment) => {
-      const kind = runOnRunGh(findKind(comment.author), runGh);
-      const name = comment.author?.login ?? 'a deleted account';
-
-      return trustedKinds.has(kind)
-        ? []
-        : [`the thread ${thread.id} holds a comment by ${name}, whose kind is ${kind}`];
-    }),
+  const comments = threads.flatMap((thread) =>
+    thread.comments.map((comment) => ({ threadId: thread.id, author: comment.author })),
   );
+
+  const readKinds = Effect.forEach(comments, (comment) =>
+    Effect.map(findKind(comment.author), (kind) => ({ ...comment, kind })),
+  );
+
+  const judged = runOnRunGh(readKinds, runGh);
+
+  const refusals = judged.flatMap(({ threadId, author, kind }) => {
+    const name = author?.login ?? 'a deleted account';
+
+    return trustedKinds.has(kind)
+      ? []
+      : [`the thread ${threadId} holds a comment by ${name}, whose kind is ${kind}`];
+  });
 
   return [...new Set(refusals)];
 };
