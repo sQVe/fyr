@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { makeRepositoryResponse } from '../../../../tests/pullRequestResponse.ts';
-import { findRepository, findRepositorySync } from './repository.ts';
+import { findRepository, findRepositorySync, readCurrentRepository } from './repository.ts';
 import { GhResponseError } from './response.ts';
 
 describe('findRepository', () => {
@@ -99,4 +99,61 @@ describe('findRepositorySync', () => {
   test('reads through `runGh` what the Gh service reads', () => {
     expect(findRepositorySync(makeRepositoryResponse)).toEqual({ owner: 'sQVe', name: 'fyr' });
   });
+});
+
+const makeCurrentRepositoryResponse = (defaultBranchRef: { name: string } | null): string =>
+  JSON.stringify({ data: { repository: { nameWithOwner: 'sQVe/fyr', defaultBranchRef } } });
+
+describe('readCurrentRepository', () => {
+  it.effect('asks gh for the name and the default branch of the repository it uses', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
+
+      const current = yield* readCurrentRepository.pipe(
+        withGh((ghArguments) => {
+          calls.push(ghArguments);
+
+          return makeCurrentRepositoryResponse({ name: 'trunk' });
+        }),
+      );
+
+      expect(calls).toEqual([
+        [
+          'api',
+          'graphql',
+          '-F',
+          'owner={owner}',
+          '-F',
+          'name={repo}',
+          '-f',
+          expect.stringMatching(/nameWithOwner\s+defaultBranchRef \{ name \}/u),
+        ],
+      ]);
+
+      expect(current).toEqual({ nameWithOwner: 'sQVe/fyr', defaultBranch: 'trunk' });
+    }),
+  );
+
+  it.effect('reads a repository without commits as one without a default branch', () =>
+    Effect.gen(function* () {
+      const current = yield* readCurrentRepository.pipe(
+        withGh(() => makeCurrentRepositoryResponse(null)),
+      );
+
+      expect(current).toEqual({ nameWithOwner: 'sQVe/fyr', defaultBranch: undefined });
+    }),
+  );
+
+  it.effect('fails with the problem when the response holds no repository name', () =>
+    Effect.gen(function* () {
+      const reading = readCurrentRepository.pipe(
+        withGh(() => JSON.stringify({ data: { repository: { defaultBranchRef: null } } })),
+      );
+
+      const failure = yield* Effect.flip(reading);
+
+      expect(failure).toBeInstanceOf(GhResponseError);
+      expect(failure.message).toMatch(/nameWithOwner/u);
+    }),
+  );
 });

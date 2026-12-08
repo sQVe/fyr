@@ -10,6 +10,11 @@ export interface Repository {
   name: string;
 }
 
+export interface CurrentRepository {
+  nameWithOwner: string;
+  defaultBranch: string | undefined;
+}
+
 // gh fills `{owner}` and `{repo}` from the repository of the working directory, or from `GH_REPO`.
 // It does so again for every call, so its answer can change between two calls, as after
 // `gh repo set-default`.
@@ -55,3 +60,37 @@ const parseRepository = (output: string): Result.Result<Repository, GhResponseEr
 export const findRepository: GhRead<Repository> = runAndParse(askForRepository, parseRepository);
 
 export const findRepositorySync = (runGh: RunGh): Repository => runOnRunGh(findRepository, runGh);
+
+const currentRepositoryQuery = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    nameWithOwner
+    defaultBranchRef { name }
+  }
+}`;
+
+// A repository without commits has no default branch.
+const decodeCurrentRepository = decodeGhResponse(
+  Schema.Struct({
+    data: Schema.Struct({
+      repository: Schema.Struct({
+        nameWithOwner: Schema.String,
+        defaultBranchRef: Schema.NullOr(Schema.Struct({ name: Schema.String })),
+      }),
+    }),
+  }),
+);
+
+const parseCurrentRepository = (
+  output: string,
+): Result.Result<CurrentRepository, GhResponseError> =>
+  Result.map(decodeCurrentRepository(output), (response) => {
+    const { nameWithOwner, defaultBranchRef } = response.data.repository;
+
+    return { nameWithOwner, defaultBranch: defaultBranchRef?.name };
+  });
+
+// Reads the repository that gh uses, as `owner/name`, and its default branch.
+export const readCurrentRepository: GhRead<CurrentRepository> = runAndParse(
+  ['api', 'graphql', ...repositoryOfGh, '-f', `query=${currentRepositoryQuery}`],
+  parseCurrentRepository,
+);
