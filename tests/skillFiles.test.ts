@@ -279,6 +279,16 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual([]);
   });
 
+  test('reads the fyr command after a double-quoted text with an escaped quote', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `echo "a \\" b" && fyr pr stats`.'),
+      ),
+    ).toEqual(['names the fyr command "pr stats", which does not exist']);
+  });
+
   test('rejects an unknown fyr pr subcommand after extra spaces', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr  pr  stats`.')),

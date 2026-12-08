@@ -32,11 +32,29 @@ const quotes = new Set(["'", '"']);
 
 const isShellOperator = (token: string): boolean => /^[\n;&|>]/.test(token);
 
-// The index after the quote that closes the one at `start`, or the end of the text.
+// The index after the quote that closes the one at `start`, or the end of the text. Inside double
+// quotes a backslash escapes the next character, as in a shell.
 const skipQuoted = (text: string, start: number): number => {
-  const close = text.indexOf(text.charAt(start), start + 1);
+  const quote = text.charAt(start);
+  let index = start + 1;
 
-  return close === -1 ? text.length : close + 1;
+  while (index < text.length) {
+    const character = text.charAt(index);
+
+    if (quote === '"' && character === '\\') {
+      index += 2;
+
+      continue;
+    }
+
+    if (character === quote) {
+      return index + 1;
+    }
+
+    index += 1;
+  }
+
+  return text.length;
 };
 
 // The index after the bracket that closes the one at `start`, or the end of the text. A group of
