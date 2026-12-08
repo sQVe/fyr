@@ -55,6 +55,16 @@ A listed module may already hold ported parts, such as the `Gh` service in `pr/g
 `pr status` command in `cli/pr`. An unported command runs inside the Effect program as one
 synchronous step and keeps its output and exit codes.
 
+- **Output:** a ported command writes only through Effect's `Console`, its argument problems
+  included. The entry provides a `Console` that writes each line in full before it returns, as the
+  `CliOutput` record does, so a full pipe never holds a line back while a synchronous call blocks
+  the event loop. `CliOutput` goes when the last command that uses it is ported.
+- **Signals:** while the program runs, SIGINT and SIGTERM keep their default action and end the
+  process at once, because a blocked event loop never runs `runMain`'s handlers. The wrapper in
+  `src/program.ts` that does this stays while any step or the `Gh` or `Git` layer blocks the event
+  loop. The port that makes both layers async removes it, so that finalizers, such as the release of
+  the `pr wait` lock, run on a signal.
+
 ### The entry
 
 `src/cli.ts` imports only `node:` modules, and it loads the rest of the program with a dynamic
