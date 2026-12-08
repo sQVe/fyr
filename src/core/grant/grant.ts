@@ -87,6 +87,19 @@ const readActiveGrant = Effect.fn('readActiveGrant')(function* (
   return grant === undefined || isExpired(grant, now) ? undefined : grant;
 });
 
+const takeBranchLock = (folder: string, branch: string, lockFiles: LockFiles) =>
+  Effect.suspend(() => {
+    const lock = takeLock(folder, nameGrantFile(branch), lockFiles);
+
+    if (lock.outcome === 'held') {
+      const message = `process ${lock.pid} holds the lock of the grant of ${branch}`;
+
+      return Effect.fail(new GrantLockError({ message }));
+    }
+
+    return Effect.succeed(lock);
+  });
+
 // Each run that writes takes the lock of its branch, so two runs never both find the branch free.
 const withBranchLock = <Value, Failure, Services>(
   folder: string,
@@ -95,22 +108,9 @@ const withBranchLock = <Value, Failure, Services>(
   effect: Effect.Effect<Value, Failure, Services>,
 ): Effect.Effect<Value, Failure | GrantLockError, Services> =>
   Effect.acquireUseRelease(
-    Effect.sync(() => takeLock(folder, nameGrantFile(branch), lockFiles)),
-    (lock): Effect.Effect<Value, Failure | GrantLockError, Services> => {
-      if (lock.outcome === 'held') {
-        const message = `process ${lock.pid} holds the lock of the grant of ${branch}`;
-
-        return Effect.fail(new GrantLockError({ message }));
-      }
-
-      return effect;
-    },
-    (lock) =>
-      Effect.sync(() => {
-        if (lock.outcome === 'taken') {
-          lock.release();
-        }
-      }),
+    takeBranchLock(folder, branch, lockFiles),
+    () => effect,
+    (lock) => Effect.sync(lock.release),
   );
 
 const planGrant = Effect.fn('planGrant')(function* (
