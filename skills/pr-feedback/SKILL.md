@@ -87,8 +87,9 @@ someone else's PR, and it does not wait for checks to finish.
 
 6. Publish validated fixes without approval. Leave every other write to step 7.
    - Write a plan file: `document` with the `path` and `sha256` of the saved read, `mode`
-     `validated`, `push` with the full SHA of the checked head, `replies` of `threadId` and `body`,
-     `reruns` of `runId` and `jobId`, and `resolves` of thread IDs. Write every list, even empty.
+     `validated`, `push` with the full SHA of the checked head when it is not `headRefOid`,
+     `replies` of `threadId` and `body`, `reruns` of `runId` and `jobId`, and `resolves` of thread
+     IDs. Write every list, even empty.
    - Push only commits that contain nothing but eligible fixes that `triage` marked Fixed, with no
      side effect the reviewer would not expect.
    - Reply "Fixed in `<sha>`." and resolve only when every point in the thread is Fixed. Name a
