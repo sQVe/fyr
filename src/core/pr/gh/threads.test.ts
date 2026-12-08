@@ -234,6 +234,31 @@ describe('readReviewThreads', () => {
     }),
   );
 
+  it.effect('fails when a signal ends gh after it says the thread is gone', () =>
+    Effect.gen(function* () {
+      const threads = page([
+        reviewThread('thread-1', page([reviewComment('comment-1', account('sQVe'))], 'second')),
+      ]);
+
+      const gone = new GhCommandError({
+        message: "gh: Could not resolve to a node with the global id of 'thread-1'",
+        exitStatus: null,
+      });
+
+      const runGh: RunGh = (ghArguments) => {
+        if (ghArguments.includes('id=thread-1')) {
+          throw gone;
+        }
+
+        return makeThreadsResponse(threads);
+      };
+
+      const failure = yield* failureOf(readThreads(runGh));
+
+      expect(failure).toEqual(gone);
+    }),
+  );
+
   it.effect('fails when gh cannot resolve a node other than the thread it reads', () =>
     Effect.gen(function* () {
       const threads = page([
