@@ -62,9 +62,9 @@ describe('httpStatusesOf', () => {
       [],
     ],
     [
-      'a gh that did not run to the end',
+      'a gh that a signal ended after it printed a status',
       new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: null }),
-      [],
+      [404],
     ],
     ['an error from another source', new Error('gh: Not Found (HTTP 404)'), []],
   ] as const)('reads the HTTP statuses of %s', (_name, error, expected) => {
@@ -90,9 +90,9 @@ describe('isRefusedByGitHub', () => {
       false,
     ],
     [
-      'a gh that did not run to the end',
+      'a gh that a signal ended after it printed a refusal',
       new GhCommandError({ message: 'gh: Validation Failed (HTTP 422)', exitStatus: null }),
-      false,
+      true,
     ],
     ['an error from another source', new Error('Bad Request (HTTP 400)'), false],
   ] as const)('reports whether %s is a refusal', (_name, error, expected) => {

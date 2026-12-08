@@ -22,9 +22,10 @@ const firstClientError = 400;
 
 const firstServerError = 500;
 
-// gh ends the message of a refused REST request with its HTTP status, as in `(HTTP 422)`.
+// gh ends the message of a refused REST request with its HTTP status, as in `(HTTP 422)`. The
+// status holds even when a signal ended gh after it printed it.
 export const httpStatusesOf = (error: unknown): number[] => {
-  if (!hasGhExitStatus(error)) {
+  if (!(error instanceof GhCommandError)) {
     return [];
   }
 

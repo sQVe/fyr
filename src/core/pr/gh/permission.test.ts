@@ -33,6 +33,10 @@ const failWith = (message: string) => (): string => {
   throw new GhCommandError({ message, exitStatus: 1 });
 };
 
+const endedBySignal = (): string => {
+  throw new GhCommandError({ message: 'gh: not a user (HTTP 404)', exitStatus: null });
+};
+
 describe('readPermission', () => {
   it.effect('asks gh for the permission of the login in the named repository', () =>
     Effect.gen(function* () {
@@ -83,6 +87,11 @@ describe('readPermission', () => {
       expected: 'unknown',
     },
     {
+      name: 'a permission it may not see, with a login that is no user',
+      message: 'gh: Must have push access (HTTP 403); not a user (HTTP 404)',
+      expected: 'unknown',
+    },
+    {
       name: 'a login that is no user, after another status',
       message: 'gh: upstream reported (HTTP 502); ghost-writer is not a user (HTTP 404)',
       expected: 'other',
@@ -92,6 +101,14 @@ describe('readPermission', () => {
       const reading = readPermission(repository, 'octocat').pipe(withGh(failWith(message)));
 
       expect(yield* reading).toBe(expected);
+    }),
+  );
+
+  it.effect('reads a login that is no user as an answer when a signal ended gh after it', () =>
+    Effect.gen(function* () {
+      const permission = yield* readPermission(repository, 'octocat').pipe(withGh(endedBySignal));
+
+      expect(permission).toBe('other');
     }),
   );
 
