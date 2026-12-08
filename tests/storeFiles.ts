@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 
-import type { LockFiles } from '../src/core/pr/lock.ts';
+import type { LockFiles } from '../src/core/lock.ts';
 import type { StoreFiles } from '../src/core/pr/wait/store.ts';
 
 export const storeFiles: StoreFiles & LockFiles = {

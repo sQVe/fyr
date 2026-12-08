@@ -33,16 +33,16 @@ Keep the table below in sync with that file.
 | `check/snapshot` | `src/core/check/snapshot.ts` | none                         | `check/git`                                                                                                |
 | `git`            | `src/core/git.ts`            | none                         | `process`                                                                                                  |
 | `install`        | `src/core/install`           | none                         | none                                                                                                       |
+| `lock`           | `src/core/lock.ts`           | none                         | `process`                                                                                                  |
 | `main`           | `src/main.ts`                | none                         | none                                                                                                       |
 | `pr/events`      | `src/core/pr/events.ts`      | none                         | `pr/gh`, `pr/status`                                                                                       |
-| `pr/feedback`    | `src/core/pr/feedback`       | none                         | `git`, `pr/gh`, `pr/lock`                                                                                  |
+| `pr/feedback`    | `src/core/pr/feedback`       | none                         | `git`, `lock`, `pr/gh`                                                                                     |
 | `pr/gh`          | `src/core/pr/gh`             | `src/core/pr/gh/json.ts`     | none                                                                                                       |
-| `pr/lock`        | `src/core/pr/lock.ts`        | none                         | `process`                                                                                                  |
 | `pr/parent`      | `src/core/pr/parent`         | none                         | `git`, `pr/gh`                                                                                             |
 | `pr/restack`     | `src/core/pr/restack.ts`     | none                         | `git`                                                                                                      |
 | `pr/stack`       | `src/core/pr/stack`          | `src/core/pr/stack/reads.ts` | `pr/gh`                                                                                                    |
 | `pr/status`      | `src/core/pr/status.ts`      | none                         | `pr/gh`                                                                                                    |
-| `pr/wait`        | `src/core/pr/wait`           | none                         | `pr/events`, `pr/gh`, `pr/lock`, `pr/status`, `process`                                                    |
+| `pr/wait`        | `src/core/pr/wait`           | none                         | `lock`, `pr/events`, `pr/gh`, `pr/status`, `process`                                                       |
 | `program`        | `src/program.ts`             | none                         | `cli`, `git`, `pr/gh`, `pr/wait`, `process`                                                                |
 | `process`        | `src/core/process.ts`        | none                         | none                                                                                                       |
 
@@ -58,12 +58,12 @@ full logs of failed jobs only through the functions its caller passes. It also c
 against that document and the live pull request, and it reads the commits of a push through `git`.
 Once an approved or validated plan passes preflight, `pr/feedback` sends its GitHub writes through
 the `pr/gh` write functions and pushes with `git push`. `pr/wait` runs the loop that reads, compares
-and waits, and its `store.ts` owns the saved state of a watcher. `pr/lock` owns the lock of one pull
-request, which each command that must run alone on a pull request takes. The launcher imports only
-`node:` modules and loads `program` with a dynamic import, so it can report a checkout whose
-packages are missing. `program` imports `pr/gh`, `git`, `pr/wait` and `process` to hand the CLI the
-functions and services that run the real `gh` and `git`, find the state folder, sleep and write
-output, and it runs the CLI with Effect's Node runtime.
+and waits, and its `store.ts` owns the saved state of a watcher. `lock` owns a lock file that one
+process at a time holds, which each command that must run alone on one target takes. The launcher
+imports only `node:` modules and loads `program` with a dynamic import, so it can report a checkout
+whose packages are missing. `program` imports `pr/gh`, `git`, `pr/wait` and `process` to hand the
+CLI the functions and services that run the real `gh` and `git`, find the state folder, sleep and
+write output, and it runs the CLI with Effect's Node runtime.
 
 `src/core/process.ts` holds what a command needs from its own process and from others. It says
 whether a process has exited, which the lock of a check copy and the lock of a pull request watcher

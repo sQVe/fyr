@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
+import { takeLock } from '../../lock.ts';
+import type { LockFiles } from '../../lock.ts';
 import { reportRead, takeNextSnapshot, takeStartSnapshot } from '../events.ts';
 import type { ReadReport, Snapshot } from '../events.ts';
 import {
@@ -11,8 +13,6 @@ import {
   readWatchedPullRequestSync,
 } from '../gh/gh.ts';
 import type { BaseChanges, PullRequestFacts, Repository, RunGh } from '../gh/gh.ts';
-import { takeLock } from '../lock.ts';
-import type { LockFiles } from '../lock.ts';
 import { describeStatus, isGreen } from '../status.ts';
 import { loadSnapshot, saveSnapshot } from './store.ts';
 import type { StoreFiles } from './store.ts';

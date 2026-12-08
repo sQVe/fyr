@@ -1,7 +1,7 @@
 import type { RunGit } from '../../git.ts';
+import { takeLock } from '../../lock.ts';
+import type { LockFiles } from '../../lock.ts';
 import type { RunGh } from '../gh/gh.ts';
-import { takeLock } from '../lock.ts';
-import type { LockFiles } from '../lock.ts';
 import { parseBaseline } from './baseline.ts';
 import { findLockFolder } from './git.ts';
 import { readJsonFile } from './json.ts';

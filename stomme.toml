@@ -52,6 +52,10 @@ imports = ["process"]
 path = "src/core/install"
 imports = []
 
+[modules.lock]
+path = "src/core/lock.ts"
+imports = ["process"]
+
 [modules.main]
 path = "src/main.ts"
 imports = []
@@ -62,16 +66,12 @@ imports = ["pr/gh", "pr/status"]
 
 [modules."pr/feedback"]
 path = "src/core/pr/feedback"
-imports = ["git", "pr/gh", "pr/lock"]
+imports = ["git", "lock", "pr/gh"]
 
 [modules."pr/gh"]
 path = "src/core/pr/gh"
 public = ["src/core/pr/gh/json.ts"]
 imports = []
-
-[modules."pr/lock"]
-path = "src/core/pr/lock.ts"
-imports = ["process"]
 
 [modules."pr/parent"]
 path = "src/core/pr/parent"
@@ -92,7 +92,7 @@ imports = ["pr/gh"]
 
 [modules."pr/wait"]
 path = "src/core/pr/wait"
-imports = ["pr/events", "pr/gh", "pr/lock", "pr/status", "process"]
+imports = ["lock", "pr/events", "pr/gh", "pr/status", "process"]
 
 [modules.program]
 path = "src/program.ts"

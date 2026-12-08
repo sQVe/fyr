@@ -1,7 +1,7 @@
 import type { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { hasErrorCode, processHasExited } from '../process.ts';
+import { hasErrorCode, processHasExited } from './process.ts';
 
 // The calls of the file system that the lock makes, each as `node:fs` has it.
 export interface LockFiles {
@@ -21,8 +21,7 @@ const processIdPattern = /^[1-9]\d*$/u;
 // Node refuses to ask about a process ID past this one, so no process has a higher one.
 const largestProcessId = 2_147_483_647;
 
-// The node ID of a pull request names it across repositories and renames. An ID of the older
-// format can hold a slash, and encoded it holds none.
+// An ID can hold a slash, as a node ID of the older format does, and encoded it holds none.
 const findLockFile = (folder: string, id: string): string =>
   join(folder, `${encodeURIComponent(id)}.lock`);
 
@@ -123,7 +122,7 @@ const takeFileLock = (lockFile: string, files: LockFiles): LockResult => {
   };
 };
 
-// Takes the lock of one pull request in `folder`. One process at a time holds it.
+// Takes the lock named `id` in `folder`. One process at a time holds it.
 export const takeLock = (folder: string, id: string, files: LockFiles): LockResult => {
   const lockFile = findLockFile(folder, id);
 

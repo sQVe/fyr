@@ -4,9 +4,9 @@ import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
-import { pullRequestId } from '../../../tests/pullRequestResponse.ts';
-import { storeFiles } from '../../../tests/storeFiles.ts';
-import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
+import { pullRequestId } from '../../tests/pullRequestResponse.ts';
+import { storeFiles } from '../../tests/storeFiles.ts';
+import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import { takeLock } from './lock.ts';
 import type { LockFiles } from './lock.ts';
 
