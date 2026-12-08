@@ -251,6 +251,25 @@ describe('startGrant', () => {
     ),
   );
 
+  it.effect('refuses full-send from a schedule under a full-send ceiling and writes nothing', () =>
+    inRepository('full-send', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const scheduledRequest = { ...request, kind: 'full-send', source: 'schedule' } as const;
+        const scheduledPlan = { ...planned, kind: 'full-send', source: 'schedule' } as const;
+        const scheduledDigest = digestPlannedGrant(scheduledPlan);
+        const result = yield* startGrant(scheduledRequest, scheduledDigest, storeFiles);
+
+        expect(result.value).toEqual({
+          outcome: 'refused',
+          refusals: [expect.objectContaining({ tag: 'scheduled-full-send' })],
+        });
+
+        expect(yield* fileSystem.exists(grantFile(folder, 'feat/grant'))).toBe(false);
+      }),
+    ),
+  );
+
   it.effect('refuses the default branch and writes nothing', () =>
     inRepository('full-stop', (folder) =>
       Effect.gen(function* () {
