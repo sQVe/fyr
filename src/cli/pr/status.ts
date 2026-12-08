@@ -16,10 +16,7 @@ const runPrStatus: (givenNumber: number | undefined) => Effect.Effect<number, ne
       const facts = yield* readPullRequest(number);
       const report = describeStatus(facts);
 
-      // The report ends with a line feed, and `Console.log` adds its own.
-      const lines = report.text.slice(0, -1);
-
-      yield* Console.log(lines);
+      yield* Console.log(report.text);
 
       return report.isReady ? 0 : 1;
     },

@@ -140,14 +140,13 @@ describe('describeStatus', () => {
         'Merge state: CLEAN',
         'Mergeable: MERGEABLE',
         'Ready: ready',
-        '',
       ].join('\n'),
     });
   });
 
   test.each(notReadyCases)('is not ready when $name', ({ changes, verdict }) => {
     const report = describeStatus({ ...readyFacts, ...changes });
-    const lastLine = report.text.split('\n').at(-2);
+    const lastLine = report.text.split('\n').at(-1);
 
     expect({ isReady: report.isReady, verdict: lastLine }).toEqual({ isReady: false, verdict });
   });
@@ -219,7 +218,6 @@ describe('describeStatus', () => {
         'Merge state: CLEAN',
         'Mergeable: MERGEABLE',
         'Ready: ready',
-        '',
       ].join('\n'),
     });
   });
@@ -232,7 +230,7 @@ describe('describeStatus', () => {
       ],
     });
 
-    expect(lines.at(-2)).toBe('Ready: not ready: check failed: Lint');
+    expect(lines.at(-1)).toBe('Ready: not ready: check failed: Lint');
   });
 
   test('is not ready when no required check is visible and none reported on this head', () => {
@@ -247,7 +245,7 @@ describe('describeStatus', () => {
       ],
     });
 
-    expect(report.text).toContain('\nReady: not ready: no check reported on this head\n');
+    expect(report.text).toContain('\nReady: not ready: no check reported on this head');
   });
 
   test('prints each bot with the state of its review, sorted as text', () => {
@@ -311,7 +309,7 @@ describe('describeStatus', () => {
       const lines = report.text.split('\n');
       const checkLine = lines.find((line) => line.endsWith(' Check'));
 
-      expect({ isReady: report.isReady, checkLine, verdict: lines.at(-2) }).toEqual({
+      expect({ isReady: report.isReady, checkLine, verdict: lines.at(-1) }).toEqual({
         isReady: true,
         checkLine: `Check: ${state} Check`,
         verdict: 'Ready: ready',
@@ -327,7 +325,7 @@ describe('describeStatus', () => {
 
     const lines = report.text.split('\n');
 
-    expect({ isReady: report.isReady, botLine: lines[5], verdict: lines.at(-2) }).toEqual({
+    expect({ isReady: report.isReady, botLine: lines[5], verdict: lines.at(-1) }).toEqual({
       isReady: true,
       botLine: 'Bot review: earlier-head copilot-pull-request-reviewer',
       verdict: 'Ready: ready',
@@ -376,7 +374,6 @@ describe('describeStatus', () => {
       'Merge state: CLEAN',
       'Mergeable: MERGEABLE',
       'Ready: not ready: check failed: Build Ready: ready; check missing: Lint Ready: ready',
-      '',
     ]);
   });
 
@@ -391,7 +388,7 @@ describe('describeStatus', () => {
 
     const lines = report.text.split('\n');
 
-    expect([lines[3], lines[4], lines.at(-2)]).toEqual([
+    expect([lines[3], lines[4], lines.at(-1)]).toEqual([
       'Check: failed A B',
       'Check: failed A Z',
       'Ready: not ready: check failed: A B; check failed: A Z',
@@ -401,11 +398,10 @@ describe('describeStatus', () => {
   test('prints a merge state that holds a line break on one line', () => {
     const lines = linesOf({ mergeState: 'DIRTY\nReady: ready' });
 
-    expect(lines.slice(-4)).toEqual([
+    expect(lines.slice(-3)).toEqual([
       'Merge state: DIRTY Ready: ready',
       'Mergeable: MERGEABLE',
       'Ready: not ready: merge state is DIRTY Ready: ready',
-      '',
     ]);
   });
 });
