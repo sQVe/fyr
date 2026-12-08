@@ -438,7 +438,7 @@ describe('readWatchedPullRequest', () => {
     Effect.gen(function* () {
       const message = 'gh: Could not resolve to a PullRequest with the number of 9999.';
 
-      const reading = readPullRequest(9999).pipe(
+      const reading = readWatchedPullRequest(repository, 9999).pipe(
         withGh(() => {
           throw new GhCommandError({ message: message, exitStatus: 1 });
         }),
@@ -452,7 +452,7 @@ describe('readWatchedPullRequest', () => {
 
   it.effect('fails with the problem when the response is not a pull request', () =>
     Effect.gen(function* () {
-      const reading = readPullRequest(30).pipe(withGh(() => '{}'));
+      const reading = readWatchedPullRequest(repository, 30).pipe(withGh(() => '{}'));
       const failure = yield* Effect.flip(reading);
 
       expect(failure).toEqual(
