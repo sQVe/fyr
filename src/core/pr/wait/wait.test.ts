@@ -1353,29 +1353,45 @@ describe('waitForPullRequest', () => {
   it.effect('passes on a failure of gh and gives the lock back', () =>
     Effect.gen(function* () {
       const folder = makeStateFolder();
+      const lockFile = join(folder, lockName);
+      const remainingReads = [pending, pending];
+      let isLockedAtFailure = false;
 
       const failure = new GhCommandError({
         message: 'gh: Bad credentials (HTTP 401)',
         exitStatus: 1,
       });
 
-      const exit = yield* Effect.exit(wait(folder, 'ready', [pending], ['event']));
+      // Answers the read for the address and the first read under the lock, and fails the read
+      // after the first event.
+      const runGh: RunGh = (ghArguments) => {
+        if (isRepositoryLookup(ghArguments)) {
+          return makeRepositoryResponse();
+        }
 
-      expect(Exit.findDefect(exit)).toEqual(
-        Result.succeed(new Error('the test has no answer for gh api graphql')),
-      );
+        if (ghArguments[0] === 'event') {
+          return 'event';
+        }
 
-      expect(existsSync(join(folder, lockName))).toBe(false);
+        const answer = remainingReads.shift();
+
+        if (answer === undefined) {
+          isLockedAtFailure = existsSync(lockFile);
+
+          throw failure;
+        }
+
+        return answer;
+      };
 
       const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+      const stop = yield* Effect.flip(waitWith(folder, wanted, makeRecorder(), runGh));
 
-      const stop = yield* Effect.flip(
-        waitWith(folder, wanted, makeRecorder(), () => {
-          throw failure;
-        }),
-      );
-
-      expect(stop).toEqual(failure);
+      expect({ stop, isLockedAtFailure, isLockedAfter: existsSync(lockFile) }).toEqual({
+        stop: failure,
+        isLockedAtFailure: true,
+        isLockedAfter: false,
+      });
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
