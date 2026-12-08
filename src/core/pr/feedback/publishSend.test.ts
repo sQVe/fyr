@@ -361,6 +361,29 @@ describe('publishFeedback', () => {
     });
   });
 
+  test('reports a refused rerun as not sent when its run moved on before the call', () => {
+    const { runGit } = makeHistory();
+    const { planPath, digest } = writePlan({ reruns: [rerun], body: 'New body.' }, rerunnable);
+    const fake = makeGitHubFake(rerunnable, runGit);
+
+    fake.failure = { at: 1, kind: 'refused' };
+
+    const runGh: RunGh = (ghArguments) => {
+      if (ghArguments.includes('POST')) {
+        fake.state.runAttempts = { [rerun.runId]: 3 };
+      }
+
+      return fake.runGh(ghArguments);
+    };
+
+    const result = publishFeedback(planPath, digest, effectsWith(runGh, fake.runGit));
+
+    expect(summarize(result)).toMatchObject({
+      outcome: 'halted',
+      reports: ['body landed', 'rerun not sent'],
+    });
+  });
+
   test('reports a run as published when its last write lost the answer but landed', () => {
     const { runGit } = makeHistory();
     const { planPath, digest } = writePlan({ reruns: [rerun], body: 'New body.' }, rerunnable);

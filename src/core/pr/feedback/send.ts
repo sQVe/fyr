@@ -193,7 +193,7 @@ const settleFailedWrite = (
   error: unknown,
   context: SendContext,
 ): WriteOutcome => {
-  if (isRefusedLease(write, error)) {
+  if (isRefusedLease(write, error) || isRefusedByGitHub(error)) {
     return 'not sent';
   }
 
@@ -208,9 +208,7 @@ const settleFailedWrite = (
     return 'unknown';
   }
 
-  const mayLandLater = isUnsafeToRepeat(write) && !isRefusedByGitHub(error);
-
-  return mayLandLater ? 'unknown' : 'not sent';
+  return isUnsafeToRepeat(write) ? 'unknown' : 'not sent';
 };
 
 const describeError = (error: unknown): string =>
