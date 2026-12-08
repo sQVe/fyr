@@ -2,7 +2,8 @@ import { Clock, Effect, Order, Ref, Schema } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 
-import type { Git, GitCommandError } from '../git.ts';
+import { Git } from '../git.ts';
+import type { GitCommandError } from '../git.ts';
 import { takeLock } from '../lock.ts';
 import type { LockFiles, LockResult } from '../lock.ts';
 import { readCurrentRepository } from '../pr/gh/gh.ts';
@@ -68,6 +69,11 @@ export class GrantDigestError extends Schema.TaggedError<
   GrantDigestError,
   { readonly brand: unique symbol }
 >()('GrantDigestError', { message: Schema.String }) {}
+
+export class GrantBranchError extends Schema.TaggedError<
+  GrantBranchError,
+  { readonly brand: unique symbol }
+>()('GrantBranchError', { message: Schema.String }) {}
 
 export class GrantLockError extends Schema.TaggedError<
   GrantLockError,
@@ -141,6 +147,29 @@ const withBranchLock = <Value, Failure, Services>(
     return { value, releaseProblem: yield* Ref.get(releaseProblem) };
   });
 
+const refusedNameExitStatus = 128;
+
+// git prints the name it checked, and expands a name such as `@{-1}` to another branch, so only a
+// name that comes back as given is the branch the grant names.
+const checkBranchName = Effect.fn('checkBranchName')(function* (
+  branch: string,
+): Effect.fn.Return<string, GitCommandError | GrantBranchError, Git> {
+  const git = yield* Git;
+
+  const output = yield* git.run(['check-ref-format', '--branch', branch]).pipe(
+    Effect.catchIf(
+      (error) => error.exitStatus === refusedNameExitStatus,
+      () => Effect.undefined,
+    ),
+  );
+
+  if (output !== `${branch}\n`) {
+    return yield* new GrantBranchError({ message: `'${branch}' is not a valid branch name` });
+  }
+
+  return branch;
+});
+
 const planGrant = Effect.fn('planGrant')(function* (
   input: StartInput,
 ): Effect.fn.Return<
@@ -168,7 +197,9 @@ const findRefusals = Effect.fn('findRefusals')(function* (
 // Reads what `startGrant` reads and writes nothing, so it takes no lock.
 export const previewGrantStart = Effect.fn('previewGrantStart')(function* (
   input: StartInput,
-): Effect.fn.Return<StartPreview, ReadError, Gh | Git | FileSystem.FileSystem> {
+): Effect.fn.Return<StartPreview, ReadError | GrantBranchError, Gh | Git | FileSystem.FileSystem> {
+  yield* checkBranchName(input.branch);
+
   const { planned, defaultBranch } = yield* planGrant(input);
   const folder = yield* grantFolder;
   const refusals = yield* findRefusals(folder, planned, defaultBranch);
@@ -202,9 +233,11 @@ export const startGrant = Effect.fn('startGrant')(function* (
   lockFiles: LockFiles,
 ): Effect.fn.Return<
   Locked<StartResult>,
-  ReadError | GrantDigestError | GrantLockError,
+  ReadError | GrantBranchError | GrantDigestError | GrantLockError,
   Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom
 > {
+  yield* checkBranchName(input.branch);
+
   const folder = yield* grantFolder;
 
   // gh is read under the lock, so a default branch that changed since the dry run counts.

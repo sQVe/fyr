@@ -18,6 +18,7 @@ import type { LockFiles } from '../lock.ts';
 import {
   checkGrant,
   endGrant,
+  GrantBranchError,
   GrantCheckError,
   GrantConfigError,
   GrantDigestError,
@@ -138,6 +139,18 @@ describe('previewGrantStart', () => {
     ),
   );
 
+  it.effect('fails on a branch name that git refuses', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        const failure = yield* Effect.flip(previewGrantStart({ ...request, branch: 'two words' }));
+
+        expect(failure).toEqual(
+          new GrantBranchError({ message: "'two words' is not a valid branch name" }),
+        );
+      }),
+    ),
+  );
+
   it.effect('fails on a ceiling that names no kind', () =>
     inRepository('yes', () =>
       Effect.gen(function* () {
@@ -193,6 +206,23 @@ describe('startGrant', () => {
         );
 
         expect(yield* fileSystem.exists(grantFile(folder, 'feat/grant'))).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect('fails on a branch name that git refuses and writes nothing', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const branchRequest = { ...request, branch: '-x' };
+        const branchDigest = digestPlannedGrant({ ...planned, branch: '-x' });
+        const failure = yield* Effect.flip(startGrant(branchRequest, branchDigest, storeFiles));
+
+        expect(failure).toEqual(
+          new GrantBranchError({ message: "'-x' is not a valid branch name" }),
+        );
+
+        expect(yield* fileSystem.exists(grantFile(folder, '-x'))).toBe(false);
       }),
     ),
   );

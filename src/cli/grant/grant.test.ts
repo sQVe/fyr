@@ -13,6 +13,7 @@ import { storeFiles } from '../../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import type { LockFiles } from '../../core/lock.ts';
 import { runGhProcess } from '../../core/pr/gh/gh.ts';
+import type { RunGh } from '../../core/pr/gh/gh.ts';
 import { runGrantCommand } from './grant.ts';
 
 const startArguments = [
@@ -94,6 +95,17 @@ const inRepository = <Value, Failure>(
   ceiling: string | undefined,
   effect: (folder: string) => Effect.Effect<Value, Failure, GrantServices>,
 ) => inGrantRepository(ceiling, effect).pipe(Effect.provide(TestConsole.layer));
+
+// Runs the gh process on a path without gh, and keeps the path of git.
+const runGhWithoutGh: RunGh = (ghArguments) => {
+  vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-gh-'));
+
+  try {
+    return runGhProcess(ghArguments);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+};
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -298,13 +310,29 @@ describe('fyr grant start', () => {
     ).pipe(Effect.provide(TestConsole.layer)),
   );
 
+  it.effect('exits 2 on a branch name that git refuses', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        const branchArguments = startArguments.map((argument) =>
+          argument === 'feat/grant' ? 'two words' : argument,
+        );
+
+        const result = yield* runGrant([...branchArguments, '--dry-run']);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: "fyr: grant start stopped: 'two words' is not a valid branch name\n",
+        });
+      }),
+    ),
+  );
+
   it.effect('exits 4 and names gh when gh is not installed', () =>
     inGrantRepository(
       'full-stop',
       () =>
         Effect.gen(function* () {
-          vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-gh-'));
-
           const result = yield* runGrant([...startArguments, '--dry-run']);
 
           expect(result).toEqual({
@@ -313,7 +341,7 @@ describe('fyr grant start', () => {
             stderr: 'fyr: grant start stopped: gh could not start: spawnSync gh ENOENT\n',
           });
         }),
-      runGhProcess,
+      runGhWithoutGh,
     ).pipe(Effect.provide(TestConsole.layer)),
   );
 
