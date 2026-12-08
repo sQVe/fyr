@@ -3,14 +3,10 @@ import type { FileSystem } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
 import type { Git } from '../../core/git.ts';
+import type { LockFiles } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { waitForPullRequest } from '../../core/pr/wait/wait.ts';
-import type {
-  WaitCondition,
-  WaitOutcome,
-  WaitPlace,
-  WaitRequest,
-} from '../../core/pr/wait/wait.ts';
+import type { WaitCondition, WaitOutcome, WaitRequest } from '../../core/pr/wait/wait.ts';
 import { describeError } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
 
@@ -173,10 +169,10 @@ const reportPlatformStop = (error: PlatformError) => {
 
 const runPrWait: (
   request: WaitRequest,
-  place: WaitPlace,
+  lockFiles: LockFiles,
 ) => Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem> = Effect.fn('runPrWait')(
-  function* (request: WaitRequest, place: WaitPlace) {
-    const outcome = yield* waitForPullRequest(request, place);
+  function* (request: WaitRequest, lockFiles: LockFiles) {
+    const outcome = yield* waitForPullRequest(request, lockFiles);
 
     return waitExitCodes[outcome];
   },
@@ -195,10 +191,12 @@ const runPrWait: (
 
 export const runPrWaitCommand = (
   waitArguments: string[],
-  place: WaitPlace,
+  lockFiles: LockFiles,
   { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
 ): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem> => {
   const request = parseWaitArguments(waitArguments, parsePullRequestNumber);
 
-  return 'problem' in request ? reportArgumentProblem(request.problem) : runPrWait(request, place);
+  return 'problem' in request
+    ? reportArgumentProblem(request.problem)
+    : runPrWait(request, lockFiles);
 };

@@ -262,8 +262,6 @@ const waitWith = (
   run: Recorder,
   runGh: RunGh,
 ): Effect.Effect<WaitRun, WaitError> => {
-  const place = { workingFolder: '/nonexistent/working-folder', lockFiles: storeFiles };
-
   const time = {
     now: () => run.elapsed,
     sleep: (milliseconds: number) => {
@@ -272,7 +270,7 @@ const waitWith = (
     },
   };
 
-  return waitForPullRequest({ number: 30, ...wanted }, place).pipe(
+  return waitForPullRequest({ number: 30, ...wanted }, storeFiles).pipe(
     Effect.ensuring(recordLines(run)),
     Effect.map((outcome) => ({ outcome, ...run })),
     withGh(runGh),
@@ -1438,6 +1436,21 @@ const runGit = (folder: string, gitArguments: string[]): void => {
   }
 };
 
+// Runs `effect` with a git that runs in `folder` with `environment`, as if fyr ran there.
+const withGitIn =
+  (folder: string, environment: NodeJS.ProcessEnv) =>
+  <Value, Failure>(effect: Effect.Effect<Value, Failure, Git>): Effect.Effect<Value, Failure> =>
+    Effect.gen(function* () {
+      const git = yield* Git;
+
+      const gitInFolder = {
+        run: (gitArguments: readonly string[]) =>
+          git.run(['-C', folder, ...gitArguments], environment),
+      };
+
+      return yield* effect.pipe(Effect.provideService(Git, gitInFolder));
+    }).pipe(Effect.provide(Git.layer));
+
 describe('findStateFolder', () => {
   it.effect('names a folder inside the git folder of the repository', () =>
     Effect.gen(function* () {
@@ -1445,10 +1458,12 @@ describe('findStateFolder', () => {
       runGit(repository, ['init', '--quiet']);
       mkdirSync(join(repository, 'src'));
 
-      const folder = yield* findStateFolder(join(repository, 'src'), unsetGitVariables);
+      const folder = yield* findStateFolder.pipe(
+        withGitIn(join(repository, 'src'), unsetGitVariables),
+      );
 
       expect(folder).toBe(join(repository, '.git/fyr/pr-wait'));
-    }).pipe(Effect.provide(Git.layer)),
+    }),
   );
 
   it.effect('names the same folder from a second worktree of the repository', () =>
@@ -1459,10 +1474,10 @@ describe('findStateFolder', () => {
       runGit(repository, ['commit', '--quiet', '--allow-empty', '--no-verify', '-m', 'Start']);
       runGit(repository, ['worktree', 'add', '--quiet', worktree]);
 
-      const folder = yield* findStateFolder(worktree, unsetGitVariables);
+      const folder = yield* findStateFolder.pipe(withGitIn(worktree, unsetGitVariables));
 
       expect(folder).toBe(join(repository, '.git/fyr/pr-wait'));
-    }).pipe(Effect.provide(Git.layer)),
+    }),
   );
 
   it.effect('keeps a space at the end and a line feed inside the name of the git folder', () =>
@@ -1471,35 +1486,35 @@ describe('findStateFolder', () => {
       const gitFolder = join(makeTemporaryFolder('fyr-wait-git-'), 'git\nfolder ');
       runGit(repository, ['init', '--quiet', '--separate-git-dir', gitFolder]);
 
-      const folder = yield* findStateFolder(repository, unsetGitVariables);
+      const folder = yield* findStateFolder.pipe(withGitIn(repository, unsetGitVariables));
 
       expect(folder).toBe(join(gitFolder, 'fyr/pr-wait'));
-    }).pipe(Effect.provide(Git.layer)),
+    }),
   );
 
   it.effect('fails with the message of git outside a repository', () =>
     Effect.gen(function* () {
       const folder = makeTemporaryFolder('fyr-wait-no-repository-');
       const environment = { ...unsetGitVariables, GIT_CEILING_DIRECTORIES: folder };
-      const failure = yield* Effect.flip(findStateFolder(folder, environment));
+      const failure = yield* Effect.flip(findStateFolder.pipe(withGitIn(folder, environment)));
 
       expect(failure).toBeInstanceOf(StateFolderError);
 
       expect(failure.message).toMatch(
         /^git could not find the repository: fatal: not a git repository/u,
       );
-    }).pipe(Effect.provide(Git.layer)),
+    }),
   );
 
   it.effect('fails with the spawn error when git is not installed', () =>
     Effect.gen(function* () {
       const folder = makeTemporaryFolder('fyr-wait-no-git-');
 
-      const failure = yield* Effect.flip(findStateFolder(folder, { PATH: folder }));
+      const failure = yield* Effect.flip(findStateFolder.pipe(withGitIn(folder, { PATH: folder })));
 
       expect(failure).toEqual(
         new StateFolderError({ message: 'git could not start: spawnSync git ENOENT' }),
       );
-    }).pipe(Effect.provide(Git.layer)),
+    }),
   );
 });

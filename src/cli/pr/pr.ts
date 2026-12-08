@@ -20,8 +20,6 @@ export interface CliEffects {
   // The folder in which each `pr feedback` read makes a new folder for its full logs.
   temporaryFolder: string;
   sleep: (milliseconds: number) => void;
-  // The folder that fyr runs in.
-  workingFolder: string;
   files: LockFiles;
 }
 
@@ -115,9 +113,7 @@ export const runPrCommand = (
   }
 
   if (command === 'wait') {
-    const place = { workingFolder: effects.workingFolder, lockFiles: effects.files };
-
-    return runPrWaitCommand(commandArguments, place, argumentHandling);
+    return runPrWaitCommand(commandArguments, effects.files, argumentHandling);
   }
 
   return Effect.sync(() =>

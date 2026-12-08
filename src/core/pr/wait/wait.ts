@@ -2,8 +2,8 @@ import { Clock, Console, Duration, Effect, Schema } from 'effect';
 import type { Scope, FileSystem } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
-import { Git, joinStateFolder } from '../../git.ts';
-import type { GitCommandError } from '../../git.ts';
+import { findStateFolder as findGitStateFolder } from '../../git.ts';
+import type { Git, GitCommandError } from '../../git.ts';
 import { takeLock } from '../../lock.ts';
 import type { LockFiles } from '../../lock.ts';
 import {
@@ -42,13 +42,6 @@ export interface WaitRequest {
   timeoutMinutes: number | undefined;
 }
 
-// Where the watcher runs: the folder whose repository it finds, and the calls of the file system
-// that its lock makes.
-export interface WaitPlace {
-  workingFolder: string;
-  lockFiles: LockFiles;
-}
-
 export type WaitError =
   | BranchPullRequestError
   | GhCommandError
@@ -70,7 +63,7 @@ interface Watch {
   deadline: number | undefined;
 }
 
-// git found no repository for the working folder, or could not run.
+// git found no repository for the folder that fyr runs in, or could not run.
 export class StateFolderError extends Schema.TaggedError<
   StateFolderError,
   { readonly brand: unique symbol }
@@ -113,19 +106,9 @@ const toStateFolderError = (error: GitCommandError): StateFolderError => {
 };
 
 // Every worktree of a repository shares this folder, so they share the lock of a pull request too.
-export const findStateFolder: (
-  workingFolder: string,
-  environment?: NodeJS.ProcessEnv,
-) => Effect.Effect<string, StateFolderError, Git> = Effect.fn('findStateFolder')(
-  function* (workingFolder: string, environment?: NodeJS.ProcessEnv) {
-    const git = yield* Git;
-    const gitArguments = ['-C', workingFolder, 'rev-parse', '--path-format=absolute'];
-
-    return yield* git.run([...gitArguments, '--git-common-dir'], environment);
-  },
-  Effect.map((output) => joinStateFolder(output, 'pr-wait')),
-  Effect.mapError(toStateFolderError),
-);
+export const findStateFolder: Effect.Effect<string, StateFolderError, Git> = findGitStateFolder(
+  'pr-wait',
+).pipe(Effect.mapError(toStateFolderError));
 
 const holds = (condition: WaitCondition, facts: PullRequestFacts, report: ReadReport): boolean => {
   if (condition === 'ready') {
@@ -329,7 +312,7 @@ const holdLock = (
 // One watcher at a time may wait for a pull request.
 export const waitForPullRequest = Effect.fn('waitForPullRequest')(function* (
   request: WaitRequest,
-  place: WaitPlace,
+  lockFiles: LockFiles,
 ): Effect.fn.Return<WaitOutcome, WaitError, Gh | Git | FileSystem.FileSystem> {
   const { condition, timeoutMinutes } = request;
   const deadline = yield* findDeadline(timeoutMinutes);
@@ -339,9 +322,9 @@ export const waitForPullRequest = Effect.fn('waitForPullRequest')(function* (
   // The ID names the lock, so this read comes before the lock. Another watcher may report and save
   // until the lock is taken, so the watcher compares and saves only reads from after it.
   const { id, url } = yield* readWatchedPullRequest(repository, number);
-  const folder = yield* findStateFolder(place.workingFolder);
+  const folder = yield* findStateFolder;
   const watch = { repository, number, condition, folder, id, url, deadline };
-  const locked = holdLock(folder, id, url, place.lockFiles);
+  const locked = holdLock(folder, id, url, lockFiles);
 
   return yield* Effect.scoped(Effect.andThen(locked, watchPullRequest(watch)));
 });

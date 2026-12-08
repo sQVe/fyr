@@ -63,7 +63,6 @@ export const refusingEffects: CliEffects = {
   ghRepository: undefined,
   temporaryFolder: missingTemporaryFolder,
   sleep: refuseSleep,
-  workingFolder: '/nonexistent/working-folder',
   files: storeFiles,
 };
 

@@ -46,7 +46,6 @@ const runCommandLine = (
       ghRepository: process.env.GH_REPO,
       temporaryFolder: tmpdir(),
       sleep: sleepProcess,
-      workingFolder: process.cwd(),
       files: { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync },
     },
   );
