@@ -8,7 +8,11 @@ core = "src/core"
 
 [modules.cli]
 path = "src/cli"
-imports = ["cli/output", "cli/pr", "install", "pr/gh"]
+imports = ["cli/grant", "cli/output", "cli/pr", "git", "install", "pr/gh"]
+
+[modules."cli/grant"]
+path = "src/cli/grant"
+imports = ["cli/output", "git", "grant", "lock", "pr/feedback", "pr/gh"]
 
 [modules."cli/output"]
 path = "src/cli/output.ts"

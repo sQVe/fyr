@@ -35,6 +35,8 @@ Code holds only what text cannot guarantee:
 - the PRs a task covers, with their stack;
 - the parent of a stacked PR, the stops before it joins the parent's stack, and the link command;
 - PR wait, which reports what changes on a pull request;
+- the grant of the owner for one task on one branch, which a write without a per-write approval
+  checks;
 - resumable Linear slice writes.
 
 Everything else is a skill, a rule, or a short brief per role. The brief names its model size and,
@@ -811,6 +813,64 @@ One read prints its events in this order, with `Check` and `Bot review` lines so
 it prints each problem that none of its events named, and `Timed out` comes last. A failed check is
 a problem for each app that reports it, so two apps whose check of one name failed print two lines.
 `Review` prints the state as GitHub names it, such as `CHANGES_REQUESTED`.
+
+### Grant
+
+`fyr grant start <full-stop|full-send> --branch <branch> --task <text> --words <text> --source <owner|schedule> (--dry-run | --sha256 <digest>)`
+records the grant of the owner for one task on one branch. A command that writes without a per-write
+approval checks it, so a skill cannot skip a preview on its own say.
+`fyr grant show [--branch <branch>] [--json]` prints the active grants of the clone, and
+`fyr grant end --branch <branch> --token <token>` removes one.
+
+- **Record:** the kind, the branch, the repository that gh uses as `owner/name`, the task, the words
+  of the owner, the source, the start time and a random token. `start` prints the token. Only a
+  caller that holds it can write under the grant or end it, and `show` never prints it.
+- **Store:** one file per branch in `fyr/grants/`, inside the folder that
+  `git rev-parse --git-common-dir` prints, so every worktree of the clone sees the grant. The file
+  is named by the SHA-256 of the branch, because a branch can hold a slash and two branches can
+  differ only in letter case. The record holds the exact branch.
+- **Ceiling:** `git config fyr.grant.max` names the highest kind that the clone allows, `full-stop`
+  or `full-send`. `full-stop` is below `full-send`, and unset allows none. The owner sets it once
+  per clone.
+- **Refusals:** `start` refuses the default branch of the repository, a branch with an active grant,
+  and a kind above the ceiling. It prints each refusal that applies on its own line.
+- **Expiry:** a grant expires 90 minutes after its start, near the caps of a run, so a grant that a
+  crashed run left does not outlive it for long. An expired grant counts as absent for `start`,
+  `show` and the check. `end` with the token still removes it.
+- **Digest:** `--dry-run` prints the record without its start time and token, which only the write
+  makes, and the SHA-256 of that text. `--sha256` writes only the record with that digest. It takes
+  the lock of the branch, the one of `fyr pr wait`, and reads the refusals again under it. `end`
+  takes the same lock.
+- **Check:** the publish commands will call one check: an active grant of at least the needed kind,
+  for the branch and the repository, with the token. Each other case is its own refusal: no grant,
+  expired, another repository, a wrong token or a lower kind.
+- **Scope:** a grant covers the writes to the pull request of its branch in its repository. It never
+  covers Linear, closing a pull request or another branch.
+- **Trust:** the record stops honest mistakes, not forgery. Any agent can run `fyr grant start` or
+  edit the file. The ceiling, the expiry and the token keep an agent from acting on a grant that it
+  did not start.
+- **Exit codes:** 0 when the step is done, 1 for a refusal, and 2 for bad input, a digest that
+  differs, a lock that another run holds, a ceiling that names no kind, a record that cannot be
+  read, and a failed `gh` or `git` call. The last line names the result, and `--json` holds it as
+  `result`.
+
+It prints one fact per line, and a state comes before a name. The dry run prints the record as JSON
+first, because the task and the words can hold any text:
+
+```text
+Digest: <sha256>
+Started: <instant>
+Expires: <instant>
+Token: <token>
+Grant: <kind> <branch> repository=<owner/name> source=<source> started=<instant> expires=<instant>
+Grants: none
+Refused: <text>
+Result: <dry-run|started|active|none|ended|above-ceiling|default-branch|grant-active|wrong-token|no-grant>
+```
+
+`--json` of `show` prints `grants[]` with `kind`, `branch`, `repository`, `task`, `words`, `source`,
+`startedAt` and `expiresAt`, and `result`. A refused dry run or start ends with the tag of its first
+refusal, in the order ceiling, default branch, active grant.
 
 ### Coding defaults
 

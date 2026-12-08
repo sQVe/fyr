@@ -10,6 +10,7 @@ import type { Gh, GhCommandError, GhResponseError } from '../pr/gh/gh.ts';
 import {
   describeAbsentGrant,
   describeExpiry,
+  describeWrongToken,
   describePlannedGrant,
   digestPlannedGrant,
   findGrantProblem,
@@ -17,7 +18,7 @@ import {
   grantProblemReasons,
   isExpired,
 } from './record.ts';
-import type { Grant, GrantRequest, PlannedGrant, StartRefusal } from './record.ts';
+import type { Grant, GrantProblem, GrantRequest, PlannedGrant, StartRefusal } from './record.ts';
 import {
   findGrantFolder,
   nameGrantFile,
@@ -41,7 +42,7 @@ export type StartResult =
   | { outcome: 'refused'; refusals: StartRefusal[] }
   | { outcome: 'started'; grant: Grant; expiresAt: string };
 
-export type EndResult = 'ended' | 'absent' | 'wrong-token';
+export type EndResult = { outcome: 'ended' } | { outcome: 'refused'; problem: GrantProblem };
 
 type StoreError = GitCommandError | GrantFileError | PlatformError.PlatformError;
 
@@ -49,6 +50,7 @@ type ReadError = StoreError | GhCommandError | GhResponseError | GrantConfigErro
 
 export { GrantConfigError, GrantFileError } from './store.ts';
 export type { Grant, StartRefusal } from './record.ts';
+export { describeExpiry, grantKinds, grantSources } from './record.ts';
 
 export class GrantDigestError extends Schema.TaggedError<
   GrantDigestError,
@@ -229,16 +231,16 @@ export const endGrant = Effect.fn('endGrant')(function* (
     const grant = yield* readGrant(folder, branch);
 
     if (grant === undefined) {
-      return 'absent';
+      return { outcome: 'refused', problem: describeAbsentGrant(branch) } as const;
     }
 
     if (grant.token !== token) {
-      return 'wrong-token';
+      return { outcome: 'refused', problem: describeWrongToken(branch) } as const;
     }
 
     yield* removeGrant(folder, branch);
 
-    return 'ended';
+    return { outcome: 'ended' } as const;
   });
 
   return yield* withBranchLock(folder, branch, lockFiles, end);

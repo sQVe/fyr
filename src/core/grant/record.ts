@@ -25,7 +25,7 @@ const isoInstantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 
 export const grantKinds = ['full-stop', 'full-send'] as const;
 
-const grantSources = ['owner', 'schedule'] as const;
+export const grantSources = ['owner', 'schedule'] as const;
 
 export const grantProblemReasons = [
   'absent',
@@ -144,6 +144,11 @@ export const describeAbsentGrant = (branch: string): GrantProblem => ({
   message: `${branch} has no grant in this clone`,
 });
 
+export const describeWrongToken = (branch: string): GrantProblem => ({
+  reason: 'wrong-token',
+  message: `the token does not match the grant of ${branch}`,
+});
+
 export const findGrantProblem = (
   grant: Grant,
   request: GrantRequest,
@@ -166,7 +171,7 @@ export const findGrantProblem = (
   }
 
   if (grant.token !== request.token) {
-    return { reason: 'wrong-token', message: `the token does not match the grant of ${branch}` };
+    return describeWrongToken(branch);
   }
 
   if (kindRanks[grant.kind] < kindRanks[request.kind]) {

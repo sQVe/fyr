@@ -1,19 +1,18 @@
 import { createHash } from 'node:crypto';
-import { devNull } from 'node:os';
 import { join } from 'node:path';
 
-import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
-import { Effect, FileSystem, Layer } from 'effect';
-import type { Scope } from 'effect';
-import { SecureRandom } from 'effect/crypto';
+import { Effect, FileSystem } from 'effect';
 import { TestClock } from 'effect/testing';
 import { describe, expect } from 'vitest';
 
-import { withGh } from '../../../tests/ghService.ts';
+import {
+  findGrantFile,
+  grantToken,
+  inGrantRepository,
+  readGrantFile,
+} from '../../../tests/grantRepository.ts';
 import { storeFiles } from '../../../tests/storeFiles.ts';
-import { Git } from '../git.ts';
-import type { Gh } from '../pr/gh/gh.ts';
 import {
   checkGrant,
   endGrant,
@@ -29,10 +28,7 @@ import {
 import { describePlannedGrant, digestPlannedGrant } from './record.ts';
 import type { GrantKind } from './record.ts';
 
-type GrantServices = Git | Gh | FileSystem.FileSystem | SecureRandom.SecureRandom | Scope.Scope;
-
-const startedAt = Date.UTC(2026, 11, 8, 10, 0, 0);
-const token = 'ab'.repeat(16);
+const token = grantToken;
 
 const request = {
   kind: 'full-stop',
@@ -44,75 +40,8 @@ const request = {
 
 const planned = { ...request, repository: 'sQVe/fyr' };
 const digest = digestPlannedGrant(planned);
-
-const repositoryResponse = JSON.stringify({
-  data: { repository: { nameWithOwner: 'sQVe/fyr', defaultBranchRef: { name: 'main' } } },
-});
-
-// A hook that runs the tests sets `GIT_` variables for its own repository, and the user's config
-// could set a ceiling.
-const isolateGit = (folder: string) => ({
-  GIT_DIR: join(folder, '.git'),
-  GIT_WORK_TREE: undefined,
-  GIT_INDEX_FILE: undefined,
-  GIT_COMMON_DIR: undefined,
-  GIT_CONFIG_GLOBAL: devNull,
-  GIT_CONFIG_NOSYSTEM: '1',
-});
-
-const makeRepository = (ceiling: string | undefined) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'fyr-grant-' });
-    const git = yield* Git;
-
-    yield* git.run(['init', '--quiet'], isolateGit(folder));
-
-    if (ceiling !== undefined) {
-      yield* git.run(['config', 'fyr.grant.max', ceiling], isolateGit(folder));
-    }
-
-    return folder;
-  });
-
-const grantFile = (folder: string, branch: string) => {
-  const name = createHash('sha256').update(branch).digest('hex');
-
-  return join(folder, '.git', 'fyr', 'grants', `${name}.json`);
-};
-
-// Runs `effect` in a new repository whose ceiling is `ceiling`, at the start time, with a fixed
-// token.
-const inRepository = <Value, Failure>(
-  ceiling: string | undefined,
-  effect: (folder: string) => Effect.Effect<Value, Failure, GrantServices>,
-) =>
-  Effect.gen(function* () {
-    const folder = yield* makeRepository(ceiling);
-
-    yield* TestClock.setTime(startedAt);
-
-    return yield* effect(folder).pipe(
-      Effect.updateService(Git, (git) => ({
-        run: (gitArguments, environment) =>
-          git.run(gitArguments, { ...environment, ...isolateGit(folder) }),
-      })),
-    );
-  }).pipe(
-    withGh(() => repositoryResponse),
-    Effect.provideService(
-      SecureRandom.SecureRandom,
-      SecureRandom.make((size) => new Uint8Array(size).fill(0xab)),
-    ),
-    Effect.provide(Layer.merge(Git.layer, NodeFileSystem.layer)),
-  );
-
-const readGrantFile = (folder: string, branch: string) =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-
-    return JSON.parse(yield* fileSystem.readFileString(grantFile(folder, branch))) as unknown;
-  });
+const inRepository = inGrantRepository;
+const grantFile = findGrantFile;
 
 describe('previewGrantStart', () => {
   it.effect('prints the planned record with the repository gh uses, and its digest', () =>
@@ -361,7 +290,7 @@ describe('endGrant', () => {
 
         yield* startGrant(request, digest, storeFiles);
 
-        expect(yield* endGrant('feat/grant', token, storeFiles)).toBe('ended');
+        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({ outcome: 'ended' });
         expect(yield* fileSystem.exists(grantFile(folder, 'feat/grant'))).toBe(false);
       }),
     ),
@@ -373,7 +302,7 @@ describe('endGrant', () => {
         yield* startGrant(request, digest, storeFiles);
         yield* TestClock.adjust('2 hours');
 
-        expect(yield* endGrant('feat/grant', token, storeFiles)).toBe('ended');
+        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({ outcome: 'ended' });
       }),
     ),
   );
@@ -385,7 +314,14 @@ describe('endGrant', () => {
 
         yield* startGrant(request, digest, storeFiles);
 
-        expect(yield* endGrant('feat/grant', 'cd'.repeat(16), storeFiles)).toBe('wrong-token');
+        expect(yield* endGrant('feat/grant', 'cd'.repeat(16), storeFiles)).toEqual({
+          outcome: 'refused',
+          problem: {
+            reason: 'wrong-token',
+            message: 'the token does not match the grant of feat/grant',
+          },
+        });
+
         expect(yield* fileSystem.exists(grantFile(folder, 'feat/grant'))).toBe(true);
       }),
     ),
@@ -394,7 +330,10 @@ describe('endGrant', () => {
   it.effect('says when the branch has no grant', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
-        expect(yield* endGrant('feat/grant', token, storeFiles)).toBe('absent');
+        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({
+          outcome: 'refused',
+          problem: { reason: 'absent', message: 'feat/grant has no grant in this clone' },
+        });
       }),
     ),
   );

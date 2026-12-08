@@ -16,6 +16,7 @@ import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { Console, Effect, Layer } from 'effect';
 import type { FileSystem } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 
 import { runCli } from './cli/cli.ts';
 import { Git, runGitProcess } from './core/git.ts';
@@ -33,7 +34,7 @@ const writeEffects = { write: writeSync, sleep: sleepProcess };
 
 const runCommandLine = (
   source: string,
-): Effect.Effect<number, never, Gh | FileSystem.FileSystem> => {
+): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom> => {
   const home = homedir();
   const claudeHome = findHarnessHome(process.env.CLAUDE_CONFIG_DIR, join(home, '.claude'));
   const codexHome = findHarnessHome(process.env.CODEX_HOME, join(home, '.codex'));
@@ -133,7 +134,13 @@ export const runProgram = (source: string): void => {
     });
   });
 
-  const layers = Layer.mergeAll(NodeServices.layer, Gh.layer, Git.layer);
+  const layers = Layer.mergeAll(
+    NodeServices.layer,
+    Gh.layer,
+    Git.layer,
+    SecureRandom.layerWebCrypto,
+  );
+
   const console = makeWriteNowConsole(writeEffects);
 
   const main = withDefaultSignals(command, callerListeners).pipe(
