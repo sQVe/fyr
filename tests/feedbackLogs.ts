@@ -44,11 +44,14 @@ export const readWithLogs = <Value, Failure, Services>(
 
       const recordWrites = Effect.updateService(FileSystem.FileSystem, (real) => ({
         ...real,
-        writeFileString: (path, text, options) => {
-          writtenPaths.push(path);
-
-          return real.writeFileString(path, text, options);
-        },
+        writeFileString: (path, text, options) =>
+          real.writeFileString(path, text, options).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                writtenPaths.push(path);
+              }),
+            ),
+          ),
       }));
 
       const value = yield* read(temporaryFolder).pipe(recordWrites);
