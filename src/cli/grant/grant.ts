@@ -15,6 +15,7 @@ import {
 import type {
   EndResult,
   Grant,
+  GrantFileError,
   GrantKind,
   StartInput,
   StartRefusal,
@@ -272,6 +273,15 @@ const runStartCommand = (startArguments: string[], lockFiles: LockFiles, usage: 
   return run.pipe(catchStops('start'));
 };
 
+// A caller of --json reads stdout, so the problem goes there too, as the one document.
+const reportUnreadableJson = Effect.fn('reportUnreadableJson')(function* (error: GrantFileError) {
+  const document = { problem: error.message, result: 'unreadable' };
+
+  yield* Console.log(JSON.stringify(document, undefined, 2));
+
+  return yield* reportStop('show')(error);
+});
+
 const runShowCommand = (showArguments: string[], usage: string) => {
   const names = { values: ['--branch'], flags: ['--json'] };
   const parsed = parseOptions(showArguments, names, 'grant show');
@@ -287,8 +297,11 @@ const runShowCommand = (showArguments: string[], usage: string) => {
   }
 
   const branch = parsed.values.get('--branch');
+  const isJson = parsed.flags.has('--json');
+  const show = runShow(branch, isJson);
+  const shown = isJson ? show.pipe(Effect.catchTag('GrantFileError', reportUnreadableJson)) : show;
 
-  return runShow(branch, parsed.flags.has('--json')).pipe(catchStops('show'));
+  return shown.pipe(catchStops('show'));
 };
 
 const requiredEndOptions = new Map([
