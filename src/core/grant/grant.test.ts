@@ -272,6 +272,26 @@ describe('listActiveGrants', () => {
     ),
   );
 
+  it.effect('lists the grants while another process holds the lock of a branch', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const lockName = createHash('sha256').update('feat/b').digest('hex');
+
+        yield* startOn('feat/a');
+
+        yield* fileSystem.writeFileString(
+          join(folder, '.git', 'fyr', 'grants', `${lockName}.lock`),
+          String(process.pid),
+        );
+
+        const grants = yield* listActiveGrants(undefined);
+
+        expect(grants.map(({ branch }) => branch)).toEqual(['feat/a']);
+      }),
+    ),
+  );
+
   it.effect('lists nothing in a clone that never held a grant', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {

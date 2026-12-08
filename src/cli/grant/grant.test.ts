@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
 import { TestClock, TestConsole } from 'effect/testing';
@@ -189,6 +192,34 @@ describe('fyr grant start', () => {
     ),
   );
 
+  it.effect('exits 2 with the message of a failure it does not expect', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        const dryRun = yield* runGrant([...startArguments, '--dry-run']);
+
+        const failingFiles = {
+          ...storeFiles,
+          mkdirSync: () => {
+            throw new Error('EACCES: permission denied');
+          },
+        };
+
+        const exitCode = yield* runGrantCommand(
+          [...startArguments, '--sha256', findDigest(dryRun.stdout)],
+          failingFiles,
+          usage,
+        );
+
+        const errorLines = yield* TestConsole.errorLines;
+
+        expect({ exitCode, errorLines }).toEqual({
+          exitCode: 2,
+          errorLines: ['fyr: grant start stopped: EACCES: permission denied'],
+        });
+      }),
+    ),
+  );
+
   it.effect('exits 2 with the message of gh when gh fails', () =>
     inGrantRepository(
       'full-stop',
@@ -312,6 +343,42 @@ describe('fyr grant show', () => {
     ),
   );
 
+  it.effect('prints only the grant of --branch', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        yield* startForReal;
+
+        expect(yield* runGrant(['show', '--branch', 'feat/other'])).toEqual({
+          exitCode: 0,
+          stdout: 'Grants: none\nResult: none\n',
+          stderr: '',
+        });
+      }),
+    ),
+  );
+
+  it.effect('exits 2 with the problem when a record cannot be read', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const file = findGrantFile(folder, 'feat/grant');
+
+        yield* fileSystem.makeDirectory(join(file, '..'), { recursive: true });
+        yield* fileSystem.writeFileString(file, '{}');
+
+        const result = yield* runGrant(['show']);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: expect.stringMatching(
+            new RegExp(`^fyr: grant show stopped: the grant ${file} is unreadable: `, 'u'),
+          ) as unknown,
+        });
+      }),
+    ),
+  );
+
   it.effect('prints none once the grant expired', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
@@ -336,6 +403,7 @@ describe('fyr grant show', () => {
     [['show', 'feat/grant'], "unexpected argument 'feat/grant' for grant show"],
     [['show', '--token', 'x'], "unknown option '--token' for grant show"],
     [['show', '--json', '--json'], '--json was given twice'],
+    [['show', '--branch'], '--branch needs a value'],
   ])('exits 2 for bad input: %j', ([grantArguments, problem]) =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
@@ -380,6 +448,27 @@ describe('fyr grant end', () => {
     ),
   );
 
+  it.effect('exits 2 while another process holds the lock of the branch', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const grants = join(folder, '.git', 'fyr', 'grants');
+        const lockName = createHash('sha256').update('feat/grant').digest('hex');
+
+        yield* startForReal;
+        yield* fileSystem.writeFileString(join(grants, `${lockName}.lock`), String(process.pid));
+
+        const result = yield* runGrant(['end', '--branch', 'feat/grant', '--token', grantToken]);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: `fyr: grant end stopped: process ${process.pid} holds the lock of the grant of feat/grant\n`,
+        });
+      }),
+    ),
+  );
+
   it.effect('exits 1 when the branch has no grant', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
@@ -397,6 +486,11 @@ describe('fyr grant end', () => {
   it.effect.each<[string[], string]>([
     [['end', '--token', 'x'], 'grant end needs --branch <branch>'],
     [['end', '--branch', 'feat/grant'], 'grant end needs --token <token>'],
+    [
+      ['end', '--branch', 'feat/grant', '--token', 'x', '--json'],
+      "unknown option '--json' for grant end",
+    ],
+    [['end', 'feat/grant', '--token', 'x'], "unexpected argument 'feat/grant' for grant end"],
   ])('exits 2 for bad input: %j', ([grantArguments, problem]) =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {

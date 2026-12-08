@@ -1,4 +1,4 @@
-import { Clock, Effect, Schema } from 'effect';
+import { Clock, Effect, Order, Schema } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 
@@ -39,7 +39,7 @@ export interface StartPreview {
 }
 
 export type StartResult =
-  | { outcome: 'refused'; refusals: StartRefusal[] }
+  | { outcome: 'refused'; refusals: readonly [StartRefusal, ...StartRefusal[]] }
   | { outcome: 'started'; grant: Grant; expiresAt: string };
 
 export type EndResult = { outcome: 'ended' } | { outcome: 'refused'; problem: GrantProblem };
@@ -186,10 +186,10 @@ export const startGrant = Effect.fn('startGrant')(function* (
   const folder = yield* findGrantFolder();
 
   const start = Effect.gen(function* () {
-    const refusals = yield* findRefusals(folder, planned, defaultBranch);
+    const [firstRefusal, ...otherRefusals] = yield* findRefusals(folder, planned, defaultBranch);
 
-    if (refusals.length > 0) {
-      return { outcome: 'refused', refusals } as const;
+    if (firstRefusal !== undefined) {
+      return { outcome: 'refused', refusals: [firstRefusal, ...otherRefusals] } as const;
     }
 
     return yield* writeNewGrant(folder, planned);
@@ -198,8 +198,7 @@ export const startGrant = Effect.fn('startGrant')(function* (
   return yield* withBranchLock(folder, planned.branch, lockFiles, start);
 });
 
-const compareBranches = (first: Grant, second: Grant): number =>
-  first.branch < second.branch ? -1 : Number(first.branch > second.branch);
+const byBranch = Order.mapInput(Order.String, (grant: Grant) => grant.branch);
 
 // The active grants of this clone, by branch. With a branch, only its grant.
 export const listActiveGrants = Effect.fn('listActiveGrants')(function* (
@@ -216,7 +215,7 @@ export const listActiveGrants = Effect.fn('listActiveGrants')(function* (
   const grants = yield* readAllGrants(folder);
   const now = yield* Clock.currentTimeMillis;
 
-  return grants.filter((grant) => !isExpired(grant, now)).toSorted(compareBranches);
+  return grants.filter((grant) => !isExpired(grant, now)).toSorted(byBranch);
 });
 
 // Removes the grant of `branch` when `token` is its token, also after it expired.

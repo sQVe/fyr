@@ -197,7 +197,7 @@ const runStart = Effect.fn('runStart')(function* (
   const result = yield* startGrant(input, digest, lockFiles);
 
   if (result.outcome === 'refused') {
-    return yield* reportRefusals(result.refusals, firstTag(result.refusals) ?? 'refused');
+    return yield* reportRefusals(result.refusals, result.refusals[0].tag);
   }
 
   yield* Console.log(`Started: ${result.grant.startedAt}`);
