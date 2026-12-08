@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
-import { Effect, FileSystem } from 'effect';
+import { Effect, FileSystem, PlatformError } from 'effect';
 import { TestClock } from 'effect/testing';
 import { describe, expect } from 'vitest';
 
@@ -340,6 +340,34 @@ describe('startGrant', () => {
         );
 
         expect(yield* readGrantFile(folder, 'feat/grant')).toMatchObject({ token });
+      }),
+    ),
+  );
+
+  it.effect('removes the part file when the rename of the record fails', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        const renameFailure = PlatformError.systemError({
+          _tag: 'PermissionDenied',
+          module: 'FileSystem',
+          method: 'rename',
+        });
+
+        const start = startGrant(request, digest, storeFiles).pipe(
+          Effect.updateService(FileSystem.FileSystem, (files) => ({
+            ...files,
+            rename: () => Effect.fail(renameFailure),
+          })),
+        );
+
+        const failure = yield* Effect.flip(start);
+
+        const names = yield* fileSystem.readDirectory(join(folder, '.git', 'fyr', 'grants'));
+
+        expect(failure).toBe(renameFailure);
+        expect(names.filter((name) => name.endsWith('.part'))).toEqual([]);
       }),
     ),
   );

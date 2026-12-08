@@ -139,8 +139,12 @@ export const writeGrant = Effect.fn('writeGrant')(function* (
   const partFile = `${file}.${grant.token}.part`;
 
   yield* fileSystem.makeDirectory(folder, { recursive: true });
-  yield* fileSystem.writeFileString(partFile, `${JSON.stringify(grant, undefined, 2)}\n`);
-  yield* fileSystem.rename(partFile, file);
+
+  // The part file holds the token, so it never outlives a write that failed.
+  yield* fileSystem.writeFileString(partFile, `${JSON.stringify(grant, undefined, 2)}\n`).pipe(
+    Effect.andThen(fileSystem.rename(partFile, file)),
+    Effect.onError(() => fileSystem.remove(partFile, { force: true }).pipe(Effect.ignore)),
+  );
 });
 
 export const removeGrant = Effect.fn('removeGrant')(function* (
