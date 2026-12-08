@@ -11,6 +11,7 @@ import { findGrantFile, grantToken, inGrantRepository } from '../../../tests/gra
 import type { GrantServices } from '../../../tests/grantRepository.ts';
 import { storeFiles } from '../../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
+import { Git } from '../../core/git.ts';
 import type { LockFiles } from '../../core/lock.ts';
 import { runGhProcess } from '../../core/pr/gh/gh.ts';
 import type { RunGh } from '../../core/pr/gh/gh.ts';
@@ -323,6 +324,53 @@ describe('fyr grant start', () => {
           exitCode: 2,
           stdout: '',
           stderr: "fyr: grant start stopped: 'two words' is not a valid branch name\n",
+        });
+      }),
+    ),
+  );
+
+  // `@{-1}` names the branch checked out before, here master, once the reflog of HEAD records a
+  // checkout.
+  it.effect('exits 2 on a branch name that git expands to another branch', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        const git = yield* Git;
+        const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+        const identity = {
+          GIT_AUTHOR_NAME: 'fyr',
+          GIT_AUTHOR_EMAIL: 'fyr@example.com',
+          GIT_COMMITTER_NAME: 'fyr',
+          GIT_COMMITTER_EMAIL: 'fyr@example.com',
+        };
+
+        const output = yield* git.run(['commit-tree', emptyTree, '-m', 'start'], identity);
+        const commit = output.trim();
+
+        yield* git.run(['update-ref', 'refs/heads/master', commit]);
+        yield* git.run(['update-ref', 'refs/heads/feat/other', commit]);
+
+        yield* git.run([
+          'symbolic-ref',
+          '-m',
+          'checkout: moving from master to feat/other',
+          'HEAD',
+          'refs/heads/feat/other',
+        ]);
+
+        const branchArguments = startArguments.map((argument) =>
+          argument === 'feat/grant' ? '@{-1}' : argument,
+        );
+
+        const expanded = yield* git.run(['check-ref-format', '--branch', '@{-1}']);
+        const result = yield* runGrant([...branchArguments, '--dry-run']);
+
+        expect(expanded).toBe('master\n');
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: "fyr: grant start stopped: '@{-1}' is not a valid branch name\n",
         });
       }),
     ),
