@@ -123,7 +123,18 @@ export const readAllGrants = Effect.fn('readAllGrants')(function* (
   return grants.filter((grant) => grant !== undefined);
 });
 
-// The rename replaces the record whole, so a reader never sees a part of it.
+// A record holds its token, so only the owner of the clone may read it. A folder that exists keeps
+// its mode.
+export const makeGrantFolder = Effect.fn('makeGrantFolder')(function* (
+  folder: string,
+): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  yield* fileSystem.makeDirectory(folder, { recursive: true, mode: 0o700 });
+});
+
+// The caller makes the folder. The rename replaces the record whole, so a reader never sees a part
+// of it, and the record keeps the mode of the part file.
 export const writeGrant = Effect.fn('writeGrant')(function* (
   folder: string,
   grant: Grant,
@@ -131,11 +142,10 @@ export const writeGrant = Effect.fn('writeGrant')(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const file = findGrantFile(folder, grant.branch);
   const partFile = `${file}.${grant.token}.part`;
+  const text = `${JSON.stringify(grant, undefined, 2)}\n`;
 
-  yield* fileSystem.makeDirectory(folder, { recursive: true });
-
-  // The part file holds the token, so it never outlives a write that failed.
-  yield* fileSystem.writeFileString(partFile, `${JSON.stringify(grant, undefined, 2)}\n`).pipe(
+  // The part file holds the token, so a write that fails removes it when it can.
+  yield* fileSystem.writeFileString(partFile, text, { mode: 0o600 }).pipe(
     Effect.andThen(fileSystem.rename(partFile, file)),
     Effect.onError(() => fileSystem.remove(partFile, { force: true }).pipe(Effect.ignore)),
   );

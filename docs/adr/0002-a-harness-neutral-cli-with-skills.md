@@ -828,9 +828,10 @@ approval checks it, so a skill cannot skip a preview on its own say.
 - **Store:** one file per branch in `fyr/grants/`, inside the folder that
   `git rev-parse --git-common-dir` prints, so every worktree of the clone sees the grant. The file
   is named by the SHA-256 of the branch, because a branch can hold a slash and two branches can
-  differ only in letter case. The record holds the exact branch. A record cannot be read when its
-  branch is not the one its file is named by, when its start time names no real instant, or when it
-  starts more than a minute after now, so a copied or edited file never passes the check.
+  differ only in letter case. The record holds the exact branch. The record holds the token, so its
+  file has mode 0600, and the folder has mode 0700 when fyr makes it. A record cannot be read when
+  its branch is not the one its file is named by, when its start time names no real instant, or when
+  it starts more than a minute after now, so a copied or edited file never passes the check.
 - **Ceiling:** `git config --local fyr.grant.max` names the highest kind that the clone allows,
   `full-stop` or `full-send`. `full-stop` is below `full-send`, and unset allows none. The owner
   sets it once per clone. A global or system value does not count, so it never grants on a clone

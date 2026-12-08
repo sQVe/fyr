@@ -413,6 +413,33 @@ describe('startGrant', () => {
     ),
   );
 
+  it.effect('keeps the token from other local users: record 0600 and grants folder 0700', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const partModes: number[] = [];
+
+        yield* startGrant(request, digest, storeFiles).pipe(
+          Effect.updateService(FileSystem.FileSystem, (files) => ({
+            ...files,
+            rename: (from: string, to: string) =>
+              files.stat(from).pipe(
+                Effect.tap((info) => Effect.sync(() => partModes.push(info.mode & 0o777))),
+                Effect.andThen(files.rename(from, to)),
+              ),
+          })),
+        );
+
+        const recordInfo = yield* fileSystem.stat(grantFile(folder, 'feat/grant'));
+        const folderInfo = yield* fileSystem.stat(join(folder, '.git', 'fyr', 'grants'));
+
+        expect(partModes).toEqual([0o600]);
+        expect(recordInfo.mode & 0o777).toBe(0o600);
+        expect(folderInfo.mode & 0o777).toBe(0o700);
+      }),
+    ),
+  );
+
   it.effect('removes the part file when the rename of the record fails', () =>
     inRepository('full-stop', (folder) =>
       Effect.gen(function* () {

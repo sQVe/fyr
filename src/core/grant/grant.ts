@@ -22,6 +22,7 @@ import {
 import type { Grant, GrantRequest, PlannedGrant, StartRefusal } from './record.ts';
 import {
   grantFolder,
+  makeGrantFolder,
   nameGrantFile,
   readAllGrants,
   readCeiling,
@@ -129,14 +130,21 @@ const releaseBranchLock = (
 };
 
 // Each run that writes takes the lock of its branch, so two runs never both find the branch free.
+// The folder is made first, because the lock module would make it with the default mode.
 const withBranchLock = <Value, Failure, Services>(
   folder: string,
   branch: string,
   lockFiles: LockFiles,
   effect: Effect.Effect<Value, Failure, Services>,
-): Effect.Effect<Locked<Value>, Failure | GrantLockError, Services> =>
+): Effect.Effect<
+  Locked<Value>,
+  Failure | GrantLockError | PlatformError.PlatformError,
+  Services | FileSystem.FileSystem
+> =>
   Effect.gen(function* () {
     const releaseProblem = yield* Ref.make<string | undefined>(undefined);
+
+    yield* makeGrantFolder(folder);
 
     const value = yield* Effect.acquireUseRelease(
       takeBranchLock(folder, branch, lockFiles),
