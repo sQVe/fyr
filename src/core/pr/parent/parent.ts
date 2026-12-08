@@ -7,6 +7,7 @@ import {
   findPushRemote,
   readDigitBranches,
   readPushAddresses,
+  readPushUrls,
 } from './git.ts';
 import type { PushRemote } from './git.ts';
 import { readBranches, readOpenHeads } from './reads.ts';
@@ -40,6 +41,7 @@ interface ReportPlace {
   head: string;
   base: string;
   pushRemote: PushRemote;
+  pushUrls: string[];
 }
 
 type ReportChanges = Partial<Pick<ParentReport, 'pullRequest' | 'parent' | 'link' | 'problems'>>;
@@ -219,11 +221,11 @@ const readRemoteName = (pushRemote: PushRemote): string | undefined =>
   pushRemote.outcome === 'named' ? pushRemote.name : undefined;
 
 const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
-  const { head, base, pushRemote } = place;
+  const { head, base, pushRemote, pushUrls } = place;
   const { pullRequest, parent, link, problems = [] } = changes;
   const remote = readRemoteName(pushRemote);
   const remoteProblems = pushRemote.outcome === 'named' ? [] : [pushRemote.problem];
-  const digest = digestApprovedState({ remote, pullRequest, parent });
+  const digest = digestApprovedState({ remote, pushUrls, pullRequest, parent });
 
   return {
     outcome: 'checked',
@@ -262,8 +264,9 @@ const findBranchPullRequests = (
 export const checkParent = (head: string, base: string, effects: ParentEffects): ParentResult => {
   const pushRemote = findPushRemote(head, effects.runGit);
   const remote = readRemoteName(pushRemote);
-  const pushAddresses = remote === undefined ? [] : readPushAddresses(remote, effects.runGit);
-  const place = { head, base, pushRemote };
+  const pushUrls = remote === undefined ? [] : (readPushUrls(remote, effects.runGit) ?? []);
+  const pushAddresses = readPushAddresses(pushUrls);
+  const place = { head, base, pushRemote, pushUrls };
 
   const branches = readBranches(head, base, effects.runGh);
   const pullRequests = findBranchPullRequests(branches, pushAddresses);

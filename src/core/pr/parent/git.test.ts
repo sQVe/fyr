@@ -2,7 +2,13 @@ import { describe, expect, test } from 'vitest';
 
 import type { RunGit } from '../../git.ts';
 import { CommandFailureError } from '../../process.ts';
-import { checkPushRemote, findPushRemote, readDigitBranches, readPushAddresses } from './git.ts';
+import {
+  checkPushRemote,
+  findPushRemote,
+  readDigitBranches,
+  readPushAddresses,
+  readPushUrls,
+} from './git.ts';
 
 const repository = { host: 'github.com', owner: 'sQVe', name: 'fyr' };
 
@@ -202,21 +208,28 @@ describe('checkPushRemote', () => {
   });
 });
 
-describe('readPushAddresses', () => {
-  test('returns the host, owner and name of each push URL that names a repository', () => {
+describe('readPushUrls', () => {
+  test('returns each push URL of the remote', () => {
     const runGit = fakeGit({
-      'remote.origin.url':
-        'git@github.com:sQVe/fyr.git\n/srv/git/fyr.git\nhttps://github.com/Me/fyr',
+      'remote.origin.url': 'git@github.com:sQVe/fyr.git\n/srv/git/fyr.git',
     });
 
-    expect(readPushAddresses('origin', runGit)).toEqual([
-      'github.com/sqve/fyr',
-      'github.com/me/fyr',
+    expect(readPushUrls('origin', runGit)).toEqual([
+      'git@github.com:sQVe/fyr.git',
+      '/srv/git/fyr.git',
     ]);
   });
 
   test('returns none for a remote that does not exist', () => {
-    expect(readPushAddresses('origin', fakeGit({}))).toEqual([]);
+    expect(readPushUrls('origin', fakeGit({}))).toBeUndefined();
+  });
+});
+
+describe('readPushAddresses', () => {
+  test('returns the host, owner and name of each push URL that names a repository', () => {
+    const urls = ['git@github.com:sQVe/fyr.git', '/srv/git/fyr.git', 'https://github.com/Me/fyr'];
+
+    expect(readPushAddresses(urls)).toEqual(['github.com/sqve/fyr', 'github.com/me/fyr']);
   });
 });
 

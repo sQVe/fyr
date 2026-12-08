@@ -441,6 +441,13 @@ describe('the digest of a report', () => {
         },
       },
     ],
+    [
+      'another push URL of the remote',
+      {
+        base: [parent(topOfStack)],
+        config: { 'remote.origin.url': 'https://github.com/sQVe/fyr' },
+      },
+    ],
   ])('changes with %s, and the compare reports it', (_name, testCase) => {
     const later = readReport(check(testCase));
     const compared = compareWithApproved(later, approved.digest);

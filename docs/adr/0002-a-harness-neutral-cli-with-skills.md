@@ -568,11 +568,12 @@ write.
   The skill's push names the remote, so the remote that the command checked is the one the push
   uses.
 - **Digest:** the SHA-256 digest of what an approved push and link depend on but the skill does not
-  write: the remote, the parent with its base and stack, and the stack of this PR. With
-  `--sha256 <digest>` of the approved output, a different digest is a problem. So the rerun before
-  each write checks these facts in code, not by the skill's reading. A parent that merged or closed
-  reads as none, so the digest also covers its state. A PR that the skill created keeps the digest,
-  because it is in no stack, and the skill compares that PR itself.
+  write: the remote and its push URLs, the parent with its base and stack, and the stack of this PR.
+  The command prints only the digest of the URLs, never the URLs. With `--sha256 <digest>` of the
+  approved output, a different digest is a problem. So the rerun before each write checks these
+  facts in code, not by the skill's reading. A parent that merged or closed reads as none, so the
+  digest also covers its state. A PR that the skill created keeps the digest, because it is in no
+  stack, and the skill compares that PR itself.
 - **Exit codes:** 0 when nothing stops, 1 with a problem, 2 for bad input, such as an empty branch
   name or a head that is the base, or a failed `gh` or `git` call, and 4 when stack work cannot run:
   `gh` has no `stack` command, `gh-stack` is older than 0.3.0, or the Stacks API answers 404. Exit 4

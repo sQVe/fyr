@@ -107,7 +107,7 @@ export const describeAddress = ({ host, owner, name }: Repository): string =>
   `${host}/${owner}/${name}`.toLowerCase();
 
 // Git pushes to every push URL of a remote. None means the remote does not exist.
-const readPushUrls = (remote: string, runGit: RunGit): string[] | undefined => {
+export const readPushUrls = (remote: string, runGit: RunGit): string[] | undefined => {
   if (readConfig(`remote.${remote}.url`, runGit) === undefined) {
     return undefined;
   }
@@ -117,10 +117,10 @@ const readPushUrls = (remote: string, runGit: RunGit): string[] | undefined => {
     .filter((url) => url !== '');
 };
 
-// The repositories the remote pushes to, as `host/owner/name` in lower case. A remote that does not
-// exist or a URL that names no repository adds none.
-export const readPushAddresses = (remote: string, runGit: RunGit): string[] =>
-  (readPushUrls(remote, runGit) ?? []).flatMap((url) => readUrlAddress(url) ?? []);
+// The repositories that push URLs name, as `host/owner/name` in lower case. A URL that names no
+// repository adds none.
+export const readPushAddresses = (urls: string[]): string[] =>
+  urls.flatMap((url) => readUrlAddress(url) ?? []);
 
 // A fork's branch cannot join this repository's stack, and the pull request would open before the
 // link fails.
