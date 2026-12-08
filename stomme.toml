@@ -30,7 +30,7 @@ imports = [
 
 [modules.cliLauncher]
 path = "src/cli.ts"
-imports = ["cli", "git", "pr/gh", "pr/wait", "process"]
+imports = ["program"]
 
 [modules."check/copy"]
 path = "src/core/check/copy.ts"
@@ -93,6 +93,10 @@ imports = ["pr/gh"]
 [modules."pr/wait"]
 path = "src/core/pr/wait"
 imports = ["pr/events", "pr/gh", "pr/lock", "pr/status", "process"]
+
+[modules.program]
+path = "src/program.ts"
+imports = ["cli", "git", "pr/gh", "pr/wait", "process"]
 
 [modules.process]
 path = "src/core/process.ts"

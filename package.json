@@ -47,5 +47,9 @@
     "test:coverage": "vp test --coverage",
     "typecheck": "effect-tsgo tsc --noEmit"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@effect/platform-node": "4.2.0",
+    "effect": "4.2.0"
+  }
 }

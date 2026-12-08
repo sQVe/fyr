@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  cpSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -9,6 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -402,6 +404,40 @@ describe('the fyr command', () => {
     expect({ status, isWhole: stdout === expected }).toEqual({ status: 0, isWhole: true });
   });
 
+  test('ends on SIGTERM at once while a command waits for gh', async () => {
+    const folder = makeTemporaryFolder('fyr-cli-signal-');
+
+    // gh lasts until the folder of the test is gone.
+    const ghFolder = makeGhExecutable(
+      [`: > '${folder}/started'`, `while [ -d '${folder}' ]; do sleep 0.05; done`].join('\n'),
+    );
+
+    const child = spawn(process.execPath, [entryPoint, 'pr', 'status', '30'], {
+      env: { ...childEnv, PATH: `${ghFolder}:${process.env.PATH}`, NODE_NO_WARNINGS: '1' },
+      stdio: 'ignore',
+    });
+
+    const exited = once(child, 'exit');
+
+    onTestFinished(() => {
+      child.kill('SIGKILL');
+    });
+
+    await vi.waitFor(
+      () => {
+        expect(readdirSync(folder)).toEqual(['started']);
+      },
+      { timeout: 3000 },
+    );
+
+    child.kill('SIGTERM');
+
+    const stillRunning = setTimeout(2000, ['running', null]);
+    const [status, signal] = (await Promise.race([exited, stillRunning])) as unknown[];
+
+    expect({ status, signal }).toEqual({ status: null, signal: 'SIGTERM' });
+  });
+
   test('exits 2 with the message of git when pr wait runs outside a repository', () => {
     const folder = makeTemporaryFolder('fyr-cli-no-repository-');
     const readPullRequest = `/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`;
@@ -422,6 +458,24 @@ describe('the fyr command', () => {
 
     expect(result.stderr).toMatch(
       /^fyr: pr wait stopped: git could not find the repository: fatal: not a git repository/u,
+    );
+  });
+
+  test('tells the owner to run pnpm install and exits 2 when a checkout has no packages', () => {
+    const checkout = makeTemporaryFolder('fyr-cli-checkout-');
+    const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+    cpSync(join(packageRoot, 'src'), join(checkout, 'src'), { recursive: true });
+    cpSync(join(packageRoot, 'package.json'), join(checkout, 'package.json'));
+
+    const result = spawnSync(process.execPath, [join(checkout, 'src/cli.ts'), '--help'], {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
+
+    expect(result.stderr).toBe(
+      `fyr: the package '@effect/platform-node' is not installed; run \`pnpm install\` in ${checkout}\n`,
     );
   });
 

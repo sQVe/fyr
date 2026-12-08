@@ -16,7 +16,8 @@ a clear home so contributors can find the owner of a change and see which import
 `src/cli/` owns argument parsing, output, and dispatch. Each capability in `src/core/` owns its
 logic and the helpers it uses. Name files and module entries according to shared ADR 0003. Keep each
 unit test beside the file it covers. The package keeps `src/cli.ts` as its executable so existing
-checkout links keep working. That file connects the process to the CLI module.
+checkout links keep working. That file loads `src/program.ts`, which connects the process to the CLI
+module.
 
 Fyr lists its modules in `stomme.toml`, with one row per module and one edge per allowed import.
 Keep the table below in sync with that file.
@@ -26,7 +27,7 @@ Keep the table below in sync with that file.
 | `cli`            | `src/cli`                    | none                         | `cli/output`, `cli/pr`, `install`                                                                          |
 | `cli/output`     | `src/cli/output.ts`          | none                         | none                                                                                                       |
 | `cli/pr`         | `src/cli/pr`                 | none                         | `cli/output`, `git`, `pr/feedback`, `pr/gh`, `pr/parent`, `pr/restack`, `pr/stack`, `pr/status`, `pr/wait` |
-| `cliLauncher`    | `src/cli.ts`                 | none                         | `cli`, `git`, `pr/gh`, `pr/wait`, `process`                                                                |
+| `cliLauncher`    | `src/cli.ts`                 | none                         | `program`                                                                                                  |
 | `check/copy`     | `src/core/check/copy.ts`     | none                         | `check/git`, `process`                                                                                     |
 | `check/git`      | `src/core/check/git.ts`      | none                         | none                                                                                                       |
 | `check/snapshot` | `src/core/check/snapshot.ts` | none                         | `check/git`                                                                                                |
@@ -42,6 +43,7 @@ Keep the table below in sync with that file.
 | `pr/stack`       | `src/core/pr/stack`          | `src/core/pr/stack/reads.ts` | `pr/gh`                                                                                                    |
 | `pr/status`      | `src/core/pr/status.ts`      | none                         | `pr/gh`                                                                                                    |
 | `pr/wait`        | `src/core/pr/wait`           | none                         | `pr/events`, `pr/gh`, `pr/lock`, `pr/status`, `process`                                                    |
+| `program`        | `src/program.ts`             | none                         | `cli`, `git`, `pr/gh`, `pr/wait`, `process`                                                                |
 | `process`        | `src/core/process.ts`        | none                         | none                                                                                                       |
 
 `src/core/check/` groups the snapshot, copy, and Git modules that no command uses. Move a helper out
@@ -57,9 +59,11 @@ against that document and the live pull request, and it reads the commits of a p
 Once an approved or validated plan passes preflight, `pr/feedback` sends its GitHub writes through
 the `pr/gh` write functions and pushes with `git push`. `pr/wait` runs the loop that reads, compares
 and waits, and its `store.ts` owns the saved state of a watcher. `pr/lock` owns the lock of one pull
-request, which each command that must run alone on a pull request takes. The launcher imports
-`pr/gh`, `git`, `pr/wait` and `process` to hand the CLI the functions that run the real `gh` and
-`git`, find the state folder, sleep and write output.
+request, which each command that must run alone on a pull request takes. The launcher imports only
+`node:` modules and loads `program` with a dynamic import, so it can report a checkout whose
+packages are missing. `program` imports `pr/gh`, `git`, `pr/wait` and `process` to hand the CLI the
+functions and services that run the real `gh` and `git`, find the state folder, sleep and write
+output, and it runs the CLI with Effect's Node runtime.
 
 `src/core/process.ts` holds what a command needs from its own process and from others. It says
 whether a process has exited, which the lock of a check copy and the lock of a pull request watcher
