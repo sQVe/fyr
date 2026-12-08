@@ -3,6 +3,7 @@ import { Console, Effect } from 'effect';
 import { findBranchPullRequest, readPullRequest } from '../../core/pr/gh/gh.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { describeStatus } from '../../core/pr/status.ts';
+import { describeError } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
 
 const reportStop = (error: { message: string }) =>
@@ -27,6 +28,7 @@ const runPrStatus: (givenNumber: number | undefined) => Effect.Effect<number, ne
       GhCommandError: reportStop,
       GhResponseError: reportStop,
     }),
+    Effect.catchDefect((defect) => reportStop({ message: describeError(defect) })),
   );
 
 export const runPrStatusCommand = (

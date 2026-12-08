@@ -278,8 +278,36 @@ describe('the fyr command', () => {
 
     expect({ status: result.status, stderr: result.stderr }).toEqual({
       status: 2,
-      stderr: 'fyr: ENOSPC: no space left on device, write\n',
+      stderr: 'fyr: pr status stopped: ENOSPC: no space left on device, write\n',
     });
+  });
+
+  test('exits 2 when neither stdout nor stderr can take what a command writes', () => {
+    const fullDevice = openSync('/dev/full', 'w');
+
+    onTestFinished(() => {
+      closeSync(fullDevice);
+    });
+
+    const result = spawnSync(process.execPath, [entryPoint, '--help'], {
+      env: { ...childEnv, NODE_NO_WARNINGS: '1' },
+      stdio: ['ignore', fullDevice, fullDevice],
+    });
+
+    expect(result.status).toBe(2);
+  });
+
+  test('exits 2 with the message when the setup of a command fails', () => {
+    const folder = join(makeTemporaryFolder('fyr-cli-gone-'), 'gone');
+    const script = `mkdir '${folder}' && cd '${folder}' && rmdir '${folder}' && exec '${process.execPath}' '${entryPoint}' --help`;
+
+    const result = spawnSync('/bin/sh', ['-c', script], {
+      encoding: 'utf8',
+      env: { ...childEnv, CLAUDE_CONFIG_DIR: 'relative', NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
+    expect(result.stderr).toMatch(/^fyr: ENOENT: [^\n]*uv_cwd\n$/u);
   });
 
   test('exits 2 with the problem when the current branch has no open pull request', () => {

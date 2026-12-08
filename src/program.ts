@@ -122,7 +122,9 @@ export const runProgram = (source: string): void => {
   const callerListeners = new Set(endingSignals.flatMap((signal) => process.listeners(signal)));
 
   const command = Effect.gen(function* () {
-    const exitCode = yield* runCommandLine(source).pipe(Effect.catchDefect(reportDefect));
+    const exitCode = yield* Effect.suspend(() => runCommandLine(source)).pipe(
+      Effect.catchDefect(reportDefect),
+    );
 
     yield* Effect.sync(() => {
       process.exitCode = exitCode;
