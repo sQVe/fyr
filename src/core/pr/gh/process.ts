@@ -63,3 +63,10 @@ export class Gh extends Context.Service<
 >()('fyr/core/pr/gh/Gh') {
   static readonly layer = Layer.succeed(Gh, { run: runGhWith(runGhProcess) });
 }
+
+// Runs `effect` with a Gh that `runGh` answers, for a caller that is not ported to Effect yet. It
+// throws the first failure of `effect`, or else its bug as it was thrown.
+export const runOnRunGh = <Value, Failure>(
+  effect: Effect.Effect<Value, Failure, Gh>,
+  runGh: RunGh,
+): Value => Effect.runSync(effect.pipe(Effect.provideService(Gh, { run: runGhWith(runGh) })));

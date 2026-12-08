@@ -1,3 +1,4 @@
+import { Result } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { read } from '../../../../tests/pullRequestFacts.ts';
@@ -11,12 +12,11 @@ import {
   makePullRequestResponse,
   protectedCheck,
   protection,
-  repository,
   requiredChecksRule,
   statusContext,
   upToDateRule,
 } from '../../../../tests/pullRequestResponse.ts';
-import { readWatchedPullRequestSync } from './gh.ts';
+import { parsePullRequest } from './pullRequest.ts';
 import { GhResponseError } from './response.ts';
 
 describe('readPullRequest', () => {
@@ -281,7 +281,7 @@ describe('readPullRequest', () => {
     'reads for a watcher a pull request that is $state and whose base branch is gone, with no rule',
     ({ reported, state }) => {
       const output = makePullRequestResponse({ state: reported, baseRef: null });
-      const facts = readWatchedPullRequestSync(repository, 30, () => output);
+      const facts = Result.getOrThrow(parsePullRequest(output, 'watcher'));
 
       expect(facts.state).toBe(state);
       expect(facts.baseHead).toBeUndefined();
@@ -303,10 +303,12 @@ describe('readPullRequest', () => {
   test('refuses for a watcher an open pull request whose base branch is gone', () => {
     const output = makePullRequestResponse({ baseRef: null });
 
-    expect(() => readWatchedPullRequestSync(repository, 30, () => output)).toThrow(
-      new GhResponseError({
-        message: 'the base branch no longer exists, so its required checks are unknown',
-      }),
+    expect(parsePullRequest(output, 'watcher')).toEqual(
+      Result.fail(
+        new GhResponseError({
+          message: 'the base branch no longer exists, so its required checks are unknown',
+        }),
+      ),
     );
   });
 

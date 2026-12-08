@@ -1,9 +1,9 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { GhCommandError } from './process.ts';
-import type { Gh, RunGh } from './process.ts';
+import { runOnRunGh } from './process.ts';
+import type { Gh, GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
-import { decodeGhResponse, runAndParse, runAndParseSync } from './response.ts';
+import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhResponseError } from './response.ts';
 
 // `unknown` when the signed-in account may not read permissions, as without push access.
@@ -58,16 +58,4 @@ export const readPermissionSync = (
   repository: Repository,
   login: string,
   runGh: RunGh,
-): Permission => {
-  try {
-    return runAndParseSync(runGh, askForPermission(repository, login), parsePermission);
-  } catch (error) {
-    const answer = error instanceof GhCommandError ? answerFailure(error) : undefined;
-
-    if (answer === undefined) {
-      throw error;
-    }
-
-    return answer;
-  }
-};
+): Permission => runOnRunGh(readPermission(repository, login), runGh);

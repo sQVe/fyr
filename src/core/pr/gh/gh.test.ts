@@ -1,8 +1,8 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Exit, Result } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { readBothWays, withGh } from '../../../../tests/ghService.ts';
+import { withGh } from '../../../../tests/ghService.ts';
 import {
   connection,
   makeBranchResponse,
@@ -24,38 +24,89 @@ import {
   readWatchedPullRequestSync,
 } from './gh.ts';
 
+const watchedPullRequestCall = [
+  'api',
+  'graphql',
+  '-f',
+  'owner=sQVe',
+  '-f',
+  'name=fyr',
+  '-F',
+  'number=30',
+  '-f',
+  expect.stringMatching(/^query=query\(\$owner: String!, \$name: String!, \$number: Int!\)/u),
+];
+
+const namedBranchCall = [
+  'api',
+  'graphql',
+  '-f',
+  'owner=sQVe',
+  '-f',
+  'name=fyr',
+  '-F',
+  'branch={branch}',
+  '-f',
+  expect.stringMatching(/^query=query\(\$owner: String!, \$name: String!, \$branch: String!\)/u),
+];
+
+const listenCall = [
+  'event',
+  'listen',
+  '--resource',
+  pullRequestUrl,
+  '--event',
+  [
+    'com.github.pull_request.review.submitted.v1',
+    'com.github.pull_request.state.changed.v1',
+    'com.github.pull_request.head.changed.v1',
+    'com.github.pull_request.merge_conflict.v1',
+    'com.github.pull_request.check_suite.status.changed.v1',
+  ].join(','),
+  '--timeout',
+  '60s',
+];
+
+const eventOutput = '{"type":"com.github.pull_request.head.changed.v1"}\n';
+
+const noOwnPullRequest = new BranchPullRequestError({
+  message:
+    'no open pull request from this repository has the current branch as its head; ' +
+    'pass a pull request number',
+});
+
+const severalPullRequests = new BranchPullRequestError({
+  message:
+    'the open pull requests #12 and #15 both have the current branch as their head; ' +
+    'pass a pull request number',
+});
+
 describe('readPullRequest', () => {
-  test('asks gh for a watcher for the pull request of the repository that the watcher names', () => {
-    const calls: string[][] = [];
+  it.effect(
+    'asks gh for a watcher for the pull request of the repository that the watcher names',
+    () =>
+      Effect.gen(function* () {
+        const calls: string[][] = [];
 
-    readWatchedPullRequestSync(repository, 30, (ghArguments) => {
-      calls.push(ghArguments);
+        yield* readWatchedPullRequest(repository, 30).pipe(
+          withGh((ghArguments) => {
+            calls.push(ghArguments);
 
-      return makePullRequestResponse();
-    });
+            return makePullRequestResponse();
+          }),
+        );
 
-    expect(calls).toEqual([
-      [
-        'api',
-        'graphql',
-        '-f',
-        'owner=sQVe',
-        '-f',
-        'name=fyr',
-        '-F',
-        'number=30',
-        '-f',
-        expect.stringMatching(/^query=query\(\$owner: String!, \$name: String!, \$number: Int!\)/u),
-      ],
-    ]);
-  });
+        expect(calls).toEqual([watchedPullRequestCall]);
+      }),
+  );
 
   it.effect('reads for a watcher what it reads otherwise', () =>
     Effect.gen(function* () {
       const output = makePullRequestResponse({ mergeStateStatus: 'BEHIND' });
       const facts = yield* readPullRequest(30).pipe(withGh(() => output));
+      const watched = yield* readWatchedPullRequest(repository, 30).pipe(withGh(() => output));
 
-      expect(readWatchedPullRequestSync(repository, 30, () => output)).toEqual(facts);
+      expect(watched).toEqual(facts);
     }),
   );
 
@@ -87,6 +138,23 @@ describe('readPullRequest', () => {
       );
     }),
   );
+});
+
+describe('readWatchedPullRequestSync', () => {
+  test('reads the pull request through runGh', () => {
+    const calls: string[][] = [];
+
+    const facts = readWatchedPullRequestSync(repository, 30, (ghArguments) => {
+      calls.push(ghArguments);
+
+      return makePullRequestResponse({ state: 'MERGED', baseRef: null });
+    });
+
+    expect({ calls, state: facts.state }).toEqual({
+      calls: [watchedPullRequestCall],
+      state: 'merged',
+    });
+  });
 });
 
 describe('findBranchPullRequest', () => {
@@ -128,34 +196,23 @@ describe('findBranchPullRequest', () => {
     }),
   );
 
-  test('asks gh for the open pull requests of the current branch in the repository that it is given', () => {
-    const calls: string[][] = [];
+  it.effect(
+    'asks gh for the open pull requests of the current branch in the repository that it is given',
+    () =>
+      Effect.gen(function* () {
+        const calls: string[][] = [];
 
-    const number = findBranchPullRequestOfSync(repository, (ghArguments) => {
-      calls.push(ghArguments);
+        const number = yield* findBranchPullRequestOf(repository).pipe(
+          withGh((ghArguments) => {
+            calls.push(ghArguments);
 
-      return makeBranchResponse([31]);
-    });
+            return makeBranchResponse([31]);
+          }),
+        );
 
-    expect(number).toBe(31);
-
-    expect(calls).toEqual([
-      [
-        'api',
-        'graphql',
-        '-f',
-        'owner=sQVe',
-        '-f',
-        'name=fyr',
-        '-F',
-        'branch={branch}',
-        '-f',
-        expect.stringMatching(
-          /^query=query\(\$owner: String!, \$name: String!, \$branch: String!\)/u,
-        ),
-      ],
-    ]);
-  });
+        expect({ calls, number }).toEqual({ calls: [namedBranchCall], number: 31 });
+      }),
+  );
 
   it.effect('returns the number of the only open pull request of the branch', () =>
     Effect.gen(function* () {
@@ -174,34 +231,25 @@ describe('findBranchPullRequest', () => {
     }),
   );
 
-  test.each([
+  it.effect('ignores pull requests that forks opened in the repository that it is given', () =>
+    Effect.gen(function* () {
+      const response = makeBranchResponse([31], [7]);
+      const number = yield* findBranchPullRequestOf(repository).pipe(withGh(() => response));
+
+      expect(number).toBe(31);
+    }),
+  );
+
+  it.effect.each([
     { name: 'no open pull request', forkNumbers: [] },
     { name: 'only pull requests from forks', forkNumbers: [7, 9] },
-  ])('refuses a branch with $name', ({ forkNumbers }) => {
-    expect(() =>
-      findBranchPullRequestOfSync(repository, () => makeBranchResponse([], forkNumbers)),
-    ).toThrow(
-      new BranchPullRequestError({
-        message:
-          'no open pull request from this repository has the current branch as its head; ' +
-          'pass a pull request number',
-      }),
-    );
-  });
-
-  it.effect('fails for a branch with no open pull request of its own', () =>
+  ])('fails for a branch with $name', ({ forkNumbers }) =>
     Effect.gen(function* () {
-      const response = makeBranchResponse([], [7]);
+      const response = makeBranchResponse([], forkNumbers);
       const reading = findBranchPullRequest.pipe(withGh(() => response));
       const failure = yield* Effect.flip(reading);
 
-      expect(failure).toEqual(
-        new BranchPullRequestError({
-          message:
-            'no open pull request from this repository has the current branch as its head; ' +
-            'pass a pull request number',
-        }),
-      );
+      expect(failure).toEqual(noOwnPullRequest);
     }),
   );
 
@@ -211,29 +259,23 @@ describe('findBranchPullRequest', () => {
       const reading = findBranchPullRequest.pipe(withGh(() => response));
       const failure = yield* Effect.flip(reading);
 
-      expect(failure).toEqual(
-        new BranchPullRequestError({
-          message:
-            'the open pull requests #12 and #15 both have the current branch as their head; ' +
-            'pass a pull request number',
-        }),
-      );
+      expect(failure).toEqual(severalPullRequests);
     }),
   );
 
-  test('refuses a branch that is the head of several open pull requests in the repository that it is given', () => {
-    expect(() =>
-      findBranchPullRequestOfSync(repository, () => makeBranchResponse([12, 15], [7])),
-    ).toThrow(
-      new BranchPullRequestError({
-        message:
-          'the open pull requests #12 and #15 both have the current branch as their head; ' +
-          'pass a pull request number',
-      }),
-    );
-  });
+  it.effect('fails for a branch with several open pull requests in a named repository', () =>
+    Effect.gen(function* () {
+      const reading = findBranchPullRequestOf(repository).pipe(
+        withGh(() => makeBranchResponse([12, 15], [7])),
+      );
 
-  test.each([
+      const failure = yield* Effect.flip(reading);
+
+      expect(failure).toEqual(severalPullRequests);
+    }),
+  );
+
+  it.effect.each([
     {
       name: 'output that is not JSON',
       output: 'not json',
@@ -278,151 +320,44 @@ describe('findBranchPullRequest', () => {
       message:
         'gh returned an unexpected response at data.repository.pullRequests.nodes[0].isCrossRepository: Missing key',
     },
-  ])('refuses $name', ({ output, message }) => {
-    expect(() => findBranchPullRequestOfSync(repository, () => output)).toThrow(
-      new GhResponseError({ message }),
-    );
-  });
-
-  it.effect('fails with the problem when the response is not a list of pull requests', () =>
+  ])('fails on $name', ({ output, message }) =>
     Effect.gen(function* () {
-      const reading = findBranchPullRequest.pipe(withGh(() => 'not json'));
+      const reading = findBranchPullRequest.pipe(withGh(() => output));
       const failure = yield* Effect.flip(reading);
 
-      expect(failure).toEqual(
-        new GhResponseError({ message: 'gh returned output that is not JSON' }),
-      );
+      expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
+});
+
+describe('findBranchPullRequestOfSync', () => {
+  test('finds the pull request of the branch through runGh', () => {
+    const calls: string[][] = [];
+
+    const number = findBranchPullRequestOfSync(repository, (ghArguments) => {
+      calls.push(ghArguments);
+
+      return makeBranchResponse([31]);
+    });
+
+    expect({ calls, number }).toEqual({ calls: [namedBranchCall], number: 31 });
+  });
 });
 
 describe('listenForEvents', () => {
-  test('asks gh to wait for the next event of the pull request, up to the timeout', () => {
-    const calls: string[][] = [];
-
-    const result = listenForEventsSync(pullRequestUrl, 60, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return '{"type":"com.github.pull_request.head.changed.v1"}\n';
-    });
-
-    expect(result).toEqual({ outcome: 'event' });
-
-    expect(calls).toEqual([
-      [
-        'event',
-        'listen',
-        '--resource',
-        pullRequestUrl,
-        '--event',
-        [
-          'com.github.pull_request.review.submitted.v1',
-          'com.github.pull_request.state.changed.v1',
-          'com.github.pull_request.head.changed.v1',
-          'com.github.pull_request.merge_conflict.v1',
-          'com.github.pull_request.check_suite.status.changed.v1',
-        ].join(','),
-        '--timeout',
-        '60s',
-      ],
-    ]);
-  });
-
-  test('reports a timeout when gh exits with status 8', () => {
-    const result = listenForEventsSync(pullRequestUrl, 60, () => {
-      throw new GhCommandError({ message: 'Timed out waiting for events.', exitStatus: 8 });
-    });
-
-    expect(result).toEqual({ outcome: 'timeout' });
-  });
-
-  test.each([
-    {
-      name: 'gh exits with another status',
-      failure: new GhCommandError({ message: 'unknown command "event"', exitStatus: 1 }),
-    },
-    {
-      name: 'a signal ends gh',
-      failure: new GhCommandError({ message: 'gh exited with status null', exitStatus: null }),
-    },
-    { name: 'gh does not start', failure: new Error('gh could not start: spawnSync gh ENOENT') },
-  ])('reports a failure with its message when $name', ({ failure }) => {
-    const result = listenForEventsSync(pullRequestUrl, 60, () => {
-      throw failure;
-    });
-
-    expect(result).toEqual({ outcome: 'failed', message: failure.message });
-  });
-
-  test('reports a failure that is not an error as text', () => {
-    const result = listenForEventsSync(pullRequestUrl, 60, () => {
-      // Throws the string `stopped`, so the failure is no `Error`.
-      AbortSignal.abort('stopped').throwIfAborted();
-
-      return '';
-    });
-
-    expect(result).toEqual({ outcome: 'failed', message: 'stopped' });
-  });
-});
-
-describe('the watcher readers on the Gh service', () => {
-  it.effect('read a watched pull request as the synchronous read does', () =>
+  it.effect('asks gh to wait for the next event of the pull request, up to the timeout', () =>
     Effect.gen(function* () {
-      const output = makePullRequestResponse({ state: 'MERGED', baseRef: null });
+      const calls: string[][] = [];
 
-      const both = yield* readBothWays(
-        readWatchedPullRequest(repository, 30),
-        (runGh) => readWatchedPullRequestSync(repository, 30, runGh),
-        () => () => output,
-      );
+      const result = yield* listenForEvents(pullRequestUrl, 60).pipe(
+        withGh((ghArguments) => {
+          calls.push(ghArguments);
 
-      expect(both.effect).toEqual(both.sync);
-    }),
-  );
-
-  it.effect(
-    'find the pull request of the branch in a named repository as the synchronous read does',
-    () =>
-      Effect.gen(function* () {
-        const both = yield* readBothWays(
-          findBranchPullRequestOf(repository),
-          (runGh) => findBranchPullRequestOfSync(repository, runGh),
-          () => () => makeBranchResponse([31], [7]),
-        );
-
-        expect(both.effect).toEqual(both.sync);
-      }),
-  );
-
-  it.effect('fail for a branch with several open pull requests in a named repository', () =>
-    Effect.gen(function* () {
-      const reading = findBranchPullRequestOf(repository).pipe(
-        withGh(() => makeBranchResponse([12, 15])),
-      );
-
-      const failure = yield* Effect.flip(reading);
-
-      expect(failure).toEqual(
-        new BranchPullRequestError({
-          message:
-            'the open pull requests #12 and #15 both have the current branch as their head; ' +
-            'pass a pull request number',
+          return eventOutput;
         }),
       );
-    }),
-  );
 
-  it.effect('listen for an event as the synchronous listen does', () =>
-    Effect.gen(function* () {
-      const both = yield* readBothWays(
-        listenForEvents(pullRequestUrl, 60),
-        (runGh) => listenForEventsSync(pullRequestUrl, 60, runGh),
-        () => () => '{"type":"com.github.pull_request.head.changed.v1"}\n',
-      );
-
-      expect(both.effect).toEqual(both.sync);
-      expect(both.effect.value).toEqual({ outcome: 'event' });
+      expect({ calls, result }).toEqual({ calls: [listenCall], result: { outcome: 'event' } });
     }),
   );
 
@@ -442,7 +377,7 @@ describe('the watcher readers on the Gh service', () => {
       failure: new GhCommandError({ message: 'gh could not start', exitStatus: null }),
       result: { outcome: 'failed', message: 'gh could not start' },
     },
-  ])('report $name', ({ failure, result }) =>
+  ])('reports $name', ({ failure, result }) =>
     Effect.gen(function* () {
       const listened = yield* listenForEvents(pullRequestUrl, 60).pipe(
         withGh(() => {
@@ -453,4 +388,34 @@ describe('the watcher readers on the Gh service', () => {
       expect(listened).toEqual(result);
     }),
   );
+
+  it.effect('dies on a throw that is no gh failure', () =>
+    Effect.gen(function* () {
+      const bug = new TypeError('cannot read properties of undefined');
+
+      const listening = listenForEvents(pullRequestUrl, 60).pipe(
+        withGh(() => {
+          throw bug;
+        }),
+      );
+
+      const exit = yield* Effect.exit(listening);
+
+      expect(Exit.findDefect(exit)).toEqual(Result.succeed(bug));
+    }),
+  );
+});
+
+describe('listenForEventsSync', () => {
+  test('listens for an event through runGh', () => {
+    const calls: string[][] = [];
+
+    const result = listenForEventsSync(pullRequestUrl, 60, (ghArguments) => {
+      calls.push(ghArguments);
+
+      return eventOutput;
+    });
+
+    expect({ calls, result }).toEqual({ calls: [listenCall], result: { outcome: 'event' } });
+  });
 });

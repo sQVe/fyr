@@ -27,66 +27,6 @@ describe('readPermissionSync', () => {
       permission: 'write',
     });
   });
-
-  test.each([
-    ['admin', 'admin', 'admin'],
-    ['write', 'write', 'write'],
-    ['read', 'triage', 'other'],
-    ['read', 'read', 'other'],
-    ['none', '', 'other'],
-  ])('reads the permission %s with the role %s as %s', (permission, roleName, expected) => {
-    expect(readPermissionSync(repository, 'octocat', () => answer(permission, roleName))).toBe(
-      expected,
-    );
-  });
-
-  test('reads a login that GitHub does not know as a user as other', () => {
-    const permission = readPermissionSync(repository, 'ghost-writer', () => {
-      throw new GhCommandError({
-        message: 'gh: ghost-writer is not a user (HTTP 404)',
-        exitStatus: 1,
-      });
-    });
-
-    expect(permission).toBe('other');
-  });
-
-  test('reads a permission that the signed-in account may not see as unknown', () => {
-    const permission = readPermissionSync(repository, 'octocat', () => {
-      throw new GhCommandError({
-        message: 'gh: Must have push access to view collaborator permission. (HTTP 403)',
-        exitStatus: 1,
-      });
-    });
-
-    expect(permission).toBe('unknown');
-  });
-
-  test('passes on a rate limit, which GitHub also answers with 403', () => {
-    const failure = new GhCommandError({
-      message: 'gh: API rate limit exceeded for user ID 1. (HTTP 403)',
-      exitStatus: 1,
-    });
-
-    expect(() =>
-      readPermissionSync(repository, 'octocat', () => {
-        throw failure;
-      }),
-    ).toThrow(failure);
-  });
-
-  test('passes on any other failure of gh', () => {
-    const failure = new GhCommandError({
-      message: 'gh: Bad credentials (HTTP 401)',
-      exitStatus: 1,
-    });
-
-    expect(() =>
-      readPermissionSync(repository, 'octocat', () => {
-        throw failure;
-      }),
-    ).toThrow(failure);
-  });
 });
 
 const failWith = (message: string) => (): string => {
@@ -114,6 +54,24 @@ describe('readPermission', () => {
   );
 
   it.effect.each([
+    { permission: 'admin', roleName: 'admin', expected: 'admin' },
+    { permission: 'write', roleName: 'write', expected: 'write' },
+    { permission: 'read', roleName: 'triage', expected: 'other' },
+    { permission: 'read', roleName: 'read', expected: 'other' },
+    { permission: 'none', roleName: '', expected: 'other' },
+  ])(
+    'reads the permission $permission with the role $roleName as $expected',
+    ({ permission, roleName, expected }) =>
+      Effect.gen(function* () {
+        const reading = readPermission(repository, 'octocat').pipe(
+          withGh(() => answer(permission, roleName)),
+        );
+
+        expect(yield* reading).toBe(expected);
+      }),
+  );
+
+  it.effect.each([
     {
       name: 'a login that is no user',
       message: 'gh: ghost-writer is not a user (HTTP 404)',
@@ -135,6 +93,16 @@ describe('readPermission', () => {
   it.effect('fails on a rate limit, which GitHub also answers with 403', () =>
     Effect.gen(function* () {
       const message = 'gh: API rate limit exceeded for user ID 1. (HTTP 403)';
+      const reading = readPermission(repository, 'octocat').pipe(withGh(failWith(message)));
+      const failure = yield* failureOf(reading);
+
+      expect(failure).toEqual(new GhCommandError({ message, exitStatus: 1 }));
+    }),
+  );
+
+  it.effect('fails on any other failure of gh', () =>
+    Effect.gen(function* () {
+      const message = 'gh: Bad credentials (HTTP 401)';
       const reading = readPermission(repository, 'octocat').pipe(withGh(failWith(message)));
       const failure = yield* failureOf(reading);
 

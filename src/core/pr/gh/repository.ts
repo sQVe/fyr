@@ -1,8 +1,9 @@
 import { Result, Schema } from 'effect';
 import type { Effect } from 'effect';
 
+import { runOnRunGh } from './process.ts';
 import type { Gh, GhCommandError, RunGh } from './process.ts';
-import { decodeGhResponse, runAndParse, runAndParseSync } from './response.ts';
+import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhResponseError } from './response.ts';
 
 export interface Repository {
@@ -55,5 +56,4 @@ const parseRepository = (output: string): Result.Result<Repository, GhResponseEr
 export const findRepository: Effect.Effect<Repository, GhCommandError | GhResponseError, Gh> =
   runAndParse(askForRepository, parseRepository);
 
-export const findRepositorySync = (runGh: RunGh): Repository =>
-  runAndParseSync(runGh, askForRepository, parseRepository);
+export const findRepositorySync = (runGh: RunGh): Repository => runOnRunGh(findRepository, runGh);

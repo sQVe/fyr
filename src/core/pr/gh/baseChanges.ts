@@ -1,6 +1,6 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { Gh, hasGhExitStatus } from './process.ts';
+import { Gh, hasGhExitStatus, runOnRunGh } from './process.ts';
 import type { GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse } from './response.ts';
@@ -86,22 +86,6 @@ const compareHeads = (
     Effect.catchIf(hasGhExitStatus, () => Effect.undefined),
   );
 
-const compareHeadsSync = (
-  repository: Repository,
-  heads: Heads,
-  runGh: RunGh,
-): Comparison | undefined => {
-  try {
-    return parseComparison(runGh(askForComparison(repository, heads)));
-  } catch (error) {
-    if (!hasGhExitStatus(error)) {
-      throw error;
-    }
-
-    return undefined;
-  }
-};
-
 // Lists the files that the base branch changed between two of its heads. After a rollback or a
 // force push the new head lacks commits of the earlier one, and GitHub lists those from the other
 // side only.
@@ -130,18 +114,4 @@ export const listBaseChangesSync = (
   earlierHead: string,
   head: string,
   runGh: RunGh,
-): BaseChanges => {
-  const gained = compareHeadsSync(repository, { base: earlierHead, head }, runGh);
-
-  if (gained === undefined) {
-    return unknownChanges;
-  }
-
-  if (!gained.hasLostCommits) {
-    return { outcome: 'listed', files: gained.files };
-  }
-
-  const lost = compareHeadsSync(repository, { base: head, head: earlierHead }, runGh);
-
-  return answerBoth(gained, lost);
-};
+): BaseChanges => runOnRunGh(listBaseChanges(repository, earlierHead, head), runGh);

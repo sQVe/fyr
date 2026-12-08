@@ -1,18 +1,12 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { Gh, GhCommandError } from './process.ts';
-import type { RunGh } from './process.ts';
+import { Gh, runOnRunGh } from './process.ts';
+import type { GhCommandError, RunGh } from './process.ts';
 import { parsePullRequest, pullRequestQuery } from './pullRequest.ts';
 import type { PullRequestFacts } from './pullRequest.ts';
 import { nameRepository, repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
-import {
-  decodeGhResponse,
-  firstPageAnswer,
-  readFirstPage,
-  runAndParse,
-  runAndParseSync,
-} from './response.ts';
+import { decodeGhResponse, firstPageAnswer, readFirstPage, runAndParse } from './response.ts';
 import type { GhResponseError } from './response.ts';
 
 export type { Author } from './author.ts';
@@ -108,8 +102,7 @@ export const readWatchedPullRequestSync = (
   repository: Repository,
   number: number,
   runGh: RunGh,
-): PullRequestFacts =>
-  runAndParseSync(runGh, askForPullRequest(nameRepository(repository), number), parseWatcherFacts);
+): PullRequestFacts => runOnRunGh(readWatchedPullRequest(repository, number), runGh);
 
 const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
@@ -200,12 +193,8 @@ export const findBranchPullRequestOf = (
 ): Effect.Effect<number, GhCommandError | GhResponseError | BranchPullRequestError, Gh> =>
   findBranchPullRequestIn(nameRepository(repository));
 
-export const findBranchPullRequestOfSync = (repository: Repository, runGh: RunGh): number => {
-  const ghArguments = askForBranchPullRequests(nameRepository(repository));
-  const numbers = runAndParseSync(runGh, ghArguments, parseBranchPullRequests);
-
-  return Result.getOrThrow(pickBranchPullRequest(numbers));
-};
+export const findBranchPullRequestOfSync = (repository: Repository, runGh: RunGh): number =>
+  runOnRunGh(findBranchPullRequestOf(repository), runGh);
 
 // The event types `gh event listen` offers for a pull request. A review comment and a reply in a
 // thread each count as a submitted review. None of the types reports a comment in the conversation.
@@ -251,18 +240,4 @@ export const listenForEventsSync = (
   url: string,
   timeoutSeconds: number,
   runGh: RunGh,
-): ListenResult => {
-  try {
-    runGh(askForEvents(url, timeoutSeconds));
-
-    return { outcome: 'event' };
-  } catch (error) {
-    if (error instanceof GhCommandError) {
-      return answerListenFailure(error);
-    }
-
-    const message = error instanceof Error ? error.message : String(error);
-
-    return { outcome: 'failed', message };
-  }
-};
+): ListenResult => runOnRunGh(listenForEvents(url, timeoutSeconds), runGh);

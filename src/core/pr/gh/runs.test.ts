@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Exit, Result } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import {
@@ -12,7 +12,7 @@ import {
 import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { baseHead, head, repository } from '../../../../tests/pullRequestResponse.ts';
-import type { Gh } from './process.ts';
+import type { Gh, RunGh } from './process.ts';
 import { GhCommandError } from './process.ts';
 import { GhResponseError } from './response.ts';
 import {
@@ -28,318 +28,90 @@ import {
   readRunJobsSync,
 } from './runs.ts';
 
-describe('readJobSync', () => {
-  test('reads the attempt and the head of a job', () => {
-    const calls: string[][] = [];
+const filter = { workflowId: 438_032_750, branch: 'release/1.x', event: 'push' };
 
-    const job = readJobSync(repository, 146_144_666_842, (ghArguments) => {
-      calls.push(ghArguments);
+const jobCall = ['api', 'repos/sQVe/fyr/actions/jobs/146144666842'];
 
-      return makeJobResponse();
-    });
+const latestAttemptCall = ['api', 'repos/sQVe/fyr/actions/runs/47669376169'];
 
-    expect({ calls, job }).toEqual({
-      calls: [['api', 'repos/sQVe/fyr/actions/jobs/146144666842']],
-      job: { attempt: 2, headSha: head },
-    });
-  });
-});
+const latestCompletedRunCall = [
+  'api',
+  '--method',
+  'GET',
+  'repos/sQVe/fyr/actions/workflows/438032750/runs',
+  '-f',
+  'branch=release/1.x',
+  '-f',
+  'event=push',
+  '-f',
+  'status=completed',
+  '-F',
+  'per_page=1',
+];
 
-describe('readLatestAttemptSync', () => {
-  test('reads the number of the latest attempt of a run', () => {
-    const calls: string[][] = [];
+const runJobsCall = [
+  'api',
+  '--paginate',
+  '--slurp',
+  'repos/sQVe/fyr/actions/runs/47/attempts/2/jobs?per_page=100',
+];
 
-    const attempt = readLatestAttemptSync(repository, 47_669_376_169, (ghArguments) => {
-      calls.push(ghArguments);
+const failedLogCall = [
+  'run',
+  'view',
+  '--repo',
+  'sQVe/fyr',
+  '--job',
+  '146144666842',
+  '--attempt',
+  '2',
+  '--log-failed',
+];
 
-      return JSON.stringify(workflowRun(47_669_376_169, { run_attempt: 3 }));
-    });
+const failedLog = 'Check\tTest\tfirst line\nCheck\tTest\tsecond line\n';
 
-    expect({ calls, attempt }).toEqual({
-      calls: [['api', 'repos/sQVe/fyr/actions/runs/47669376169']],
-      attempt: 3,
-    });
-  });
-});
+// Answers each call of gh with `output` and records the calls.
+const answerWith = (output: string): { calls: string[][]; runGh: RunGh } => {
+  const calls: string[][] = [];
 
-describe('readLatestCompletedRunSync', () => {
-  const filter = { workflowId: 438_032_750, branch: 'release/1.x', event: 'push' };
+  const runGh: RunGh = (ghArguments) => {
+    calls.push(ghArguments);
 
-  test('asks for the newest completed run of the workflow on the branch and event', () => {
-    const calls: string[][] = [];
+    return output;
+  };
 
-    const run = readLatestCompletedRunSync(repository, filter, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return makeRunsResponse([workflowRun(47, { run_attempt: 3 })]);
-    });
-
-    expect({ calls, run }).toEqual({
-      calls: [
-        [
-          'api',
-          '--method',
-          'GET',
-          'repos/sQVe/fyr/actions/workflows/438032750/runs',
-          '-f',
-          'branch=release/1.x',
-          '-f',
-          'event=push',
-          '-f',
-          'status=completed',
-          '-F',
-          'per_page=1',
-        ],
-      ],
-      run: {
-        id: 47,
-        attempt: 3,
-        headSha: baseHead,
-        link: 'https://github.com/sQVe/fyr/actions/runs/47',
-      },
-    });
-  });
-
-  test('reads no run when the workflow has none on the branch and event', () => {
-    const run = readLatestCompletedRunSync(repository, filter, () => makeRunsResponse([]));
-
-    expect(run).toBeUndefined();
-  });
-});
-
-describe('readRunJobsSync', () => {
-  test.each([
-    ['failure', true],
-    ['timed_out', true],
-    ['action_required', true],
-    ['cancelled', true],
-    ['startup_failure', true],
-    ['stale', true],
-    ['success', false],
-    ['skipped', false],
-    ['neutral', false],
-    [null, false],
-  ])('says whether a job that ended as %s failed', (conclusion, hasFailed) => {
-    const jobs = readRunJobsSync(repository, { runId: 47, attempt: 2 }, () =>
-      makeRunJobsResponse([[runJob(1, 'Check', conclusion)]]),
-    );
-
-    expect(jobs.map((job) => job.hasFailed)).toEqual([hasFailed]);
-  });
-
-  test('reads the jobs of every page of a run', () => {
-    const calls: string[][] = [];
-
-    const jobs = readRunJobsSync(repository, { runId: 47, attempt: 2 }, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return makeRunJobsResponse([
-        [runJob(1, 'Check', 'failure')],
-        [runJob(2, 'Lint', 'success'), runJob(3, 'Deploy', null)],
-      ]);
-    });
-
-    expect({ calls, jobs }).toEqual({
-      calls: [
-        [
-          'api',
-          '--paginate',
-          '--slurp',
-          'repos/sQVe/fyr/actions/runs/47/attempts/2/jobs?per_page=100',
-        ],
-      ],
-      jobs: [
-        {
-          id: 1,
-          name: 'Check',
-          conclusion: 'failure',
-          hasFailed: true,
-          link: 'https://github.com/sQVe/fyr/actions/runs/1/job/1',
-        },
-        {
-          id: 2,
-          name: 'Lint',
-          conclusion: 'success',
-          hasFailed: false,
-          link: 'https://github.com/sQVe/fyr/actions/runs/1/job/2',
-        },
-        {
-          id: 3,
-          name: 'Deploy',
-          conclusion: undefined,
-          hasFailed: false,
-          link: 'https://github.com/sQVe/fyr/actions/runs/1/job/3',
-        },
-      ],
-    });
-  });
-
-  test('refuses an answer that is no list of pages', () => {
-    expect(() =>
-      readRunJobsSync(repository, { runId: 47, attempt: 2 }, () => '{"jobs":[]}'),
-    ).toThrow(
-      new GhResponseError({ message: 'gh returned an unexpected response: Expected array' }),
-    );
-  });
-});
-
-describe('readFailedLogSync', () => {
-  test('reads the log of the failed steps of a job', () => {
-    const calls: string[][] = [];
-
-    const log = readFailedLogSync(
-      repository,
-      { jobId: 146_144_666_842, attempt: 2 },
-      (ghArguments) => {
-        calls.push(ghArguments);
-
-        return 'Check\tTest\tfirst line\nCheck\tTest\tsecond line\n';
-      },
-    );
-
-    expect({ calls, log }).toEqual({
-      calls: [
-        [
-          'run',
-          'view',
-          '--repo',
-          'sQVe/fyr',
-          '--job',
-          '146144666842',
-          '--attempt',
-          '2',
-          '--log-failed',
-        ],
-      ],
-      log: { outcome: 'read', text: 'Check\tTest\tfirst line\nCheck\tTest\tsecond line\n' },
-    });
-  });
-
-  test('reports the log as unavailable with the message of gh when gh refuses', () => {
-    const log = readFailedLogSync(repository, { jobId: 7, attempt: 2 }, () => {
-      throw new GhCommandError({
-        message: 'run 47 is still in progress; logs will be available later',
-        exitStatus: 1,
-      });
-    });
-
-    expect(log).toEqual({
-      outcome: 'unavailable',
-      message: 'run 47 is still in progress; logs will be available later',
-    });
-  });
-
-  test.each(['', '\n'])('reports an empty log %j as unavailable', (text) => {
-    const log = readFailedLogSync(repository, { jobId: 7, attempt: 2 }, () => text);
-
-    expect(log).toEqual({
-      outcome: 'unavailable',
-      message: 'gh printed no log of a failed step, as for a job that was cancelled',
-    });
-  });
-
-  test('passes on the error when gh could not run', () => {
-    const failure = new Error('gh could not start: spawnSync gh ENOENT');
-
-    expect(() =>
-      readFailedLogSync(repository, { jobId: 7, attempt: 2 }, () => {
-        throw failure;
-      }),
-    ).toThrow(failure);
-  });
-
-  test('passes on the error when gh ended without an exit status', () => {
-    const failure = new GhCommandError({ message: 'gh exited with status null', exitStatus: null });
-
-    expect(() =>
-      readFailedLogSync(repository, { jobId: 7, attempt: 2 }, () => {
-        throw failure;
-      }),
-    ).toThrow(failure);
-  });
-});
+  return { calls, runGh };
+};
 
 // Runs `read` on the Gh service and records the calls it makes.
 const recordCalls = <Value, Failure>(
   read: Effect.Effect<Value, Failure, Gh>,
   output: string,
 ): Effect.Effect<{ calls: string[][]; value: Value }, Failure> => {
-  const calls: string[][] = [];
+  const { calls, runGh } = answerWith(output);
 
-  const recording = read.pipe(
-    withGh((ghArguments) => {
-      calls.push(ghArguments);
-
-      return output;
-    }),
+  return read.pipe(
+    withGh(runGh),
+    Effect.map((value) => ({ calls, value })),
   );
-
-  return recording.pipe(Effect.map((value) => ({ calls, value })));
 };
 
-describe('the readers of workflow runs on the Gh service', () => {
-  it.effect('read a job as the synchronous read does', () =>
+const throwing =
+  (error: unknown): RunGh =>
+  () => {
+    throw error;
+  };
+
+describe('readJob', () => {
+  it.effect('reads the attempt and the head of a job', () =>
     Effect.gen(function* () {
       const recorded = yield* recordCalls(readJob(repository, 146_144_666_842), makeJobResponse());
 
-      expect(recorded).toEqual({
-        calls: [['api', 'repos/sQVe/fyr/actions/jobs/146144666842']],
-        value: readJobSync(repository, 146_144_666_842, () => makeJobResponse()),
-      });
+      expect(recorded).toEqual({ calls: [jobCall], value: { attempt: 2, headSha: head } });
     }),
   );
 
-  it.effect('read the latest attempt of a run as the synchronous read does', () =>
-    Effect.gen(function* () {
-      const output = JSON.stringify(workflowRun(47, { run_attempt: 3 }));
-      const recorded = yield* recordCalls(readLatestAttempt(repository, 47), output);
-
-      expect(recorded).toEqual({
-        calls: [['api', 'repos/sQVe/fyr/actions/runs/47']],
-        value: 3,
-      });
-    }),
-  );
-
-  it.effect('read the latest completed run as the synchronous read does', () =>
-    Effect.gen(function* () {
-      const filter = { workflowId: 438_032_750, branch: 'release/1.x', event: 'push' };
-      const output = makeRunsResponse([workflowRun(47, { run_attempt: 3 })]);
-      const recorded = yield* recordCalls(readLatestCompletedRun(repository, filter), output);
-      const calls: string[][] = [];
-
-      const value = readLatestCompletedRunSync(repository, filter, (ghArguments) => {
-        calls.push(ghArguments);
-
-        return output;
-      });
-
-      expect(recorded).toEqual({ calls, value });
-    }),
-  );
-
-  it.effect('read the jobs of a run as the synchronous read does', () =>
-    Effect.gen(function* () {
-      const attempt = { runId: 47, attempt: 2 };
-
-      const output = makeRunJobsResponse([
-        [runJob(1, 'Check', 'failure'), runJob(2, 'Lint', null)],
-      ]);
-
-      const recorded = yield* recordCalls(readRunJobs(repository, attempt), output);
-      const calls: string[][] = [];
-
-      const value = readRunJobsSync(repository, attempt, (ghArguments) => {
-        calls.push(ghArguments);
-
-        return output;
-      });
-
-      expect(recorded).toEqual({ calls, value });
-    }),
-  );
-
-  it.effect('fail on a job without its attempt', () =>
+  it.effect('fails on a job without its attempt', () =>
     Effect.gen(function* () {
       const output = makeJobResponse({ run_attempt: '2' });
       const reading = readJob(repository, 7).pipe(withGh(() => output));
@@ -349,51 +121,216 @@ describe('the readers of workflow runs on the Gh service', () => {
       expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
+});
 
-  it.effect('read a failed log as the synchronous read does', () =>
+describe('readLatestAttempt', () => {
+  it.effect('reads the number of the latest attempt of a run', () =>
     Effect.gen(function* () {
-      const job = { jobId: 146_144_666_842, attempt: 2 };
-      const output = 'Check\tTest\tfirst line\n';
-      const recorded = yield* recordCalls(readFailedLog(repository, job), output);
-      const calls: string[][] = [];
+      const output = JSON.stringify(workflowRun(47_669_376_169, { run_attempt: 3 }));
+      const recorded = yield* recordCalls(readLatestAttempt(repository, 47_669_376_169), output);
 
-      const value = readFailedLogSync(repository, job, (ghArguments) => {
-        calls.push(ghArguments);
+      expect(recorded).toEqual({ calls: [latestAttemptCall], value: 3 });
+    }),
+  );
+});
 
-        return output;
+describe('readLatestCompletedRun', () => {
+  it.effect('asks for the newest completed run of the workflow on the branch and event', () =>
+    Effect.gen(function* () {
+      const output = makeRunsResponse([workflowRun(47, { run_attempt: 3 })]);
+      const recorded = yield* recordCalls(readLatestCompletedRun(repository, filter), output);
+
+      expect(recorded).toEqual({
+        calls: [latestCompletedRunCall],
+        value: {
+          id: 47,
+          attempt: 3,
+          headSha: baseHead,
+          link: 'https://github.com/sQVe/fyr/actions/runs/47',
+        },
       });
-
-      expect(recorded).toEqual({ calls, value });
     }),
   );
 
-  it.effect('read a log that gh refuses as unavailable', () =>
+  it.effect('reads no run when the workflow has none on the branch and event', () =>
+    Effect.gen(function* () {
+      const reading = readLatestCompletedRun(repository, filter);
+      const run = yield* reading.pipe(withGh(() => makeRunsResponse([])));
+
+      expect(run).toBeUndefined();
+    }),
+  );
+});
+
+describe('readRunJobs', () => {
+  it.effect.each([
+    { conclusion: 'failure', hasFailed: true },
+    { conclusion: 'timed_out', hasFailed: true },
+    { conclusion: 'action_required', hasFailed: true },
+    { conclusion: 'cancelled', hasFailed: true },
+    { conclusion: 'startup_failure', hasFailed: true },
+    { conclusion: 'stale', hasFailed: true },
+    { conclusion: 'success', hasFailed: false },
+    { conclusion: 'skipped', hasFailed: false },
+    { conclusion: 'neutral', hasFailed: false },
+    { conclusion: null, hasFailed: false },
+  ])('says whether a job that ended as $conclusion failed', ({ conclusion, hasFailed }) =>
+    Effect.gen(function* () {
+      const output = makeRunJobsResponse([[runJob(1, 'Check', conclusion)]]);
+      const reading = readRunJobs(repository, { runId: 47, attempt: 2 });
+      const jobs = yield* reading.pipe(withGh(() => output));
+
+      expect(jobs.map((job) => job.hasFailed)).toEqual([hasFailed]);
+    }),
+  );
+
+  it.effect('reads the jobs of every page of a run', () =>
+    Effect.gen(function* () {
+      const output = makeRunJobsResponse([
+        [runJob(1, 'Check', 'failure')],
+        [runJob(2, 'Lint', 'success'), runJob(3, 'Deploy', null)],
+      ]);
+
+      const recorded = yield* recordCalls(
+        readRunJobs(repository, { runId: 47, attempt: 2 }),
+        output,
+      );
+
+      expect(recorded).toEqual({
+        calls: [runJobsCall],
+        value: [
+          {
+            id: 1,
+            name: 'Check',
+            conclusion: 'failure',
+            hasFailed: true,
+            link: 'https://github.com/sQVe/fyr/actions/runs/1/job/1',
+          },
+          {
+            id: 2,
+            name: 'Lint',
+            conclusion: 'success',
+            hasFailed: false,
+            link: 'https://github.com/sQVe/fyr/actions/runs/1/job/2',
+          },
+          {
+            id: 3,
+            name: 'Deploy',
+            conclusion: undefined,
+            hasFailed: false,
+            link: 'https://github.com/sQVe/fyr/actions/runs/1/job/3',
+          },
+        ],
+      });
+    }),
+  );
+
+  it.effect('fails on an answer that is no list of pages', () =>
+    Effect.gen(function* () {
+      const reading = readRunJobs(repository, { runId: 47, attempt: 2 });
+      const failure = yield* failureOf(reading.pipe(withGh(() => '{"jobs":[]}')));
+
+      expect(failure).toEqual(
+        new GhResponseError({ message: 'gh returned an unexpected response: Expected array' }),
+      );
+    }),
+  );
+});
+
+describe('readFailedLog', () => {
+  it.effect('reads the log of the failed steps of a job', () =>
+    Effect.gen(function* () {
+      const job = { jobId: 146_144_666_842, attempt: 2 };
+      const recorded = yield* recordCalls(readFailedLog(repository, job), failedLog);
+
+      expect(recorded).toEqual({
+        calls: [failedLogCall],
+        value: { outcome: 'read', text: failedLog },
+      });
+    }),
+  );
+
+  it.effect('reports the log as unavailable with the message of gh when gh refuses', () =>
     Effect.gen(function* () {
       const message = 'run 47 is still in progress; logs will be available later';
-
-      const log = yield* readFailedLog(repository, { jobId: 7, attempt: 2 }).pipe(
-        withGh(() => {
-          throw new GhCommandError({ message, exitStatus: 1 });
-        }),
-      );
+      const refusal = new GhCommandError({ message, exitStatus: 1 });
+      const reading = readFailedLog(repository, { jobId: 7, attempt: 2 });
+      const log = yield* reading.pipe(withGh(throwing(refusal)));
 
       expect(log).toEqual({ outcome: 'unavailable', message });
     }),
   );
 
-  it.effect('fail on a log read that gh did not run to the end', () =>
+  it.effect.each(['', '\n'])('reports an empty log %j as unavailable', (text) =>
     Effect.gen(function* () {
-      const gone = new GhCommandError({ message: 'gh could not start', exitStatus: null });
+      const reading = readFailedLog(repository, { jobId: 7, attempt: 2 });
+      const log = yield* reading.pipe(withGh(() => text));
 
-      const reading = readFailedLog(repository, { jobId: 7, attempt: 2 }).pipe(
-        withGh(() => {
-          throw gone;
-        }),
-      );
+      expect(log).toEqual({
+        outcome: 'unavailable',
+        message: 'gh printed no log of a failed step, as for a job that was cancelled',
+      });
+    }),
+  );
 
-      const failure = yield* failureOf(reading);
+  it.effect('fails when gh ended without an exit status', () =>
+    Effect.gen(function* () {
+      const gone = new GhCommandError({ message: 'gh exited with status null', exitStatus: null });
+      const reading = readFailedLog(repository, { jobId: 7, attempt: 2 });
+      const failure = yield* failureOf(reading.pipe(withGh(throwing(gone))));
 
       expect(failure).toEqual(gone);
     }),
   );
+
+  it.effect('dies on a throw that is no gh failure', () =>
+    Effect.gen(function* () {
+      const bug = new Error('gh could not start: spawnSync gh ENOENT');
+      const reading = readFailedLog(repository, { jobId: 7, attempt: 2 });
+      const exit = yield* Effect.exit(reading.pipe(withGh(throwing(bug))));
+
+      expect(Exit.findDefect(exit)).toEqual(Result.succeed(bug));
+    }),
+  );
+});
+
+describe('the synchronous readers of workflow runs', () => {
+  test('readJobSync reads a job through runGh', () => {
+    const { calls, runGh } = answerWith(makeJobResponse());
+    const job = readJobSync(repository, 146_144_666_842, runGh);
+
+    expect({ calls, job }).toEqual({ calls: [jobCall], job: { attempt: 2, headSha: head } });
+  });
+
+  test('readLatestAttemptSync reads the latest attempt through runGh', () => {
+    const output = JSON.stringify(workflowRun(47_669_376_169, { run_attempt: 3 }));
+    const { calls, runGh } = answerWith(output);
+    const attempt = readLatestAttemptSync(repository, 47_669_376_169, runGh);
+
+    expect({ calls, attempt }).toEqual({ calls: [latestAttemptCall], attempt: 3 });
+  });
+
+  test('readLatestCompletedRunSync reads the latest completed run through runGh', () => {
+    const { calls, runGh } = answerWith(makeRunsResponse([workflowRun(47, { run_attempt: 3 })]));
+    const run = readLatestCompletedRunSync(repository, filter, runGh);
+
+    expect({ calls, id: run?.id }).toEqual({ calls: [latestCompletedRunCall], id: 47 });
+  });
+
+  test('readRunJobsSync reads the jobs through runGh', () => {
+    const { calls, runGh } = answerWith(makeRunJobsResponse([[runJob(1, 'Check', 'failure')]]));
+    const jobs = readRunJobsSync(repository, { runId: 47, attempt: 2 }, runGh);
+
+    expect({ calls, ids: jobs.map((job) => job.id) }).toEqual({ calls: [runJobsCall], ids: [1] });
+  });
+
+  test('readFailedLogSync reads the log through runGh', () => {
+    const { calls, runGh } = answerWith(failedLog);
+    const log = readFailedLogSync(repository, { jobId: 146_144_666_842, attempt: 2 }, runGh);
+
+    expect({ calls, log }).toEqual({
+      calls: [failedLogCall],
+      log: { outcome: 'read', text: failedLog },
+    });
+  });
 });

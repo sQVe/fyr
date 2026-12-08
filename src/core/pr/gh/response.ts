@@ -1,7 +1,7 @@
 import { Effect, Result, Schema, SchemaIssue } from 'effect';
 
 import { Gh } from './process.ts';
-import type { GhCommandError, RunGh } from './process.ts';
+import type { GhCommandError } from './process.ts';
 
 type Parse<Value> = (output: string) => Result.Result<Value, GhResponseError>;
 
@@ -85,14 +85,6 @@ export const runAndParse = <Value>(
     Effect.flatMap((gh) => gh.run(ghArguments)),
     Effect.flatMap((output) => Effect.fromResult(parse(output))),
   );
-
-// Runs gh through `runGh` for a caller that is not ported to Effect yet, and throws what the Gh
-// service would fail with.
-export const runAndParseSync = <Value>(
-  runGh: RunGh,
-  ghArguments: readonly string[],
-  parse: Parse<Value>,
-): Value => Result.getOrThrow(parse(runGh([...ghArguments])));
 
 const pageMarkAnswer = Schema.Struct({ hasNextPage: Schema.Boolean });
 

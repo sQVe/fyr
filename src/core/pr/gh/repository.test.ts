@@ -55,6 +55,15 @@ describe('findRepository', () => {
     }),
   );
 
+  it.effect('fails when the response holds no data', () =>
+    Effect.gen(function* () {
+      const failure = yield* failureOf(findRepository.pipe(withGh(() => '{}')));
+      const message = 'gh returned an unexpected response at data: Missing key';
+
+      expect(failure).toEqual(new GhResponseError({ message }));
+    }),
+  );
+
   it.effect.each([
     {
       name: 'no repository',
@@ -89,11 +98,5 @@ describe('findRepository', () => {
 describe('findRepositorySync', () => {
   test('reads through `runGh` what the Gh service reads', () => {
     expect(findRepositorySync(makeRepositoryResponse)).toEqual({ owner: 'sQVe', name: 'fyr' });
-  });
-
-  test('throws the problem when the response is not a repository', () => {
-    const message = 'gh returned an unexpected response at data: Missing key';
-
-    expect(() => findRepositorySync(() => '{}')).toThrow(new GhResponseError({ message }));
   });
 });

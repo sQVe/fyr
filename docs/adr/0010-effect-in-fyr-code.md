@@ -73,9 +73,10 @@ it does not report, which the defects rule below covers.
 - **Readers of `gh`:** a ported reader splits into pure steps: one that returns the arguments for
   `gh`, and one that parses the output, with Effect Schema when it is JSON, and returns a
   `GhResponseError` for a bad response. An Effect runner runs both on the `Gh` service. Until every
-  caller of a reader is ported, a synchronous runner runs the same steps on `RunGh` and throws what
-  the Effect runner fails with. The change that ports the last caller of a reader removes its
-  synchronous runner.
+  caller of a reader is ported, a synchronous runner runs the Effect runner with `Effect.runSync`,
+  on a `Gh` built from `RunGh`. It is the edge where an unported caller enters Effect code. It
+  throws what the Effect runner fails with, and a bug as it was thrown. The change that ports the
+  last caller of a reader removes its synchronous runner.
 
 ### The entry
 

@@ -1,9 +1,9 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { Gh, hasGhExitStatus } from './process.ts';
+import { Gh, hasGhExitStatus, runOnRunGh } from './process.ts';
 import type { GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
-import { decodeGhResponse, runAndParse, runAndParseSync } from './response.ts';
+import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhResponseError } from './response.ts';
 
 interface Job {
@@ -70,7 +70,7 @@ export const readJob = (repository: Repository, jobId: number): Read<Job> =>
   runAndParse(askForJob(repository, jobId), parseJob);
 
 export const readJobSync = (repository: Repository, jobId: number, runGh: RunGh): Job =>
-  runAndParseSync(runGh, askForJob(repository, jobId), parseJob);
+  runOnRunGh(readJob(repository, jobId), runGh);
 
 const decodeRun = decodeGhResponse(Schema.Struct({ run_attempt: Schema.Finite }));
 
@@ -90,7 +90,7 @@ export const readLatestAttemptSync = (
   repository: Repository,
   runId: number,
   runGh: RunGh,
-): number => runAndParseSync(runGh, askForRun(repository, runId), parseLatestAttempt);
+): number => runOnRunGh(readLatestAttempt(repository, runId), runGh);
 
 const decodeRuns = decodeGhResponse(
   Schema.Struct({
@@ -143,8 +143,7 @@ export const readLatestCompletedRunSync = (
   repository: Repository,
   filter: RunFilter,
   runGh: RunGh,
-): WorkflowRun | undefined =>
-  runAndParseSync(runGh, askForLatestCompletedRun(repository, filter), parseLatestCompletedRun);
+): WorkflowRun | undefined => runOnRunGh(readLatestCompletedRun(repository, filter), runGh);
 
 // The conclusions of a failed job, as the REST API spells them.
 const failedConclusions: ReadonlySet<string | undefined> = new Set([
@@ -200,7 +199,7 @@ export const readRunJobsSync = (
   repository: Repository,
   attempt: RunAttempt,
   runGh: RunGh,
-): RunJob[] => runAndParseSync(runGh, askForRunJobs(repository, attempt), parseRunJobs);
+): RunJob[] => runOnRunGh(readRunJobs(repository, attempt), runGh);
 
 // gh prints the failed steps of a job that failed, timed out, needs action or did not start. For
 // any other job, such as one that was cancelled, it prints nothing and exits 0.
@@ -247,14 +246,4 @@ export const readFailedLogSync = (
   repository: Repository,
   job: JobAttempt,
   runGh: RunGh,
-): FailedLog => {
-  try {
-    return parseFailedLog(runGh(askForFailedLog(repository, job)));
-  } catch (error) {
-    if (!hasGhExitStatus(error)) {
-      throw error;
-    }
-
-    return answerFailure(error);
-  }
-};
+): FailedLog => runOnRunGh(readFailedLog(repository, job), runGh);

@@ -1,9 +1,9 @@
 import { Effect, Result, Schema } from 'effect';
 
-import type { Gh, GhCommandError, RunGh } from './process.ts';
+import type { Gh, GhCommandError } from './process.ts';
 import { nameRepository } from './repository.ts';
 import type { Repository } from './repository.ts';
-import { failResponse, runAndParse, runAndParseSync } from './response.ts';
+import { failResponse, runAndParse } from './response.ts';
 import type { GhResponseError } from './response.ts';
 
 export interface PullRequestTarget {
@@ -86,43 +86,9 @@ export const readLaterPages = <Node>(
     }),
   );
 
-export const readLaterPagesSync = <Node>(
-  firstPage: Page<Node>,
-  askPage: AskPage,
-  parsePage: ParsePage<Node>,
-  runGh: RunGh,
-): Node[] => {
-  const nodes: Node[] = [];
-  let page = firstPage;
-
-  for (;;) {
-    nodes.push(...page.nodes);
-
-    const cursor = Result.getOrThrow(findNextCursor(page));
-
-    if (cursor === undefined) {
-      return nodes;
-    }
-
-    page = runAndParseSync(runGh, askPage(cursor), parsePage);
-  }
-};
-
 // Reads one list to its end. `askPage` asks for one page of the list, and `parsePage` finds the
 // list in the answer.
 export const readAllPages = <Node>(askPage: AskPage, parsePage: ParsePage<Node>): Read<Node[]> =>
   runAndParse(askPage(undefined), parsePage).pipe(
     Effect.flatMap((page) => readLaterPages(page, askPage, parsePage)),
-  );
-
-export const readAllPagesSync = <Node>(
-  askPage: AskPage,
-  parsePage: ParsePage<Node>,
-  runGh: RunGh,
-): Node[] =>
-  readLaterPagesSync(
-    runAndParseSync(runGh, askPage(undefined), parsePage),
-    askPage,
-    parsePage,
-    runGh,
   );

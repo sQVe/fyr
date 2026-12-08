@@ -8,14 +8,9 @@ import {
   unknownKind,
 } from './checks.ts';
 import type { RunIdentity } from './checks.ts';
-import {
-  askForPullRequestPage,
-  noPage,
-  pageAnswer,
-  readAllPages,
-  readAllPagesSync,
-} from './pages.ts';
+import { askForPullRequestPage, noPage, pageAnswer, readAllPages } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
+import { runOnRunGh } from './process.ts';
 import type { Gh, GhCommandError, RunGh } from './process.ts';
 import { decodeGhResponse } from './response.ts';
 import type { GhResponseError } from './response.ts';
@@ -211,12 +206,5 @@ export const readFailingChecks = (
     Effect.flatMap((checks) => Effect.fromResult(listFailing(checks))),
   );
 
-export const readFailingChecksSync = (target: PullRequestTarget, runGh: RunGh): FailingCheck[] => {
-  const checks = readAllPagesSync(
-    askForPullRequestPage(target, checksQuery),
-    parseChecksPage,
-    runGh,
-  );
-
-  return Result.getOrThrow(listFailing(checks));
-};
+export const readFailingChecksSync = (target: PullRequestTarget, runGh: RunGh): FailingCheck[] =>
+  runOnRunGh(readFailingChecks(target), runGh);

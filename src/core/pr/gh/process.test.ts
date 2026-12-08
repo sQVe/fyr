@@ -11,6 +11,7 @@ import {
   isRefusedByGitHub,
   runGhProcess,
   runGhWith,
+  runOnRunGh,
 } from './process.ts';
 
 const catchThrown = (run: () => unknown): unknown => {
@@ -191,4 +192,44 @@ describe('runGhWith', () => {
       expect(exit).toEqual(Exit.die(bug));
     }),
   );
+});
+
+describe('runOnRunGh', () => {
+  const askForOutput = Effect.service(Gh).pipe(Effect.flatMap((gh) => gh.run(['api', '{owner}'])));
+
+  test('answers each call of gh with runGh and returns the value', () => {
+    const calls: string[][] = [];
+
+    const output = runOnRunGh(askForOutput, (ghArguments) => {
+      calls.push(ghArguments);
+
+      return 'sQVe';
+    });
+
+    expect({ calls, output }).toEqual({ calls: [['api', '{owner}']], output: 'sQVe' });
+  });
+
+  test('throws the failure itself', () => {
+    const failure = new GhCommandError({ message: 'gh: Not Found', exitStatus: 1 });
+
+    const thrown = catchThrown(() =>
+      runOnRunGh(askForOutput, () => {
+        throw failure;
+      }),
+    );
+
+    expect(thrown).toBe(failure);
+  });
+
+  test('throws a bug as it was thrown', () => {
+    const bug = new TypeError('cannot read properties of undefined');
+
+    const thrown = catchThrown(() =>
+      runOnRunGh(askForOutput, () => {
+        throw bug;
+      }),
+    );
+
+    expect(thrown).toBe(bug);
+  });
 });

@@ -2,8 +2,9 @@ import { Effect, Result, Schema } from 'effect';
 
 import { authorAnswer, toAuthor } from './author.ts';
 import type { Author } from './author.ts';
-import { askForPullRequestPage, pageAnswer, readAllPages, readAllPagesSync } from './pages.ts';
+import { askForPullRequestPage, pageAnswer, readAllPages } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
+import { runOnRunGh } from './process.ts';
 import type { Gh, GhCommandError, RunGh } from './process.ts';
 import { decodeGhResponse } from './response.ts';
 import type { GhResponseError } from './response.ts';
@@ -71,9 +72,7 @@ export const readReviews = (target: PullRequestTarget): Read<ReviewSummary[]> =>
   );
 
 export const readReviewsSync = (target: PullRequestTarget, runGh: RunGh): ReviewSummary[] =>
-  readAllPagesSync(askForPullRequestPage(target, reviewsQuery), parseReviewsPage, runGh).map(
-    toReview,
-  );
+  runOnRunGh(readReviews(target), runGh);
 
 const commentsQuery = `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {
@@ -121,7 +120,4 @@ export const readConversationComments = (target: PullRequestTarget): Read<Conver
 export const readConversationCommentsSync = (
   target: PullRequestTarget,
   runGh: RunGh,
-): ConversationComment[] =>
-  readAllPagesSync(askForPullRequestPage(target, commentsQuery), parseCommentsPage, runGh).map(
-    toComment,
-  );
+): ConversationComment[] => runOnRunGh(readConversationComments(target), runGh);

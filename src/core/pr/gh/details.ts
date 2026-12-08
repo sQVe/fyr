@@ -1,12 +1,13 @@
 import { Result, Schema } from 'effect';
 import type { Effect } from 'effect';
 
+import { runOnRunGh } from './process.ts';
 import type { Gh, GhCommandError, RunGh } from './process.ts';
 import { toPullRequestState } from './pullRequest.ts';
 import type { PullRequestState } from './pullRequest.ts';
 import { repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
-import { decodeGhResponse, runAndParse, runAndParseSync } from './response.ts';
+import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhResponseError } from './response.ts';
 
 export interface PullRequestDetails {
@@ -127,4 +128,4 @@ export const readPullRequestDetails = (
   runAndParse(askForDetails(number), parseDetails);
 
 export const readPullRequestDetailsSync = (number: number, runGh: RunGh): PullRequestDetails =>
-  runAndParseSync(runGh, askForDetails(number), parseDetails);
+  runOnRunGh(readPullRequestDetails(number), runGh);

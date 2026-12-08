@@ -7,12 +7,10 @@ import {
   askForPullRequestPage,
   pageAnswer,
   readAllPages,
-  readAllPagesSync,
   readLaterPages,
-  readLaterPagesSync,
 } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
-import { hasGhExitStatus } from './process.ts';
+import { hasGhExitStatus, runOnRunGh } from './process.ts';
 import type { Gh, GhCommandError, RunGh } from './process.ts';
 import { decodeGhResponse } from './response.ts';
 import type { GhResponseError } from './response.ts';
@@ -148,20 +146,6 @@ const readThread = (thread: ThreadAnswer): Read<ReviewThread | undefined> =>
     ),
   );
 
-const readThreadSync = (thread: ThreadAnswer, runGh: RunGh): ReviewThread | undefined => {
-  const askPage = askForCommentsPage(thread.id);
-
-  try {
-    return toThread(thread, readLaterPagesSync(thread.comments, askPage, parseCommentsPage, runGh));
-  } catch (error) {
-    if (isDeleted(error, thread.id)) {
-      return undefined;
-    }
-
-    throw error;
-  }
-};
-
 const isThread = (thread: ReviewThread | undefined): thread is ReviewThread => thread !== undefined;
 
 export const readReviewThreads = (target: PullRequestTarget): Read<ReviewThread[]> =>
@@ -171,6 +155,4 @@ export const readReviewThreads = (target: PullRequestTarget): Read<ReviewThread[
   );
 
 export const readReviewThreadsSync = (target: PullRequestTarget, runGh: RunGh): ReviewThread[] =>
-  readAllPagesSync(askForPullRequestPage(target, threadsQuery), parseThreadsPage, runGh)
-    .map((thread) => readThreadSync(thread, runGh))
-    .filter(isThread);
+  runOnRunGh(readReviewThreads(target), runGh);
