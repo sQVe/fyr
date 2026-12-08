@@ -138,6 +138,9 @@ const describePullRequest = (pullRequest: BranchPullRequest | undefined): string
   return `${String(pullRequest.number)} base=${pullRequest.baseRefName} ${describeStack(pullRequest)}`;
 };
 
+const describeRemote = ({ remote, remoteOwner }: ParentReport): string =>
+  remote === undefined ? 'none' : `${remote} owner=${remoteOwner ?? 'none'}`;
+
 const describeReport = (report: ParentReport): string => {
   const problems = report.problems.map((problem) => `Problem: ${problem}\n`).join('');
 
@@ -145,7 +148,7 @@ const describeReport = (report: ParentReport): string => {
     `PR: ${describePullRequest(report.pullRequest)}\n` +
     `Parent: ${describePullRequest(report.parent)}\n` +
     `Link: ${report.link ?? 'none'}\n` +
-    `Remote: ${report.remote ?? 'none'}\n` +
+    `Remote: ${describeRemote(report)}\n` +
     `Digest: ${report.digest}\n` +
     problems
   );
@@ -166,6 +169,7 @@ const toJsonReport = (report: ParentReport): string => {
     head: report.head,
     base: report.base,
     remote: report.remote ?? null,
+    remoteOwner: report.remoteOwner ?? null,
     pullRequest: toJsonPullRequest(report.pullRequest),
     parent: toJsonPullRequest(report.parent),
     link: report.link ?? null,

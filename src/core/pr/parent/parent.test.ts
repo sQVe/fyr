@@ -77,6 +77,7 @@ describe('checkParent without a parent', () => {
       head: 'feat/b',
       base: 'main',
       remote: 'origin',
+      remoteOwner: 'sQVe',
       pullRequest: undefined,
       parent: undefined,
       link: undefined,
@@ -97,6 +98,30 @@ describe('checkParent without a parent', () => {
     });
 
     expect(readReport(result).remote).toBe('mine');
+  });
+
+  test('reports the owner of the repository that the remote pushes to', () => {
+    const result = check({
+      baseBranch: 'main',
+      config: { 'remote.origin.url': 'https://github.com/Me/fyr.git' },
+    });
+
+    expect(readReport(result)).toMatchObject({ remoteOwner: 'Me', problems: [] });
+  });
+
+  test('reports no owner and a problem when the push URLs name no single repository on the host', () => {
+    const result = check({
+      baseBranch: 'main',
+      config: { 'remote.origin.url': 'git@github.com:sQVe/fyr.git\ngit@gitlab.com:sQVe/fyr.git' },
+    });
+
+    expect(readReport(result)).toMatchObject({
+      remoteOwner: undefined,
+      problems: [
+        "feat/b pushes to the remote 'origin', whose push URLs name no single repository on " +
+          'github.com',
+      ],
+    });
   });
 
   test('reports no remote and a problem when the branch has no push remote', () => {
@@ -283,6 +308,7 @@ describe('checkParent with a parent', () => {
       head: 'feat/b',
       base: 'feat/a',
       remote: 'origin',
+      remoteOwner: 'sQVe',
       pullRequest: undefined,
       parent: {
         number: 77,

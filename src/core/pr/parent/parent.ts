@@ -4,6 +4,7 @@ import { digestApprovedState } from './digest.ts';
 import {
   checkPushRemote,
   describeAddress,
+  findPushOwner,
   findPushRemote,
   readDigitBranches,
   readPushAddresses,
@@ -26,6 +27,8 @@ export interface ParentReport {
   base: string;
   // The remote that `git push` picks for the head, which the push must name, unless it picks none.
   remote: string | undefined;
+  // The owner of the repository that the remote pushes to, which `gh pr create --head` names.
+  remoteOwner: string | undefined;
   pullRequest: BranchPullRequest | undefined;
   parent: BranchPullRequest | undefined;
   link: string | undefined;
@@ -40,8 +43,10 @@ export type ParentResult =
 interface ReportPlace {
   head: string;
   base: string;
-  pushRemote: PushRemote;
+  remote: string | undefined;
+  remoteOwner: string | undefined;
   pushUrls: string[];
+  pushProblems: string[];
 }
 
 type ReportChanges = Partial<Pick<ParentReport, 'pullRequest' | 'parent' | 'link' | 'problems'>>;
@@ -217,14 +222,39 @@ const checkStackedPullRequest = (
   return problems;
 };
 
-const readRemoteName = (pushRemote: PushRemote): string | undefined =>
-  pushRemote.outcome === 'named' ? pushRemote.name : undefined;
+const describePushProblems = (
+  head: string,
+  pushRemote: PushRemote,
+  remoteOwner: string | undefined,
+  host: string,
+): string[] => {
+  if (pushRemote.outcome === 'unusable') {
+    return [pushRemote.problem];
+  }
+
+  if (remoteOwner === undefined) {
+    return [
+      `${head} pushes to the remote '${pushRemote.name}', whose push URLs name no single ` +
+        `repository on ${host}`,
+    ];
+  }
+
+  return [];
+};
+
+const readPlace = (head: string, base: string, host: string, runGit: RunGit): ReportPlace => {
+  const pushRemote = findPushRemote(head, runGit);
+  const remote = pushRemote.outcome === 'named' ? pushRemote.name : undefined;
+  const pushUrls = remote === undefined ? [] : (readPushUrls(remote, runGit) ?? []);
+  const remoteOwner = findPushOwner(pushUrls, host);
+  const pushProblems = describePushProblems(head, pushRemote, remoteOwner, host);
+
+  return { head, base, remote, remoteOwner, pushUrls, pushProblems };
+};
 
 const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
-  const { head, base, pushRemote, pushUrls } = place;
+  const { head, base, remote, remoteOwner, pushUrls, pushProblems } = place;
   const { pullRequest, parent, link, problems = [] } = changes;
-  const remote = readRemoteName(pushRemote);
-  const remoteProblems = pushRemote.outcome === 'named' ? [] : [pushRemote.problem];
   const digest = digestApprovedState({ remote, pushUrls, pullRequest, parent });
 
   return {
@@ -233,11 +263,12 @@ const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
       head,
       base,
       remote,
+      remoteOwner,
       pullRequest,
       parent,
       link,
       digest,
-      problems: [...remoteProblems, ...problems],
+      problems: [...pushProblems, ...problems],
     },
   };
 };
@@ -259,7 +290,7 @@ const checkWithParent = (
   const linkProblems = isInParentStack ? [] : checkLink(input, effects);
   const problems = [...stackProblems, ...linkProblems];
   const toolProblem = checkStackTools(effects.runGh);
-  const isOnlyToolProblem = problems.length === 0 && place.pushRemote.outcome === 'named';
+  const isOnlyToolProblem = problems.length === 0 && place.pushProblems.length === 0;
 
   if (toolProblem !== undefined && isOnlyToolProblem) {
     return { outcome: 'noStackTools', problem: toolProblem };
@@ -294,13 +325,10 @@ const findBranchPullRequests = (
 // Reads only what GitHub and the local repository say now, and writes nothing. Running it again
 // right before a write and comparing the reports shows what changed since a preview.
 export const checkParent = (head: string, base: string, effects: ParentEffects): ParentResult => {
-  const pushRemote = findPushRemote(head, effects.runGit);
-  const remote = readRemoteName(pushRemote);
-  const pushUrls = remote === undefined ? [] : (readPushUrls(remote, effects.runGit) ?? []);
-  const pushAddresses = readPushAddresses(pushUrls);
-  const place = { head, base, pushRemote, pushUrls };
-
   const branches = readBranches(head, base, effects.runGh);
+  const place = readPlace(head, base, branches.repository.host, effects.runGit);
+  const { remote } = place;
+  const pushAddresses = readPushAddresses(place.pushUrls);
   const pullRequests = findBranchPullRequests(branches, pushAddresses);
   const [pullRequest, otherPullRequest] = pullRequests;
 

@@ -89,8 +89,7 @@ const scpPattern = /^(?:[^@/:]+@)?([^/:]+):([^/:]+)\/([^/]+?)(?:\.git)?\/*$/u;
 // GitHub serves SSH over port 443 at this host.
 const sshOverHttpsHost = 'ssh.github.com';
 
-// Returns `host/owner/name` in lower case, as GitHub ignores case in each.
-const readUrlAddress = (url: string): string | undefined => {
+const readUrlRepository = (url: string): Repository | undefined => {
   const match = urlPattern.exec(url) ?? scpPattern.exec(url);
 
   if (match === null) {
@@ -98,13 +97,39 @@ const readUrlAddress = (url: string): string | undefined => {
   }
 
   const host = String(match[1]).toLowerCase();
-  const webHost = host === sshOverHttpsHost ? 'github.com' : host;
 
-  return `${webHost}/${String(match[2])}/${String(match[3])}`.toLowerCase();
+  return {
+    host: host === sshOverHttpsHost ? 'github.com' : host,
+    owner: String(match[2]),
+    name: String(match[3]),
+  };
 };
 
+// Returns `host/owner/name` in lower case, as GitHub ignores case in each.
 export const describeAddress = ({ host, owner, name }: Repository): string =>
   `${host}/${owner}/${name}`.toLowerCase();
+
+const readUrlAddress = (url: string): string | undefined => {
+  const repository = readUrlRepository(url);
+
+  return repository === undefined ? undefined : describeAddress(repository);
+};
+
+// The owner that `gh pr create --head <owner>:<branch>` needs, when every push URL names one
+// repository on the host of this repository.
+export const findPushOwner = (urls: string[], host: string): string | undefined => {
+  const [firstUrl] = urls;
+  const first = firstUrl === undefined ? undefined : readUrlRepository(firstUrl);
+
+  if (first === undefined || first.host !== host.toLowerCase()) {
+    return undefined;
+  }
+
+  const address = describeAddress(first);
+  const isOneRepository = urls.every((url) => readUrlAddress(url) === address);
+
+  return isOneRepository ? first.owner : undefined;
+};
 
 // Git pushes to every push URL of a remote. None means the remote does not exist.
 export const readPushUrls = (remote: string, runGit: RunGit): string[] | undefined => {

@@ -4,6 +4,7 @@ import type { RunGit } from '../../git.ts';
 import { CommandFailureError } from '../../process.ts';
 import {
   checkPushRemote,
+  findPushOwner,
   findPushRemote,
   readDigitBranches,
   readPushAddresses,
@@ -230,6 +231,23 @@ describe('readPushAddresses', () => {
     const urls = ['git@github.com:sQVe/fyr.git', '/srv/git/fyr.git', 'https://github.com/Me/fyr'];
 
     expect(readPushAddresses(urls)).toEqual(['github.com/sqve/fyr', 'github.com/me/fyr']);
+  });
+});
+
+describe('findPushOwner', () => {
+  test('returns the owner, in its case, when every push URL names one repository on the host', () => {
+    const urls = ['git@github.com:Me/fyr.git', 'https://github.com/me/FYR'];
+
+    expect(findPushOwner(urls, 'github.com')).toBe('Me');
+  });
+
+  test.each<[string, string[]]>([
+    ['no push URL', []],
+    ['a URL that names no repository', ['/srv/git/fyr.git']],
+    ['two repositories', ['git@github.com:me/fyr.git', 'git@github.com:other/fyr.git']],
+    ['another host', ['git@gitlab.com:me/fyr.git']],
+  ])('returns none for %s', (_name, urls) => {
+    expect(findPushOwner(urls, 'github.com')).toBeUndefined();
   });
 });
 

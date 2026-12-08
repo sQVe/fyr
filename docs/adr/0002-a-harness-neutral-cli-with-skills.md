@@ -568,7 +568,9 @@ write.
   With none, it prints `none` and a problem. Git also takes a URL in place of a remote name. Such a
   setting prints `none` and a problem that names the setting, never the URL, which may hold a token.
   The skill's push names the remote, so the remote that the command checked is the one the push
-  uses.
+  uses. It also prints the owner of the repository that every push URL of the remote names on this
+  repository's host, for `gh pr create --head <owner>:<branch>`, so gh does not guess the head
+  repository. When the URLs name no single such repository, the owner is `none` and a problem.
 - **Digest:** the SHA-256 digest of what an approved push and link depend on but the skill does not
   write: the remote and its push URLs, the parent with its base and stack, and the stack of this PR.
   The command prints only the digest of the URLs, never the URLs. With `--sha256 <digest>` of the
@@ -593,13 +595,13 @@ PR: none | PR: <number> base=<branch> stack=none
          | PR: <number> base=<branch> stack=<number> position=<n> size=<n> stack-base=<branch>
 Parent: none | Parent: <number> base=<branch> stack=...
 Link: none | Link: <command>
-Remote: none | Remote: <name>
+Remote: none | Remote: <name> owner=<owner>
 Digest: <sha256>
 Problem: <text>
 ```
 
-`--json` prints the same as one document: `head`, `base`, `remote`, `pullRequest` and `parent` as
-`null` or `number`, `baseRefName` and `stack` (`null` or `number`, `position`, `size`,
+`--json` prints the same as one document: `head`, `base`, `remote`, `remoteOwner`, `pullRequest` and
+`parent` as `null` or `number`, `baseRefName` and `stack` (`null` or `number`, `position`, `size`,
 `baseRefName`), `link` as `null` or the command, `digest`, and `problems`.
 
 ### PR rebased

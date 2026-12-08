@@ -54,7 +54,7 @@ describe('fyr pr parent', () => {
         'PR: none',
         'Parent: 77 base=main stack=46 position=3 size=3 stack-base=main',
         'Link: gh stack link 46 <pr>',
-        'Remote: origin',
+        'Remote: origin owner=sQVe',
         'Digest: <sha256>',
         '',
       ].join('\n'),
@@ -75,7 +75,7 @@ describe('fyr pr parent', () => {
         'PR: 78 base=feat/a stack=none',
         'Parent: 77 base=main stack=46 position=2 size=3 stack-base=main',
         'Link: gh stack link 46 78',
-        'Remote: origin',
+        'Remote: origin owner=sQVe',
         'Digest: <sha256>',
         'Problem: the parent #77 is at position 2 of 3 in stack 46, not at the top',
         'Problem: #78 has auto-merge on, and gh stack link refuses it',
@@ -90,9 +90,23 @@ describe('fyr pr parent', () => {
 
     expect(maskDigest(result)).toEqual({
       exitCode: 0,
-      stdout: 'PR: none\nParent: none\nLink: none\nRemote: origin\nDigest: <sha256>\n',
+      stdout: 'PR: none\nParent: none\nLink: none\nRemote: origin owner=sQVe\nDigest: <sha256>\n',
       stderr: '',
     });
+  });
+
+  test('prints no owner when the push URL names no repository on GitHub, and exits 1', () => {
+    const runGit = fakeParentGit({ config: { 'remote.origin.url': '/srv/git/fyr.git' } });
+    const result = run(['main'], answerBranches([], []), runGit);
+
+    expect(result.exitCode).toBe(1);
+
+    expect(result.stdout).toContain('Remote: origin owner=none\nDigest: ');
+
+    expect(result.stdout).toContain(
+      "Problem: feat/b pushes to the remote 'origin', whose push URLs name no single repository " +
+        'on github.com\n',
+    );
   });
 
   test('prints no remote when the branch has none, and exits 1', () => {
@@ -121,7 +135,7 @@ describe('fyr pr parent', () => {
       fakeParentGit({ hasOrigin: false }),
     );
 
-    expect(JSON.parse(result.stdout)).toMatchObject({ remote: null });
+    expect(JSON.parse(result.stdout)).toMatchObject({ remote: null, remoteOwner: null });
   });
 
   test.each([[[]], [['--json']]])(
@@ -148,6 +162,7 @@ describe('fyr pr parent', () => {
       head: 'feat/b',
       base: 'feat/a',
       remote: 'origin',
+      remoteOwner: 'sQVe',
       pullRequest: {
         number: 78,
         baseRefName: 'feat/a',
@@ -174,6 +189,7 @@ describe('fyr pr parent', () => {
       head: 'feat/b',
       base: 'feat/a',
       remote: 'origin',
+      remoteOwner: 'sQVe',
       pullRequest: null,
       parent: null,
       link: null,

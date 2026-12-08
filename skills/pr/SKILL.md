@@ -111,9 +111,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      `digest`, which reports a changed parent, stack or remote. Before the push, preview again on a
      stop or on a change that this step did not write.
    - Push the branch to the `remote` that `fyr pr parent` printed, then create the PR with
-     `gh pr create --base <base> --body-file <file>`, with `--draft` for a draft, or update it with
-     `gh pr edit <number>`. Change an open PR's draft status with `gh pr ready <number>`, or
-     `gh pr ready <number> --undo` for draft. Write the body to a scratch file first.
+     `gh pr create --base <base> --head <remoteOwner>:<branch> --body-file <file>`, with `--draft`
+     for a draft, or update it with `gh pr edit <number>`. Change an open PR's draft status with
+     `gh pr ready <number>`, or `gh pr ready <number> --undo` for draft. Write the body to a scratch
+     file first.
    - Pass `--attach <path>` for each image or video, which needs `gh` 2.99 or later and push access.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
    - Then run the approved `link`, with the new PR's number for `<pr>`. Never pass `--open`.
