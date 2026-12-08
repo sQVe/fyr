@@ -138,15 +138,4 @@ export const readResponse = (output: string): JsonRecord => {
   return response;
 };
 
-// What `gh api --paginate --slurp` prints: one entry per page of the answer.
-export const readResponsePages = (output: string): JsonRecord[] => {
-  const response = parseJson(output);
-
-  if (!isRecordList(response)) {
-    throw new Error('gh returned an unexpected response: the response is not a list of objects');
-  }
-
-  return response;
-};
-
 export const readData = (output: string): JsonRecord => readRecord(readResponse(output), 'data');

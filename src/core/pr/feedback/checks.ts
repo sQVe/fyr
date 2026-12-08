@@ -1,4 +1,9 @@
-import { readFailingChecks, readJob, readLatestCompletedRun, readRunJobs } from '../gh/gh.ts';
+import {
+  readFailingChecks,
+  readJobSync,
+  readLatestCompletedRunSync,
+  readRunJobsSync,
+} from '../gh/gh.ts';
 import type { FailingCheck, Repository, RunGh, RunJob, WorkflowRun } from '../gh/gh.ts';
 import { makeLogReader } from './log.ts';
 import type { FeedbackLog, LogEffects, ReadLog } from './log.ts';
@@ -77,13 +82,16 @@ const makeBaseRunReader = (
 
   const readOnce = (workflowId: number, event: string): BaseRunJobs | undefined => {
     const filter = { workflowId, branch: baseRefName, event };
-    const run = readLatestCompletedRun(repository, filter, runGh);
+    const run = readLatestCompletedRunSync(repository, filter, runGh);
 
     if (run === undefined) {
       return undefined;
     }
 
-    return { run, jobs: readRunJobs(repository, { runId: run.id, attempt: run.attempt }, runGh) };
+    return {
+      run,
+      jobs: readRunJobsSync(repository, { runId: run.id, attempt: run.attempt }, runGh),
+    };
   };
 
   return (check) => {
@@ -136,7 +144,7 @@ const describeCheck = (check: FailingCheck, reads: CheckReads): FeedbackCheck =>
     return { kind: 'other', name: check.name, link };
   }
 
-  const job = readJob(reads.repository, check.jobId, reads.runGh);
+  const job = readJobSync(reads.repository, check.jobId, reads.runGh);
 
   return {
     kind: 'actions',

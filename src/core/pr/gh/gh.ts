@@ -40,11 +40,11 @@ export type { Repository } from './repository.ts';
 export type { Activity, BotReview } from './reviews.ts';
 
 export {
-  readFailedLog,
-  readJob,
-  readLatestAttempt,
-  readLatestCompletedRun,
-  readRunJobs,
+  readFailedLogSync,
+  readJobSync,
+  readLatestAttemptSync,
+  readLatestCompletedRunSync,
+  readRunJobsSync,
 } from './runs.ts';
 
 export type { RunJob, WorkflowRun } from './runs.ts';

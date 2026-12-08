@@ -1,5 +1,5 @@
 import type { RunGit } from '../../git.ts';
-import { readJob, readLatestAttempt, readRunJobs } from '../gh/gh.ts';
+import { readJobSync, readLatestAttemptSync, readRunJobsSync } from '../gh/gh.ts';
 import type { PullRequestDetails, RunGh } from '../gh/gh.ts';
 import type { BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
 import { findUrlRewrites } from './git.ts';
@@ -122,14 +122,14 @@ const checkRerunReplay = (
 ): Checked => {
   const { repository } = live.details;
   const { runId, name } = check;
-  const jobs = readRunJobs(repository, { runId, attempt }, runGh);
+  const jobs = readRunJobsSync(repository, { runId, attempt }, runGh);
   const [job, sibling] = jobs.filter((candidate) => candidate.name === name);
 
   if (sibling !== undefined) {
     return drift(`the run ${runId} has more than one job named ${name} in attempt ${attempt}`);
   }
 
-  if (job !== undefined && readJob(repository, job.id, runGh).attempt === attempt) {
+  if (job !== undefined && readJobSync(repository, job.id, runGh).attempt === attempt) {
     return { kind: 'rerun', state: 'already', check };
   }
 
@@ -138,7 +138,7 @@ const checkRerunReplay = (
 
 export const checkRerun = (check: BaselineCheck, live: LivePullRequest, runGh: RunGh): Checked => {
   const { runId, attempt } = check;
-  const latest = readLatestAttempt(live.details.repository, runId, runGh);
+  const latest = readLatestAttemptSync(live.details.repository, runId, runGh);
 
   if (latest === attempt) {
     if (attempt > 1) {
