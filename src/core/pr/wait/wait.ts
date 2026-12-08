@@ -6,7 +6,7 @@ import type { ReadReport, Snapshot } from '../events.ts';
 import {
   findBranchPullRequestOf,
   findRepositorySync,
-  listBaseChanges,
+  listBaseChangesSync,
   listenForEvents,
   readWatchedPullRequest,
 } from '../gh/gh.ts';
@@ -194,7 +194,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
   let canListen = true;
 
   const compareBaseHeads = (earlierHead: string, head: string): BaseChanges =>
-    listBaseChanges(watch.repository, earlierHead, head, effects.runGh);
+    listBaseChangesSync(watch.repository, earlierHead, head, effects.runGh);
 
   for (;;) {
     const report = reportRead(snapshot, facts, compareBaseHeads);

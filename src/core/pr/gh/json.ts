@@ -6,7 +6,7 @@ const isRecord = (value: unknown): value is JsonRecord =>
 const isRecordList = (value: unknown): value is JsonRecord[] =>
   Array.isArray(value) && value.every(isRecord);
 
-export const unexpected = (key: string, expected: string): Error =>
+const unexpected = (key: string, expected: string): Error =>
   new Error(`gh returned an unexpected response: '${key}' is not ${expected}`);
 
 export const readString = (owner: JsonRecord, key: string): string => {
@@ -128,7 +128,7 @@ const parseJson = (output: string): unknown => {
   }
 };
 
-export const readResponse = (output: string): JsonRecord => {
+const readResponse = (output: string): JsonRecord => {
   const response = parseJson(output);
 
   if (!isRecord(response)) {

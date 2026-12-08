@@ -1,12 +1,17 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
+import { errorFields } from '../../../../tests/errorFields.ts';
+import { failureFields } from '../../../../tests/ghFailure.ts';
+import { withGh } from '../../../../tests/ghService.ts';
 import { baseHead, earlierHead, repository } from '../../../../tests/pullRequestResponse.ts';
-import { listBaseChanges } from './baseChanges.ts';
+import { listBaseChanges, listBaseChangesSync } from './baseChanges.ts';
 import type { BaseChanges } from './baseChanges.ts';
 import { GhCommandError } from './process.ts';
 
 const compare = (comparison: unknown): BaseChanges =>
-  listBaseChanges(repository, earlierHead, baseHead, () => JSON.stringify(comparison));
+  listBaseChangesSync(repository, earlierHead, baseHead, () => JSON.stringify(comparison));
 
 const forwardCompare = ['api', `repos/sQVe/fyr/compare/${earlierHead}...${baseHead}?per_page=1`];
 
@@ -16,7 +21,7 @@ const compareInTurn = (comparisons: unknown[]): { changes: BaseChanges; calls: s
   const calls: string[][] = [];
   const remaining = [...comparisons];
 
-  const changes = listBaseChanges(repository, earlierHead, baseHead, (ghArguments) => {
+  const changes = listBaseChangesSync(repository, earlierHead, baseHead, (ghArguments) => {
     calls.push(ghArguments);
 
     const comparison = remaining.shift();
@@ -31,7 +36,7 @@ const compareInTurn = (comparisons: unknown[]): { changes: BaseChanges; calls: s
   return { changes, calls };
 };
 
-describe('listBaseChanges', () => {
+describe('listBaseChangesSync', () => {
   test.each(['ahead', 'identical'])(
     'asks gh once to compare two heads of the base branch when the new one is %s, with one commit a page',
     (status) => {
@@ -111,7 +116,7 @@ describe('listBaseChanges', () => {
   });
 
   test('says that the files are unknown when gh prints output that is not JSON', () => {
-    const changes = listBaseChanges(repository, earlierHead, baseHead, () => 'Not Found');
+    const changes = listBaseChangesSync(repository, earlierHead, baseHead, () => 'Not Found');
 
     expect(changes).toEqual({ outcome: 'unknown' });
   });
@@ -130,4 +135,100 @@ describe('listBaseChanges', () => {
   ])('says that the files are unknown when gh prints $name', ({ comparison }) => {
     expect(compare(comparison)).toEqual({ outcome: 'unknown' });
   });
+});
+
+const answerInTurn = (comparisons: unknown[], calls: string[][]) => {
+  const remaining = [...comparisons];
+
+  return withGh((ghArguments) => {
+    calls.push(ghArguments);
+
+    const comparison = remaining.shift();
+
+    if (comparison instanceof Error) {
+      throw comparison;
+    }
+
+    return typeof comparison === 'string' ? comparison : JSON.stringify(comparison);
+  });
+};
+
+describe('listBaseChanges', () => {
+  it.effect('compares once when the new head is ahead', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
+      const comparison = { status: 'ahead', files: [{ filename: 'src/cli.ts' }] };
+
+      const changes = yield* listBaseChanges(repository, earlierHead, baseHead).pipe(
+        answerInTurn([comparison], calls),
+      );
+
+      expect({ calls, changes }).toEqual({
+        calls: [forwardCompare],
+        changes: { outcome: 'listed', files: ['src/cli.ts'] },
+      });
+    }),
+  );
+
+  it.effect('also lists the files of the commits that the base branch lost', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
+
+      const comparisons = [
+        { status: 'diverged', files: [{ filename: 'src/cli.ts' }] },
+        { status: 'ahead', files: [{ filename: 'docs/guide.md' }, { filename: 'src/cli.ts' }] },
+      ];
+
+      const changes = yield* listBaseChanges(repository, earlierHead, baseHead).pipe(
+        answerInTurn(comparisons, calls),
+      );
+
+      expect({ calls, changes }).toEqual({
+        calls: [forwardCompare, backwardCompare],
+        changes: { outcome: 'listed', files: ['src/cli.ts', 'docs/guide.md'] },
+      });
+    }),
+  );
+
+  it.effect.each([
+    {
+      name: 'gh refuses the compare',
+      comparisons: [new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 })],
+    },
+    {
+      name: 'gh refuses the compare of the lost commits',
+      comparisons: [
+        { status: 'behind', files: [] },
+        new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 }),
+      ],
+    },
+    { name: 'gh prints output that is not JSON', comparisons: ['Not Found'] },
+    { name: 'gh prints a status it does not know', comparisons: [{ status: 'x', files: [] }] },
+    {
+      name: 'the compare of the lost commits cannot be read',
+      comparisons: [{ status: 'behind', files: [] }, { files: [] }],
+    },
+  ])('says that the files are unknown when $name', ({ comparisons }) =>
+    Effect.gen(function* () {
+      const changes = yield* listBaseChanges(repository, earlierHead, baseHead).pipe(
+        answerInTurn(comparisons, []),
+      );
+
+      expect(changes).toEqual({ outcome: 'unknown' });
+    }),
+  );
+
+  it.effect('fails when gh ended without an exit status', () =>
+    Effect.gen(function* () {
+      const killed = new GhCommandError({ message: 'gh was killed', exitStatus: null });
+
+      const reading = listBaseChanges(repository, earlierHead, baseHead).pipe(
+        answerInTurn([killed], []),
+      );
+
+      const failure = yield* failureFields(reading);
+
+      expect(failure).toEqual(errorFields(killed));
+    }),
+  );
 });

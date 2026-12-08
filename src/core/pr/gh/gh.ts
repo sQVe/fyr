@@ -11,7 +11,7 @@ import type { Repository } from './repository.ts';
 type BranchPullRequest = { number: number } | { problem: string };
 
 export type { Author } from './author.ts';
-export { listBaseChanges } from './baseChanges.ts';
+export { listBaseChangesSync } from './baseChanges.ts';
 export type { BaseChanges } from './baseChanges.ts';
 export type { CheckState } from './checks.ts';
 export { readConversationComments, readReviews } from './conversation.ts';
