@@ -35,7 +35,7 @@ export {
 
 export type { RunGh } from './process.ts';
 export type { PullRequestFacts, PullRequestState } from './pullRequest.ts';
-export { findRepository } from './repository.ts';
+export { findRepositorySync } from './repository.ts';
 export type { Repository } from './repository.ts';
 export type { Activity, BotReview } from './reviews.ts';
 

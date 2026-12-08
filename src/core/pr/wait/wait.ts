@@ -5,7 +5,7 @@ import { reportRead, takeNextSnapshot, takeStartSnapshot } from '../events.ts';
 import type { ReadReport, Snapshot } from '../events.ts';
 import {
   findBranchPullRequestOf,
-  findRepository,
+  findRepositorySync,
   listBaseChanges,
   listenForEvents,
   readWatchedPullRequest,
@@ -240,7 +240,7 @@ export const waitForPullRequest = (
 ): WaitOutcome => {
   const { condition, timeoutMinutes } = request;
   const deadline = findDeadline(timeoutMinutes, effects);
-  const repository = findRepository(effects.runGh);
+  const repository = findRepositorySync(effects.runGh);
   const number = request.number ?? findBranchPullRequestOf(repository, effects.runGh);
 
   // The ID names the lock, so this read comes before the lock. Another watcher may report and save

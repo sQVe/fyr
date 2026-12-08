@@ -2,6 +2,7 @@ import { it } from '@effect/vitest';
 import { Effect, Exit } from 'effect';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
+import { errorFields } from '../../../../tests/errorFields.ts';
 import { makeGhExecutable } from '../../../../tests/ghExecutable.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import {
@@ -92,24 +93,29 @@ describe('runGhProcess', () => {
       makeGhExecutable('echo "partial"; echo "gh: Not Found (HTTP 404)" >&2; exit 1'),
     );
 
-    expect(catchThrown(() => runGhProcess(['api']))).toStrictEqual(
-      new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 }),
+    expect(errorFields(catchThrown(() => runGhProcess(['api'])))).toEqual(
+      errorFields(new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 })),
     );
   });
 
   test('throws with the exit status when gh fails without writing to stderr', () => {
     vi.stubEnv('PATH', makeGhExecutable('exit 4'));
 
-    expect(catchThrown(() => runGhProcess(['api']))).toStrictEqual(
-      new GhCommandError({ message: 'gh exited with status 4', exitStatus: 4 }),
+    expect(errorFields(catchThrown(() => runGhProcess(['api'])))).toEqual(
+      errorFields(new GhCommandError({ message: 'gh exited with status 4', exitStatus: 4 })),
     );
   });
 
   test('throws with the spawn error when gh is not installed', () => {
     vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-gh-'));
 
-    expect(catchThrown(() => runGhProcess(['api']))).toStrictEqual(
-      new GhCommandError({ message: 'gh could not start: spawnSync gh ENOENT', exitStatus: null }),
+    expect(errorFields(catchThrown(() => runGhProcess(['api'])))).toEqual(
+      errorFields(
+        new GhCommandError({
+          message: 'gh could not start: spawnSync gh ENOENT',
+          exitStatus: null,
+        }),
+      ),
     );
   });
 });

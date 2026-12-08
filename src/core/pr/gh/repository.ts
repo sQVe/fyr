@@ -1,5 +1,9 @@
-import { readData, readRecord, readString } from './json.ts';
-import type { RunGh } from './process.ts';
+import { Result, Schema } from 'effect';
+import type { Effect } from 'effect';
+
+import type { Gh, GhCommandError, RunGh } from './process.ts';
+import { decodeGhResponse, runAndParse, runAndParseSync } from './response.ts';
+import type { GhResponseError } from './response.ts';
 
 export interface Repository {
   owner: string;
@@ -27,13 +31,29 @@ const repositoryQuery = `query($owner: String!, $name: String!) {
   }
 }`;
 
+const askForRepository = ['api', 'graphql', ...repositoryOfGh, '-f', `query=${repositoryQuery}`];
+
+const repositoryAnswer = Schema.Struct({
+  data: Schema.Struct({
+    repository: Schema.Struct({
+      owner: Schema.Struct({ login: Schema.String }),
+      name: Schema.String,
+    }),
+  }),
+});
+
+const decodeRepository = decodeGhResponse(repositoryAnswer);
+
+const parseRepository = (output: string): Result.Result<Repository, GhResponseError> =>
+  Result.map(decodeRepository(output), ({ data: { repository } }) => ({
+    owner: repository.owner.login,
+    name: repository.name,
+  }));
+
 // Asks which repository gh uses. A watcher asks once and names that repository in every later
 // call, so all its calls are about one repository.
-export const findRepository = (runGh: RunGh): Repository => {
-  const output = runGh(['api', 'graphql', ...repositoryOfGh, '-f', `query=${repositoryQuery}`]);
-  const data = readData(output);
-  const repository = readRecord(data, 'repository');
-  const owner = readRecord(repository, 'owner');
+export const findRepository: Effect.Effect<Repository, GhCommandError | GhResponseError, Gh> =
+  runAndParse(askForRepository, parseRepository);
 
-  return { owner: readString(owner, 'login'), name: readString(repository, 'name') };
-};
+export const findRepositorySync = (runGh: RunGh): Repository =>
+  runAndParseSync(runGh, askForRepository, parseRepository);
