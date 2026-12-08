@@ -82,4 +82,18 @@ describe('Git', () => {
       );
     }).pipe(Effect.provide(Git.layer)),
   );
+
+  it.effect('fails with no exit status when git cannot start', () =>
+    Effect.gen(function* () {
+      const git = yield* Git;
+      const failure = yield* Effect.flip(git.run(['--version'], { PATH: '/nonexistent' }));
+
+      expect(failure).toEqual(
+        new GitCommandError({
+          message: 'git could not start: spawnSync git ENOENT',
+          exitStatus: null,
+        }),
+      );
+    }).pipe(Effect.provide(Git.layer)),
+  );
 });
