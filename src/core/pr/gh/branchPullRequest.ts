@@ -1,8 +1,7 @@
 import { Effect, Result, Schema } from 'effect';
 
 import { firstPageAnswer, readFirstPage } from './pages.ts';
-import { runOnRunGh } from './process.ts';
-import type { Gh, GhCommandError, RunGh } from './process.ts';
+import type { Gh, GhCommandError } from './process.ts';
 import { nameRepository, repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
@@ -102,6 +101,3 @@ export const findBranchPullRequestOf = (
   repository: Repository,
 ): Effect.Effect<number, GhCommandError | GhResponseError | BranchPullRequestError, Gh> =>
   findBranchPullRequestIn(nameRepository(repository));
-
-export const findBranchPullRequestOfSync = (repository: Repository, runGh: RunGh): number =>
-  runOnRunGh(findBranchPullRequestOf(repository), runGh);

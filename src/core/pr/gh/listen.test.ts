@@ -1,10 +1,10 @@
 import { it } from '@effect/vitest';
 import { Effect, Exit, Result } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import { withGh } from '../../../../tests/ghService.ts';
 import { pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
-import { listenForEvents, listenForEventsSync } from './listen.ts';
+import { listenForEvents } from './listen.ts';
 import { GhCommandError } from './process.ts';
 
 const listenCall = [
@@ -86,18 +86,4 @@ describe('listenForEvents', () => {
       expect(Exit.findDefect(exit)).toEqual(Result.succeed(bug));
     }),
   );
-});
-
-describe('listenForEventsSync', () => {
-  test('listens for an event through runGh', () => {
-    const calls: string[][] = [];
-
-    const result = listenForEventsSync(pullRequestUrl, 60, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return eventOutput;
-    });
-
-    expect({ calls, result }).toEqual({ calls: [listenCall], result: { outcome: 'event' } });
-  });
 });

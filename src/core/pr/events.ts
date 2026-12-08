@@ -30,6 +30,11 @@ export interface ReadReport {
   needsAction: boolean;
 }
 
+export interface BaseMove {
+  earlierHead: string;
+  head: string;
+}
+
 const unfinishedStates: ReadonlySet<string> = new Set(['pending', 'missing']);
 
 const reportedMergeStates: ReadonlySet<string> = new Set(['BEHIND', 'DIRTY']);
@@ -147,34 +152,47 @@ const describeBaseMove = (changedFiles: string[], baseChanges: BaseChanges): str
 };
 
 // The base branch moved when both reads know its head and the heads differ. A merge moves the
-// base branch too, so a pull request that ended reports no move. A move matters to the pull
-// request when it changes a file that the pull request changes too, or when the files of either
-// are unknown. It needs no action: a branch that must be up to date shows as `BEHIND`.
+// base branch too, so a pull request that ended reports no move.
+const findBaseMove = (previous: Snapshot, facts: PullRequestFacts): BaseMove | undefined => {
+  const earlierHead = previous.baseHead;
+  const head = facts.baseHead;
+
+  if (facts.state !== 'open' || earlierHead === undefined || head === undefined) {
+    return undefined;
+  }
+
+  return earlierHead === head ? undefined : { earlierHead, head };
+};
+
+// The move whose files `listEvents` asks for. Without the files of the pull request, the files of
+// the move decide nothing, so none are asked for.
+export const findComparedBaseMove = (
+  previous: Snapshot,
+  facts: PullRequestFacts,
+): BaseMove | undefined =>
+  facts.changedFiles === undefined ? undefined : findBaseMove(previous, facts);
+
+// A move matters to the pull request when it changes a file that the pull request changes too, or
+// when the files of either are unknown. It needs no action: a branch that must be up to date shows
+// as `BEHIND`.
 const listBaseEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
   listBaseChanges: ListBaseChanges,
 ): string[] => {
-  const earlierHead = previous.baseHead;
-  const head = facts.baseHead;
+  const move = findBaseMove(previous, facts);
 
-  if (facts.state !== 'open' || earlierHead === undefined || head === undefined) {
-    return [];
-  }
-
-  if (earlierHead === head) {
+  if (move === undefined) {
     return [];
   }
 
   const { changedFiles } = facts;
 
-  // Without the files of the pull request, the files of the move decide nothing, so none are asked
-  // for.
   if (changedFiles === undefined) {
     return [unknownMoveLine];
   }
 
-  const baseChanges = listBaseChanges(earlierHead, head);
+  const baseChanges = listBaseChanges(move.earlierHead, move.head);
   const line = describeBaseMove(changedFiles, baseChanges);
 
   return line === undefined ? [] : [line];

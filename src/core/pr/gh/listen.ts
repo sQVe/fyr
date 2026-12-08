@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 
-import { runGhCommand, runOnRunGh } from './process.ts';
-import type { Gh, GhCommandError, RunGh } from './process.ts';
+import { runGhCommand } from './process.ts';
+import type { Gh, GhCommandError } from './process.ts';
 
 export type ListenResult =
   | { outcome: 'event' }
@@ -46,9 +46,3 @@ export const listenForEvents = (
     Effect.as<ListenResult>({ outcome: 'event' }),
     Effect.catchTag('GhCommandError', (error) => Effect.succeed(answerListenFailure(error))),
   );
-
-export const listenForEventsSync = (
-  url: string,
-  timeoutSeconds: number,
-  runGh: RunGh,
-): ListenResult => runOnRunGh(listenForEvents(url, timeoutSeconds), runGh);

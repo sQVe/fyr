@@ -1,11 +1,11 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { makeRepositoryResponse } from '../../../../tests/pullRequestResponse.ts';
-import { findRepository, findRepositorySync, readCurrentRepository } from './repository.ts';
+import { findRepository, readCurrentRepository } from './repository.ts';
 import { GhResponseError } from './response.ts';
 
 describe('findRepository', () => {
@@ -93,12 +93,6 @@ describe('findRepository', () => {
       expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
-});
-
-describe('findRepositorySync', () => {
-  test('reads through `runGh` what the Gh service reads', () => {
-    expect(findRepositorySync(makeRepositoryResponse)).toEqual({ owner: 'sQVe', name: 'fyr' });
-  });
 });
 
 const makeCurrentRepositoryResponse = (defaultBranchRef: { name: string } | null): string =>

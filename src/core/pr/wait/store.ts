@@ -1,114 +1,100 @@
-import type { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { Effect, FileSystem, Result, Schema } from 'effect';
+import type { PlatformError } from 'effect/PlatformError';
 
 import type { Snapshot } from '../events.ts';
 
-// The calls of the file system that the store makes, each as `node:fs` has it.
-export interface StoreFiles {
-  existsSync: typeof existsSync;
-  mkdirSync: typeof mkdirSync;
-  readFileSync: typeof readFileSync;
-  renameSync: typeof renameSync;
-  writeFileSync: typeof writeFileSync;
-}
+// The saved state of a watcher cannot be read. A watcher starts again only once the file is gone.
+export class SavedStateError extends Schema.TaggedError<
+  SavedStateError,
+  { readonly brand: unique symbol }
+>()('SavedStateError', { message: Schema.String }) {}
 
-type JsonRecord = Record<string, unknown>;
+const savedCheck = Schema.Struct({
+  name: Schema.String,
+  state: Schema.Literals(['passed', 'failed', 'pending', 'skipped', 'neutral', 'missing']),
+  appId: Schema.optionalKey(Schema.Finite),
+});
 
-const pullRequestStates: Record<Snapshot['state'], true> = {
-  open: true,
-  merged: true,
-  closed: true,
-};
+const savedSnapshot = Schema.Struct({
+  head: Schema.String,
+  baseHead: Schema.optionalKey(Schema.String),
+  state: Schema.Literals(['open', 'merged', 'closed']),
+  mergeState: Schema.String,
+  checks: Schema.Array(savedCheck),
+  botReviewIds: Schema.Array(Schema.String),
+  activityIds: Schema.Array(Schema.String),
+});
 
-const checkStates: Record<Snapshot['checks'][number]['state'], true> = {
-  passed: true,
-  failed: true,
-  pending: true,
-  skipped: true,
-  neutral: true,
-  missing: true,
-};
+const decodeSnapshot = Schema.decodeUnknownResult(savedSnapshot);
 
 // The node ID of a pull request names it across repositories and renames. An ID of the older
 // format can hold a slash, and encoded it holds none.
 const findStateFile = (folder: string, id: string): string =>
   join(folder, `${encodeURIComponent(id)}.json`);
 
-const isRecord = (value: unknown): value is JsonRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+const parseJson = (text: string, stateFile: string): Result.Result<unknown, SavedStateError> =>
+  Result.try({
+    try: (): unknown => JSON.parse(text),
+    catch: () =>
+      new SavedStateError({
+        message: `the saved state in ${stateFile} is not JSON; delete the file to start again`,
+      }),
+  });
 
-const isStringList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+const parseSnapshot = (text: string, stateFile: string): Result.Result<Snapshot, SavedStateError> =>
+  Result.gen(function* () {
+    const value = yield* parseJson(text, stateFile);
 
-const isCheckRow = (value: unknown): value is Snapshot['checks'][number] => {
-  if (!isRecord(value)) {
-    return false;
-  }
+    const saved = yield* Result.mapError(
+      decodeSnapshot(value),
+      () =>
+        new SavedStateError({
+          message:
+            `the saved state in ${stateFile} is not a snapshot of a pull request; ` +
+            'delete the file to start again',
+        }),
+    );
 
-  const hasKnownState = typeof value.state === 'string' && Object.hasOwn(checkStates, value.state);
-  const hasKnownApp = value.appId === undefined || typeof value.appId === 'number';
+    return {
+      ...saved,
+      baseHead: saved.baseHead,
+      checks: saved.checks.map((check) => ({ ...check })),
+      botReviewIds: [...saved.botReviewIds],
+      activityIds: [...saved.activityIds],
+    };
+  });
 
-  return [typeof value.name === 'string', hasKnownState, hasKnownApp].every(Boolean);
-};
-
-const isSnapshot = (value: unknown): value is Snapshot => {
-  if (!isRecord(value)) {
-    return false;
-  }
-
-  const hasKnownState =
-    typeof value.state === 'string' && Object.hasOwn(pullRequestStates, value.state);
-
-  const hasHead = typeof value.head === 'string' && typeof value.mergeState === 'string';
-  const hasKnownBase = value.baseHead === undefined || typeof value.baseHead === 'string';
-  const hasChecks = Array.isArray(value.checks) && value.checks.every(isCheckRow);
-  const hasLists = isStringList(value.botReviewIds) && isStringList(value.activityIds);
-
-  return [hasKnownState, hasHead, hasKnownBase, hasChecks, hasLists].every(Boolean);
-};
-
-const parseJson = (text: string, stateFile: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`the saved state in ${stateFile} is not JSON; delete the file to start again`);
-  }
-};
-
-export const loadSnapshot = (
+export const loadSnapshot = Effect.fn('loadSnapshot')(function* (
   folder: string,
   id: string,
-  files: StoreFiles,
-): Snapshot | undefined => {
+): Effect.fn.Return<Snapshot | undefined, SavedStateError | PlatformError, FileSystem.FileSystem> {
+  const files = yield* FileSystem.FileSystem;
   const stateFile = findStateFile(folder, id);
 
-  if (!files.existsSync(stateFile)) {
+  const text = yield* files
+    .readFileString(stateFile)
+    .pipe(Effect.catchReason('PlatformError', 'NotFound', () => Effect.undefined));
+
+  if (text === undefined) {
     return undefined;
   }
 
-  const saved = parseJson(files.readFileSync(stateFile, 'utf8'), stateFile);
-
-  if (!isSnapshot(saved)) {
-    throw new Error(
-      `the saved state in ${stateFile} is not a snapshot of a pull request; ` +
-        'delete the file to start again',
-    );
-  }
-
-  return saved;
-};
+  return yield* Effect.fromResult(parseSnapshot(text, stateFile));
+});
 
 // A rename replaces the file in one step, so a watcher that stops here leaves the earlier state.
-export const saveSnapshot = (
+export const saveSnapshot = Effect.fn('saveSnapshot')(function* (
   folder: string,
   id: string,
   snapshot: Snapshot,
-  files: StoreFiles,
-): void => {
+): Effect.fn.Return<void, PlatformError, FileSystem.FileSystem> {
+  const files = yield* FileSystem.FileSystem;
   const stateFile = findStateFile(folder, id);
   const temporaryFile = `${stateFile}.${process.pid}`;
 
-  files.mkdirSync(folder, { recursive: true });
-  files.writeFileSync(temporaryFile, JSON.stringify(snapshot));
-  files.renameSync(temporaryFile, stateFile);
-};
+  yield* files.makeDirectory(folder, { recursive: true });
+  yield* files.writeFileString(temporaryFile, JSON.stringify(snapshot));
+  yield* files.rename(temporaryFile, stateFile);
+});

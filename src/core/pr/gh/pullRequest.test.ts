@@ -21,11 +21,7 @@ import {
   thread,
 } from '../../../../tests/pullRequestResponse.ts';
 import { GhCommandError } from './process.ts';
-import {
-  readPullRequest,
-  readWatchedPullRequest,
-  readWatchedPullRequestSync,
-} from './pullRequest.ts';
+import { readPullRequest, readWatchedPullRequest } from './pullRequest.ts';
 import { GhResponseError } from './response.ts';
 
 describe('readPullRequest', () => {
@@ -466,21 +462,4 @@ describe('readWatchedPullRequest', () => {
       );
     }),
   );
-});
-
-describe('readWatchedPullRequestSync', () => {
-  test('reads the pull request through runGh', () => {
-    const calls: string[][] = [];
-
-    const facts = readWatchedPullRequestSync(repository, 30, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return makePullRequestResponse({ state: 'MERGED', baseRef: null });
-    });
-
-    expect({ calls, state: facts.state }).toEqual({
-      calls: [watchedPullRequestCall],
-      state: 'merged',
-    });
-  });
 });

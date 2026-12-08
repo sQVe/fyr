@@ -1,6 +1,6 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import { withGh } from '../../../../tests/ghService.ts';
 import {
@@ -12,7 +12,6 @@ import {
   BranchPullRequestError,
   findBranchPullRequest,
   findBranchPullRequestOf,
-  findBranchPullRequestOfSync,
 } from './branchPullRequest.ts';
 import { GhResponseError } from './response.ts';
 
@@ -224,18 +223,4 @@ describe('findBranchPullRequest', () => {
       expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
-});
-
-describe('findBranchPullRequestOfSync', () => {
-  test('finds the pull request of the branch through runGh', () => {
-    const calls: string[][] = [];
-
-    const number = findBranchPullRequestOfSync(repository, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return makeBranchResponse([31]);
-    });
-
-    expect({ calls, number }).toEqual({ calls: [namedBranchCall], number: 31 });
-  });
 });

@@ -1,12 +1,17 @@
+import { Console, Effect } from 'effect';
+import type { FileSystem } from 'effect';
+import type { PlatformError } from 'effect/PlatformError';
+
+import type { Git } from '../../core/git.ts';
+import type { Gh } from '../../core/pr/gh/gh.ts';
 import { waitForPullRequest } from '../../core/pr/wait/wait.ts';
 import type {
   WaitCondition,
-  WaitEffects,
   WaitOutcome,
+  WaitPlace,
   WaitRequest,
 } from '../../core/pr/wait/wait.ts';
 import { describeError } from '../output.ts';
-import type { CliOutput } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
 
 interface GivenOption {
@@ -155,34 +160,45 @@ const parseWaitArguments = (
   };
 };
 
-const runPrWait = (request: WaitRequest, output: CliOutput, effects: WaitEffects): number => {
-  try {
-    const outcome = waitForPullRequest(request, effects, {
-      line: (line) => {
-        output.stdout(`${line}\n`);
-      },
-      notice: (text) => {
-        output.stderr(`fyr: ${text}\n`);
-      },
-    });
+const reportStop = (error: { message: string }) =>
+  Console.error(`fyr: pr wait stopped: ${error.message}`).pipe(Effect.as(2));
+
+// Node's message names the call and the path, as `EACCES: permission denied, open '<path>'`.
+const reportPlatformStop = (error: PlatformError) => {
+  const { cause } = error.reason;
+  const message = cause instanceof Error ? cause.message : error.message;
+
+  return reportStop({ message });
+};
+
+const runPrWait: (
+  request: WaitRequest,
+  place: WaitPlace,
+) => Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem> = Effect.fn('runPrWait')(
+  function* (request: WaitRequest, place: WaitPlace) {
+    const outcome = yield* waitForPullRequest(request, place);
 
     return waitExitCodes[outcome];
-  } catch (error) {
-    output.stderr(`fyr: pr wait stopped: ${describeError(error)}\n`);
-
-    return 2;
-  }
-};
+  },
+  Effect.catchTags({
+    BranchPullRequestError: reportStop,
+    GhCommandError: reportStop,
+    GhResponseError: reportStop,
+    LockHeldError: reportStop,
+    OtherPullRequestError: reportStop,
+    PlatformError: reportPlatformStop,
+    SavedStateError: reportStop,
+    StateFolderError: reportStop,
+  }),
+  Effect.catchDefect((defect) => reportStop({ message: describeError(defect) })),
+);
 
 export const runPrWaitCommand = (
   waitArguments: string[],
-  output: CliOutput,
-  effects: WaitEffects,
-  { parsePullRequestNumber, rejectArguments }: PrArgumentHandling,
-): number => {
+  place: WaitPlace,
+  { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
+): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem> => {
   const request = parseWaitArguments(waitArguments, parsePullRequestNumber);
 
-  return 'problem' in request
-    ? rejectArguments(request.problem)
-    : runPrWait(request, output, effects);
+  return 'problem' in request ? reportArgumentProblem(request.problem) : runPrWait(request, place);
 };

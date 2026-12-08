@@ -1,13 +1,15 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, test } from 'vitest';
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
+import { describe, expect } from 'vitest';
 
 import { baseHead, head, pullRequestId } from '../../../../tests/pullRequestResponse.ts';
-import { storeFiles } from '../../../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import type { Snapshot } from '../events.ts';
-import { loadSnapshot, saveSnapshot } from './store.ts';
+import { loadSnapshot, SavedStateError, saveSnapshot } from './store.ts';
 
 const otherId = 'PR_kwDOWDyK-M6otHer';
 const stateName = `${pullRequestId}.json`;
@@ -26,46 +28,56 @@ const snapshot: Snapshot = {
 };
 
 describe('saveSnapshot and loadSnapshot', () => {
-  test('loads nothing when no snapshot was saved', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
+  it.effect('loads nothing when no snapshot was saved', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
 
-    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toBeUndefined();
-  });
+      expect(yield* loadSnapshot(folder, pullRequestId)).toBeUndefined();
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 
-  test('loads the snapshot that was saved for the pull request', () => {
-    const folder = join(makeTemporaryFolder('fyr-wait-'), 'fyr/pr-wait');
+  it.effect('loads the snapshot that was saved for the pull request', () =>
+    Effect.gen(function* () {
+      const folder = join(makeTemporaryFolder('fyr-wait-'), 'fyr/pr-wait');
 
-    saveSnapshot(folder, pullRequestId, snapshot, storeFiles);
-    saveSnapshot(folder, otherId, { ...snapshot, state: 'merged' }, storeFiles);
+      yield* saveSnapshot(folder, pullRequestId, snapshot);
+      yield* saveSnapshot(folder, otherId, { ...snapshot, state: 'merged' });
 
-    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(snapshot);
-    expect(readdirSync(folder)).toHaveLength(2);
-    expect(existsSync(join(folder, stateName))).toBe(true);
-  });
+      expect(yield* loadSnapshot(folder, pullRequestId)).toEqual(snapshot);
+      expect(readdirSync(folder)).toHaveLength(2);
+      expect(existsSync(join(folder, stateName))).toBe(true);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 
-  test('replaces the snapshot that was saved before', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    const later: Snapshot = { ...snapshot, state: 'closed', checks: [], activityIds: [] };
+  it.effect('replaces the snapshot that was saved before', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const later: Snapshot = { ...snapshot, state: 'closed', checks: [], activityIds: [] };
 
-    saveSnapshot(folder, pullRequestId, snapshot, storeFiles);
-    saveSnapshot(folder, pullRequestId, later, storeFiles);
+      yield* saveSnapshot(folder, pullRequestId, snapshot);
+      yield* saveSnapshot(folder, pullRequestId, later);
 
-    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(later);
-    expect(readdirSync(folder)).toEqual([stateName]);
-  });
+      expect(yield* loadSnapshot(folder, pullRequestId)).toEqual(later);
+      expect(readdirSync(folder)).toEqual([stateName]);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 
-  test('refuses a file that is not JSON and names it', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    writeFileSync(join(folder, stateName), '{"head":');
+  it.effect('refuses a file that is not JSON and names it', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      writeFileSync(join(folder, stateName), '{"head":');
 
-    expect(() => loadSnapshot(folder, pullRequestId, storeFiles)).toThrow(
-      new Error(
-        `the saved state in ${join(folder, stateName)} is not JSON; delete the file to start again`,
-      ),
-    );
-  });
+      const failure = yield* Effect.flip(loadSnapshot(folder, pullRequestId));
 
-  test.each([
+      expect(failure).toEqual(
+        new SavedStateError({
+          message: `the saved state in ${join(folder, stateName)} is not JSON; delete the file to start again`,
+        }),
+      );
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect.each([
     { name: 'a value that is not an object', saved: [snapshot] },
     { name: 'nothing', saved: null },
     { name: 'a head that is not a string', saved: { ...snapshot, head: 42 } },
@@ -114,44 +126,56 @@ describe('saveSnapshot and loadSnapshot', () => {
     },
     { name: 'activity that is not a list', saved: { ...snapshot, activityIds: null } },
     { name: 'activity that is not a string', saved: { ...snapshot, activityIds: [{}] } },
-  ])('refuses a file that holds $name', ({ saved }) => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    writeFileSync(join(folder, stateName), JSON.stringify(saved));
-
-    expect(() => loadSnapshot(folder, pullRequestId, storeFiles)).toThrow(
-      new Error(
-        `the saved state in ${join(folder, stateName)} is not a snapshot of a pull request; ` +
-          'delete the file to start again',
-      ),
-    );
-  });
-
-  test.each(['passed', 'failed', 'pending', 'skipped', 'neutral', 'missing'] as const)(
-    'loads a check that is %s',
-    (state) => {
+  ])('refuses a file that holds $name', ({ saved }) =>
+    Effect.gen(function* () {
       const folder = makeTemporaryFolder('fyr-wait-');
-      const saved: Snapshot = { ...snapshot, checks: [{ name: 'Check', state }] };
+      writeFileSync(join(folder, stateName), JSON.stringify(saved));
 
-      saveSnapshot(folder, pullRequestId, saved, storeFiles);
+      const failure = yield* Effect.flip(loadSnapshot(folder, pullRequestId));
 
-      expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(saved);
-    },
+      expect(failure).toEqual(
+        new SavedStateError({
+          message:
+            `the saved state in ${join(folder, stateName)} is not a snapshot of a pull request; ` +
+            'delete the file to start again',
+        }),
+      );
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
-  test('loads a snapshot of a pull request whose base branch is gone', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    const saved: Snapshot = { ...snapshot, baseHead: undefined };
+  it.effect.each(['passed', 'failed', 'pending', 'skipped', 'neutral', 'missing'] as const)(
+    'loads a check that is %s',
+    (state) =>
+      Effect.gen(function* () {
+        const folder = makeTemporaryFolder('fyr-wait-');
+        const saved: Snapshot = { ...snapshot, checks: [{ name: 'Check', state }] };
 
-    saveSnapshot(folder, pullRequestId, saved, storeFiles);
+        yield* saveSnapshot(folder, pullRequestId, saved);
 
-    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(saved);
-  });
+        expect(yield* loadSnapshot(folder, pullRequestId)).toEqual(saved);
+      }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 
-  test.each(['open', 'merged', 'closed'] as const)('loads a pull request that is %s', (state) => {
-    const folder = makeTemporaryFolder('fyr-wait-');
+  it.effect('loads a snapshot of a pull request whose base branch is gone', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const saved: Snapshot = { ...snapshot, baseHead: undefined };
 
-    saveSnapshot(folder, pullRequestId, { ...snapshot, state }, storeFiles);
+      yield* saveSnapshot(folder, pullRequestId, saved);
 
-    expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual({ ...snapshot, state });
-  });
+      expect(yield* loadSnapshot(folder, pullRequestId)).toEqual(saved);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect.each(['open', 'merged', 'closed'] as const)(
+    'loads a pull request that is %s',
+    (state) =>
+      Effect.gen(function* () {
+        const folder = makeTemporaryFolder('fyr-wait-');
+
+        yield* saveSnapshot(folder, pullRequestId, { ...snapshot, state });
+
+        expect(yield* loadSnapshot(folder, pullRequestId)).toEqual({ ...snapshot, state });
+      }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 });

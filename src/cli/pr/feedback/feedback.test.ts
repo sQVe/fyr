@@ -4,7 +4,13 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect } from 'vitest';
 
-import { refuseGh, runCliEffect, unusedPaths, usage } from '../../../../tests/cliHarness.ts';
+import {
+  refuseGh,
+  runCliEffect,
+  unusedPaths,
+  usage,
+  withRefusingGit,
+} from '../../../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { logPathIn, readWithLogs } from '../../../../tests/feedbackLogs.ts';
@@ -17,7 +23,7 @@ const runIn = (cliArguments: string[], runGh: RunGh, findFolder: (folder: string
     runCliEffect(cliArguments, unusedPaths, {
       runGh,
       temporaryFolder: findFolder(temporaryFolder),
-    }),
+    }).pipe(withRefusingGit),
   ).pipe(
     Effect.map(({ value, logFolders, logFiles }) => ({ ...value, files: logFiles, logFolders })),
   );

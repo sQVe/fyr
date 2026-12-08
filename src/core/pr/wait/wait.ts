@@ -1,21 +1,37 @@
-import { spawnSync } from 'node:child_process';
+import { Clock, Console, Duration, Effect, Schema } from 'effect';
+import type { Scope, FileSystem } from 'effect';
+import type { PlatformError } from 'effect/PlatformError';
 
-import { joinStateFolder } from '../../git.ts';
+import { Git, joinStateFolder } from '../../git.ts';
+import type { GitCommandError } from '../../git.ts';
 import { takeLock } from '../../lock.ts';
 import type { LockFiles } from '../../lock.ts';
-import { reportRead, takeNextSnapshot, takeStartSnapshot } from '../events.ts';
+import {
+  findComparedBaseMove,
+  reportRead,
+  takeNextSnapshot,
+  takeStartSnapshot,
+} from '../events.ts';
 import type { ReadReport, Snapshot } from '../events.ts';
 import {
-  findBranchPullRequestOfSync,
-  findRepositorySync,
-  listBaseChangesSync,
-  listenForEventsSync,
-  readWatchedPullRequestSync,
+  findBranchPullRequestOf,
+  findRepository,
+  listBaseChanges,
+  listenForEvents,
+  readWatchedPullRequest,
 } from '../gh/gh.ts';
-import type { BaseChanges, PullRequestFacts, Repository, RunGh } from '../gh/gh.ts';
+import type {
+  BaseChanges,
+  BranchPullRequestError,
+  Gh,
+  GhCommandError,
+  GhResponseError,
+  PullRequestFacts,
+  Repository,
+} from '../gh/gh.ts';
 import { describeStatus, isGreen } from '../status.ts';
 import { loadSnapshot, saveSnapshot } from './store.ts';
-import type { StoreFiles } from './store.ts';
+import type { SavedStateError } from './store.ts';
 
 export type WaitCondition = 'ready' | 'green' | 'any-change';
 
@@ -27,19 +43,22 @@ export interface WaitRequest {
   timeoutMinutes: number | undefined;
 }
 
-export interface WaitEffects {
-  runGh: RunGh;
-  sleep: (milliseconds: number) => void;
-  // The milliseconds on a clock that never goes back.
-  now: () => number;
-  findStateFolder: () => string;
-  files: StoreFiles & LockFiles;
+// Where the watcher runs: the folder whose repository it finds, and the calls of the file system
+// that its lock makes.
+export interface WaitPlace {
+  workingFolder: string;
+  lockFiles: LockFiles;
 }
 
-export interface WaitOutput {
-  line: (line: string) => void;
-  notice: (text: string) => void;
-}
+export type WaitError =
+  | BranchPullRequestError
+  | GhCommandError
+  | GhResponseError
+  | LockHeldError
+  | OtherPullRequestError
+  | PlatformError
+  | SavedStateError
+  | StateFolderError;
 
 interface Watch {
   repository: Repository;
@@ -52,6 +71,24 @@ interface Watch {
   deadline: number | undefined;
 }
 
+// git found no repository for the working folder, or could not run.
+export class StateFolderError extends Schema.TaggedError<
+  StateFolderError,
+  { readonly brand: unique symbol }
+>()('StateFolderError', { message: Schema.String }) {}
+
+// Another process waits for the pull request.
+export class LockHeldError extends Schema.TaggedError<
+  LockHeldError,
+  { readonly brand: unique symbol }
+>()('LockHeldError', { message: Schema.String }) {}
+
+// A read returned another pull request than the one the watcher waits for.
+export class OtherPullRequestError extends Schema.TaggedError<
+  OtherPullRequestError,
+  { readonly brand: unique symbol }
+>()('OtherPullRequestError', { message: Schema.String }) {}
+
 // An event wakes the watcher at once. The timeout only bounds how late it sees what gh reports no
 // event for: a comment in the conversation, or a change made while gh was not listening.
 const listenTimeoutSeconds = 60;
@@ -63,24 +100,33 @@ const millisecondsPerSecond = 1000;
 
 const millisecondsPerMinute = 60_000;
 
-// Every worktree of a repository shares this folder, so they share the lock of a pull request too.
-export const findStateFolder = (workingFolder: string, environment: NodeJS.ProcessEnv): string => {
-  const result = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
-    cwd: workingFolder,
-    encoding: 'utf8',
-    env: environment,
-  });
+const nanosecondsPerMillisecond = 1_000_000;
 
-  if (result.error !== undefined) {
-    throw new Error(`git could not start: ${result.error.message}`);
-  }
+// A failure with no exit status ended before git did, as when git could not start, and its message
+// says so.
+const toStateFolderError = (error: GitCommandError): StateFolderError => {
+  const message =
+    error.exitStatus === null
+      ? error.message
+      : `git could not find the repository: ${error.message}`;
 
-  if (result.status !== 0) {
-    throw new Error(`git could not find the repository: ${result.stderr.trim()}`);
-  }
-
-  return joinStateFolder(result.stdout, 'pr-wait');
+  return new StateFolderError({ message });
 };
+
+// Every worktree of a repository shares this folder, so they share the lock of a pull request too.
+export const findStateFolder: (
+  workingFolder: string,
+  environment?: NodeJS.ProcessEnv,
+) => Effect.Effect<string, StateFolderError, Git> = Effect.fn('findStateFolder')(
+  function* (workingFolder: string, environment?: NodeJS.ProcessEnv) {
+    const git = yield* Git;
+    const gitArguments = ['-C', workingFolder, 'rev-parse', '--path-format=absolute'];
+
+    return yield* git.run([...gitArguments, '--git-common-dir'], environment);
+  },
+  Effect.map((output) => joinStateFolder(output, 'pr-wait')),
+  Effect.mapError(toStateFolderError),
+);
 
 const holds = (condition: WaitCondition, facts: PullRequestFacts, report: ReadReport): boolean => {
   if (condition === 'ready') {
@@ -110,35 +156,39 @@ const findOutcome = (
   return holds(condition, facts, report) ? 'met' : undefined;
 };
 
-const listen = (
+// The milliseconds on a clock that never goes back.
+const readNow: Effect.Effect<number> = Clock.monotonicTimeNanos.pipe(
+  Effect.map((nanoseconds) => Number(nanoseconds) / nanosecondsPerMillisecond),
+);
+
+const listen = Effect.fn('listen')(function* (
   url: string,
   seconds: number,
-  effects: WaitEffects,
-  output: WaitOutput,
-): boolean => {
-  const result = listenForEventsSync(url, seconds, effects.runGh);
+): Effect.fn.Return<boolean, never, Gh> {
+  const result = yield* listenForEvents(url, seconds);
 
   if (result.outcome !== 'failed') {
     return true;
   }
 
-  output.notice(
-    'gh event listen failed, so pr wait reads the pull request every ' +
+  yield* Console.error(
+    'fyr: gh event listen failed, so pr wait reads the pull request every ' +
       `${pollIntervalSeconds} seconds: ${result.message}`,
   );
 
   return false;
-};
+});
 
 // The time starts when the command starts, before it asks gh for anything.
-const findDeadline = (
-  timeoutMinutes: number | undefined,
-  effects: WaitEffects,
-): number | undefined =>
-  timeoutMinutes === undefined ? undefined : effects.now() + timeoutMinutes * millisecondsPerMinute;
+const findDeadline = (timeoutMinutes: number | undefined): Effect.Effect<number | undefined> =>
+  timeoutMinutes === undefined
+    ? Effect.undefined
+    : readNow.pipe(Effect.map((now) => now + timeoutMinutes * millisecondsPerMinute));
 
-const findTimeLeft = (deadline: number | undefined, effects: WaitEffects): number =>
-  deadline === undefined ? Number.POSITIVE_INFINITY : deadline - effects.now();
+const findTimeLeft = (deadline: number | undefined): Effect.Effect<number> =>
+  deadline === undefined
+    ? Effect.succeed(Number.POSITIVE_INFINITY)
+    : readNow.pipe(Effect.map((now) => deadline - now));
 
 // The next read is due when the time is up at the latest, so the watcher listens no longer than
 // that. gh takes its timeout in whole seconds.
@@ -150,58 +200,83 @@ const limitListen = (timeLeft: number): number => {
 
 // Sleeps until the next read is due. It asks for the time left now, because gh may have failed to
 // listen late.
-const sleepUntilRead = (deadline: number | undefined, effects: WaitEffects): void => {
-  const timeLeft = findTimeLeft(deadline, effects);
+const sleepUntilRead = Effect.fn('sleepUntilRead')(function* (
+  deadline: number | undefined,
+): Effect.fn.Return<void> {
+  const timeLeft = yield* findTimeLeft(deadline);
   const sleepMilliseconds = Math.min(pollIntervalSeconds * millisecondsPerSecond, timeLeft);
 
   if (sleepMilliseconds > 0) {
-    effects.sleep(sleepMilliseconds);
+    yield* Effect.sleep(Duration.millis(sleepMilliseconds));
   }
-};
+});
 
 const findStartSnapshot = (
   watch: Watch,
   facts: PullRequestFacts,
-  effects: WaitEffects,
-): Snapshot => {
-  const saved = loadSnapshot(watch.folder, watch.id, effects.files);
-
-  return saved ?? takeStartSnapshot(facts);
-};
+): Effect.Effect<Snapshot, SavedStateError | PlatformError, FileSystem.FileSystem> =>
+  loadSnapshot(watch.folder, watch.id).pipe(
+    Effect.map((saved) => saved ?? takeStartSnapshot(facts)),
+  );
 
 // A name can go to another repository during a run, as when the watched one is renamed and a new
 // one takes its name. A read then returns the pull request that has the same number there. The
 // node ID tells the two apart.
-const readWatched = (watch: Watch, effects: WaitEffects): PullRequestFacts => {
-  const facts = readWatchedPullRequestSync(watch.repository, watch.number, effects.runGh);
+const readWatched = Effect.fn('readWatched')(function* (
+  watch: Watch,
+): Effect.fn.Return<
+  PullRequestFacts,
+  GhCommandError | GhResponseError | OtherPullRequestError,
+  Gh
+> {
+  const facts = yield* readWatchedPullRequest(watch.repository, watch.number);
 
   if (facts.id !== watch.id) {
-    throw new Error(
-      `gh now reads ${facts.url} in place of ${watch.url}, so the name of the repository ` +
+    return yield* new OtherPullRequestError({
+      message:
+        `gh now reads ${facts.url} in place of ${watch.url}, so the name of the repository ` +
         'went to another one',
-    );
+    });
   }
 
   return facts;
-};
+});
 
-const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput): WaitOutcome => {
-  let facts = readWatched(watch, effects);
-  let snapshot = findStartSnapshot(watch, facts, effects);
+const unknownChanges: BaseChanges = { outcome: 'unknown' };
+
+// Asks gh for the files of a move of the base branch before the report, because the report only
+// reads them.
+const reportWatchedRead = Effect.fn('reportWatchedRead')(function* (
+  watch: Watch,
+  snapshot: Snapshot,
+  facts: PullRequestFacts,
+): Effect.fn.Return<ReadReport, GhCommandError, Gh> {
+  const move = findComparedBaseMove(snapshot, facts);
+
+  const baseChanges =
+    move === undefined
+      ? unknownChanges
+      : yield* listBaseChanges(watch.repository, move.earlierHead, move.head);
+
+  return reportRead(snapshot, facts, () => baseChanges);
+});
+
+const watchPullRequest = Effect.fn('watchPullRequest')(function* (
+  watch: Watch,
+): Effect.fn.Return<WaitOutcome, WaitError, Gh | FileSystem.FileSystem> {
+  let facts = yield* readWatched(watch);
+  let snapshot = yield* findStartSnapshot(watch, facts);
   let canListen = true;
 
-  const compareBaseHeads = (earlierHead: string, head: string): BaseChanges =>
-    listBaseChangesSync(watch.repository, earlierHead, head, effects.runGh);
-
   for (;;) {
-    const report = reportRead(snapshot, facts, compareBaseHeads);
+    const report = yield* reportWatchedRead(watch, snapshot, facts);
 
     for (const line of report.lines) {
-      output.line(line);
+      yield* Console.log(line);
     }
 
     snapshot = takeNextSnapshot(snapshot, facts);
-    saveSnapshot(watch.folder, watch.id, snapshot, effects.files);
+    yield* saveSnapshot(watch.folder, watch.id, snapshot);
 
     const outcome = findOutcome(watch.condition, facts, report);
 
@@ -209,52 +284,67 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
       return outcome;
     }
 
-    const timeLeft = findTimeLeft(watch.deadline, effects);
+    const timeLeft = yield* findTimeLeft(watch.deadline);
 
     if (timeLeft <= 0) {
-      output.line('Timed out');
+      yield* Console.log('Timed out');
 
       return 'timed-out';
     }
 
     const listenSeconds = limitListen(timeLeft);
 
-    canListen = canListen && listen(facts.url, listenSeconds, effects, output);
+    canListen = canListen && (yield* listen(facts.url, listenSeconds));
 
     if (!canListen) {
-      sleepUntilRead(watch.deadline, effects);
+      yield* sleepUntilRead(watch.deadline);
     }
 
-    facts = readWatched(watch, effects);
+    facts = yield* readWatched(watch);
   }
-};
+});
+
+// Holds the lock of the pull request until the scope closes.
+const holdLock = (
+  folder: string,
+  id: string,
+  url: string,
+  lockFiles: LockFiles,
+): Effect.Effect<void, LockHeldError, Scope.Scope> =>
+  Effect.acquireRelease(
+    Effect.sync(() => takeLock(folder, id, lockFiles)),
+    (lock) =>
+      Effect.sync(() => {
+        if (lock.outcome === 'taken') {
+          lock.release();
+        }
+      }),
+  ).pipe(
+    Effect.flatMap((lock) =>
+      lock.outcome === 'held'
+        ? Effect.fail(
+            new LockHeldError({ message: `process ${lock.pid} already waits for ${url}` }),
+          )
+        : Effect.void,
+    ),
+  );
 
 // One watcher at a time may wait for a pull request.
-export const waitForPullRequest = (
+export const waitForPullRequest = Effect.fn('waitForPullRequest')(function* (
   request: WaitRequest,
-  effects: WaitEffects,
-  output: WaitOutput,
-): WaitOutcome => {
+  place: WaitPlace,
+): Effect.fn.Return<WaitOutcome, WaitError, Gh | Git | FileSystem.FileSystem> {
   const { condition, timeoutMinutes } = request;
-  const deadline = findDeadline(timeoutMinutes, effects);
-  const repository = findRepositorySync(effects.runGh);
-  const number = request.number ?? findBranchPullRequestOfSync(repository, effects.runGh);
+  const deadline = yield* findDeadline(timeoutMinutes);
+  const repository = yield* findRepository;
+  const number = request.number ?? (yield* findBranchPullRequestOf(repository));
 
   // The ID names the lock, so this read comes before the lock. Another watcher may report and save
   // until the lock is taken, so the watcher compares and saves only reads from after it.
-  const { id, url } = readWatchedPullRequestSync(repository, number, effects.runGh);
-  const folder = effects.findStateFolder();
-  const lock = takeLock(folder, id, effects.files);
+  const { id, url } = yield* readWatchedPullRequest(repository, number);
+  const folder = yield* findStateFolder(place.workingFolder);
+  const watch = { repository, number, condition, folder, id, url, deadline };
+  const locked = holdLock(folder, id, url, place.lockFiles);
 
-  if (lock.outcome === 'held') {
-    throw new Error(`process ${lock.pid} already waits for ${url}`);
-  }
-
-  try {
-    const watch = { repository, number, condition, folder, id, url, deadline };
-
-    return watchPullRequest(watch, effects, output);
-  } finally {
-    lock.release();
-  }
-};
+  return yield* Effect.scoped(Effect.andThen(locked, watchPullRequest(watch)));
+});

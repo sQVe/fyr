@@ -10,8 +10,6 @@ import {
 } from './checks.ts';
 import type { Check } from './checks.ts';
 import { firstPageAnswer, noPage, readFirstPage } from './pages.ts';
-import { runOnRunGh } from './process.ts';
-import type { RunGh } from './process.ts';
 import { nameRepository, repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, failResponse, runAndParse } from './response.ts';
@@ -292,9 +290,3 @@ export const readWatchedPullRequest = (
   number: number,
 ): GhRead<PullRequestFacts> =>
   runAndParse(askForPullRequest(nameRepository(repository), number), parseWatcherFacts);
-
-export const readWatchedPullRequestSync = (
-  repository: Repository,
-  number: number,
-  runGh: RunGh,
-): PullRequestFacts => runOnRunGh(readWatchedPullRequest(repository, number), runGh);

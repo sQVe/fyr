@@ -1,8 +1,9 @@
 export type { Author } from './author.ts';
-export { listBaseChangesSync } from './baseChanges.ts';
+export { listBaseChanges } from './baseChanges.ts';
 export type { BaseChanges } from './baseChanges.ts';
 
-export { findBranchPullRequest, findBranchPullRequestOfSync } from './branchPullRequest.ts';
+export { findBranchPullRequest, findBranchPullRequestOf } from './branchPullRequest.ts';
+export type { BranchPullRequestError } from './branchPullRequest.ts';
 
 export type { CheckState } from './checks.ts';
 
@@ -21,7 +22,7 @@ export type { FailingCheck } from './failingChecks.ts';
 export type { PullRequestTarget } from './pages.ts';
 export { readPermission } from './permission.ts';
 export type { Permission } from './permission.ts';
-export { listenForEventsSync } from './listen.ts';
+export { listenForEvents } from './listen.ts';
 
 export {
   Gh,
@@ -38,10 +39,10 @@ export type { RunGh } from './process.ts';
 export { GhResponseError } from './response.ts';
 export type { GhRead } from './response.ts';
 
-export { readPullRequest, readWatchedPullRequestSync } from './pullRequest.ts';
+export { readPullRequest, readWatchedPullRequest } from './pullRequest.ts';
 
 export type { PullRequestFacts, PullRequestState } from './pullRequest.ts';
-export { findRepositorySync, readCurrentRepository } from './repository.ts';
+export { findRepository, readCurrentRepository } from './repository.ts';
 export type { Repository } from './repository.ts';
 export type { Activity, BotReview } from './reviews.ts';
 

@@ -1,7 +1,5 @@
 import { Result, Schema } from 'effect';
 
-import { runOnRunGh } from './process.ts';
-import type { RunGh } from './process.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhRead, GhResponseError } from './response.ts';
 
@@ -58,8 +56,6 @@ const parseRepository = (output: string): Result.Result<Repository, GhResponseEr
 // Asks which repository gh uses. A watcher asks once and names that repository in every later
 // call, so all its calls are about one repository.
 export const findRepository: GhRead<Repository> = runAndParse(askForRepository, parseRepository);
-
-export const findRepositorySync = (runGh: RunGh): Repository => runOnRunGh(findRepository, runGh);
 
 const currentRepositoryQuery = `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
