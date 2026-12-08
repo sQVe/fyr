@@ -21,8 +21,6 @@ export interface GrantRequest {
   token: string;
 }
 
-const isoInstantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
-
 const grantKinds = ['full-stop', 'full-send'] as const;
 
 const grantSources = ['owner', 'schedule'] as const;
@@ -43,6 +41,15 @@ export const isGrantKind = Schema.is(grantKind);
 
 export const isGrantSource = Schema.is(grantSource);
 
+// `Date.parse` moves a day past the end of its month into the next month, so only an instant that
+// prints back as the same text names a real time.
+const isRealInstant = Schema.makeFilter((value: string) => {
+  const time = Date.parse(value);
+  const isSameText = Number.isFinite(time) && new Date(time).toISOString() === value;
+
+  return isSameText ? undefined : `'${value}' is not a real instant`;
+});
+
 export const grantRecord = Schema.Struct({
   kind: grantKind,
   branch: Schema.String,
@@ -50,7 +57,7 @@ export const grantRecord = Schema.Struct({
   task: Schema.String,
   words: Schema.String,
   source: grantSource,
-  startedAt: Schema.String.check(Schema.isPattern(isoInstantPattern)),
+  startedAt: Schema.String.check(isRealInstant),
   token: Schema.String,
 });
 
@@ -68,6 +75,9 @@ export interface GrantProblem {
 const lifetimeMinutes = 90;
 const minuteMilliseconds = 60_000;
 const lifetimeMilliseconds = lifetimeMinutes * minuteMilliseconds;
+
+// The clocks of two runs on one machine can differ a little after a clock adjustment.
+const clockSkewMilliseconds = minuteMilliseconds;
 
 const kindRanks: Record<GrantKind, number> = { 'full-stop': 1, 'full-send': 2 };
 
@@ -91,6 +101,15 @@ const findExpiry = (grant: Grant): number => Date.parse(grant.startedAt) + lifet
 export const describeExpiry = (grant: Grant): string => new Date(findExpiry(grant)).toISOString();
 
 export const isExpired = (grant: Grant, now: number): boolean => now >= findExpiry(grant);
+
+// A start later than now would make the grant outlive its 90 minutes.
+export const findFutureStart = (grant: Grant, now: number): string | undefined => {
+  const startsInFuture = Date.parse(grant.startedAt) > now + clockSkewMilliseconds;
+
+  return startsInFuture
+    ? `it starts at ${grant.startedAt}, after now, ${new Date(now).toISOString()}`
+    : undefined;
+};
 
 const findCeilingRefusal = (kind: GrantKind, ceiling: GrantKind | undefined) => {
   if (ceiling === undefined) {

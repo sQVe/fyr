@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
-import { Effect, FileSystem, Predicate, Schema } from 'effect';
+import { Clock, Effect, FileSystem, Predicate, Schema } from 'effect';
 import type { PlatformError } from 'effect';
 
 import { Git, findStateFolder } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
-import { grantRecord, isGrantKind } from './record.ts';
+import { findFutureStart, grantRecord, isGrantKind } from './record.ts';
 import type { Grant, GrantKind } from './record.ts';
 
 export class GrantConfigError extends Schema.TaggedError<
@@ -65,6 +65,10 @@ export const readCeiling = Effect.fn('readCeiling')(function* (): Effect.fn.Retu
   return value;
 });
 
+const describeUnreadable = (file: string, problem: string): GrantFileError =>
+  new GrantFileError({ message: `the grant ${file} is unreadable: ${problem}` });
+
+// A copied or edited file can hold a record that its name or the clock contradicts.
 const readGrantFile = Effect.fn('readGrantFile')(function* (
   file: string,
 ): Effect.fn.Return<
@@ -82,12 +86,23 @@ const readGrantFile = Effect.fn('readGrantFile')(function* (
     return undefined;
   }
 
-  return yield* decodeGrant(text).pipe(
-    Effect.mapError(
-      (error) =>
-        new GrantFileError({ message: `the grant ${file} is unreadable: ${error.message}` }),
-    ),
+  const grant = yield* decodeGrant(text).pipe(
+    Effect.mapError((error) => describeUnreadable(file, error.message)),
   );
+
+  const isFileOfBranch = basename(file) === `${nameGrantFile(grant.branch)}.json`;
+
+  if (!isFileOfBranch) {
+    return yield* describeUnreadable(file, `it holds the grant of ${grant.branch}`);
+  }
+
+  const futureStart = findFutureStart(grant, yield* Clock.currentTimeMillis);
+
+  if (futureStart !== undefined) {
+    return yield* describeUnreadable(file, futureStart);
+  }
+
+  return grant;
 });
 
 export const readGrant = (

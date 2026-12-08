@@ -432,6 +432,26 @@ describe('fyr grant show', () => {
     ),
   );
 
+  it.effect('exits 2 on a start time that names no real instant', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const file = findGrantFile(folder, 'feat/grant');
+
+        yield* startForReal;
+
+        const text = yield* fileSystem.readFileString(file);
+
+        yield* fileSystem.writeFileString(file, text.replace('2026-12-08T10', '2026-02-30T10'));
+
+        const result = yield* runGrant(['show']);
+
+        expect(result.exitCode).toBe(2);
+        expect(result.stderr).toContain("'2026-02-30T10:00:00.000Z' is not a real instant");
+      }),
+    ),
+  );
+
   it.effect('prints none once the grant expired', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {

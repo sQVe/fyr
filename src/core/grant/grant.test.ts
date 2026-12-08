@@ -58,6 +58,20 @@ const unreleasableFiles: LockFiles = {
 
 const grantFile = findGrantFile;
 
+const record = { ...planned, startedAt: '2026-12-08T10:00:00.000Z', token };
+
+// Writes `content` as the record in the file of `fileBranch`, as an edited or copied file would.
+const writeRecord = (folder: string, fileBranch: string, content: Record<string, string>) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const file = grantFile(folder, fileBranch);
+
+    yield* fileSystem.makeDirectory(join(file, '..'), { recursive: true });
+    yield* fileSystem.writeFileString(file, JSON.stringify(content));
+
+    return file;
+  });
+
 describe('previewGrantStart', () => {
   it.effect('prints the planned record with the repository gh uses, and its digest', () =>
     inRepository('full-stop', () =>
@@ -350,6 +364,59 @@ describe('listActiveGrants', () => {
     ),
   );
 
+  it.effect('fails on a start time that names no real instant', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const file = yield* writeRecord(folder, 'feat/grant', {
+          ...record,
+          startedAt: '2026-02-30T10:00:00.000Z',
+        });
+
+        const failure = yield* Effect.flip(listActiveGrants(undefined));
+
+        expect(failure).toBeInstanceOf(GrantFileError);
+        expect(failure.message).toContain(`the grant ${file} is unreadable: `);
+        expect(failure.message).toContain("'2026-02-30T10:00:00.000Z' is not a real instant");
+      }),
+    ),
+  );
+
+  it.effect('fails on a start later than now, past a minute of clock skew', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const file = yield* writeRecord(folder, 'feat/grant', {
+          ...record,
+          startedAt: '2026-12-08T10:01:01.000Z',
+        });
+
+        const failure = yield* Effect.flip(listActiveGrants('feat/grant'));
+
+        expect(failure).toEqual(
+          new GrantFileError({
+            message:
+              `the grant ${file} is unreadable: it starts at 2026-12-08T10:01:01.000Z, ` +
+              'after now, 2026-12-08T10:00:00.000Z',
+          }),
+        );
+      }),
+    ),
+  );
+
+  it.effect('lists a grant that starts within a minute of clock skew', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        yield* writeRecord(folder, 'feat/grant', {
+          ...record,
+          startedAt: '2026-12-08T10:01:00.000Z',
+        });
+
+        const grants = yield* listActiveGrants(undefined);
+
+        expect(grants.map(({ startedAt }) => startedAt)).toEqual(['2026-12-08T10:01:00.000Z']);
+      }),
+    ),
+  );
+
   it.effect('lists nothing in a clone that never held a grant', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
@@ -485,6 +552,19 @@ describe('checkGrant', () => {
         const failure = yield* Effect.flip(checkGrant(check));
 
         expect(failure).toMatchObject({ _tag: 'GrantCheckError', reason: 'expired' });
+      }),
+    ),
+  );
+
+  it.effect('fails on a record of another branch in the file of the branch', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const file = yield* writeRecord(folder, 'feat/grant', { ...record, branch: 'feat/other' });
+        const failure = yield* Effect.flip(checkGrant(check));
+        const message = `the grant ${file} is unreadable: it holds the grant of feat/other`;
+
+        expect(failure).toEqual(new GrantFileError({ message }));
+        expect(yield* Effect.flip(listActiveGrants('feat/grant'))).toEqual(failure);
       }),
     ),
   );
