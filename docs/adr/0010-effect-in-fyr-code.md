@@ -53,7 +53,8 @@ its first commit, and a change that ports a module removes it from the list.
 
 A listed module may already hold ported parts, such as the `Gh` service in `pr/gh` or the
 `pr status` command in `cli/pr`. An unported command runs inside the Effect program as one
-synchronous step and keeps its output and exit codes.
+synchronous step and keeps its output and exit codes, except for a failure it does not report, which
+the defects rule below covers.
 
 - **Output:** a ported command writes only through Effect's `Console`, its argument problems
   included. The entry provides a `Console` that writes each line in full before it returns, as the
