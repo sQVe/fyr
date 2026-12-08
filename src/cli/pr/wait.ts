@@ -1,4 +1,4 @@
-import { Console, Effect } from 'effect';
+import { Cause, Console, Effect } from 'effect';
 import type { FileSystem } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
@@ -167,6 +167,14 @@ const reportPlatformStop = (error: PlatformError) => {
   return reportStop({ message });
 };
 
+// A lock release that throws dies after the failure that ended the watch, and Effect then makes that
+// failure a defect too. The last defect says why the lock remains.
+const findLastDefect = <Failure>(cause: Cause.Cause<Failure>) => {
+  const latestFirst = Cause.fromReasons(cause.reasons.toReversed());
+
+  return Cause.findDefect(latestFirst);
+};
+
 const runPrWait: (
   request: WaitRequest,
   lockFiles: LockFiles,
@@ -186,7 +194,9 @@ const runPrWait: (
     SavedStateError: reportStop,
     StateFolderError: reportStop,
   }),
-  Effect.catchDefect((defect) => reportStop({ message: describeError(defect) })),
+  Effect.catchCauseFilter(findLastDefect, (defect) =>
+    reportStop({ message: describeError(defect) }),
+  ),
 );
 
 export const runPrWaitCommand = (

@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import type { PathLike, RmOptions } from 'node:fs';
 import { join } from 'node:path';
 
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
@@ -17,6 +18,7 @@ import {
   pullRequestId,
   pullRequestUrl,
 } from '../../../tests/pullRequestResponse.ts';
+import { storeFiles } from '../../../tests/storeFiles.ts';
 import {
   makeStateFolder,
   refuseTime,
@@ -342,6 +344,51 @@ describe('fyr pr wait', () => {
         exitCode: 2,
         stdout: '',
         stderr: `fyr: pr wait stopped: process ${process.pid} already waits for ${pullRequestUrl}\n`,
+      });
+    }),
+  );
+
+  it.effect('exits 2 with the failed release of the lock when gh also fails under the lock', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+      const lockFile = join(folder, `${pullRequestId}.lock`);
+      const remainingReads = [makePullRequestResponse()];
+
+      const runGh: RunGh = (ghArguments) => {
+        if (isRepositoryLookup(ghArguments)) {
+          return makeRepositoryResponse();
+        }
+
+        const answer = remainingReads.shift();
+
+        if (answer === undefined) {
+          throw new GhCommandError({ message: 'gh: Bad credentials (HTTP 401)', exitStatus: 1 });
+        }
+
+        return answer;
+      };
+
+      const files = {
+        ...storeFiles,
+        rmSync: (path: PathLike, options?: RmOptions) => {
+          if (path === lockFile) {
+            throw new Error(`EACCES: permission denied, unlink '${lockFile}'`);
+          }
+
+          rmSync(path, options);
+        },
+      };
+
+      const result = yield* runCliEffect(['pr', 'wait', '30'], unusedPaths, { runGh, files }).pipe(
+        withTime(refuseTime),
+        withStateFolder(folder),
+        Effect.provide(NodeFileSystem.layer),
+      );
+
+      expect(result).toEqual({
+        exitCode: 2,
+        stdout: '',
+        stderr: `fyr: pr wait stopped: EACCES: permission denied, unlink '${lockFile}'\n`,
       });
     }),
   );
