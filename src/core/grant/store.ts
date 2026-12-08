@@ -6,7 +6,7 @@ import type { PlatformError } from 'effect';
 
 import { Git, findStateFolder } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
-import { grantKinds, grantRecord } from './record.ts';
+import { grantRecord, isGrantKind } from './record.ts';
 import type { Grant, GrantKind } from './record.ts';
 
 export class GrantConfigError extends Schema.TaggedError<
@@ -20,9 +20,6 @@ export class GrantFileError extends Schema.TaggedError<
 >()('GrantFileError', { message: Schema.String }) {}
 
 const decodeGrant = Schema.decodeUnknownEffect(Schema.fromJsonString(grantRecord));
-
-const isGrantKind = (value: string): value is GrantKind =>
-  grantKinds.some((kind) => kind === value);
 
 const isNotFound = (error: PlatformError.PlatformError): boolean =>
   Predicate.isTagged(error.reason, 'NotFound');

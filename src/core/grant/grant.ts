@@ -49,8 +49,8 @@ type StoreError = GitCommandError | GrantFileError | PlatformError.PlatformError
 type ReadError = StoreError | GhCommandError | GhResponseError | GrantConfigError;
 
 export { GrantConfigError, GrantFileError } from './store.ts';
-export type { Grant, StartRefusal } from './record.ts';
-export { describeExpiry, grantKinds, grantSources } from './record.ts';
+export type { Grant, GrantKind, StartRefusal } from './record.ts';
+export { describeExpiry, isGrantKind, isGrantSource } from './record.ts';
 
 export class GrantDigestError extends Schema.TaggedError<
   GrantDigestError,

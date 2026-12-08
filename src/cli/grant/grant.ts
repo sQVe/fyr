@@ -6,13 +6,13 @@ import type { Git } from '../../core/git.ts';
 import {
   describeExpiry,
   endGrant,
-  grantKinds,
-  grantSources,
+  isGrantKind,
+  isGrantSource,
   listActiveGrants,
   previewGrantStart,
   startGrant,
 } from '../../core/grant/grant.ts';
-import type { Grant, StartInput, StartRefusal } from '../../core/grant/grant.ts';
+import type { Grant, GrantKind, StartInput, StartRefusal } from '../../core/grant/grant.ts';
 import type { LockFiles } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../digest.ts';
@@ -28,16 +28,6 @@ interface StartRequest {
 }
 
 type Parsed<Value> = Value | { problem: string };
-
-type GrantKind = (typeof grantKinds)[number];
-
-type GrantSource = (typeof grantSources)[number];
-
-const isGrantKind = (value: string): value is GrantKind =>
-  grantKinds.some((kind) => kind === value);
-
-const isGrantSource = (value: string): value is GrantSource =>
-  grantSources.some((source) => source === value);
 
 const startValueOptions = ['--branch', '--task', '--words', '--source', '--sha256'];
 

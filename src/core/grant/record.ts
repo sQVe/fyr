@@ -23,9 +23,9 @@ export interface GrantRequest {
 
 const isoInstantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 
-export const grantKinds = ['full-stop', 'full-send'] as const;
+const grantKinds = ['full-stop', 'full-send'] as const;
 
-export const grantSources = ['owner', 'schedule'] as const;
+const grantSources = ['owner', 'schedule'] as const;
 
 export const grantProblemReasons = [
   'absent',
@@ -35,20 +35,28 @@ export const grantProblemReasons = [
   'lower-kind',
 ] as const;
 
+const grantKind = Schema.Literals(grantKinds);
+
+const grantSource = Schema.Literals(grantSources);
+
+export const isGrantKind = Schema.is(grantKind);
+
+export const isGrantSource = Schema.is(grantSource);
+
 export const grantRecord = Schema.Struct({
-  kind: Schema.Literals(grantKinds),
+  kind: grantKind,
   branch: Schema.String,
   repository: Schema.String,
   task: Schema.String,
   words: Schema.String,
-  source: Schema.Literals(grantSources),
+  source: grantSource,
   startedAt: Schema.String.check(Schema.isPattern(isoInstantPattern)),
   token: Schema.String,
 });
 
 export type Grant = typeof grantRecord.Type;
 
-export type GrantKind = (typeof grantKinds)[number];
+export type GrantKind = typeof grantKind.Type;
 
 export type PlannedGrant = Omit<typeof grantRecord.Type, 'startedAt' | 'token'>;
 
