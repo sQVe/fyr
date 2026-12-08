@@ -884,9 +884,9 @@ Result: <dry-run|started|active|none|ended|above-ceiling|scheduled-full-send|def
 ```
 
 `--json` of `show` prints `grants[]` with `kind`, `branch`, `repository`, `task`, `words`, `source`,
-`startedAt` and `expiresAt`, and `result`. On a record that cannot be read, it prints `problem` and
-`result` `unreadable` instead, and exits 2. A refused dry run or start ends with the tag of its
-first refusal, in the order ceiling, schedule, default branch, active grant.
+`startedAt` and `expiresAt`, and `result`. On a record or grant folder that cannot be read, it
+prints `problem` and `result` `unreadable` instead, and exits 2. A refused dry run or start ends
+with the tag of its first refusal, in the order ceiling, schedule, default branch, active grant.
 
 ### Coding defaults
 

@@ -131,12 +131,18 @@ export const readGrantToEnd = (
 
 export const readAllGrants = Effect.fn('readAllGrants')(function* (
   folder: string,
-): Effect.fn.Return<Grant[], GrantFileError | PlatformError.PlatformError, FileSystem.FileSystem> {
+): Effect.fn.Return<Grant[], GrantFileError, FileSystem.FileSystem> {
   const fileSystem = yield* FileSystem.FileSystem;
 
-  const names = yield* fileSystem
-    .readDirectory(folder)
-    .pipe(Effect.catchIf(isNotFound, () => Effect.succeed([])));
+  const names = yield* fileSystem.readDirectory(folder).pipe(
+    Effect.catchIf(isNotFound, () => Effect.succeed([])),
+    Effect.mapError(
+      (error) =>
+        new GrantFileError({
+          message: `the grant folder ${folder} is unreadable: ${error.message}`,
+        }),
+    ),
+  );
 
   const files = names.filter((name) => name.endsWith('.json')).map((name) => join(folder, name));
   const grants = yield* Effect.forEach(files, readGrantFile);
