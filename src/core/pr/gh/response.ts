@@ -18,11 +18,15 @@ export const failResponse = (message: string): Result.Result<never, GhResponseEr
 
 const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1();
 
-const describePath = (path: readonly PropertyKey[]): string =>
-  path
-    .map((key) => (typeof key === 'number' ? `[${key}]` : `.${String(key)}`))
-    .join('')
-    .slice(1);
+const describeSegment = (key: PropertyKey, index: number): string => {
+  if (typeof key === 'number') {
+    return `[${key}]`;
+  }
+
+  return index === 0 ? String(key) : `.${String(key)}`;
+};
+
+const describePath = (path: readonly PropertyKey[]): string => path.map(describeSegment).join('');
 
 const describeIssue = (issue: SchemaIssue.Issue): string => {
   const [first] = formatIssue(issue).issues;

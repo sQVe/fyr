@@ -44,4 +44,12 @@ describe('decodeGhResponse', () => {
 
     expect(failure).toEqual(Option.some(new GhResponseError({ message })));
   });
+
+  test('names a place that starts at an index of a list', () => {
+    const decodeList = decodeGhResponse(Schema.Array(Schema.Struct({ name: Schema.String })));
+    const failure = Result.getFailure(decodeList(JSON.stringify([{ name: 7 }])));
+    const message = 'gh returned an unexpected response at [0].name: Expected string';
+
+    expect(failure).toEqual(Option.some(new GhResponseError({ message })));
+  });
 });
