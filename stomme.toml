@@ -89,7 +89,7 @@ imports = ["digest", "git", "lock", "pr/gh"]
 [modules."pr/gh"]
 path = "src/core/pr/gh"
 public = ["src/core/pr/gh/json.ts"]
-imports = []
+imports = ["process"]
 
 [modules."pr/parent"]
 path = "src/core/pr/parent"

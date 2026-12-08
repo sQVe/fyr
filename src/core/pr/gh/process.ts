@@ -2,6 +2,8 @@ import { spawnSync } from 'node:child_process';
 
 import { Context, Effect, Layer, Schema } from 'effect';
 
+import { hasErrorCode } from '../../process.ts';
+
 export type RunGh = (ghArguments: string[]) => string;
 
 // A failure with no exit status ended before gh did, as when gh could not start or a signal ended
@@ -50,7 +52,7 @@ export const runGhProcess: RunGh = (ghArguments) => {
     const message = `gh could not start: ${result.error.message}`;
 
     // spawn fails with `ENOENT` when no file on the path is named gh.
-    const isToolMissing = 'code' in result.error && result.error.code === 'ENOENT';
+    const isToolMissing = hasErrorCode(result.error, 'ENOENT');
 
     throw new GhCommandError({ message, exitStatus: null, isToolMissing });
   }
