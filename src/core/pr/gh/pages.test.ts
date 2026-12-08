@@ -43,6 +43,36 @@ describe('readAllPages', () => {
     }).pipe(withGh((ghArguments) => JSON.stringify(pages.get(ghArguments[1] ?? ''))));
   });
 
+  it.effect('fails when gh names an earlier cursor after another one', () => {
+    const asked: string[] = [];
+
+    const cursors = new Map([
+      ['first', 'a'],
+      ['a', 'b'],
+      ['b', 'a'],
+    ]);
+
+    const runGh = (ghArguments: string[]) => {
+      const cursor = ghArguments[1] ?? '';
+
+      asked.push(cursor);
+
+      const endCursor = cursors.get(cursor) ?? null;
+
+      return JSON.stringify({ pageInfo: { hasNextPage: true, endCursor }, nodes: [cursor] });
+    };
+
+    return Effect.gen(function* () {
+      const failure = yield* Effect.flip(readAllPages(askPage, parseStringPage));
+      const message = "gh returned the page cursor 'a' twice";
+
+      expect({ failure, asked }).toEqual({
+        failure: new GhResponseError({ message }),
+        asked: ['first', 'a', 'b'],
+      });
+    }).pipe(withGh(runGh));
+  });
+
   it.effect('fails when gh names a cursor it named before, instead of asking again', () => {
     const asked: string[] = [];
 

@@ -1209,6 +1209,13 @@ describe('waitForPullRequest', () => {
 
     expect(listenCalls(run)).toHaveLength(1);
   });
+
+  test('stops on a bug while it listens, instead of reading on an interval', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const bug = new TypeError('the listen step broke');
+
+    expect(() => wait(folder, 'ready', [pending, pending, ready], [bug])).toThrow(bug);
+  });
 });
 
 // Git sets these while a hook runs, and they would point git at the repository of the hook.
