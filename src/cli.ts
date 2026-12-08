@@ -42,8 +42,14 @@ const loadProgram = async (source: string) => {
 
     const message = `fyr: the package '${name}' is not installed; run \`pnpm install\` in ${source}\n`;
 
-    writeSync(process.stderr.fd, message);
+    // The exit code comes first, so it holds when stderr cannot take the message.
     process.exitCode = 2;
+
+    try {
+      writeSync(process.stderr.fd, message);
+    } catch {
+      // The exit code alone says it.
+    }
 
     return undefined;
   }

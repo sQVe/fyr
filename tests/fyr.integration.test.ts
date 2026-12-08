@@ -568,6 +568,27 @@ describe('the fyr command', () => {
     );
   });
 
+  test('exits 2 when a checkout has no packages and stderr cannot take the message', () => {
+    const checkout = makeTemporaryFolder('fyr-cli-checkout-');
+    const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+    cpSync(join(packageRoot, 'src'), join(checkout, 'src'), { recursive: true });
+    cpSync(join(packageRoot, 'package.json'), join(checkout, 'package.json'));
+
+    const fullDevice = openSync('/dev/full', 'w');
+
+    onTestFinished(() => {
+      closeSync(fullDevice);
+    });
+
+    const result = spawnSync(process.execPath, [join(checkout, 'src/cli.ts'), '--help'], {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_NO_WARNINGS: '1' },
+      stdio: ['ignore', 'pipe', fullDevice],
+    });
+
+    expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
+  });
+
   test('imports without running when argv[1] names a path that does not exist', () => {
     const script = `process.argv[1] = '/missing/fyr'; await import(${JSON.stringify(entryPoint)});`;
 
