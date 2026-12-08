@@ -14,6 +14,7 @@ import {
 } from '../../../tests/grantRepository.ts';
 import { storeFiles } from '../../../tests/storeFiles.ts';
 import { Git } from '../git.ts';
+import type { LockFiles } from '../lock.ts';
 import {
   checkGrant,
   endGrant,
@@ -42,6 +43,19 @@ const request = {
 const planned = { ...request, repository: 'sQVe/fyr' };
 const digest = digestPlannedGrant(planned);
 const inRepository = inGrantRepository;
+
+// Files whose removal of a lock fails, as when the disk goes away after the write.
+const unreleasableFiles: LockFiles = {
+  ...storeFiles,
+  rmSync: (path, options) => {
+    if (String(path).endsWith('.lock')) {
+      throw new Error('disk gone');
+    }
+
+    storeFiles.rmSync(path, options);
+  },
+};
+
 const grantFile = findGrantFile;
 
 describe('previewGrantStart', () => {
@@ -132,9 +146,12 @@ describe('startGrant', () => {
         const result = yield* startGrant(request, digest, storeFiles);
 
         expect(result).toEqual({
-          outcome: 'started',
-          grant: { ...planned, startedAt: '2026-12-08T10:00:00.000Z', token },
-          expiresAt: '2026-12-08T11:30:00.000Z',
+          value: {
+            outcome: 'started',
+            grant: { ...planned, startedAt: '2026-12-08T10:00:00.000Z', token },
+            expiresAt: '2026-12-08T11:30:00.000Z',
+          },
+          releaseProblem: undefined,
         });
 
         expect(yield* readGrantFile(folder, 'feat/grant')).toEqual({
@@ -176,7 +193,7 @@ describe('startGrant', () => {
         const sendRequest = { ...request, kind: 'full-send' } as const;
         const result = yield* startGrant(sendRequest, digestPlannedGrant(sendPlanned), storeFiles);
 
-        expect(result).toEqual({
+        expect(result.value).toEqual({
           outcome: 'refused',
           refusals: [
             {
@@ -201,7 +218,10 @@ describe('startGrant', () => {
 
         const result = yield* startGrant(request, digest, storeFiles);
 
-        expect(result).toMatchObject({ outcome: 'started', expiresAt: '2026-12-08T13:00:00.000Z' });
+        expect(result.value).toMatchObject({
+          outcome: 'started',
+          expiresAt: '2026-12-08T13:00:00.000Z',
+        });
 
         expect(yield* readGrantFile(folder, 'feat/grant')).toMatchObject({
           startedAt: '2026-12-08T11:30:00.000Z',
@@ -229,6 +249,22 @@ describe('startGrant', () => {
         );
 
         expect(yield* fileSystem.exists(grantFile(folder, 'feat/grant'))).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect('keeps the written grant and reports a lock it could not release', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const result = yield* startGrant(request, digest, unreleasableFiles);
+
+        expect(result.value.outcome).toBe('started');
+
+        expect(result.releaseProblem).toBe(
+          'the lock of the grant of feat/grant stays until this process ends: disk gone',
+        );
+
+        expect(yield* readGrantFile(folder, 'feat/grant')).toMatchObject({ token });
       }),
     ),
   );
@@ -332,7 +368,11 @@ describe('endGrant', () => {
 
         yield* startGrant(request, digest, storeFiles);
 
-        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({ outcome: 'ended' });
+        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({
+          value: { outcome: 'ended' },
+          releaseProblem: undefined,
+        });
+
         expect(yield* fileSystem.exists(grantFile(folder, 'feat/grant'))).toBe(false);
       }),
     ),
@@ -344,7 +384,10 @@ describe('endGrant', () => {
         yield* startGrant(request, digest, storeFiles);
         yield* TestClock.adjust('2 hours');
 
-        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({ outcome: 'ended' });
+        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({
+          value: { outcome: 'ended' },
+          releaseProblem: undefined,
+        });
       }),
     ),
   );
@@ -356,7 +399,9 @@ describe('endGrant', () => {
 
         yield* startGrant(request, digest, storeFiles);
 
-        expect(yield* endGrant('feat/grant', 'cd'.repeat(16), storeFiles)).toEqual({
+        const result = yield* endGrant('feat/grant', 'cd'.repeat(16), storeFiles);
+
+        expect(result.value).toEqual({
           outcome: 'refused',
           refusal: {
             tag: 'wrong-token',
@@ -369,10 +414,30 @@ describe('endGrant', () => {
     ),
   );
 
+  it.effect('removes the grant and reports a lock it could not release', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        yield* startGrant(request, digest, storeFiles);
+
+        expect(yield* endGrant('feat/grant', token, unreleasableFiles)).toEqual({
+          value: { outcome: 'ended' },
+          releaseProblem:
+            'the lock of the grant of feat/grant stays until this process ends: disk gone',
+        });
+
+        expect(yield* fileSystem.exists(grantFile(folder, 'feat/grant'))).toBe(false);
+      }),
+    ),
+  );
+
   it.effect('says when the branch has no grant', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
-        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({
+        const result = yield* endGrant('feat/grant', token, storeFiles);
+
+        expect(result.value).toEqual({
           outcome: 'refused',
           refusal: { tag: 'no-grant', message: 'feat/grant has no grant in this clone' },
         });

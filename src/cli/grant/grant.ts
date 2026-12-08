@@ -12,7 +12,14 @@ import {
   previewGrantStart,
   startGrant,
 } from '../../core/grant/grant.ts';
-import type { Grant, GrantKind, StartInput, StartRefusal } from '../../core/grant/grant.ts';
+import type {
+  EndResult,
+  Grant,
+  GrantKind,
+  StartInput,
+  StartRefusal,
+  StartResult,
+} from '../../core/grant/grant.ts';
 import type { LockFiles } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../digest.ts';
@@ -161,13 +168,7 @@ const runDryRun = Effect.fn('runDryRun')(function* (input: StartInput) {
   return 0;
 });
 
-const runStart = Effect.fn('runStart')(function* (
-  input: StartInput,
-  digest: string,
-  lockFiles: LockFiles,
-) {
-  const result = yield* startGrant(input, digest, lockFiles);
-
+const printStartResult = Effect.fn('printStartResult')(function* (result: StartResult) {
   if (result.outcome === 'refused') {
     return yield* reportRefusals(result.refusals, result.refusals[0].tag);
   }
@@ -178,6 +179,23 @@ const runStart = Effect.fn('runStart')(function* (
   yield* Console.log('Result: started');
 
   return 0;
+});
+
+// The step is done when the lock stays, so the problem goes to stderr and the exit code stands.
+const reportReleaseProblem = (command: string, problem: string | undefined) =>
+  problem === undefined ? Effect.void : Console.error(`fyr: grant ${command}: ${problem}`);
+
+const runStart = Effect.fn('runStart')(function* (
+  input: StartInput,
+  digest: string,
+  lockFiles: LockFiles,
+) {
+  const { value, releaseProblem } = yield* startGrant(input, digest, lockFiles);
+  const exitCode = yield* printStartResult(value);
+
+  yield* reportReleaseProblem('start', releaseProblem);
+
+  return exitCode;
 });
 
 const describeGrantLine = (grant: Grant): string =>
@@ -218,9 +236,7 @@ const runShow = Effect.fn('runShow')(function* (branch: string | undefined, isJs
   return 0;
 });
 
-const runEnd = Effect.fn('runEnd')(function* (branch: string, token: string, lockFiles: LockFiles) {
-  const result = yield* endGrant(branch, token, lockFiles);
-
+const printEndResult = Effect.fn('printEndResult')(function* (result: EndResult) {
   if (result.outcome === 'refused') {
     return yield* reportRefusals([result.refusal], result.refusal.tag);
   }
@@ -228,6 +244,15 @@ const runEnd = Effect.fn('runEnd')(function* (branch: string, token: string, loc
   yield* Console.log('Result: ended');
 
   return 0;
+});
+
+const runEnd = Effect.fn('runEnd')(function* (branch: string, token: string, lockFiles: LockFiles) {
+  const { value, releaseProblem } = yield* endGrant(branch, token, lockFiles);
+  const exitCode = yield* printEndResult(value);
+
+  yield* reportReleaseProblem('end', releaseProblem);
+
+  return exitCode;
 });
 
 const runStartCommand = (startArguments: string[], lockFiles: LockFiles, usage: string) => {

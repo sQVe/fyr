@@ -842,7 +842,9 @@ approval checks it, so a skill cannot skip a preview on its own say.
 - **Digest:** `--dry-run` prints the record without its start time and token, which only the write
   makes, and the SHA-256 of that text. `--sha256` writes only the record with that digest. It takes
   the lock of the branch, `fyr/grants/<SHA-256 of the branch>.lock`, through the lock module of
-  `fyr pr wait`, and reads the refusals again under it. `end` takes the same lock.
+  `fyr pr wait`, and reads the refusals again under it. `end` takes the same lock. When the lock
+  cannot be released after the step, the command still prints its result and exit code, and names
+  the lock problem on stderr. The lock then names an ended process, so the next run removes it.
 - **Check:** the publish commands will call one check: an active grant of at least the needed kind,
   for the branch and the repository, with the token. Each other case is its own refusal: no grant,
   expired, another repository, a wrong token or a lower kind.

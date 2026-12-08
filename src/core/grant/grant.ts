@@ -1,10 +1,10 @@
-import { Clock, Effect, Order, Schema } from 'effect';
+import { Clock, Effect, Order, Ref, Schema } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 
 import type { Git, GitCommandError } from '../git.ts';
 import { takeLock } from '../lock.ts';
-import type { LockFiles } from '../lock.ts';
+import type { LockFiles, LockResult } from '../lock.ts';
 import { readCurrentRepository } from '../pr/gh/gh.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../pr/gh/gh.ts';
 import {
@@ -48,6 +48,13 @@ interface EndRefusal {
 }
 
 export type EndResult = { outcome: 'ended' } | { outcome: 'refused'; refusal: EndRefusal };
+
+// The lock is released after the step is done, so a failed release leaves the step's outcome as it
+// is. The lock then names a process that has ended, and the next run removes it.
+export interface Locked<Value> {
+  value: Value;
+  releaseProblem: string | undefined;
+}
 
 type StoreError = GitCommandError | GrantFileError | PlatformError.PlatformError;
 
@@ -100,18 +107,39 @@ const takeBranchLock = (folder: string, branch: string, lockFiles: LockFiles) =>
     return Effect.succeed(lock);
   });
 
+const releaseBranchLock = (
+  lock: Extract<LockResult, { outcome: 'taken' }>,
+  branch: string,
+): string | undefined => {
+  try {
+    lock.release();
+
+    return undefined;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    return `the lock of the grant of ${branch} stays until this process ends: ${message}`;
+  }
+};
+
 // Each run that writes takes the lock of its branch, so two runs never both find the branch free.
 const withBranchLock = <Value, Failure, Services>(
   folder: string,
   branch: string,
   lockFiles: LockFiles,
   effect: Effect.Effect<Value, Failure, Services>,
-): Effect.Effect<Value, Failure | GrantLockError, Services> =>
-  Effect.acquireUseRelease(
-    takeBranchLock(folder, branch, lockFiles),
-    () => effect,
-    (lock) => Effect.sync(lock.release),
-  );
+): Effect.Effect<Locked<Value>, Failure | GrantLockError, Services> =>
+  Effect.gen(function* () {
+    const releaseProblem = yield* Ref.make<string | undefined>(undefined);
+
+    const value = yield* Effect.acquireUseRelease(
+      takeBranchLock(folder, branch, lockFiles),
+      () => effect,
+      (lock) => Effect.suspend(() => Ref.set(releaseProblem, releaseBranchLock(lock, branch))),
+    );
+
+    return { value, releaseProblem: yield* Ref.get(releaseProblem) };
+  });
 
 const planGrant = Effect.fn('planGrant')(function* (
   input: StartInput,
@@ -173,7 +201,7 @@ export const startGrant = Effect.fn('startGrant')(function* (
   digest: string,
   lockFiles: LockFiles,
 ): Effect.fn.Return<
-  StartResult,
+  Locked<StartResult>,
   ReadError | GrantDigestError | GrantLockError,
   Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom
 > {
@@ -228,7 +256,7 @@ export const endGrant = Effect.fn('endGrant')(function* (
   branch: string,
   token: string,
   lockFiles: LockFiles,
-): Effect.fn.Return<EndResult, StoreError | GrantLockError, Git | FileSystem.FileSystem> {
+): Effect.fn.Return<Locked<EndResult>, StoreError | GrantLockError, Git | FileSystem.FileSystem> {
   const folder = yield* grantFolder;
 
   const end = Effect.gen(function* () {

@@ -10,6 +10,7 @@ import { usage } from '../../../tests/cliHarness.ts';
 import { findGrantFile, grantToken, inGrantRepository } from '../../../tests/grantRepository.ts';
 import type { GrantServices } from '../../../tests/grantRepository.ts';
 import { storeFiles } from '../../../tests/storeFiles.ts';
+import type { LockFiles } from '../../core/lock.ts';
 import { runGrantCommand } from './grant.ts';
 
 const startArguments = [
@@ -41,11 +42,11 @@ const joinLines = (lines: readonly unknown[]): string =>
 
 // Runs one `fyr grant` command and returns what it printed. Earlier commands of the same test
 // printed to the same console, so only the lines of this one count.
-const runGrant = (grantArguments: string[]) =>
+const runGrant = (grantArguments: string[], lockFiles: LockFiles = storeFiles) =>
   Effect.gen(function* () {
     const logsBefore = (yield* TestConsole.logLines).length;
     const errorsBefore = (yield* TestConsole.errorLines).length;
-    const exitCode = yield* runGrantCommand(grantArguments, storeFiles, usage);
+    const exitCode = yield* runGrantCommand(grantArguments, lockFiles, usage);
     const logLines = yield* TestConsole.logLines;
     const errorLines = yield* TestConsole.errorLines;
 
@@ -71,6 +72,21 @@ const startForReal = Effect.gen(function* () {
 
   return yield* runGrant([...startArguments, '--sha256', findDigest(dryRun.stdout)]);
 });
+
+// Files whose removal of a lock fails, as when the disk goes away after the write.
+const unreleasableFiles: LockFiles = {
+  ...storeFiles,
+  rmSync: (path, options) => {
+    if (String(path).endsWith('.lock')) {
+      throw new Error('disk gone');
+    }
+
+    storeFiles.rmSync(path, options);
+  },
+};
+
+const releaseProblem =
+  'the lock of the grant of feat/grant stays until this process ends: disk gone';
 
 const inRepository = <Value, Failure>(
   ceiling: string | undefined,
@@ -164,6 +180,20 @@ describe('fyr grant start', () => {
           'Refused: a schedule never grants full-send; it may grant full-stop\n' +
             'Result: scheduled-full-send\n',
         );
+      }),
+    ),
+  );
+
+  it.effect('prints the token and exits 0 when the lock stays after the write', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        const dryRun = yield* runGrant([...startArguments, '--dry-run']);
+        const digestArguments = ['--sha256', findDigest(dryRun.stdout)];
+        const result = yield* runGrant([...startArguments, ...digestArguments], unreleasableFiles);
+
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain(`Token: ${grantToken}\nResult: started\n`);
+        expect(result.stderr).toBe(`fyr: grant start: ${releaseProblem}\n`);
       }),
     ),
   );
@@ -448,6 +478,23 @@ describe('fyr grant end', () => {
 
         expect(result).toEqual({ exitCode: 0, stdout: 'Result: ended\n', stderr: '' });
         expect((yield* runGrant(['show'])).stdout).toBe('Grants: none\nResult: none\n');
+      }),
+    ),
+  );
+
+  it.effect('exits 0 when the lock stays after the removal', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        yield* startForReal;
+
+        const endArguments = ['end', '--branch', 'feat/grant', '--token', grantToken];
+        const result = yield* runGrant(endArguments, unreleasableFiles);
+
+        expect(result).toEqual({
+          exitCode: 0,
+          stdout: 'Result: ended\n',
+          stderr: `fyr: grant end: ${releaseProblem}\n`,
+        });
       }),
     ),
   );
