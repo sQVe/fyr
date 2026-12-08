@@ -1,5 +1,5 @@
-import { hasGhExitStatus } from '../gh/gh.ts';
-import type { RunGh } from '../gh/gh.ts';
+import { hasGhExitStatus, httpStatusesOf } from '../gh/gh.ts';
+import type { GhCommandError, RunGh } from '../gh/gh.ts';
 
 // 0.3.0 pushes atomically and stops replaying commits of a merged parent.
 const minimumVersion = '0.3.0'.split('.').map(Number);
@@ -21,22 +21,25 @@ const isBelowMinimum = (version: number[]): boolean => {
 };
 
 // gh prints this when no extension adds the `stack` command.
-const missingCommandPattern = /unknown command "stack"/u;
+const isMissingCommand = (error: GhCommandError): boolean =>
+  /unknown command "stack"/u.test(error.message);
+
+const notFound = 404;
 
 // gh-stack answers 404 when the repository has stacked pull requests turned off.
-const notFoundPattern = /\(HTTP 404\)/u;
+const isNotFound = (error: GhCommandError): boolean => httpStatusesOf(error).includes(notFound);
 
-// Only a refusal that `pattern` matches is an answer. Any other error is a failed call.
+// Only a refusal that `isRefusal` accepts is an answer. Any other error is a failed call.
 const runRefusable = (
   ghArguments: string[],
-  pattern: RegExp,
+  isRefusal: (error: GhCommandError) => boolean,
   failure: string,
   runGh: RunGh,
 ): { output: string } | { refusal: string } => {
   try {
     return { output: runGh(ghArguments) };
   } catch (error) {
-    if (hasGhExitStatus(error) && pattern.test(error.message)) {
+    if (hasGhExitStatus(error) && isRefusal(error)) {
       return { refusal: error.message };
     }
 
@@ -49,7 +52,7 @@ const runRefusable = (
 const checkVersion = (runGh: RunGh): string | undefined => {
   const answer = runRefusable(
     ['stack', '--version'],
-    missingCommandPattern,
+    isMissingCommand,
     'gh stack --version failed',
     runGh,
   );
@@ -77,7 +80,7 @@ const checkVersion = (runGh: RunGh): string | undefined => {
 const checkStacksApi = (runGh: RunGh): string | undefined => {
   const answer = runRefusable(
     ['api', 'repos/{owner}/{repo}/stacks?per_page=1'],
-    notFoundPattern,
+    isNotFound,
     'the Stacks API call failed',
     runGh,
   );

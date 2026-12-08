@@ -1,8 +1,8 @@
 import {
-  readConversationComments,
-  readPullRequestDetails,
-  readReviews,
-  readReviewThreads,
+  readConversationCommentsSync,
+  readPullRequestDetailsSync,
+  readReviewsSync,
+  readReviewThreadsSync,
 } from '../gh/gh.ts';
 import type {
   ConversationComment,
@@ -25,7 +25,7 @@ export interface LivePullRequest {
 // whether that is the pull request of the document.
 export const readLiveDetails = (writes: PlannedWrites, runGh: RunGh): PullRequestDetails => {
   const { number, id, url } = writes.pullRequest;
-  const details = readPullRequestDetails(number, runGh);
+  const details = readPullRequestDetailsSync(number, runGh);
 
   if (details.id !== id) {
     throw new Error(
@@ -44,8 +44,8 @@ export const readLive = (writes: PlannedWrites, runGh: RunGh): LivePullRequest =
 
   return {
     details,
-    threads: readReviewThreads(target, runGh),
-    comments: readConversationComments(target, runGh),
-    reviews: readReviews(target, runGh),
+    threads: readReviewThreadsSync(target, runGh),
+    comments: readConversationCommentsSync(target, runGh),
+    reviews: readReviewsSync(target, runGh),
   };
 };

@@ -27,6 +27,7 @@ export default defineConfig({
       'tests/**/*.test.ts',
       'mods/**/*.test.ts',
     ],
+    setupFiles: ['tests/errorEquality.ts'],
     // `vp test` runs its own copy of Vitest. Inlined, `@effect/vitest` imports that copy.
     server: { deps: { inline: ['@effect/vitest'] } },
   },

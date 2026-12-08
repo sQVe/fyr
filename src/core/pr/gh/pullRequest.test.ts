@@ -20,6 +20,7 @@ import {
   thread,
 } from '../../../../tests/pullRequestResponse.ts';
 import { readPullRequest } from './gh.ts';
+import { GhResponseError } from './response.ts';
 
 describe('readPullRequest', () => {
   it.effect('asks gh for one pull request of the current repository', () =>
@@ -247,57 +248,66 @@ describe('readPullRequest', () => {
     {
       name: 'no pull request',
       output: JSON.stringify({ data: { repository: { pullRequest: null } } }),
-      message: "gh returned an unexpected response: 'pullRequest' is not an object",
+      message: 'gh returned an unexpected response at data.repository.pullRequest: Expected object',
     },
   ])('refuses $name', ({ output, message }) => {
-    expect(() => parseFacts(output)).toThrow(new Error(message));
+    expect(() => parseFacts(output)).toThrow(new GhResponseError({ message }));
   });
 
   test.each([
     {
       name: 'a head that is not a string',
       changes: { headRefOid: 42 },
-      message: "gh returned an unexpected response: 'headRefOid' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.headRefOid: Expected string',
     },
     {
       name: 'a draft flag that is not a boolean',
       changes: { isDraft: 'no' },
-      message: "gh returned an unexpected response: 'isDraft' is not a boolean",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.isDraft: Expected boolean',
     },
     {
       name: 'a merge state that is not a string',
       changes: { mergeStateStatus: null },
-      message: "gh returned an unexpected response: 'mergeStateStatus' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.mergeStateStatus: Expected string',
     },
     {
       name: 'a missing mergeable value',
       changes: { mergeable: undefined },
-      message: "gh returned an unexpected response: 'mergeable' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.mergeable: Missing key',
     },
     {
       name: 'a list of files that is not an object',
       changes: { files: 'src/cli.ts' },
-      message: "gh returned an unexpected response: 'files' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.files: Expected object | null',
     },
     {
       name: 'a file without a path',
       changes: { files: { nodes: [{}] } },
-      message: "gh returned an unexpected response: 'path' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.files.nodes[0].path: Missing key',
     },
     {
       name: 'an ID that is not a string',
       changes: { id: 30 },
-      message: "gh returned an unexpected response: 'id' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.id: Expected string',
     },
     {
       name: 'an address that is not a string',
       changes: { url: null },
-      message: "gh returned an unexpected response: 'url' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.url: Expected string',
     },
     {
       name: 'a state that is not a string',
       changes: { state: null },
-      message: "gh returned an unexpected response: 'state' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.state: Expected string',
     },
     {
       name: 'a state it does not know',
@@ -307,7 +317,8 @@ describe('readPullRequest', () => {
     {
       name: 'a thread without its resolved flag',
       changes: { reviewThreads: connection([{ comments: { nodes: [] } }]) },
-      message: "gh returned an unexpected response: 'isResolved' is not a boolean",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewThreads.nodes[0].isResolved: Missing key',
     },
     {
       name: 'more threads than one page holds',
@@ -316,14 +327,16 @@ describe('readPullRequest', () => {
         "gh returned more than 100 entries in 'reviewThreads', and fyr reads only the first 100",
     },
   ])('refuses $name', ({ changes, message }) => {
-    expect(() => read(changes)).toThrow(new Error(message));
+    expect(() => read(changes)).toThrow(new GhResponseError({ message }));
   });
 
   test('refuses a response that does not name the signed-in user', () => {
     const output = makePullRequestResponse().replace('"viewer":{"login":"sQVe"}', '"viewer":null');
 
     expect(() => parseFacts(output)).toThrow(
-      new Error("gh returned an unexpected response: 'viewer' is not an object"),
+      new GhResponseError({
+        message: 'gh returned an unexpected response at data.viewer: Expected object',
+      }),
     );
   });
 
@@ -336,39 +349,43 @@ describe('readPullRequest', () => {
     {
       name: 'a JSON value that is not an object',
       output: '[]',
-      message: 'gh returned an unexpected response: the response is not an object',
+      message: 'gh returned an unexpected response: Expected object',
     },
     {
       name: 'no data',
       output: '{}',
-      message: "gh returned an unexpected response: 'data' is not an object",
+      message: 'gh returned an unexpected response at data: Missing key',
     },
   ])('refuses $name', ({ output, message }) => {
-    expect(() => parseFacts(output)).toThrow(new Error(message));
+    expect(() => parseFacts(output)).toThrow(new GhResponseError({ message }));
   });
 
   test.each([
     {
       name: 'threads without a page marker',
       changes: { reviewThreads: { nodes: [] } },
-      message: "gh returned an unexpected response: 'pageInfo' is not an object",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewThreads.pageInfo: Missing key',
     },
     {
       name: 'a page marker that is not a boolean',
       changes: { reviewThreads: { pageInfo: { hasNextPage: 'no' }, nodes: [] } },
-      message: "gh returned an unexpected response: 'hasNextPage' is not a boolean",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage: Expected boolean',
     },
     {
       name: 'threads that are not a list',
       changes: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: {} } },
-      message: "gh returned an unexpected response: 'nodes' is not a list of objects",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewThreads.nodes: Expected array',
     },
     {
       name: 'a thread that is not an object',
       changes: { reviewThreads: connection([thread(true), 'thread']) },
-      message: "gh returned an unexpected response: 'nodes' is not a list of objects",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewThreads.nodes[1]: Expected object',
     },
   ])('refuses $name', ({ changes, message }) => {
-    expect(() => read(changes)).toThrow(new Error(message));
+    expect(() => read(changes)).toThrow(new GhResponseError({ message }));
   });
 });

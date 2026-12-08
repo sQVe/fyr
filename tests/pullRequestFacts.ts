@@ -1,3 +1,5 @@
+import { Result } from 'effect';
+
 import type { BotReview, PullRequestFacts } from '../src/core/pr/gh/gh.ts';
 import { parsePullRequest } from '../src/core/pr/gh/pullRequest.ts';
 import {
@@ -43,7 +45,8 @@ export const readyFacts: PullRequestFacts = {
 };
 
 // The facts that a ready gate reads from `output`, a response of gh.
-export const parseFacts = (output: string): PullRequestFacts => parsePullRequest(output, 'verdict');
+export const parseFacts = (output: string): PullRequestFacts =>
+  Result.getOrThrow(parsePullRequest(output, 'verdict'));
 
 // The facts of the pull request of the fixture, with `changes` laid over its response.
 export const read = (changes: Record<string, unknown> = {}): PullRequestFacts =>

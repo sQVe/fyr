@@ -1,17 +1,20 @@
-import { keepLatestRuns, readCheckRunState, readCommitStatusState } from './checks.ts';
-import type { RunIdentity } from './checks.ts';
+import { Effect, Result, Schema } from 'effect';
+
 import {
-  readNumber,
-  readOptionalNumber,
-  readOptionalRecord,
-  readOptionalString,
-  readRecord,
-  readString,
-} from './json.ts';
-import type { JsonRecord } from './json.ts';
-import { readPullRequestNodes } from './pages.ts';
+  appAnswer,
+  keepLatestRuns,
+  otherKindAnswer,
+  toCheckRunState,
+  toCommitStatusState,
+  unknownKind,
+} from './checks.ts';
+import type { RunIdentity } from './checks.ts';
+import { askForPullRequestPage, noPage, pageAnswer, readAllPages } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
+import { runOnRunGh } from './process.ts';
 import type { RunGh } from './process.ts';
+import { decodeGhResponse } from './response.ts';
+import type { GhRead, GhResponseError } from './response.ts';
 
 interface OtherCheck {
   kind: 'other';
@@ -83,55 +86,88 @@ const checksQuery = `query($owner: String!, $name: String!, $number: Int!, $curs
   }
 }`;
 
-const readWorkflowRun = (checkSuite: JsonRecord): WorkflowRun | undefined => {
-  const workflowRun = readOptionalRecord(checkSuite, 'workflowRun');
-
-  if (workflowRun === undefined) {
-    return undefined;
-  }
-
-  return {
-    workflowId: readNumber(readRecord(workflowRun, 'workflow'), 'databaseId'),
-    runId: readNumber(workflowRun, 'databaseId'),
-    event: readString(workflowRun, 'event'),
-  };
-};
-
-const readCheckRun = (node: JsonRecord): ReportedCheck => {
-  const checkSuite = readRecord(node, 'checkSuite');
-  const app = readOptionalRecord(checkSuite, 'app');
-
-  return {
-    name: readString(node, 'name'),
-    link: readOptionalString(node, 'detailsUrl'),
-    isFailing: readCheckRunState(node) === 'failed',
-    checkRun: {
-      id: readNumber(node, 'databaseId'),
-      appId: app === undefined ? undefined : readOptionalNumber(app, 'databaseId'),
-      workflowRun: readWorkflowRun(checkSuite),
-    },
-  };
-};
-
-const readCommitStatus = (node: JsonRecord): ReportedCheck => ({
-  name: readString(node, 'context'),
-  link: readOptionalString(node, 'targetUrl'),
-  isFailing: readCommitStatusState(node) === 'failed',
-  checkRun: undefined,
+const checkRunAnswer = Schema.Struct({
+  __typename: Schema.Literal('CheckRun'),
+  name: Schema.String,
+  status: Schema.String,
+  conclusion: Schema.NullOr(Schema.String),
+  databaseId: Schema.Int,
+  detailsUrl: Schema.NullOr(Schema.String),
+  checkSuite: Schema.Struct({
+    app: appAnswer,
+    workflowRun: Schema.NullOr(
+      Schema.Struct({
+        databaseId: Schema.Int,
+        event: Schema.String,
+        workflow: Schema.Struct({ databaseId: Schema.Int }),
+      }),
+    ),
+  }),
 });
 
-const readCheck = (node: JsonRecord): ReportedCheck => {
-  const kind = readString(node, '__typename');
+const commitStatusAnswer = Schema.Struct({
+  __typename: Schema.Literal('StatusContext'),
+  context: Schema.String,
+  state: Schema.String,
+  targetUrl: Schema.NullOr(Schema.String),
+});
 
-  if (kind === 'CheckRun') {
-    return readCheckRun(node);
+const checkAnswer = Schema.Union([checkRunAnswer, commitStatusAnswer, otherKindAnswer]);
+
+type CheckAnswer = typeof checkAnswer.Type;
+
+const decodeChecksPage = decodeGhResponse(
+  Schema.Struct({
+    data: Schema.Struct({
+      repository: Schema.Struct({
+        pullRequest: Schema.Struct({
+          statusCheckRollup: Schema.NullOr(Schema.Struct({ contexts: pageAnswer(checkAnswer) })),
+        }),
+      }),
+    }),
+  }),
+);
+
+// GitHub has no rollup for a head that no check has reported on.
+const parseChecksPage = (output: string) =>
+  Result.map(
+    decodeChecksPage(output),
+    (answer) => answer.data.repository.pullRequest.statusCheckRollup?.contexts ?? noPage,
+  );
+
+const toCheck = (check: CheckAnswer): Result.Result<ReportedCheck, GhResponseError> => {
+  if ('checkSuite' in check) {
+    const { app, workflowRun } = check.checkSuite;
+
+    return Result.map(toCheckRunState(check.status, check.conclusion), (state) => ({
+      name: check.name,
+      link: check.detailsUrl ?? undefined,
+      isFailing: state === 'failed',
+      checkRun: {
+        id: check.databaseId,
+        appId: app?.databaseId ?? undefined,
+        workflowRun:
+          workflowRun === null
+            ? undefined
+            : {
+                workflowId: workflowRun.workflow.databaseId,
+                runId: workflowRun.databaseId,
+                event: workflowRun.event,
+              },
+      },
+    }));
   }
 
-  if (kind === 'StatusContext') {
-    return readCommitStatus(node);
+  if ('context' in check) {
+    return Result.map(toCommitStatusState(check.state), (state) => ({
+      name: check.context,
+      link: check.targetUrl ?? undefined,
+      isFailing: state === 'failed',
+      checkRun: undefined,
+    }));
   }
 
-  throw new Error(`gh returned an unknown kind of check: '${kind}'`);
+  return unknownKind(check);
 };
 
 // Two workflows, or one workflow on two events, can each report a check of one name, and a passing
@@ -157,19 +193,17 @@ const describeCheck = (check: ReportedCheck): FailingCheck => {
   return { kind: 'actions', name, link, ...checkRun.workflowRun, jobId: checkRun.id };
 };
 
-const noChecks = { pageInfo: { hasNextPage: false }, nodes: [] };
+const listFailing = (checks: CheckAnswer[]): Result.Result<FailingCheck[], GhResponseError> =>
+  Result.map(Result.all(checks.map(toCheck)), (reported) =>
+    keepLatestRuns(reported, identifyRun)
+      .filter((check) => check.isFailing)
+      .map(describeCheck),
+  );
 
-// GitHub has no rollup for a head that no check has reported on.
-const pickContexts = (pullRequest: JsonRecord): JsonRecord => {
-  const rollup = readOptionalRecord(pullRequest, 'statusCheckRollup');
+export const readFailingChecks = (target: PullRequestTarget): GhRead<FailingCheck[]> =>
+  readAllPages(askForPullRequestPage(target, checksQuery), parseChecksPage).pipe(
+    Effect.flatMap((checks) => Effect.fromResult(listFailing(checks))),
+  );
 
-  return rollup === undefined ? noChecks : readRecord(rollup, 'contexts');
-};
-
-export const readFailingChecks = (target: PullRequestTarget, runGh: RunGh): FailingCheck[] => {
-  const checks = readPullRequestNodes(target, checksQuery, pickContexts, runGh).map(readCheck);
-
-  return keepLatestRuns(checks, identifyRun)
-    .filter((check) => check.isFailing)
-    .map(describeCheck);
-};
+export const readFailingChecksSync = (target: PullRequestTarget, runGh: RunGh): FailingCheck[] =>
+  runOnRunGh(readFailingChecks(target), runGh);

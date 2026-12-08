@@ -16,7 +16,7 @@ import {
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
 import { head } from '../../../../tests/pullRequestResponse.ts';
-import { GhExitError } from '../gh/gh.ts';
+import { GhCommandError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { parseBaseline } from './baseline.ts';
 import type { PublishPlan } from './plan.ts';
@@ -379,10 +379,10 @@ describe('findRefusals, for the commenters of an answered thread', () => {
 
     const runGh: RunGh = (ghArguments) => {
       if (isPermissionCall(ghArguments)) {
-        throw new GhExitError(
-          'gh: Must have push access to view collaborator permission. (HTTP 403)',
-          1,
-        );
+        throw new GhCommandError({
+          message: 'gh: Must have push access to view collaborator permission. (HTTP 403)',
+          exitStatus: 1,
+        });
       }
 
       return answers(ghArguments);

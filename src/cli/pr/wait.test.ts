@@ -22,7 +22,7 @@ import {
 } from '../../../tests/pullRequestResponse.ts';
 import { storeFiles } from '../../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
-import { GhExitError } from '../../core/pr/gh/gh.ts';
+import { GhCommandError } from '../../core/pr/gh/gh.ts';
 import type { RunGh } from '../../core/pr/gh/gh.ts';
 
 // Runs `fyr pr wait` with a gh that names the repository and listens for the whole timeout each
@@ -37,7 +37,7 @@ const runWait = (waitArguments: string[], reads: string[], folder: string): CliR
     if (ghArguments[0] === 'event') {
       elapsed += 60_000;
 
-      throw new GhExitError('Timed out waiting for events.', 8);
+      throw new GhCommandError({ message: 'Timed out waiting for events.', exitStatus: 8 });
     }
 
     if (isRepositoryLookup(ghArguments)) {
@@ -209,7 +209,7 @@ describe('fyr pr wait', () => {
         if (ghArguments[0] === 'event') {
           elapsed += 10_000;
 
-          throw new GhExitError('Timed out waiting for events.', 8);
+          throw new GhCommandError({ message: 'Timed out waiting for events.', exitStatus: 8 });
         }
 
         if (ghCalls.length > 1) {
@@ -240,7 +240,7 @@ describe('fyr pr wait', () => {
     const result = runWith(['pr', 'wait', '30'], unusedPaths, {
       runGh: (ghArguments) => {
         if (ghArguments[0] === 'event') {
-          throw new GhExitError('unknown command "event" for "gh"', 1);
+          throw new GhCommandError({ message: 'unknown command "event" for "gh"', exitStatus: 1 });
         }
 
         if (isRepositoryLookup(ghArguments)) {

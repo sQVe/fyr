@@ -1,4 +1,4 @@
-import { readPermission } from '../gh/gh.ts';
+import { readPermissionSync } from '../gh/gh.ts';
 import type { Author, Permission, Repository, RunGh } from '../gh/gh.ts';
 
 export type AuthorKind = 'bot' | Permission;
@@ -26,7 +26,7 @@ export const makeAuthorKinds = (repository: Repository, runGh: RunGh): FindAutho
       return known;
     }
 
-    const permission = readPermission(repository, author.login, runGh);
+    const permission = readPermissionSync(repository, author.login, runGh);
 
     permissions.set(author.login, permission);
 

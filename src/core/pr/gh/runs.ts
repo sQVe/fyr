@@ -1,15 +1,10 @@
-import {
-  readNumber,
-  readOptionalString,
-  readRecordList,
-  readResponse,
-  readResponsePages,
-  readString,
-} from './json.ts';
-import type { JsonRecord } from './json.ts';
-import { hasGhExitStatus } from './process.ts';
-import type { RunGh } from './process.ts';
+import { Effect, Result, Schema } from 'effect';
+
+import { hasGhExitStatus, runGhCommand, runOnRunGh } from './process.ts';
+import type { Gh, GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
+import { decodeGhResponse, runAndParse } from './response.ts';
+import type { GhRead, GhResponseError } from './response.ts';
 
 interface Job {
   attempt: number;
@@ -57,58 +52,96 @@ export type FailedLog =
 const nameApi = (repository: Repository): string =>
   `repos/${repository.owner}/${repository.name}/actions`;
 
-export const readJob = (repository: Repository, jobId: number, runGh: RunGh): Job => {
-  const output = runGh(['api', `${nameApi(repository)}/jobs/${jobId}`]);
-  const job = readResponse(output);
+const decodeJob = decodeGhResponse(
+  Schema.Struct({ run_attempt: Schema.Int, head_sha: Schema.String }),
+);
 
-  return {
-    attempt: readNumber(job, 'run_attempt'),
-    headSha: readString(job, 'head_sha'),
-  };
-};
+const askForJob = (repository: Repository, jobId: number): string[] => [
+  'api',
+  `${nameApi(repository)}/jobs/${jobId}`,
+];
+
+const parseJob = (output: string): Result.Result<Job, GhResponseError> =>
+  Result.map(decodeJob(output), (job) => ({ attempt: job.run_attempt, headSha: job.head_sha }));
+
+export const readJob = (repository: Repository, jobId: number): GhRead<Job> =>
+  runAndParse(askForJob(repository, jobId), parseJob);
+
+export const readJobSync = (repository: Repository, jobId: number, runGh: RunGh): Job =>
+  runOnRunGh(readJob(repository, jobId), runGh);
+
+const decodeRun = decodeGhResponse(Schema.Struct({ run_attempt: Schema.Int }));
+
+const askForRun = (repository: Repository, runId: number): string[] => [
+  'api',
+  `${nameApi(repository)}/runs/${runId}`,
+];
+
+const parseLatestAttempt = (output: string): Result.Result<number, GhResponseError> =>
+  Result.map(decodeRun(output), (run) => run.run_attempt);
 
 // A rerun of a job starts a new attempt of its run.
-export const readLatestAttempt = (repository: Repository, runId: number, runGh: RunGh): number => {
-  const output = runGh(['api', `${nameApi(repository)}/runs/${runId}`]);
+export const readLatestAttempt = (repository: Repository, runId: number): GhRead<number> =>
+  runAndParse(askForRun(repository, runId), parseLatestAttempt);
 
-  return readNumber(readResponse(output), 'run_attempt');
-};
+export const readLatestAttemptSync = (
+  repository: Repository,
+  runId: number,
+  runGh: RunGh,
+): number => runOnRunGh(readLatestAttempt(repository, runId), runGh);
+
+const decodeRuns = decodeGhResponse(
+  Schema.Struct({
+    workflow_runs: Schema.Array(
+      Schema.Struct({
+        id: Schema.Int,
+        run_attempt: Schema.Int,
+        head_sha: Schema.String,
+        html_url: Schema.String,
+      }),
+    ),
+  }),
+);
 
 // GitHub lists the runs of a workflow from the newest to the oldest. With the method GET, gh sends
 // each field in the query of the address and encodes it.
+const askForLatestCompletedRun = (repository: Repository, filter: RunFilter): string[] => [
+  'api',
+  '--method',
+  'GET',
+  `${nameApi(repository)}/workflows/${filter.workflowId}/runs`,
+  '-f',
+  `branch=${filter.branch}`,
+  '-f',
+  `event=${filter.event}`,
+  '-f',
+  'status=completed',
+  '-F',
+  'per_page=1',
+];
+
+const parseLatestCompletedRun = (
+  output: string,
+): Result.Result<WorkflowRun | undefined, GhResponseError> =>
+  Result.map(decodeRuns(output), ({ workflow_runs: [run] }) => {
+    if (run === undefined) {
+      return undefined;
+    }
+
+    return { id: run.id, attempt: run.run_attempt, headSha: run.head_sha, link: run.html_url };
+  });
+
 export const readLatestCompletedRun = (
   repository: Repository,
   filter: RunFilter,
+): GhRead<WorkflowRun | undefined> =>
+  runAndParse(askForLatestCompletedRun(repository, filter), parseLatestCompletedRun);
+
+export const readLatestCompletedRunSync = (
+  repository: Repository,
+  filter: RunFilter,
   runGh: RunGh,
-): WorkflowRun | undefined => {
-  const output = runGh([
-    'api',
-    '--method',
-    'GET',
-    `${nameApi(repository)}/workflows/${filter.workflowId}/runs`,
-    '-f',
-    `branch=${filter.branch}`,
-    '-f',
-    `event=${filter.event}`,
-    '-f',
-    'status=completed',
-    '-F',
-    'per_page=1',
-  ]);
-
-  const [run] = readRecordList(readResponse(output), 'workflow_runs');
-
-  if (run === undefined) {
-    return undefined;
-  }
-
-  return {
-    id: readNumber(run, 'id'),
-    attempt: readNumber(run, 'run_attempt'),
-    headSha: readString(run, 'head_sha'),
-    link: readString(run, 'html_url'),
-  };
-};
+): WorkflowRun | undefined => runOnRunGh(readLatestCompletedRun(repository, filter), runGh);
 
 // The conclusions of a failed job, as the REST API spells them.
 const failedConclusions: ReadonlySet<string | undefined> = new Set([
@@ -120,59 +153,94 @@ const failedConclusions: ReadonlySet<string | undefined> = new Set([
   'stale',
 ]);
 
-const readRunJob = (job: JsonRecord): RunJob => {
-  const conclusion = readOptionalString(job, 'conclusion');
+const runJobAnswer = Schema.Struct({
+  id: Schema.Int,
+  name: Schema.String,
+  conclusion: Schema.NullOr(Schema.String),
+  html_url: Schema.String,
+});
+
+// What `gh api --paginate --slurp` prints: one entry per page of the answer.
+const decodeRunJobPages = decodeGhResponse(
+  Schema.Array(Schema.Struct({ jobs: Schema.Array(runJobAnswer) })),
+);
+
+const askForRunJobs = (repository: Repository, { runId, attempt }: RunAttempt): string[] => [
+  'api',
+  '--paginate',
+  '--slurp',
+  `${nameApi(repository)}/runs/${runId}/attempts/${attempt}/jobs?per_page=100`,
+];
+
+const toRunJob = (job: typeof runJobAnswer.Type): RunJob => {
+  const conclusion = job.conclusion ?? undefined;
 
   return {
-    id: readNumber(job, 'id'),
-    name: readString(job, 'name'),
+    id: job.id,
+    name: job.name,
     conclusion,
     hasFailed: failedConclusions.has(conclusion),
-    link: readString(job, 'html_url'),
+    link: job.html_url,
   };
 };
 
-// Reads the jobs of one attempt of a run. gh follows the pages of the answer to the end.
-export const readRunJobs = (
-  repository: Repository,
-  { runId, attempt }: RunAttempt,
-  runGh: RunGh,
-): RunJob[] => {
-  const path = `${nameApi(repository)}/runs/${runId}/attempts/${attempt}/jobs?per_page=100`;
-  const output = runGh(['api', '--paginate', '--slurp', path]);
+const parseRunJobs = (output: string): Result.Result<RunJob[], GhResponseError> =>
+  Result.map(decodeRunJobPages(output), (pages) =>
+    pages.flatMap((page) => page.jobs).map(toRunJob),
+  );
 
-  return readResponsePages(output)
-    .flatMap((page) => readRecordList(page, 'jobs'))
-    .map(readRunJob);
-};
+// Reads the jobs of one attempt of a run. gh follows the pages of the answer to the end.
+export const readRunJobs = (repository: Repository, attempt: RunAttempt): GhRead<RunJob[]> =>
+  runAndParse(askForRunJobs(repository, attempt), parseRunJobs);
+
+export const readRunJobsSync = (
+  repository: Repository,
+  attempt: RunAttempt,
+  runGh: RunGh,
+): RunJob[] => runOnRunGh(readRunJobs(repository, attempt), runGh);
 
 // gh prints the failed steps of a job that failed, timed out, needs action or did not start. For
 // any other job, such as one that was cancelled, it prints nothing and exits 0.
 const noFailedStepLog = 'gh printed no log of a failed step, as for a job that was cancelled';
 
+const askForFailedLog = (repository: Repository, { jobId, attempt }: JobAttempt): string[] => [
+  'run',
+  'view',
+  '--repo',
+  `${repository.owner}/${repository.name}`,
+  '--job',
+  String(jobId),
+  '--attempt',
+  String(attempt),
+  '--log-failed',
+];
+
+const parseFailedLog = (text: string): FailedLog => {
+  if (text.trim() === '') {
+    return { outcome: 'unavailable', message: noFailedStepLog };
+  }
+
+  return { outcome: 'read', text };
+};
+
 // gh exits with a status of its own when GitHub cannot serve the log, as for a job whose run still
 // runs or whose log has expired. The log stays unknown, so the failure is an answer.
+const answerFailure = (error: GhCommandError): FailedLog => ({
+  outcome: 'unavailable',
+  message: error.message,
+});
+
 export const readFailedLog = (
   repository: Repository,
-  { jobId, attempt }: JobAttempt,
+  job: JobAttempt,
+): Effect.Effect<FailedLog, GhCommandError, Gh> =>
+  runGhCommand(askForFailedLog(repository, job)).pipe(
+    Effect.map(parseFailedLog),
+    Effect.catchIf(hasGhExitStatus, (error) => Effect.succeed(answerFailure(error))),
+  );
+
+export const readFailedLogSync = (
+  repository: Repository,
+  job: JobAttempt,
   runGh: RunGh,
-): FailedLog => {
-  const address = `${repository.owner}/${repository.name}`;
-  const job = ['--job', String(jobId), '--attempt', String(attempt)];
-
-  try {
-    const text = runGh(['run', 'view', '--repo', address, ...job, '--log-failed']);
-
-    if (text.trim() === '') {
-      return { outcome: 'unavailable', message: noFailedStepLog };
-    }
-
-    return { outcome: 'read', text };
-  } catch (error) {
-    if (!hasGhExitStatus(error)) {
-      throw error;
-    }
-
-    return { outcome: 'unavailable', message: error.message };
-  }
-};
+): FailedLog => runOnRunGh(readFailedLog(repository, job), runGh);

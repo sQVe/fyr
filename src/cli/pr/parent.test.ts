@@ -10,7 +10,7 @@ import {
   stackNode,
 } from '../../../tests/parentFakes.ts';
 import type { RunGit } from '../../core/git.ts';
-import { GhExitError } from '../../core/pr/gh/gh.ts';
+import { GhCommandError } from '../../core/pr/gh/gh.ts';
 import type { RunGh } from '../../core/pr/gh/gh.ts';
 
 const version = 'gh stack version 0.3.0\n';
@@ -244,7 +244,7 @@ describe('fyr pr parent', () => {
   test('exits 4 and prints nothing on stdout when stack work cannot run', () => {
     const runGh = fakeParentGh({
       branches: makeBranchesResponse({ base: [parent(stackNode(46, 1, 1))] }),
-      version: new GhExitError('unknown command "stack" for "gh"', 1),
+      version: new GhCommandError({ message: 'unknown command "stack" for "gh"', exitStatus: 1 }),
     });
 
     const result = run(['feat/a'], runGh);
@@ -261,7 +261,7 @@ describe('fyr pr parent', () => {
   test('prints a missing gh-stack as a problem and exits 1 when another problem stops too', () => {
     const runGh = fakeParentGh({
       branches: makeBranchesResponse({ base: [parent(stackNode(46, 2, 3))] }),
-      version: new GhExitError('unknown command "stack" for "gh"', 1),
+      version: new GhCommandError({ message: 'unknown command "stack" for "gh"', exitStatus: 1 }),
     });
 
     const result = run(['feat/a'], runGh);

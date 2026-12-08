@@ -1,5 +1,5 @@
 import type { RunGit } from '../src/core/git.ts';
-import { GhExitError } from '../src/core/pr/gh/gh.ts';
+import { GhCommandError } from '../src/core/pr/gh/gh.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';
 import { makeFeedbackGh } from './feedbackGh.ts';
 import type { FeedbackGitHub } from './feedbackGh.ts';
@@ -65,7 +65,10 @@ const findThread = (state: FeedbackGitHub, id: string): ThreadRecord => {
   );
 
   if (thread === undefined) {
-    throw new GhExitError(`gh: Could not resolve to a node with the global id of '${id}'.`, 1);
+    throw new GhCommandError({
+      message: `gh: Could not resolve to a node with the global id of '${id}'.`,
+      exitStatus: 1,
+    });
   }
 
   return thread;
@@ -193,8 +196,11 @@ const applyPush = (fake: GitHubFake, gitArguments: string[]): string => {
 
 const isPush = (gitArguments: string[]): boolean => gitArguments[0] === 'push';
 
-const lostAnswer = (): GhExitError =>
-  new GhExitError('Post "https://api.github.com/graphql": read: connection reset by peer', 1);
+const lostAnswer = (): GhCommandError =>
+  new GhCommandError({
+    message: 'Post "https://api.github.com/graphql": read: connection reset by peer',
+    exitStatus: 1,
+  });
 
 // What git or gh prints when GitHub refuses the call. gh names an HTTP status only for REST calls.
 const refusal = (callArguments: string[]): Error => {
@@ -203,10 +209,13 @@ const refusal = (callArguments: string[]): Error => {
   }
 
   if (callArguments[1] === 'graphql') {
-    return new GhExitError("gh: Could not resolve to a node with the global id of 'thread-0'", 1);
+    return new GhCommandError({
+      message: "gh: Could not resolve to a node with the global id of 'thread-0'",
+      exitStatus: 1,
+    });
   }
 
-  return new GhExitError('gh: Validation Failed (HTTP 422)', 1);
+  return new GhCommandError({ message: 'gh: Validation Failed (HTTP 422)', exitStatus: 1 });
 };
 
 // Sends one write call to GitHub, unless `failure` names it.

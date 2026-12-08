@@ -1,4 +1,4 @@
-import { GhExitError } from '../src/core/pr/gh/gh.ts';
+import { GhCommandError } from '../src/core/pr/gh/gh.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';
 import {
   makeChecksResponse,
@@ -88,7 +88,10 @@ const answerLog = (jobId: string | undefined, gitHub: FeedbackGitHub): string =>
   const log = gitHub.logs?.[Number(jobId)];
 
   if (log === undefined) {
-    throw new GhExitError(`failed to get job: HTTP 404: Not Found (job ${jobId})`, 1);
+    throw new GhCommandError({
+      message: `failed to get job: HTTP 404: Not Found (job ${jobId})`,
+      exitStatus: 1,
+    });
   }
 
   return log;

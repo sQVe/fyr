@@ -1,8 +1,10 @@
-import { readRecordList, readResponse, readString, unexpected } from './json.ts';
-import type { JsonRecord } from './json.ts';
-import { hasGhExitStatus } from './process.ts';
-import type { RunGh } from './process.ts';
+import { Effect, Result, Schema } from 'effect';
+
+import { hasGhExitStatus, runOnRunGh } from './process.ts';
+import type { Gh, GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
+import { decodeGhResponse, runAndParse } from './response.ts';
+import type { GhResponseError } from './response.ts';
 
 export type BaseChanges = { outcome: 'listed'; files: string[] } | { outcome: 'unknown' };
 
@@ -11,100 +13,100 @@ interface Comparison {
   files: string[];
 }
 
-const lostCommitsByStatus = new Map<string, boolean>([
-  ['ahead', false],
-  ['identical', false],
-  ['behind', true],
-  ['diverged', true],
-]);
+interface Heads {
+  base: string;
+  head: string;
+}
 
-// A file that the base branch renamed counts under both of its names.
-const readFileNames = (file: JsonRecord): string[] => {
-  const name = readString(file, 'filename');
-  const wasRenamed = file.previous_filename !== undefined;
+const lostCommitsByStatus = {
+  ahead: false,
+  identical: false,
+  behind: true,
+  diverged: true,
+} as const;
 
-  return wasRenamed ? [name, readString(file, 'previous_filename')] : [name];
-};
+const comparisonAnswer = Schema.Struct({
+  status: Schema.Literals(['ahead', 'identical', 'behind', 'diverged']),
+  files: Schema.Array(
+    Schema.Struct({
+      filename: Schema.String,
+      previous_filename: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
 
-// gh exits with a status of its own when GitHub refuses the compare, as it does for a head that
-// it no longer knows after a force push. That head stays unknown, so the failure is an answer.
-const fetchComparison = (path: string, runGh: RunGh): string | undefined => {
-  try {
-    return runGh(['api', path]);
-  } catch (error) {
-    if (!hasGhExitStatus(error)) {
-      throw error;
-    }
+const decodeComparison = decodeGhResponse(comparisonAnswer);
 
-    return undefined;
-  }
-};
-
-const readHasLostCommits = (comparison: JsonRecord): boolean => {
-  const status = readString(comparison, 'status');
-  const hasLostCommits = lostCommitsByStatus.get(status);
-
-  if (hasLostCommits === undefined) {
-    throw unexpected('status', 'a status that fyr knows');
-  }
-
-  return hasLostCommits;
-};
-
-// An answer that cannot be read stays the same on every later run, so it is no answer and no
-// failure of the command.
-const parseComparison = (output: string): Comparison | undefined => {
-  try {
-    const comparison = readResponse(output);
-
-    return {
-      hasLostCommits: readHasLostCommits(comparison),
-      files: readRecordList(comparison, 'files').flatMap(readFileNames),
-    };
-  } catch {
-    return undefined;
-  }
-};
+const unknownChanges: BaseChanges = { outcome: 'unknown' };
 
 // Asks GitHub for the files that the commits from the merge base of `base` and `head` up to `head`
 // change. GitHub lists at most 300 files, all with the first page of commits, so one commit a
 // page keeps the answer small.
+const askForComparison = (repository: Repository, heads: Heads): string[] => {
+  const { owner, name } = repository;
+
+  return ['api', `repos/${owner}/${name}/compare/${heads.base}...${heads.head}?per_page=1`];
+};
+
+// A file that the base branch renamed counts under both of its names.
+const parseComparison = (output: string): Result.Result<Comparison, GhResponseError> =>
+  decodeComparison(output).pipe(
+    Result.map((comparison) => ({
+      hasLostCommits: lostCommitsByStatus[comparison.status],
+      files: comparison.files.flatMap((file) =>
+        file.previous_filename === undefined
+          ? [file.filename]
+          : [file.filename, file.previous_filename],
+      ),
+    })),
+  );
+
+const answerBoth = (gained: Comparison, lost: Comparison | undefined): BaseChanges => {
+  if (lost === undefined) {
+    return unknownChanges;
+  }
+
+  return { outcome: 'listed', files: [...new Set([...gained.files, ...lost.files])] };
+};
+
+// gh exits with a status of its own when GitHub refuses the compare, as it does for a head that
+// it no longer knows after a force push. That head stays unknown, so the failure is an answer. An
+// answer that cannot be read stays the same on every later run, so it is no answer either.
 const compareHeads = (
   repository: Repository,
-  heads: { base: string; head: string },
-  runGh: RunGh,
-): Comparison | undefined => {
-  const { owner, name } = repository;
-  const path = `repos/${owner}/${name}/compare/${heads.base}...${heads.head}?per_page=1`;
-  const output = fetchComparison(path, runGh);
-
-  return output === undefined ? undefined : parseComparison(output);
-};
+  heads: Heads,
+): Effect.Effect<Comparison | undefined, GhCommandError, Gh> =>
+  runAndParse(askForComparison(repository, heads), parseComparison).pipe(
+    Effect.catchTag('GhResponseError', () => Effect.undefined),
+    Effect.catchIf(hasGhExitStatus, () => Effect.undefined),
+  );
 
 // Lists the files that the base branch changed between two of its heads. After a rollback or a
 // force push the new head lacks commits of the earlier one, and GitHub lists those from the other
 // side only.
-export const listBaseChanges = (
+export const listBaseChanges = Effect.fn('listBaseChanges')(function* (
   repository: Repository,
   earlierHead: string,
   head: string,
-  runGh: RunGh,
-): BaseChanges => {
-  const gained = compareHeads(repository, { base: earlierHead, head }, runGh);
+): Effect.fn.Return<BaseChanges, GhCommandError, Gh> {
+  const gained = yield* compareHeads(repository, { base: earlierHead, head });
 
   if (gained === undefined) {
-    return { outcome: 'unknown' };
+    return unknownChanges;
   }
 
   if (!gained.hasLostCommits) {
     return { outcome: 'listed', files: gained.files };
   }
 
-  const lost = compareHeads(repository, { base: head, head: earlierHead }, runGh);
+  const lost = yield* compareHeads(repository, { base: head, head: earlierHead });
 
-  if (lost === undefined) {
-    return { outcome: 'unknown' };
-  }
+  return answerBoth(gained, lost);
+});
 
-  return { outcome: 'listed', files: [...new Set([...gained.files, ...lost.files])] };
-};
+export const listBaseChangesSync = (
+  repository: Repository,
+  earlierHead: string,
+  head: string,
+  runGh: RunGh,
+): BaseChanges => runOnRunGh(listBaseChanges(repository, earlierHead, head), runGh);

@@ -1,10 +1,13 @@
-import { readAuthor } from './author.ts';
+import { Effect, Result, Schema } from 'effect';
+
+import { authorAnswer, toAuthor } from './author.ts';
 import type { Author } from './author.ts';
-import { readOptionalString, readRecord, readString } from './json.ts';
-import type { JsonRecord } from './json.ts';
-import { readPullRequestNodes } from './pages.ts';
+import { askForPullRequestPage, pageAnswer, readAllPages } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
+import { runOnRunGh } from './process.ts';
 import type { RunGh } from './process.ts';
+import { decodeGhResponse } from './response.ts';
+import type { GhRead } from './response.ts';
 
 export interface ReviewSummary {
   id: string;
@@ -32,18 +35,42 @@ const reviewsQuery = `query($owner: String!, $name: String!, $number: Int!, $cur
   }
 }`;
 
-const readReview = (node: JsonRecord): ReviewSummary => ({
-  id: readString(node, 'id'),
-  author: readAuthor(node),
-  state: readString(node, 'state'),
-  body: readString(node, 'body'),
-  lastEditedAt: readOptionalString(node, 'lastEditedAt'),
+const reviewAnswer = Schema.Struct({
+  id: Schema.String,
+  author: authorAnswer,
+  state: Schema.String,
+  body: Schema.String,
+  lastEditedAt: Schema.NullOr(Schema.String),
 });
 
-const pickReviews = (pullRequest: JsonRecord): JsonRecord => readRecord(pullRequest, 'reviews');
+const decodeReviewsPage = decodeGhResponse(
+  Schema.Struct({
+    data: Schema.Struct({
+      repository: Schema.Struct({
+        pullRequest: Schema.Struct({ reviews: pageAnswer(reviewAnswer) }),
+      }),
+    }),
+  }),
+);
 
-export const readReviews = (target: PullRequestTarget, runGh: RunGh): ReviewSummary[] =>
-  readPullRequestNodes(target, reviewsQuery, pickReviews, runGh).map(readReview);
+const parseReviewsPage = (output: string) =>
+  Result.map(decodeReviewsPage(output), (answer) => answer.data.repository.pullRequest.reviews);
+
+const toReview = (review: typeof reviewAnswer.Type): ReviewSummary => ({
+  id: review.id,
+  author: toAuthor(review.author),
+  state: review.state,
+  body: review.body,
+  lastEditedAt: review.lastEditedAt ?? undefined,
+});
+
+export const readReviews = (target: PullRequestTarget): GhRead<ReviewSummary[]> =>
+  readAllPages(askForPullRequestPage(target, reviewsQuery), parseReviewsPage).pipe(
+    Effect.map((reviews) => reviews.map(toReview)),
+  );
+
+export const readReviewsSync = (target: PullRequestTarget, runGh: RunGh): ReviewSummary[] =>
+  runOnRunGh(readReviews(target), runGh);
 
 const commentsQuery = `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {
@@ -56,17 +83,41 @@ const commentsQuery = `query($owner: String!, $name: String!, $number: Int!, $cu
   }
 }`;
 
-const readComment = (node: JsonRecord): ConversationComment => ({
-  id: readString(node, 'id'),
-  author: readAuthor(node)?.login,
-  body: readString(node, 'body'),
-  lastEditedAt: readOptionalString(node, 'lastEditedAt'),
+const commentAnswer = Schema.Struct({
+  id: Schema.String,
+  author: authorAnswer,
+  body: Schema.String,
+  lastEditedAt: Schema.NullOr(Schema.String),
 });
 
-const pickComments = (pullRequest: JsonRecord): JsonRecord => readRecord(pullRequest, 'comments');
+const decodeCommentsPage = decodeGhResponse(
+  Schema.Struct({
+    data: Schema.Struct({
+      repository: Schema.Struct({
+        pullRequest: Schema.Struct({ comments: pageAnswer(commentAnswer) }),
+      }),
+    }),
+  }),
+);
+
+const parseCommentsPage = (output: string) =>
+  Result.map(decodeCommentsPage(output), (answer) => answer.data.repository.pullRequest.comments);
+
+const toComment = (comment: typeof commentAnswer.Type): ConversationComment => ({
+  id: comment.id,
+  author: comment.author?.login,
+  body: comment.body,
+  lastEditedAt: comment.lastEditedAt ?? undefined,
+});
 
 export const readConversationComments = (
   target: PullRequestTarget,
+): GhRead<ConversationComment[]> =>
+  readAllPages(askForPullRequestPage(target, commentsQuery), parseCommentsPage).pipe(
+    Effect.map((comments) => comments.map(toComment)),
+  );
+
+export const readConversationCommentsSync = (
+  target: PullRequestTarget,
   runGh: RunGh,
-): ConversationComment[] =>
-  readPullRequestNodes(target, commentsQuery, pickComments, runGh).map(readComment);
+): ConversationComment[] => runOnRunGh(readConversationComments(target), runGh);

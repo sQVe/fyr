@@ -1,4 +1,4 @@
-import { readPullRequestDetails } from '../gh/gh.ts';
+import { readPullRequestDetailsSync } from '../gh/gh.ts';
 import type { PullRequestDetails, PullRequestState } from '../gh/gh.ts';
 import { makeAuthorKinds } from './authors.ts';
 import { readFeedbackChecks } from './checks.ts';
@@ -67,7 +67,7 @@ const describePullRequest = (details: PullRequestDetails): FeedbackPullRequest =
 // repository that gh uses, and every later read names it, so one document is about one repository.
 export const readFeedback = (number: number, effects: FeedbackEffects): FeedbackDocument => {
   const { runGh } = effects;
-  const details = readPullRequestDetails(number, runGh);
+  const details = readPullRequestDetailsSync(number, runGh);
   const { repository, baseRefName } = details;
   const target = { repository, number };
   const findKind = makeAuthorKinds(repository, runGh);

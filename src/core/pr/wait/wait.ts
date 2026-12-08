@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import { reportRead, takeNextSnapshot, takeStartSnapshot } from '../events.ts';
 import type { ReadReport, Snapshot } from '../events.ts';
 import {
-  findBranchPullRequestOf,
-  findRepository,
-  listBaseChanges,
-  listenForEvents,
-  readWatchedPullRequest,
+  findBranchPullRequestOfSync,
+  findRepositorySync,
+  listBaseChangesSync,
+  listenForEventsSync,
+  readWatchedPullRequestSync,
 } from '../gh/gh.ts';
 import type { BaseChanges, PullRequestFacts, Repository, RunGh } from '../gh/gh.ts';
 import { takeLock } from '../lock.ts';
@@ -119,7 +119,7 @@ const listen = (
   effects: WaitEffects,
   output: WaitOutput,
 ): boolean => {
-  const result = listenForEvents(url, seconds, effects.runGh);
+  const result = listenForEventsSync(url, seconds, effects.runGh);
 
   if (result.outcome !== 'failed') {
     return true;
@@ -176,7 +176,7 @@ const findStartSnapshot = (
 // one takes its name. A read then returns the pull request that has the same number there. The
 // node ID tells the two apart.
 const readWatched = (watch: Watch, effects: WaitEffects): PullRequestFacts => {
-  const facts = readWatchedPullRequest(watch.repository, watch.number, effects.runGh);
+  const facts = readWatchedPullRequestSync(watch.repository, watch.number, effects.runGh);
 
   if (facts.id !== watch.id) {
     throw new Error(
@@ -194,7 +194,7 @@ const watchPullRequest = (watch: Watch, effects: WaitEffects, output: WaitOutput
   let canListen = true;
 
   const compareBaseHeads = (earlierHead: string, head: string): BaseChanges =>
-    listBaseChanges(watch.repository, earlierHead, head, effects.runGh);
+    listBaseChangesSync(watch.repository, earlierHead, head, effects.runGh);
 
   for (;;) {
     const report = reportRead(snapshot, facts, compareBaseHeads);
@@ -240,12 +240,12 @@ export const waitForPullRequest = (
 ): WaitOutcome => {
   const { condition, timeoutMinutes } = request;
   const deadline = findDeadline(timeoutMinutes, effects);
-  const repository = findRepository(effects.runGh);
-  const number = request.number ?? findBranchPullRequestOf(repository, effects.runGh);
+  const repository = findRepositorySync(effects.runGh);
+  const number = request.number ?? findBranchPullRequestOfSync(repository, effects.runGh);
 
   // The ID names the lock, so this read comes before the lock. Another watcher may report and save
   // until the lock is taken, so the watcher compares and saves only reads from after it.
-  const { id, url } = readWatchedPullRequest(repository, number, effects.runGh);
+  const { id, url } = readWatchedPullRequestSync(repository, number, effects.runGh);
   const folder = effects.findStateFolder();
   const lock = takeLock(folder, id, effects.files);
 

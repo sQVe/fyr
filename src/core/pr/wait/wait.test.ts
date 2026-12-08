@@ -29,7 +29,7 @@ import {
 import { storeFiles } from '../../../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import { takeSnapshot } from '../events.ts';
-import { GhExitError } from '../gh/gh.ts';
+import { GhCommandError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { loadSnapshot, saveSnapshot } from './store.ts';
 import { findStateFolder, waitForPullRequest } from './wait.ts';
@@ -209,7 +209,7 @@ const scriptGh = (
     if (answer === 'timeout') {
       run.elapsed += readListenTimeout(ghArguments) * 1000;
 
-      throw new GhExitError('Timed out waiting for events.', 8);
+      throw new GhCommandError({ message: 'Timed out waiting for events.', exitStatus: 8 });
     }
 
     if (answer instanceof Error) {
@@ -720,7 +720,7 @@ describe('waitForPullRequest', () => {
 
   test('reports a move without a count when gh fails the compare, and saves the new base head', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const failure = new GhExitError('gh: Not Found (HTTP 404)', 1);
+    const failure = new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 });
     const pendingOnMovedBase = onMovedBase(checks('pending', 'pending'));
     const reads = [pending, pendingOnMovedBase, pendingOnMovedBase, onMovedBase()];
 
@@ -742,7 +742,7 @@ describe('waitForPullRequest', () => {
 
   test('ends a wait for any change with a move whose compare gh fails', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const failure = new GhExitError('gh: Not Found (HTTP 404)', 1);
+    const failure = new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 });
 
     const run = waitOnBase(folder, 'any-change', [ready, onMovedBase()], [failure]);
 
@@ -754,7 +754,12 @@ describe('waitForPullRequest', () => {
 
   test('passes on a failure to start gh for the compare, and keeps the base head it saved', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const failure = new Error('gh could not start: spawn gh ENOENT');
+
+    const failure = new GhCommandError({
+      message: 'gh could not start: spawn gh ENOENT',
+      exitStatus: null,
+    });
+
     const reads = [pending, onMovedBase(checks('pending', 'pending'))];
 
     expect(() => waitOnBase(folder, 'ready', reads, [failure])).toThrow(failure);
@@ -787,7 +792,11 @@ describe('waitForPullRequest', () => {
 
   test('sleeps only for the time that is left when gh cannot listen', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const failure = new GhExitError('unknown command "event" for "gh"', 1);
+
+    const failure = new GhCommandError({
+      message: 'unknown command "event" for "gh"',
+      exitStatus: 1,
+    });
 
     const run = waitAtMost(folder, 1, [pending, pending, pending, pending], [15, failure]);
 
@@ -800,7 +809,11 @@ describe('waitForPullRequest', () => {
 
   test('sleeps only for the time that is left after gh fails to listen late', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const failure = new GhExitError('unknown command "event" for "gh"', 1);
+
+    const failure = new GhCommandError({
+      message: 'unknown command "event" for "gh"',
+      exitStatus: 1,
+    });
 
     const run = waitAtMost(folder, 1, [pending, pending], [{ afterSeconds: 55, failure }]);
 
@@ -815,7 +828,11 @@ describe('waitForPullRequest', () => {
     'does not sleep after gh fails to listen for %s of the 60 seconds that were left',
     (afterSeconds) => {
       const folder = makeTemporaryFolder('fyr-wait-');
-      const failure = new GhExitError('unknown command "event" for "gh"', 1);
+
+      const failure = new GhCommandError({
+        message: 'unknown command "event" for "gh"',
+        exitStatus: 1,
+      });
 
       const run = waitAtMost(folder, 1, [pending, pending], [{ afterSeconds, failure }]);
 
@@ -1151,7 +1168,11 @@ describe('waitForPullRequest', () => {
 
   test('passes on a failure of gh and gives the lock back', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const failure = new Error('gh: Bad credentials (HTTP 401)');
+
+    const failure = new GhCommandError({
+      message: 'gh: Bad credentials (HTTP 401)',
+      exitStatus: 1,
+    });
 
     expect(() => wait(folder, 'ready', [pending], ['event'])).toThrow(
       new Error('the test has no answer for gh api graphql'),
@@ -1178,7 +1199,11 @@ describe('waitForPullRequest', () => {
 
   test('reads on an interval once gh cannot listen, and says so once', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const failure = new GhExitError('unknown command "event" for "gh"', 1);
+
+    const failure = new GhCommandError({
+      message: 'unknown command "event" for "gh"',
+      exitStatus: 1,
+    });
 
     const run = wait(folder, 'ready', [pending, pending, pending, ready], [failure]);
 
@@ -1192,6 +1217,13 @@ describe('waitForPullRequest', () => {
     });
 
     expect(listenCalls(run)).toHaveLength(1);
+  });
+
+  test('stops on a bug while it listens, instead of reading on an interval', () => {
+    const folder = makeTemporaryFolder('fyr-wait-');
+    const bug = new TypeError('the listen step broke');
+
+    expect(() => wait(folder, 'ready', [pending, pending, ready], [bug])).toThrow(bug);
   });
 });
 

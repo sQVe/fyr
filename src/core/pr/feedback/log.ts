@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { readFailedLog } from '../gh/gh.ts';
+import { readFailedLogSync } from '../gh/gh.ts';
 import type { Repository, RunGh } from '../gh/gh.ts';
 
 export type FeedbackLog =
@@ -32,7 +32,7 @@ export const makeLogReader = (repository: Repository, effects: LogEffects): Read
   let folder: string | undefined;
 
   return (jobId, attempt) => {
-    const log = readFailedLog(repository, { jobId, attempt }, effects.runGh);
+    const log = readFailedLogSync(repository, { jobId, attempt }, effects.runGh);
 
     if (log.outcome === 'unavailable') {
       return { state: 'unavailable', reason: log.message };
