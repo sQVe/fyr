@@ -49,9 +49,10 @@ export interface PullRequestFacts {
 
 type Reader = 'verdict' | 'watcher';
 
-// A list that asks for its first page is read with `readNodes`, which refuses a second page. A list
-// that asks for its last page holds the newest entries, and older ones are not needed. The list of
-// files asks for no page mark, so a pull request that changes more than 100 files is still read.
+// A list that asks for its first page is read with `readFirstPage`, which refuses a second page.
+// A list that asks for its last page holds the newest entries, and older ones are not needed. The
+// list of files asks for no page mark, so a pull request that changes more than 100 files is still
+// read.
 export const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
