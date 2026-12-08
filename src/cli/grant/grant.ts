@@ -14,8 +14,8 @@ import {
 } from '../../core/grant/grant.ts';
 import type { Grant, StartInput, StartRefusal } from '../../core/grant/grant.ts';
 import type { LockFiles } from '../../core/lock.ts';
-import { findDigestProblem } from '../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
+import { parseDigestChoice } from '../digest.ts';
 import { describeError } from '../output.ts';
 import { parseOptions } from './options.ts';
 
@@ -82,25 +82,6 @@ const parseKind = (positionals: string[]): Parsed<GrantKind> => {
   return kind;
 };
 
-const parseDigest = (
-  values: Map<string, string>,
-  isDryRun: boolean,
-): Parsed<string | undefined> => {
-  const digest = values.get('--sha256');
-
-  if (isDryRun && digest !== undefined) {
-    return { problem: 'grant start takes --dry-run or --sha256, not both' };
-  }
-
-  if (!isDryRun && digest === undefined) {
-    return { problem: 'grant start needs --dry-run or --sha256 <digest>' };
-  }
-
-  const problem = digest === undefined ? undefined : findDigestProblem(digest, `'${digest}'`);
-
-  return problem === undefined ? digest : { problem };
-};
-
 const parseStartArguments = (startArguments: string[]): Parsed<StartRequest> => {
   const names = { values: startValueOptions, flags: ['--dry-run'] };
   const parsed = parseOptions(startArguments, names, 'grant start');
@@ -127,10 +108,11 @@ const parseStartArguments = (startArguments: string[]): Parsed<StartRequest> => 
     return { problem: `'${source}' is not a grant source; use owner or schedule` };
   }
 
-  const digest = parseDigest(parsed.values, parsed.flags.has('--dry-run'));
+  const isDryRun = parsed.flags.has('--dry-run');
+  const digestChoice = parseDigestChoice('grant start', isDryRun, parsed.values.get('--sha256'));
 
-  if (typeof digest === 'object') {
-    return digest;
+  if ('problem' in digestChoice) {
+    return digestChoice;
   }
 
   const input = {
@@ -141,7 +123,7 @@ const parseStartArguments = (startArguments: string[]): Parsed<StartRequest> => 
     source,
   };
 
-  return { input, digest };
+  return { input, digest: digestChoice.digest };
 };
 
 const reportStop = (command: string) => (error: { message: string }) =>

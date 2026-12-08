@@ -10,9 +10,13 @@ core = "src/core"
 path = "src/cli"
 imports = ["cli/grant", "cli/output", "cli/pr", "git", "install", "pr/gh"]
 
+[modules."cli/digest"]
+path = "src/cli/digest.ts"
+imports = ["digest"]
+
 [modules."cli/grant"]
 path = "src/cli/grant"
-imports = ["cli/output", "git", "grant", "lock", "pr/feedback", "pr/gh"]
+imports = ["cli/digest", "cli/output", "digest", "git", "grant", "lock", "pr/gh"]
 
 [modules."cli/output"]
 path = "src/cli/output.ts"
@@ -21,7 +25,9 @@ imports = []
 [modules."cli/pr"]
 path = "src/cli/pr"
 imports = [
+  "cli/digest",
   "cli/output",
+  "digest",
   "git",
   "pr/feedback",
   "pr/gh",
@@ -47,6 +53,10 @@ imports = []
 [modules."check/snapshot"]
 path = "src/core/check/snapshot.ts"
 imports = ["check/git"]
+
+[modules.digest]
+path = "src/core/digest.ts"
+imports = []
 
 [modules.git]
 path = "src/core/git.ts"
@@ -74,7 +84,7 @@ imports = ["pr/gh", "pr/status"]
 
 [modules."pr/feedback"]
 path = "src/core/pr/feedback"
-imports = ["git", "lock", "pr/gh"]
+imports = ["digest", "git", "lock", "pr/gh"]
 
 [modules."pr/gh"]
 path = "src/core/pr/gh"
