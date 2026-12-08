@@ -1,8 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  closeSync,
   cpSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -260,6 +262,26 @@ describe('the fyr command', () => {
     expect(result.stdout).toMatch(/^Head: \w+\n[^]*\nReady: ready\n$/u);
   });
 
+  test('exits 2 with the failure on stderr when stdout cannot take the report', () => {
+    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`);
+    const fullDevice = openSync('/dev/full', 'w');
+
+    onTestFinished(() => {
+      closeSync(fullDevice);
+    });
+
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status', '30'], {
+      encoding: 'utf8',
+      env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
+      stdio: ['ignore', fullDevice, 'pipe'],
+    });
+
+    expect({ status: result.status, stderr: result.stderr }).toEqual({
+      status: 2,
+      stderr: 'fyr: ENOSPC: no space left on device, write\n',
+    });
+  });
+
   test('exits 2 with the problem when the current branch has no open pull request', () => {
     const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makeBranchResponse([])}\nJSON`);
 
@@ -468,39 +490,42 @@ describe('the fyr command', () => {
     expect({ status, isWhole: stdout === expected }).toEqual({ status: 0, isWhole: true });
   });
 
-  test('ends on SIGTERM at once while a command waits for gh', async () => {
-    const folder = makeTemporaryFolder('fyr-cli-signal-');
+  test.each(['SIGINT', 'SIGTERM'] as const)(
+    'ends on %s at once while a command waits for gh',
+    async (signalName) => {
+      const folder = makeTemporaryFolder('fyr-cli-signal-');
 
-    // gh lasts until the folder of the test is gone.
-    const ghFolder = makeGhExecutable(
-      [`: > '${folder}/started'`, `while [ -d '${folder}' ]; do sleep 0.05; done`].join('\n'),
-    );
+      // gh lasts until the folder of the test is gone.
+      const ghFolder = makeGhExecutable(
+        [`: > '${folder}/started'`, `while [ -d '${folder}' ]; do sleep 0.05; done`].join('\n'),
+      );
 
-    const child = spawn(process.execPath, [entryPoint, 'pr', 'status', '30'], {
-      env: { ...childEnv, PATH: `${ghFolder}:${process.env.PATH}`, NODE_NO_WARNINGS: '1' },
-      stdio: 'ignore',
-    });
+      const child = spawn(process.execPath, [entryPoint, 'pr', 'status', '30'], {
+        env: { ...childEnv, PATH: `${ghFolder}:${process.env.PATH}`, NODE_NO_WARNINGS: '1' },
+        stdio: 'ignore',
+      });
 
-    const exited = once(child, 'exit');
+      const exited = once(child, 'exit');
 
-    onTestFinished(() => {
-      child.kill('SIGKILL');
-    });
+      onTestFinished(() => {
+        child.kill('SIGKILL');
+      });
 
-    await vi.waitFor(
-      () => {
-        expect(readdirSync(folder)).toEqual(['started']);
-      },
-      { timeout: 3000 },
-    );
+      await vi.waitFor(
+        () => {
+          expect(readdirSync(folder)).toEqual(['started']);
+        },
+        { timeout: 3000 },
+      );
 
-    child.kill('SIGTERM');
+      child.kill(signalName);
 
-    const stillRunning = setTimeout(2000, ['running', null]);
-    const [status, signal] = (await Promise.race([exited, stillRunning])) as unknown[];
+      const stillRunning = setTimeout(2000, ['running', null]);
+      const [status, signal] = (await Promise.race([exited, stillRunning])) as unknown[];
 
-    expect({ status, signal }).toEqual({ status: null, signal: 'SIGTERM' });
-  });
+      expect({ status, signal }).toEqual({ status: null, signal: signalName });
+    },
+  );
 
   test('exits 2 with the message of git when pr wait runs outside a repository', () => {
     const folder = makeTemporaryFolder('fyr-cli-no-repository-');

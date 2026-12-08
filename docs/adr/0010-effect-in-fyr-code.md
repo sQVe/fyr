@@ -59,11 +59,14 @@ synchronous step and keeps its output and exit codes.
   included. The entry provides a `Console` that writes each line in full before it returns, as the
   `CliOutput` record does, so a full pipe never holds a line back while a synchronous call blocks
   the event loop. `CliOutput` goes when the last command that uses it is ported.
-- **Signals:** while the program runs, SIGINT and SIGTERM keep their default action and end the
-  process at once, because a blocked event loop never runs `runMain`'s handlers. The wrapper in
-  `src/program.ts` that does this stays while any step or the `Gh` or `Git` layer blocks the event
-  loop. The port that makes both layers async removes it, so that finalizers, such as the release of
-  the `pr wait` lock, run on a signal.
+- **Signals:** while the program runs, the SIGINT and SIGTERM listeners that `runMain` added are
+  gone, so the signals end the process at once, because a blocked event loop never runs those
+  listeners. A listener that was there before the runtime started, such as one from a preload,
+  stays. The wrapper in `src/program.ts` that does this stays while any step or the `Gh` or `Git`
+  layer blocks the event loop. The port that makes both layers async removes it, so that finalizers,
+  such as the release of the `pr wait` lock, run on a signal.
+- **Defects:** a failure that no command reports, such as a write to a full disk, ends the run with
+  `fyr: <message>` on stderr and exit 2.
 
 ### The entry
 

@@ -71,36 +71,58 @@ const runCommandLine = (source: string): Effect.Effect<number, never, Gh> => {
 const endingSignals = ['SIGINT', 'SIGTERM'] as const;
 
 // `runMain` answers SIGINT and SIGTERM on the event loop, and a synchronous command blocks the event
-// loop until it ends, such as `pr wait` for minutes. So while such a command runs, the signals keep
-// their default answer and end the process at once.
-const withDefaultSignals = <Value, Failure, Services>(
+// loop until it ends, such as `pr wait` for minutes. So while such a command runs, the listeners
+// that `runMain` added are gone, and the signals end the process at once. Listeners that were there
+// before the runtime started, such as one from a preload, stay.
+export const withDefaultSignals = <Value, Failure, Services>(
   effect: Effect.Effect<Value, Failure, Services>,
+  callerListeners: ReadonlySet<unknown>,
 ): Effect.Effect<Value, Failure, Services> =>
   Effect.acquireUseRelease(
     Effect.sync(() =>
       endingSignals.map((signal) => {
-        const listeners = process.listeners(signal);
+        const runtimeListeners = process
+          .listeners(signal)
+          .filter((listener) => !callerListeners.has(listener));
 
-        process.removeAllListeners(signal);
+        for (const listener of runtimeListeners) {
+          process.removeListener(signal, listener);
+        }
 
-        return { signal, listeners };
+        return { signal, runtimeListeners };
       }),
     ),
     () => effect,
     (saved) =>
       Effect.sync(() => {
-        for (const { signal, listeners } of saved) {
-          for (const listener of listeners) {
+        for (const { signal, runtimeListeners } of saved) {
+          for (const listener of runtimeListeners) {
             process.on(signal, listener);
           }
         }
       }),
   );
 
-// Runs fyr in the process. `source` is the real path of the checkout that holds this file.
+// A failure that no command reports, such as a write to a full disk, ends the run with exit 2 and
+// its message. The write of that message may fail too, and then the exit code alone says it.
+const reportDefect = (defect: unknown) =>
+  Effect.sync(() => {
+    const message = defect instanceof Error ? defect.message : String(defect);
+
+    try {
+      writeNow(process.stderr.fd, `fyr: ${message}\n`, writeEffects);
+    } catch {
+      // stderr cannot take the message either.
+    }
+
+    return 2;
+  });
+
 export const runProgram = (source: string): void => {
+  const callerListeners = new Set(endingSignals.flatMap((signal) => process.listeners(signal)));
+
   const command = Effect.gen(function* () {
-    const exitCode = yield* runCommandLine(source);
+    const exitCode = yield* runCommandLine(source).pipe(Effect.catchDefect(reportDefect));
 
     yield* Effect.sync(() => {
       process.exitCode = exitCode;
@@ -109,7 +131,10 @@ export const runProgram = (source: string): void => {
 
   const layers = Layer.mergeAll(NodeServices.layer, Gh.layer, Git.layer);
   const console = makeWriteNowConsole(writeEffects);
-  const main = withDefaultSignals(command).pipe(Effect.provideService(Console.Console, console));
+
+  const main = withDefaultSignals(command, callerListeners).pipe(
+    Effect.provideService(Console.Console, console),
+  );
 
   NodeRuntime.runMain(main.pipe(Effect.provide(layers)));
 };
