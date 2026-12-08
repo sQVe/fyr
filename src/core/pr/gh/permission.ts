@@ -1,10 +1,10 @@
 import { Effect, Result, Schema } from 'effect';
 
 import { httpStatusOf, runOnRunGh } from './process.ts';
-import type { Gh, GhCommandError, RunGh } from './process.ts';
+import type { GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
-import type { GhResponseError } from './response.ts';
+import type { GhRead, GhResponseError } from './response.ts';
 
 // `unknown` when the signed-in account may not read permissions, as without push access.
 export type Permission = 'admin' | 'write' | 'other' | 'unknown';
@@ -48,10 +48,7 @@ const answerFailure = (error: GhCommandError): Permission | undefined => {
   return undefined;
 };
 
-export const readPermission = (
-  repository: Repository,
-  login: string,
-): Effect.Effect<Permission, GhCommandError | GhResponseError, Gh> =>
+export const readPermission = (repository: Repository, login: string): GhRead<Permission> =>
   runAndParse(askForPermission(repository, login), parsePermission).pipe(
     Effect.catchTag('GhCommandError', (error) => {
       const answer = answerFailure(error);

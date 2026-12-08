@@ -83,6 +83,11 @@ export class Gh extends Context.Service<
   static readonly layer = Layer.succeed(Gh, { run: runGhWith(runGhProcess) });
 }
 
+export const runGhCommand = (
+  ghArguments: readonly string[],
+): Effect.Effect<string, GhCommandError, Gh> =>
+  Effect.service(Gh).pipe(Effect.flatMap((gh) => gh.run(ghArguments)));
+
 // Runs `effect` with a Gh that `runGh` answers, for a caller that is not ported to Effect yet. It
 // throws the first failure of `effect`, or else its bug as it was thrown.
 export const runOnRunGh = <Value, Failure>(

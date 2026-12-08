@@ -1,10 +1,9 @@
 import { Effect, Result, Schema } from 'effect';
 
-import type { Gh, GhCommandError } from './process.ts';
 import { nameRepository } from './repository.ts';
 import type { Repository } from './repository.ts';
 import { failResponse, runAndParse } from './response.ts';
-import type { GhResponseError } from './response.ts';
+import type { GhRead, GhResponseError } from './response.ts';
 
 export interface PullRequestTarget {
   repository: Repository;
@@ -24,8 +23,6 @@ interface Page<Node> {
 type AskPage = (cursor: string | undefined) => string[];
 
 type ParsePage<Node> = (output: string) => Result.Result<Page<Node>, GhResponseError>;
-
-type Read<Value> = Effect.Effect<Value, GhCommandError | GhResponseError, Gh>;
 
 const pageInfoAnswer = Schema.Struct({
   hasNextPage: Schema.Boolean,
@@ -98,7 +95,7 @@ export const readLaterPages = <Node>(
   firstPage: Page<Node>,
   askPage: AskPage,
   parsePage: ParsePage<Node>,
-): Read<Node[]> =>
+): GhRead<Node[]> =>
   Effect.fromResult(findNextCursor(firstPage)).pipe(
     Effect.flatMap((cursor) => {
       if (cursor === undefined) {
@@ -117,7 +114,7 @@ export const readLaterPages = <Node>(
 
 // Reads one list to its end. `askPage` asks for one page of the list, and `parsePage` finds the
 // list in the answer.
-export const readAllPages = <Node>(askPage: AskPage, parsePage: ParsePage<Node>): Read<Node[]> =>
+export const readAllPages = <Node>(askPage: AskPage, parsePage: ParsePage<Node>): GhRead<Node[]> =>
   runAndParse(askPage(undefined), parsePage).pipe(
     Effect.flatMap((page) => readLaterPages(page, askPage, parsePage)),
   );

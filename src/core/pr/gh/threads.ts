@@ -11,9 +11,9 @@ import {
 } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
 import { hasGhExitStatus, runOnRunGh } from './process.ts';
-import type { Gh, GhCommandError, RunGh } from './process.ts';
+import type { GhCommandError, RunGh } from './process.ts';
 import { decodeGhResponse } from './response.ts';
-import type { GhResponseError } from './response.ts';
+import type { GhRead } from './response.ts';
 
 interface ThreadComment {
   id: string;
@@ -31,8 +31,6 @@ export interface ReviewThread {
   isOutdated: boolean;
   comments: ThreadComment[];
 }
-
-type Read<Value> = Effect.Effect<Value, GhCommandError | GhResponseError, Gh>;
 
 const commentsPage = `pageInfo { hasNextPage endCursor }
             nodes { id author { __typename login } body createdAt lastEditedAt }`;
@@ -137,7 +135,7 @@ const toThread = (thread: ThreadAnswer, comments: CommentAnswer[]): ReviewThread
   })),
 });
 
-const readThread = (thread: ThreadAnswer): Read<ReviewThread | undefined> =>
+const readThread = (thread: ThreadAnswer): GhRead<ReviewThread | undefined> =>
   readLaterPages(thread.comments, askForCommentsPage(thread.id), parseCommentsPage).pipe(
     Effect.map((comments) => toThread(thread, comments)),
     Effect.catchIf(
@@ -148,7 +146,7 @@ const readThread = (thread: ThreadAnswer): Read<ReviewThread | undefined> =>
 
 const isThread = (thread: ReviewThread | undefined): thread is ReviewThread => thread !== undefined;
 
-export const readReviewThreads = (target: PullRequestTarget): Read<ReviewThread[]> =>
+export const readReviewThreads = (target: PullRequestTarget): GhRead<ReviewThread[]> =>
   readAllPages(askForPullRequestPage(target, threadsQuery), parseThreadsPage).pipe(
     Effect.flatMap((threads) => Effect.forEach(threads, readThread)),
     Effect.map((threads) => threads.filter(isThread)),

@@ -1,14 +1,14 @@
 import { Effect, Result, Schema } from 'effect';
 
 import { firstPageAnswer, readFirstPage } from './pages.ts';
-import { Gh, runOnRunGh } from './process.ts';
-import type { GhCommandError, RunGh } from './process.ts';
+import { runGhCommand, runOnRunGh } from './process.ts';
+import type { Gh, GhCommandError, RunGh } from './process.ts';
 import { parsePullRequest, pullRequestQuery } from './pullRequest.ts';
 import type { PullRequestFacts } from './pullRequest.ts';
 import { nameRepository, repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
-import type { GhResponseError } from './response.ts';
+import type { GhRead, GhResponseError } from './response.ts';
 
 export type { Author } from './author.ts';
 export { listBaseChangesSync } from './baseChanges.ts';
@@ -66,8 +66,6 @@ export type ListenResult =
   | { outcome: 'timeout' }
   | { outcome: 'failed'; message: string };
 
-type Read<Value> = Effect.Effect<Value, GhCommandError | GhResponseError, Gh>;
-
 // The current branch is the head of no open pull request, or of several.
 export class BranchPullRequestError extends Schema.TaggedError<
   BranchPullRequestError,
@@ -90,14 +88,14 @@ const parseVerdictFacts = (output: string) => parsePullRequest(output, 'verdict'
 // it ended. No rule of the base applies to it then.
 const parseWatcherFacts = (output: string) => parsePullRequest(output, 'watcher');
 
-export const readPullRequest = (number: number): Read<PullRequestFacts> =>
+export const readPullRequest = (number: number): GhRead<PullRequestFacts> =>
   runAndParse(askForPullRequest(repositoryOfGh, number), parseVerdictFacts);
 
 // Reads a pull request for a watcher, in the repository that the watcher names.
 export const readWatchedPullRequest = (
   repository: Repository,
   number: number,
-): Read<PullRequestFacts> =>
+): GhRead<PullRequestFacts> =>
   runAndParse(askForPullRequest(nameRepository(repository), number), parseWatcherFacts);
 
 export const readWatchedPullRequestSync = (
@@ -232,8 +230,7 @@ export const listenForEvents = (
   url: string,
   timeoutSeconds: number,
 ): Effect.Effect<ListenResult, never, Gh> =>
-  Effect.service(Gh).pipe(
-    Effect.flatMap((gh) => gh.run(askForEvents(url, timeoutSeconds))),
+  runGhCommand(askForEvents(url, timeoutSeconds)).pipe(
     Effect.as<ListenResult>({ outcome: 'event' }),
     Effect.catchTag('GhCommandError', (error) => Effect.succeed(answerListenFailure(error))),
   );

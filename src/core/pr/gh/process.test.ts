@@ -10,6 +10,7 @@ import {
   hasGhExitStatus,
   httpStatusOf,
   isRefusedByGitHub,
+  runGhCommand,
   runGhProcess,
   runGhWith,
   runOnRunGh,
@@ -224,7 +225,7 @@ describe('runGhWith', () => {
 });
 
 describe('runOnRunGh', () => {
-  const askForOutput = Effect.service(Gh).pipe(Effect.flatMap((gh) => gh.run(['api', '{owner}'])));
+  const askForOutput = runGhCommand(['api', '{owner}']);
 
   test('answers each call of gh with runGh and returns the value', () => {
     const calls: string[][] = [];

@@ -1,9 +1,11 @@
 import { Effect, Result, Schema, SchemaIssue } from 'effect';
 
-import { Gh } from './process.ts';
-import type { GhCommandError } from './process.ts';
+import { runGhCommand } from './process.ts';
+import type { Gh, GhCommandError } from './process.ts';
 
 type Parse<Value> = (output: string) => Result.Result<Value, GhResponseError>;
+
+export type GhRead<Value> = Effect.Effect<Value, GhCommandError | GhResponseError, Gh>;
 
 // gh's output did not hold what fyr reads.
 export class GhResponseError extends Schema.TaggedError<
@@ -61,8 +63,5 @@ export const decodeGhResponse = <Decoded extends Schema.Decoder<unknown>>(schema
 export const runAndParse = <Value>(
   ghArguments: readonly string[],
   parse: Parse<Value>,
-): Effect.Effect<Value, GhCommandError | GhResponseError, Gh> =>
-  Effect.service(Gh).pipe(
-    Effect.flatMap((gh) => gh.run(ghArguments)),
-    Effect.flatMap((output) => Effect.fromResult(parse(output))),
-  );
+): GhRead<Value> =>
+  runGhCommand(ghArguments).pipe(Effect.flatMap((output) => Effect.fromResult(parse(output))));

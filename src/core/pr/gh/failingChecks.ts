@@ -11,9 +11,9 @@ import type { RunIdentity } from './checks.ts';
 import { askForPullRequestPage, noPage, pageAnswer, readAllPages } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
 import { runOnRunGh } from './process.ts';
-import type { Gh, GhCommandError, RunGh } from './process.ts';
+import type { RunGh } from './process.ts';
 import { decodeGhResponse } from './response.ts';
-import type { GhResponseError } from './response.ts';
+import type { GhRead, GhResponseError } from './response.ts';
 
 interface OtherCheck {
   kind: 'other';
@@ -199,9 +199,7 @@ const listFailing = (checks: CheckAnswer[]): Result.Result<FailingCheck[], GhRes
       .map(describeCheck),
   );
 
-export const readFailingChecks = (
-  target: PullRequestTarget,
-): Effect.Effect<FailingCheck[], GhCommandError | GhResponseError, Gh> =>
+export const readFailingChecks = (target: PullRequestTarget): GhRead<FailingCheck[]> =>
   readAllPages(askForPullRequestPage(target, checksQuery), parseChecksPage).pipe(
     Effect.flatMap((checks) => Effect.fromResult(listFailing(checks))),
   );

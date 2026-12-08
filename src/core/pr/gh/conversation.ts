@@ -5,9 +5,9 @@ import type { Author } from './author.ts';
 import { askForPullRequestPage, pageAnswer, readAllPages } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
 import { runOnRunGh } from './process.ts';
-import type { Gh, GhCommandError, RunGh } from './process.ts';
+import type { RunGh } from './process.ts';
 import { decodeGhResponse } from './response.ts';
-import type { GhResponseError } from './response.ts';
+import type { GhRead } from './response.ts';
 
 export interface ReviewSummary {
   id: string;
@@ -23,8 +23,6 @@ export interface ConversationComment {
   body: string;
   lastEditedAt: string | undefined;
 }
-
-type Read<Value> = Effect.Effect<Value, GhCommandError | GhResponseError, Gh>;
 
 const reviewsQuery = `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {
@@ -66,7 +64,7 @@ const toReview = (review: typeof reviewAnswer.Type): ReviewSummary => ({
   lastEditedAt: review.lastEditedAt ?? undefined,
 });
 
-export const readReviews = (target: PullRequestTarget): Read<ReviewSummary[]> =>
+export const readReviews = (target: PullRequestTarget): GhRead<ReviewSummary[]> =>
   readAllPages(askForPullRequestPage(target, reviewsQuery), parseReviewsPage).pipe(
     Effect.map((reviews) => reviews.map(toReview)),
   );
@@ -112,7 +110,9 @@ const toComment = (comment: typeof commentAnswer.Type): ConversationComment => (
   lastEditedAt: comment.lastEditedAt ?? undefined,
 });
 
-export const readConversationComments = (target: PullRequestTarget): Read<ConversationComment[]> =>
+export const readConversationComments = (
+  target: PullRequestTarget,
+): GhRead<ConversationComment[]> =>
   readAllPages(askForPullRequestPage(target, commentsQuery), parseCommentsPage).pipe(
     Effect.map((comments) => comments.map(toComment)),
   );

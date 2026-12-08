@@ -1,7 +1,7 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { Gh, hasGhExitStatus, runOnRunGh } from './process.ts';
-import type { GhCommandError, RunGh } from './process.ts';
+import { hasGhExitStatus, runGhCommand, runOnRunGh } from './process.ts';
+import type { Gh, GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse } from './response.ts';
 
@@ -80,8 +80,7 @@ const compareHeads = (
   repository: Repository,
   heads: Heads,
 ): Effect.Effect<Comparison | undefined, GhCommandError, Gh> =>
-  Effect.service(Gh).pipe(
-    Effect.flatMap((gh) => gh.run(askForComparison(repository, heads))),
+  runGhCommand(askForComparison(repository, heads)).pipe(
     Effect.map(parseComparison),
     Effect.catchIf(hasGhExitStatus, () => Effect.undefined),
   );

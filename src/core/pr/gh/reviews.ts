@@ -162,6 +162,10 @@ export const readBotReviews = (lists: ReviewLists, head: string): BotReview[] =>
   });
 };
 
+// GitHub shows the writing of a deleted account under the name `ghost`.
+const readLogin = (author: { readonly login: string } | null | undefined): string =>
+  author?.login ?? 'ghost';
+
 export const readChangeRequesters = (reviews: readonly OpinionatedReviewAnswer[]): string[] => {
   const requesters: string[] = [];
 
@@ -170,15 +174,12 @@ export const readChangeRequesters = (reviews: readonly OpinionatedReviewAnswer[]
     const requestsChanges = review.state === 'CHANGES_REQUESTED';
 
     if (requestsChanges && author?.isBot !== true) {
-      requesters.push(author?.login ?? 'ghost');
+      requesters.push(readLogin(author));
     }
   }
 
   return requesters;
 };
-
-// GitHub shows the writing of a deleted account under the name `ghost`.
-const readLogin = (author: typeof loginAnswer.Type): string => author?.login ?? 'ghost';
 
 const readComments = (comments: readonly CommentAnswer[]): Activity[] =>
   comments.map((comment) => ({
@@ -191,7 +192,7 @@ const readReviews = (lists: ReviewLists): Activity[] =>
   listSubmittedReviews(lists).map(({ id, author, state }) => ({
     kind: 'review',
     id,
-    login: author?.login ?? 'ghost',
+    login: readLogin(author),
     state,
   }));
 

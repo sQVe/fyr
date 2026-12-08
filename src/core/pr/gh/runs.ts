@@ -1,10 +1,10 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { Gh, hasGhExitStatus, runOnRunGh } from './process.ts';
-import type { GhCommandError, RunGh } from './process.ts';
+import { hasGhExitStatus, runGhCommand, runOnRunGh } from './process.ts';
+import type { Gh, GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
-import type { GhResponseError } from './response.ts';
+import type { GhRead, GhResponseError } from './response.ts';
 
 interface Job {
   attempt: number;
@@ -49,8 +49,6 @@ export type FailedLog =
   | { outcome: 'read'; text: string }
   | { outcome: 'unavailable'; message: string };
 
-type Read<Value> = Effect.Effect<Value, GhCommandError | GhResponseError, Gh>;
-
 const nameApi = (repository: Repository): string =>
   `repos/${repository.owner}/${repository.name}/actions`;
 
@@ -66,7 +64,7 @@ const askForJob = (repository: Repository, jobId: number): string[] => [
 const parseJob = (output: string): Result.Result<Job, GhResponseError> =>
   Result.map(decodeJob(output), (job) => ({ attempt: job.run_attempt, headSha: job.head_sha }));
 
-export const readJob = (repository: Repository, jobId: number): Read<Job> =>
+export const readJob = (repository: Repository, jobId: number): GhRead<Job> =>
   runAndParse(askForJob(repository, jobId), parseJob);
 
 export const readJobSync = (repository: Repository, jobId: number, runGh: RunGh): Job =>
@@ -83,7 +81,7 @@ const parseLatestAttempt = (output: string): Result.Result<number, GhResponseErr
   Result.map(decodeRun(output), (run) => run.run_attempt);
 
 // A rerun of a job starts a new attempt of its run.
-export const readLatestAttempt = (repository: Repository, runId: number): Read<number> =>
+export const readLatestAttempt = (repository: Repository, runId: number): GhRead<number> =>
   runAndParse(askForRun(repository, runId), parseLatestAttempt);
 
 export const readLatestAttemptSync = (
@@ -136,7 +134,7 @@ const parseLatestCompletedRun = (
 export const readLatestCompletedRun = (
   repository: Repository,
   filter: RunFilter,
-): Read<WorkflowRun | undefined> =>
+): GhRead<WorkflowRun | undefined> =>
   runAndParse(askForLatestCompletedRun(repository, filter), parseLatestCompletedRun);
 
 export const readLatestCompletedRunSync = (
@@ -192,7 +190,7 @@ const parseRunJobs = (output: string): Result.Result<RunJob[], GhResponseError> 
   );
 
 // Reads the jobs of one attempt of a run. gh follows the pages of the answer to the end.
-export const readRunJobs = (repository: Repository, attempt: RunAttempt): Read<RunJob[]> =>
+export const readRunJobs = (repository: Repository, attempt: RunAttempt): GhRead<RunJob[]> =>
   runAndParse(askForRunJobs(repository, attempt), parseRunJobs);
 
 export const readRunJobsSync = (
@@ -236,8 +234,7 @@ export const readFailedLog = (
   repository: Repository,
   job: JobAttempt,
 ): Effect.Effect<FailedLog, GhCommandError, Gh> =>
-  Effect.service(Gh).pipe(
-    Effect.flatMap((gh) => gh.run(askForFailedLog(repository, job))),
+  runGhCommand(askForFailedLog(repository, job)).pipe(
     Effect.map(parseFailedLog),
     Effect.catchIf(hasGhExitStatus, (error) => Effect.succeed(answerFailure(error))),
   );

@@ -1,14 +1,13 @@
 import { Result, Schema } from 'effect';
-import type { Effect } from 'effect';
 
 import { runOnRunGh } from './process.ts';
-import type { Gh, GhCommandError, RunGh } from './process.ts';
+import type { RunGh } from './process.ts';
 import { toPullRequestState } from './pullRequest.ts';
 import type { PullRequestState } from './pullRequest.ts';
 import { repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
-import type { GhResponseError } from './response.ts';
+import type { GhRead, GhResponseError } from './response.ts';
 
 export interface PullRequestDetails {
   // The repository that gh used for this read. Every later read of the run names it.
@@ -122,9 +121,7 @@ const parseDetails = (output: string): Result.Result<PullRequestDetails, GhRespo
     };
   });
 
-export const readPullRequestDetails = (
-  number: number,
-): Effect.Effect<PullRequestDetails, GhCommandError | GhResponseError, Gh> =>
+export const readPullRequestDetails = (number: number): GhRead<PullRequestDetails> =>
   runAndParse(askForDetails(number), parseDetails);
 
 export const readPullRequestDetailsSync = (number: number, runGh: RunGh): PullRequestDetails =>
