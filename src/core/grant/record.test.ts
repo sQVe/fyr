@@ -114,6 +114,26 @@ describe('findStartRefusals', () => {
     ]);
   });
 
+  test('refuses full-send from a schedule, even under a full-send ceiling', () => {
+    const refusals = findStartRefusals({
+      ...allowed,
+      planned: { ...planned, kind: 'full-send', source: 'schedule' },
+    });
+
+    expect(refusals).toEqual([
+      {
+        tag: 'scheduled-full-send',
+        message: 'a schedule never grants full-send; it may grant full-stop',
+      },
+    ]);
+  });
+
+  test('allows full-stop from a schedule', () => {
+    const scheduled = { ...planned, source: 'schedule' } as const;
+
+    expect(findStartRefusals({ ...allowed, planned: scheduled })).toEqual([]);
+  });
+
   test('refuses the default branch of the repository', () => {
     expect(findStartRefusals({ ...allowed, defaultBranch: 'feat/grant' })).toEqual([
       {
@@ -136,7 +156,7 @@ describe('findStartRefusals', () => {
 
   test('lists every refusal, the ceiling first', () => {
     const refusals = findStartRefusals({
-      planned,
+      planned: { ...planned, kind: 'full-send', source: 'schedule' },
       defaultBranch: 'feat/grant',
       ceiling: undefined,
       activeGrant: grant,
@@ -144,6 +164,7 @@ describe('findStartRefusals', () => {
 
     expect(refusals.map(({ tag }) => tag)).toEqual([
       'above-ceiling',
+      'scheduled-full-send',
       'default-branch',
       'grant-active',
     ]);

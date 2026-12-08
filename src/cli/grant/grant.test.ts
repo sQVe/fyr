@@ -145,6 +145,29 @@ describe('fyr grant start', () => {
     ),
   );
 
+  it.effect('refuses full-send from a schedule and exits 1', () =>
+    inRepository('full-send', () =>
+      Effect.gen(function* () {
+        const scheduledArguments = startArguments.map((argument) => {
+          if (argument === 'full-stop') {
+            return 'full-send';
+          }
+
+          return argument === 'owner' ? 'schedule' : argument;
+        });
+
+        const result = yield* runGrant([...scheduledArguments, '--dry-run']);
+
+        expect(result.exitCode).toBe(1);
+
+        expect(result.stdout).toContain(
+          'Refused: a schedule never grants full-send; it may grant full-stop\n' +
+            'Result: scheduled-full-send\n',
+        );
+      }),
+    ),
+  );
+
   it.effect('refuses a second grant on the branch and exits 1', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {

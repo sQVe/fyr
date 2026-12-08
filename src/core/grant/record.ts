@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { Schema } from 'effect';
 
 export interface StartRefusal {
-  tag: 'above-ceiling' | 'default-branch' | 'grant-active';
+  tag: 'above-ceiling' | 'scheduled-full-send' | 'default-branch' | 'grant-active';
   message: string;
 }
 
@@ -124,6 +124,14 @@ export const findStartRefusals = ({
 
   if (ceilingRefusal !== undefined) {
     refusals.push(ceilingRefusal);
+  }
+
+  // A schedule grants with no owner present, so it never grants full-send, whatever the ceiling.
+  if (planned.source === 'schedule' && planned.kind === 'full-send') {
+    refusals.push({
+      tag: 'scheduled-full-send',
+      message: 'a schedule never grants full-send; it may grant full-stop',
+    });
   }
 
   if (planned.branch === defaultBranch) {

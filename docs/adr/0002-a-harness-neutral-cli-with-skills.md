@@ -834,7 +834,8 @@ approval checks it, so a skill cannot skip a preview on its own say.
   sets it once per clone. A global or system value does not count, so it never grants on a clone
   whose owner set nothing.
 - **Refusals:** `start` refuses the default branch of the repository, a branch with an active grant,
-  and a kind above the ceiling. It prints each refusal that applies on its own line.
+  a kind above the ceiling, and `full-send` from a schedule, whatever the ceiling. It prints each
+  refusal that applies on its own line.
 - **Expiry:** a grant expires 90 minutes after its start, near the caps of a run, so a grant that a
   crashed run left does not outlive it for long. An expired grant counts as absent for `start`,
   `show` and the check. `end` with the token still removes it.
@@ -866,12 +867,12 @@ Token: <token>
 Grant: <kind> <branch> repository=<owner/name> source=<source> started=<instant> expires=<instant>
 Grants: none
 Refused: <text>
-Result: <dry-run|started|active|none|ended|above-ceiling|default-branch|grant-active|wrong-token|no-grant>
+Result: <dry-run|started|active|none|ended|above-ceiling|scheduled-full-send|default-branch|grant-active|wrong-token|no-grant>
 ```
 
 `--json` of `show` prints `grants[]` with `kind`, `branch`, `repository`, `task`, `words`, `source`,
 `startedAt` and `expiresAt`, and `result`. A refused dry run or start ends with the tag of its first
-refusal, in the order ceiling, default branch, active grant.
+refusal, in the order ceiling, schedule, default branch, active grant.
 
 ### Coding defaults
 
