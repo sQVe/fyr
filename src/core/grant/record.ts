@@ -3,7 +3,12 @@ import { createHash } from 'node:crypto';
 import { Schema } from 'effect';
 
 export interface StartRefusal {
-  tag: 'above-ceiling' | 'scheduled-full-send' | 'default-branch' | 'grant-active';
+  tag:
+    | 'above-ceiling'
+    | 'scheduled-full-send'
+    | 'default-branch'
+    | 'no-default-branch'
+    | 'grant-active';
   message: string;
 }
 
@@ -150,6 +155,16 @@ export const findStartRefusals = ({
     refusals.push({
       tag: 'scheduled-full-send',
       message: 'a schedule never grants full-send; it may grant full-stop',
+    });
+  }
+
+  // Any branch could become the default of a repository that has none, so this case fails closed.
+  if (defaultBranch === undefined) {
+    refusals.push({
+      tag: 'no-default-branch',
+      message:
+        `${planned.repository} has no default branch on GitHub, so fyr cannot tell that ` +
+        `${planned.branch} is a task branch`,
     });
   }
 

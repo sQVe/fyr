@@ -274,6 +274,28 @@ describe('startGrant', () => {
     ),
   );
 
+  it.effect('refuses a repository without a default branch and writes nothing', () =>
+    inGrantRepository(
+      'full-stop',
+      (folder) =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const result = yield* startGrant(request, digest, storeFiles);
+
+          expect(result.value).toEqual({
+            outcome: 'refused',
+            refusals: [expect.objectContaining({ tag: 'no-default-branch' })],
+          });
+
+          expect(yield* fileSystem.exists(grantFile(folder, 'feat/grant'))).toBe(false);
+        }),
+      () =>
+        JSON.stringify({
+          data: { repository: { nameWithOwner: 'sQVe/fyr', defaultBranchRef: null } },
+        }),
+    ),
+  );
+
   it.effect('refuses a second grant on a branch and keeps the first', () =>
     inRepository('full-send', (folder) =>
       Effect.gen(function* () {

@@ -143,6 +143,17 @@ describe('findStartRefusals', () => {
     ]);
   });
 
+  test('refuses every branch when the repository has no default branch', () => {
+    expect(findStartRefusals({ ...allowed, defaultBranch: undefined })).toEqual([
+      {
+        tag: 'no-default-branch',
+        message:
+          'sQVe/fyr has no default branch on GitHub, so fyr cannot tell that feat/grant is ' +
+          'a task branch',
+      },
+    ]);
+  });
+
   test('refuses a branch that has an active grant', () => {
     expect(findStartRefusals({ ...allowed, activeGrant: grant })).toEqual([
       {
