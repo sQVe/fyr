@@ -29,8 +29,11 @@ export interface PrArgumentHandling {
   reportArgumentProblem: (problem: string) => Effect.Effect<number>;
 }
 
+const describeArgumentProblem = (problem: string, usage: string): string =>
+  `fyr: ${problem}\n${usage}`;
+
 const rejectPrArguments = (problem: string, output: CliOutput, usage: string): number => {
-  output.stderr(`fyr: ${problem}\n${usage}`);
+  output.stderr(describeArgumentProblem(problem, usage));
 
   return 2;
 };
@@ -97,11 +100,12 @@ export const runPrCommand = (
   const [command, ...commandArguments] = prArguments;
   const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
 
-  // `usage` ends with a line feed, and `Console.error` adds its own.
-  const usageLines = usage.slice(0, -1);
+  const reportArgumentProblem = (problem: string) => {
+    // The message ends with the line feed of `usage`, and `Console.error` adds its own.
+    const lines = describeArgumentProblem(problem, usage).slice(0, -1);
 
-  const reportArgumentProblem = (problem: string) =>
-    Console.error(`fyr: ${problem}\n${usageLines}`).pipe(Effect.as(2));
+    return Console.error(lines).pipe(Effect.as(2));
+  };
 
   const argumentHandling = { parsePullRequestNumber, rejectArguments, reportArgumentProblem };
 
