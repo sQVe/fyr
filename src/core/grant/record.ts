@@ -55,13 +55,18 @@ const isRealInstant = Schema.makeFilter((value: string) => {
   return isSameText ? undefined : `'${value}' is not a real instant`;
 });
 
-export const grantRecord = Schema.Struct({
+// The start time and the token are made when the grant is written, so a dry run plans the rest.
+const plannedGrant = Schema.Struct({
   kind: grantKind,
   branch: Schema.String,
   repository: Schema.String,
   task: Schema.String,
   words: Schema.String,
   source: grantSource,
+});
+
+export const grantRecord = Schema.Struct({
+  ...plannedGrant.fields,
   startedAt: Schema.String.check(isRealInstant),
   token: Schema.String,
 });
@@ -70,7 +75,9 @@ export type Grant = typeof grantRecord.Type;
 
 export type GrantKind = typeof grantKind.Type;
 
-export type PlannedGrant = Omit<typeof grantRecord.Type, 'startedAt' | 'token'>;
+export type PlannedGrant = typeof plannedGrant.Type;
+
+const plannedFieldNames = Object.keys(plannedGrant.fields);
 
 export interface GrantProblem {
   reason: (typeof grantProblemReasons)[number];
@@ -86,17 +93,9 @@ const clockSkewMilliseconds = minuteMilliseconds;
 
 const kindRanks: Record<GrantKind, number> = { 'full-stop': 1, 'full-send': 2 };
 
-// The start time and the token are made when the grant is written, so the digest of a dry run
-// cannot cover them.
-export const describePlannedGrant = ({
-  kind,
-  branch,
-  repository,
-  task,
-  words,
-  source,
-}: PlannedGrant): string =>
-  JSON.stringify({ kind, branch, repository, task, words, source }, undefined, 2);
+// Only the planned fields enter the text, in the order of the schema, whatever else the value holds.
+export const describePlannedGrant = (planned: PlannedGrant): string =>
+  JSON.stringify(planned, plannedFieldNames, 2);
 
 export const digestPlannedGrant = (planned: PlannedGrant): string =>
   createHash('sha256').update(describePlannedGrant(planned)).digest('hex');
