@@ -13,6 +13,7 @@ import {
   readGrantFile,
 } from '../../../tests/grantRepository.ts';
 import { storeFiles } from '../../../tests/storeFiles.ts';
+import { Git } from '../git.ts';
 import {
   checkGrant,
   endGrant,
@@ -72,6 +73,27 @@ describe('previewGrantStart', () => {
     inRepository('full-stop', () =>
       Effect.gen(function* () {
         const preview = yield* previewGrantStart({ ...request, kind: 'full-send' });
+
+        expect(preview.refusals.map(({ tag }) => tag)).toEqual(['above-ceiling']);
+      }),
+    ),
+  );
+
+  it.effect('reads the ceiling only from the config of the clone', () =>
+    inRepository(undefined, () =>
+      Effect.gen(function* () {
+        const outsideCeiling = {
+          GIT_CONFIG_COUNT: '1',
+          GIT_CONFIG_KEY_0: 'fyr.grant.max',
+          GIT_CONFIG_VALUE_0: 'full-send',
+        };
+
+        const preview = yield* previewGrantStart(request).pipe(
+          Effect.updateService(Git, (git) => ({
+            run: (gitArguments, environment) =>
+              git.run(gitArguments, { ...environment, ...outsideCeiling }),
+          })),
+        );
 
         expect(preview.refusals.map(({ tag }) => tag)).toEqual(['above-ceiling']);
       }),

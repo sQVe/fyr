@@ -34,7 +34,8 @@ export const nameGrantFile = (branch: string): string =>
 const findGrantFile = (folder: string, branch: string): string =>
   join(folder, `${nameGrantFile(branch)}.json`);
 
-// Unset allows no grant. git exits 1 when the key is unset.
+// Unset allows no grant. git exits 1 when the key is unset. Only the config of the clone counts, so
+// a global or system value never grants on a clone whose owner set nothing.
 export const readCeiling = Effect.fn('readCeiling')(function* (): Effect.fn.Return<
   GrantKind | undefined,
   GitCommandError | GrantConfigError,
@@ -42,7 +43,7 @@ export const readCeiling = Effect.fn('readCeiling')(function* (): Effect.fn.Retu
 > {
   const git = yield* Git;
 
-  const output = yield* git.run(['config', '--get', 'fyr.grant.max']).pipe(
+  const output = yield* git.run(['config', '--local', '--get', 'fyr.grant.max']).pipe(
     Effect.catchIf(
       (error) => error.exitStatus === 1,
       () => Effect.undefined,

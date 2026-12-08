@@ -829,9 +829,10 @@ approval checks it, so a skill cannot skip a preview on its own say.
   `git rev-parse --git-common-dir` prints, so every worktree of the clone sees the grant. The file
   is named by the SHA-256 of the branch, because a branch can hold a slash and two branches can
   differ only in letter case. The record holds the exact branch.
-- **Ceiling:** `git config fyr.grant.max` names the highest kind that the clone allows, `full-stop`
-  or `full-send`. `full-stop` is below `full-send`, and unset allows none. The owner sets it once
-  per clone.
+- **Ceiling:** `git config --local fyr.grant.max` names the highest kind that the clone allows,
+  `full-stop` or `full-send`. `full-stop` is below `full-send`, and unset allows none. The owner
+  sets it once per clone. A global or system value does not count, so it never grants on a clone
+  whose owner set nothing.
 - **Refusals:** `start` refuses the default branch of the repository, a branch with an active grant,
   and a kind above the ceiling. It prints each refusal that applies on its own line.
 - **Expiry:** a grant expires 90 minutes after its start, near the caps of a run, so a grant that a
