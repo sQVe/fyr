@@ -1,6 +1,6 @@
 import {
   readConversationComments,
-  readPullRequestDetails,
+  readPullRequestDetailsSync,
   readReviews,
   readReviewThreads,
 } from '../gh/gh.ts';
@@ -25,7 +25,7 @@ export interface LivePullRequest {
 // whether that is the pull request of the document.
 export const readLiveDetails = (writes: PlannedWrites, runGh: RunGh): PullRequestDetails => {
   const { number, id, url } = writes.pullRequest;
-  const details = readPullRequestDetails(number, runGh);
+  const details = readPullRequestDetailsSync(number, runGh);
 
   if (details.id !== id) {
     throw new Error(

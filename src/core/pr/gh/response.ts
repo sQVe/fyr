@@ -16,7 +16,7 @@ export class GhResponseError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('GhResponseError', { message: Schema.String }) {}
 
-const failResponse = (message: string): Result.Result<never, GhResponseError> =>
+export const failResponse = (message: string): Result.Result<never, GhResponseError> =>
   Result.fail(new GhResponseError({ message }));
 
 const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1();

@@ -1,16 +1,13 @@
-import {
-  readBoolean,
-  readData,
-  readNumber,
-  readOptionalRecord,
-  readRecord,
-  readString,
-} from './json.ts';
-import type { RunGh } from './process.ts';
-import { readPullRequestState } from './pullRequest.ts';
+import { Result, Schema } from 'effect';
+import type { Effect } from 'effect';
+
+import type { Gh, GhCommandError, RunGh } from './process.ts';
+import { toPullRequestState } from './pullRequest.ts';
 import type { PullRequestState } from './pullRequest.ts';
 import { repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
+import { decodeGhResponse, runAndParse, runAndParseSync } from './response.ts';
+import type { GhResponseError } from './response.ts';
 
 export interface PullRequestDetails {
   // The repository that gh used for this read. Every later read of the run names it.
@@ -59,44 +56,75 @@ const detailsQuery = `query($owner: String!, $name: String!, $number: Int!) {
 
 // GitHub returns no author for a deleted account, no base ref for a deleted branch and no head
 // repository for a deleted fork.
-export const readPullRequestDetails = (number: number, runGh: RunGh): PullRequestDetails => {
-  const output = runGh([
-    'api',
-    'graphql',
-    ...repositoryOfGh,
-    '-F',
-    `number=${number}`,
-    '-f',
-    `query=${detailsQuery}`,
-  ]);
+const detailsAnswer = Schema.Struct({
+  data: Schema.Struct({
+    viewer: Schema.Struct({ login: Schema.String }),
+    repository: Schema.Struct({
+      owner: Schema.Struct({ login: Schema.String }),
+      name: Schema.String,
+      pullRequest: Schema.Struct({
+        number: Schema.Finite,
+        id: Schema.String,
+        url: Schema.String,
+        state: Schema.String,
+        isDraft: Schema.Boolean,
+        author: Schema.NullOr(Schema.Struct({ login: Schema.String })),
+        baseRefName: Schema.String,
+        baseRef: Schema.NullOr(Schema.Struct({ target: Schema.Struct({ oid: Schema.String }) })),
+        headRefName: Schema.String,
+        headRefOid: Schema.String,
+        headRepository: Schema.NullOr(Schema.Struct({ url: Schema.String })),
+        isCrossRepository: Schema.Boolean,
+        mergeable: Schema.String,
+        body: Schema.String,
+      }),
+    }),
+  }),
+});
 
-  const data = readData(output);
-  const repository = readRecord(data, 'repository');
-  const pullRequest = readRecord(repository, 'pullRequest');
-  const author = readOptionalRecord(pullRequest, 'author');
-  const baseRef = readOptionalRecord(pullRequest, 'baseRef');
-  const headRepository = readOptionalRecord(pullRequest, 'headRepository');
-  const baseTarget = baseRef === undefined ? undefined : readRecord(baseRef, 'target');
+const decodeDetails = decodeGhResponse(detailsAnswer);
 
-  return {
-    repository: {
-      owner: readString(readRecord(repository, 'owner'), 'login'),
-      name: readString(repository, 'name'),
-    },
-    number: readNumber(pullRequest, 'number'),
-    id: readString(pullRequest, 'id'),
-    url: readString(pullRequest, 'url'),
-    state: readPullRequestState(pullRequest),
-    isDraft: readBoolean(pullRequest, 'isDraft'),
-    author: author === undefined ? undefined : readString(author, 'login'),
-    viewer: readString(readRecord(data, 'viewer'), 'login'),
-    baseRefName: readString(pullRequest, 'baseRefName'),
-    baseHead: baseTarget === undefined ? undefined : readString(baseTarget, 'oid'),
-    headRefName: readString(pullRequest, 'headRefName'),
-    headRefOid: readString(pullRequest, 'headRefOid'),
-    headRepositoryUrl: headRepository === undefined ? undefined : readString(headRepository, 'url'),
-    isCrossRepository: readBoolean(pullRequest, 'isCrossRepository'),
-    mergeable: readString(pullRequest, 'mergeable'),
-    body: readString(pullRequest, 'body'),
-  };
-};
+const askForDetails = (number: number): string[] => [
+  'api',
+  'graphql',
+  ...repositoryOfGh,
+  '-F',
+  `number=${number}`,
+  '-f',
+  `query=${detailsQuery}`,
+];
+
+const parseDetails = (output: string): Result.Result<PullRequestDetails, GhResponseError> =>
+  Result.gen(function* () {
+    const { data } = yield* decodeDetails(output);
+    const { repository } = data;
+    const { pullRequest } = repository;
+    const state = yield* toPullRequestState(pullRequest.state);
+
+    return {
+      repository: { owner: repository.owner.login, name: repository.name },
+      number: pullRequest.number,
+      id: pullRequest.id,
+      url: pullRequest.url,
+      state,
+      isDraft: pullRequest.isDraft,
+      author: pullRequest.author?.login,
+      viewer: data.viewer.login,
+      baseRefName: pullRequest.baseRefName,
+      baseHead: pullRequest.baseRef?.target.oid,
+      headRefName: pullRequest.headRefName,
+      headRefOid: pullRequest.headRefOid,
+      headRepositoryUrl: pullRequest.headRepository?.url,
+      isCrossRepository: pullRequest.isCrossRepository,
+      mergeable: pullRequest.mergeable,
+      body: pullRequest.body,
+    };
+  });
+
+export const readPullRequestDetails = (
+  number: number,
+): Effect.Effect<PullRequestDetails, GhCommandError | GhResponseError, Gh> =>
+  runAndParse(askForDetails(number), parseDetails);
+
+export const readPullRequestDetailsSync = (number: number, runGh: RunGh): PullRequestDetails =>
+  runAndParseSync(runGh, askForDetails(number), parseDetails);

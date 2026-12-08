@@ -16,7 +16,7 @@ export type { BaseChanges } from './baseChanges.ts';
 export type { CheckState } from './checks.ts';
 export { readConversationComments, readReviews } from './conversation.ts';
 export type { ConversationComment, ReviewSummary } from './conversation.ts';
-export { readPullRequestDetails } from './details.ts';
+export { readPullRequestDetailsSync } from './details.ts';
 export type { PullRequestDetails } from './details.ts';
 export { readFailingChecks } from './failingChecks.ts';
 export type { FailingCheck } from './failingChecks.ts';

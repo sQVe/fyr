@@ -1,3 +1,5 @@
+import { Result } from 'effect';
+
 import { nameApp, readBaseBranch, readChecks, satisfies } from './checks.ts';
 import type { Check } from './checks.ts';
 import {
@@ -10,6 +12,8 @@ import {
   readString,
 } from './json.ts';
 import type { JsonRecord } from './json.ts';
+import { failResponse } from './response.ts';
+import type { GhResponseError } from './response.ts';
 import { readActivityByOthers, readBotReviews, readChangeRequesters } from './reviews.ts';
 import type { Activity, BotReview } from './reviews.ts';
 
@@ -143,16 +147,23 @@ const pullRequestStates = new Map<string, PullRequestState>([
   ['CLOSED', 'closed'],
 ]);
 
-export const readPullRequestState = (pullRequest: JsonRecord): PullRequestState => {
-  const reported = readString(pullRequest, 'state');
+export const toPullRequestState = (
+  reported: string,
+): Result.Result<PullRequestState, GhResponseError> => {
   const state = pullRequestStates.get(reported);
 
   if (state === undefined) {
-    throw new Error(`gh returned an unknown pull request state: '${reported}'`);
+    return failResponse(`gh returned an unknown pull request state: '${reported}'`);
   }
 
-  return state;
+  return Result.succeed(state);
 };
+
+const readPullRequestState = (pullRequest: JsonRecord): PullRequestState =>
+  Result.getOrThrowWith(
+    toPullRequestState(readString(pullRequest, 'state')),
+    (error) => new Error(error.message),
+  );
 
 // GitHub has no list of the files when it cannot make the diff of the pull request.
 const readChangedFiles = (pullRequest: JsonRecord): string[] | undefined => {
