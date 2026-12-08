@@ -142,6 +142,8 @@ describe('checkPushRemote', () => {
     'ssh://git@github.com/sQVe/fyr.git/',
     'ssh://git@github.com:22/sQVe/fyr.git',
     'https://GitHub.com/sQVe/fyr.git',
+    'git://github.com/sQVe/fyr.git',
+    'github.com:sQVe/fyr.git',
   ])('reads %s as this repository', (url) => {
     expect(checkOrigin(url)).toBeUndefined();
   });
@@ -171,6 +173,10 @@ describe('checkPushRemote', () => {
     ['git@gitlab.com:sQVe/fyr.git', 'another host'],
     ['https://ghe.example.com/sQVe/fyr', 'another host'],
     ['/srv/git/sQVe/fyr.git', 'no host'],
+    ['file://github.com/sQVe/fyr.git', 'a file scheme'],
+    ['github.com/sQVe/fyr.git', 'a local path'],
+    ['ftp://github.com/sQVe/fyr.git', 'another scheme'],
+    ['http://github.com/sQVe/fyr.git', 'no TLS'],
   ])('stops when the push URL %s has %s', (url) => {
     expect(checkOrigin(url)).toBe(
       "feat/b pushes to the remote 'origin', which is not sQVe/fyr; GitHub stacks only " +

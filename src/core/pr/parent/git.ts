@@ -78,14 +78,17 @@ export const findPushRemote = (branch: string, runGit: RunGit): PushRemote => {
   return { outcome: 'named', name: setting.value };
 };
 
-// Takes the host and the last two path parts of an HTTPS, SSH or scp-like URL, after any user and
-// before any port.
-const urlAddressPattern =
-  /^(?:[a-z][\w+.-]*:\/\/)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[:/]([^/:]+)\/([^/]+?)(?:\.git)?\/*$/iu;
+// Takes the host and the last two path parts of a URL that GitHub serves, after any user and before
+// any port.
+const urlPattern =
+  /^(?:https|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/([^/:]+)\/([^/]+?)(?:\.git)?\/*$/iu;
+
+// Git reads `[user@]host:path` as SSH when no slash comes before the colon.
+const scpPattern = /^(?:[^@/:]+@)?([^/:]+):([^/:]+)\/([^/]+?)(?:\.git)?\/*$/u;
 
 // Returns `host/owner/name` in lower case, as GitHub ignores case in each.
 const readUrlAddress = (url: string): string | undefined => {
-  const match = urlAddressPattern.exec(url);
+  const match = urlPattern.exec(url) ?? scpPattern.exec(url);
 
   if (match === null) {
     return undefined;
