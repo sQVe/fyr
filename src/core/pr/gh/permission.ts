@@ -1,6 +1,6 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { httpStatusOf, runOnRunGh } from './process.ts';
+import { httpStatusesOf, runOnRunGh } from './process.ts';
 import type { GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
@@ -33,16 +33,15 @@ const parsePermission = (output: string): Result.Result<Permission, GhResponseEr
 // 403 to an account without push access to the repository, and also for a rate limit, which says
 // nothing about the permission. Any other failure has no answer.
 const answerFailure = (error: GhCommandError): Permission | undefined => {
-  const status = httpStatusOf(error);
-
-  if (status === notFound) {
-    return 'other';
-  }
-
+  const statuses = httpStatusesOf(error);
   const isRateLimit = /rate limit/iu.test(error.message);
 
-  if (status === forbidden && !isRateLimit) {
+  if (statuses.includes(forbidden) && !isRateLimit) {
     return 'unknown';
+  }
+
+  if (statuses.includes(notFound)) {
+    return 'other';
   }
 
   return undefined;

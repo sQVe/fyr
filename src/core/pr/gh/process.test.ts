@@ -8,7 +8,7 @@ import {
   Gh,
   GhCommandError,
   hasGhExitStatus,
-  httpStatusOf,
+  httpStatusesOf,
   isRefusedByGitHub,
   runGhCommand,
   runGhProcess,
@@ -44,26 +44,31 @@ describe('hasGhExitStatus', () => {
   });
 });
 
-describe('httpStatusOf', () => {
+describe('httpStatusesOf', () => {
   test.each([
     [
       'a refused request',
       new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 }),
-      404,
+      [404],
+    ],
+    [
+      'a message with two statuses',
+      new GhCommandError({ message: 'gh: upstream (HTTP 502); missing (HTTP 404)', exitStatus: 1 }),
+      [502, 404],
     ],
     [
       'a failure of gh with no HTTP status',
       new GhCommandError({ message: 'unknown command "stack"', exitStatus: 1 }),
-      undefined,
+      [],
     ],
     [
       'a gh that did not run to the end',
       new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: null }),
-      undefined,
+      [],
     ],
-    ['an error from another source', new Error('gh: Not Found (HTTP 404)'), undefined],
-  ] as const)('reads the HTTP status of %s', (_name, error, expected) => {
-    expect(httpStatusOf(error)).toBe(expected);
+    ['an error from another source', new Error('gh: Not Found (HTTP 404)'), []],
+  ] as const)('reads the HTTP statuses of %s', (_name, error, expected) => {
+    expect(httpStatusesOf(error)).toEqual(expected);
   });
 });
 
@@ -134,6 +139,15 @@ describe('runGhProcess', () => {
     expect(catchThrown(() => runGhProcess(['api']))).toEqual(
       new GhCommandError({ message: 'gh exited with status 4', exitStatus: 4 }),
     );
+  });
+
+  test('throws with no exit status when a signal ends gh', () => {
+    vi.stubEnv('PATH', makeGhExecutable('kill -9 $$'));
+
+    const thrown = catchThrown(() => runGhProcess(['api']));
+    const exitStatus = thrown instanceof GhCommandError ? thrown.exitStatus : 'not a gh failure';
+
+    expect(exitStatus).toBeNull();
   });
 
   test('throws with the spawn error when gh is not installed', () => {

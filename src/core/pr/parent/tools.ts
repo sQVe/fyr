@@ -1,4 +1,4 @@
-import { hasGhExitStatus, httpStatusOf } from '../gh/gh.ts';
+import { hasGhExitStatus, httpStatusesOf } from '../gh/gh.ts';
 import type { GhCommandError, RunGh } from '../gh/gh.ts';
 
 // 0.3.0 pushes atomically and stops replaying commits of a merged parent.
@@ -27,7 +27,7 @@ const isMissingCommand = (error: GhCommandError): boolean =>
 const notFound = 404;
 
 // gh-stack answers 404 when the repository has stacked pull requests turned off.
-const isNotFound = (error: GhCommandError): boolean => httpStatusOf(error) === notFound;
+const isNotFound = (error: GhCommandError): boolean => httpStatusesOf(error).includes(notFound);
 
 // Only a refusal that `isRefusal` accepts is an answer. Any other error is a failed call.
 const runRefusable = (

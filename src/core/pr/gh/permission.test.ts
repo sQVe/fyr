@@ -82,6 +82,11 @@ describe('readPermission', () => {
       message: 'gh: Must have push access (HTTP 403)',
       expected: 'unknown',
     },
+    {
+      name: 'a login that is no user, after another status',
+      message: 'gh: upstream reported (HTTP 502); ghost-writer is not a user (HTTP 404)',
+      expected: 'other',
+    },
   ])('reads $name as an answer', ({ message, expected }) =>
     Effect.gen(function* () {
       const reading = readPermission(repository, 'octocat').pipe(withGh(failWith(message)));

@@ -16,28 +16,25 @@ export class GhCommandError extends Schema.TaggedError<
 export const hasGhExitStatus = (error: unknown): error is GhCommandError =>
   error instanceof GhCommandError && error.exitStatus !== null;
 
-const httpStatusPattern = /\(HTTP (\d{3})\)/u;
+const httpStatusPattern = /\(HTTP (\d{3})\)/gu;
 
 const firstClientError = 400;
 
 const firstServerError = 500;
 
 // gh ends the message of a refused REST request with its HTTP status, as in `(HTTP 422)`.
-export const httpStatusOf = (error: unknown): number | undefined => {
+export const httpStatusesOf = (error: unknown): number[] => {
   if (!hasGhExitStatus(error)) {
-    return undefined;
+    return [];
   }
 
-  const status = httpStatusPattern.exec(error.message)?.[1];
+  const matches = [...error.message.matchAll(httpStatusPattern)];
 
-  return status === undefined ? undefined : Number(status);
+  return matches.map((match) => Number(match[1]));
 };
 
-export const isRefusedByGitHub = (error: unknown): boolean => {
-  const status = httpStatusOf(error);
-
-  return status !== undefined && status >= firstClientError && status < firstServerError;
-};
+export const isRefusedByGitHub = (error: unknown): boolean =>
+  httpStatusesOf(error).some((status) => status >= firstClientError && status < firstServerError);
 
 const maxOutputBytes = 1_073_741_824;
 
