@@ -536,9 +536,9 @@ write.
   a name such as `a+b` reaches GitHub unchanged, and both read one page of 100. A second page fails
   the read, except for PRs whose head is the default branch: the command never reads those, because
   the default branch is no parent.
-- **Stack tools:** only with a parent, `gh stack --version` must print 0.3.0 or later, and the
-  Stacks API must answer. 0.3.0 pushes atomically and stops replaying commits of a merged parent. A
-  repository with stacked PRs turned off answers 404.
+- **Stack tools:** only with a parent, `gh stack --version` must print 0.3.0 or later, or a version
+  that is not a release, such as `dev`, and the Stacks API must answer. 0.3.0 pushes atomically and
+  stops replaying commits of a merged parent. A repository with stacked PRs turned off answers 404.
 - **Link:** a PR that is in no stack and has a parent needs a link. When the parent is in a stack,
   the command is `gh stack link <stack> <pr>`, which adds the PR on top and keeps every base below,
   because a link of PR numbers must list every PR already in the stack. Otherwise it is

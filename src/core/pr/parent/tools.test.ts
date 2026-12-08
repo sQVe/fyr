@@ -46,10 +46,8 @@ describe('checkStackTools', () => {
     );
   });
 
-  test('stops when gh-stack prints no release version, as a source build does', () => {
-    expect(checkStackTools(fakeGh('gh stack version dev\n'))).toBe(
-      `gh-stack prints no release version ('gh stack version dev'); ${install}`,
-    );
+  test('passes a gh-stack that prints no release version, as a source build does', () => {
+    expect(checkStackTools(fakeGh('gh stack version dev\n'))).toBeUndefined();
   });
 
   test('stops when gh has no stack command', () => {

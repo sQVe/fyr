@@ -58,11 +58,11 @@ const checkVersion = (runGh: RunGh): string | undefined => {
     return `gh-stack is not installed; ${installStep}`;
   }
 
-  const printed = answer.output.trim();
-  const match = versionPattern.exec(printed);
+  const match = versionPattern.exec(answer.output.trim());
 
+  // A version that is not a release, such as `dev` from a source build, passes.
   if (match === null) {
-    return `gh-stack prints no release version ('${printed}'); ${installStep}`;
+    return undefined;
   }
 
   const version = match.slice(1).map(Number);
