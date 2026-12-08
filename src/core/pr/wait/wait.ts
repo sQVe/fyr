@@ -21,7 +21,6 @@ import {
   readWatchedPullRequest,
 } from '../gh/gh.ts';
 import type {
-  BaseChanges,
   BranchPullRequestError,
   Gh,
   GhCommandError,
@@ -242,8 +241,6 @@ const readWatched = Effect.fn('readWatched')(function* (
   return facts;
 });
 
-const unknownChanges: BaseChanges = { outcome: 'unknown' };
-
 // Asks gh for the files of a move of the base branch before the report, because the report only
 // reads them.
 const reportWatchedRead = Effect.fn('reportWatchedRead')(function* (
@@ -255,10 +252,10 @@ const reportWatchedRead = Effect.fn('reportWatchedRead')(function* (
 
   const baseChanges =
     move === undefined
-      ? unknownChanges
+      ? undefined
       : yield* listBaseChanges(watch.repository, move.earlierHead, move.head);
 
-  return reportRead(snapshot, facts, () => baseChanges);
+  return reportRead(snapshot, facts, baseChanges);
 });
 
 const watchPullRequest = Effect.fn('watchPullRequest')(function* (

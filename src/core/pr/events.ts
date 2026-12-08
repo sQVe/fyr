@@ -18,8 +18,6 @@ export interface Snapshot {
   activityIds: string[];
 }
 
-export type ListBaseChanges = (earlierHead: string, head: string) => BaseChanges;
-
 export interface ReadReport {
   // The events of the read, then each problem that none of its events names.
   lines: string[];
@@ -164,8 +162,8 @@ const findBaseMove = (previous: Snapshot, facts: PullRequestFacts): BaseMove | u
   return earlierHead === head ? undefined : { earlierHead, head };
 };
 
-// The move whose files `listEvents` asks for. Without the files of the pull request, the files of
-// the move decide nothing, so none are asked for.
+// The move whose files the caller of `listEvents` asks for. Without the files of the pull request,
+// the files of the move decide nothing, so none are asked for.
 export const findComparedBaseMove = (
   previous: Snapshot,
   facts: PullRequestFacts,
@@ -174,25 +172,23 @@ export const findComparedBaseMove = (
 
 // A move matters to the pull request when it changes a file that the pull request changes too, or
 // when the files of either are unknown. It needs no action: a branch that must be up to date shows
-// as `BEHIND`.
+// as `BEHIND`. `baseChanges` holds the files of the move that `findComparedBaseMove` names, and
+// is `undefined` when no move was compared.
 const listBaseEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
-  listBaseChanges: ListBaseChanges,
+  baseChanges: BaseChanges | undefined,
 ): string[] => {
-  const move = findBaseMove(previous, facts);
-
-  if (move === undefined) {
+  if (findBaseMove(previous, facts) === undefined) {
     return [];
   }
 
   const { changedFiles } = facts;
 
-  if (changedFiles === undefined) {
+  if (changedFiles === undefined || baseChanges === undefined) {
     return [unknownMoveLine];
   }
 
-  const baseChanges = listBaseChanges(move.earlierHead, move.head);
   const line = describeBaseMove(changedFiles, baseChanges);
 
   return line === undefined ? [] : [line];
@@ -233,7 +229,7 @@ const listEarlierReviewIds = (previous: Snapshot, facts: PullRequestFacts): stri
 export const listEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
-  listBaseChanges: ListBaseChanges,
+  baseChanges: BaseChanges | undefined,
 ): string[] => {
   const earlierRows = listEarlierRows(previous, facts);
   const earlierReviewIds = listEarlierReviewIds(previous, facts);
@@ -245,7 +241,7 @@ export const listEvents = (
     ...listFinishedEvents(earlierRows, rows),
     ...listBotEvents(earlierReviewIds, facts.botReviews),
     ...listActivityEvents(previous, facts),
-    ...listBaseEvents(previous, facts, listBaseChanges),
+    ...listBaseEvents(previous, facts, baseChanges),
     ...listMergeEvents(previous, facts),
     ...listStateEvents(previous, facts),
   ];
@@ -282,9 +278,9 @@ const isActionNeeded = (previous: Snapshot, facts: PullRequestFacts): boolean =>
 export const reportRead = (
   previous: Snapshot,
   facts: PullRequestFacts,
-  listBaseChanges: ListBaseChanges,
+  baseChanges: BaseChanges | undefined,
 ): ReadReport => {
-  const events = listEvents(previous, facts, listBaseChanges);
+  const events = listEvents(previous, facts, baseChanges);
 
   return {
     lines: [...events, ...listLastingProblems(previous, facts)],
