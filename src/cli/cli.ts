@@ -1,4 +1,9 @@
-import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
+import {
+  applyInstall,
+  describePlan,
+  listPackageProblems,
+  planInstall,
+} from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
 import { describeError } from './output.ts';
 import type { CliOutput } from './output.ts';
@@ -39,10 +44,16 @@ const runInstallSteps = (mode: InstallMode, output: CliOutput, paths: InstallPat
     return 1;
   }
 
+  const packageProblems = mode === 'check' ? listPackageProblems(paths.source) : [];
+
+  for (const problem of packageProblems) {
+    output.stderr(`fyr: ${problem}; run \`pnpm install\` in ${paths.source}\n`);
+  }
+
   if (plan.actions.length === 0) {
     output.stdout('Nothing to change.\n');
 
-    return 0;
+    return packageProblems.length === 0 ? 0 : 1;
   }
 
   if (mode === 'check') {

@@ -167,7 +167,9 @@ that stays on `main`, and runs `pnpm install` there after each pull that changes
   owner's text whole.
 - **Staleness:** the block is a copy, so it goes stale when a rule changes. `fyr install --check`
   fails while any link or block is stale, and `fyr install --dry-run` prints the plan without
-  writing.
+  writing. `--check` also fails while a package that `package.json` pins under `dependencies` is
+  missing from the checkout's `node_modules` or has another version there, because a pull can change
+  a pin without a `pnpm install`.
 
 ### PR status
 
