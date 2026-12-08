@@ -754,7 +754,12 @@ describe('waitForPullRequest', () => {
 
   test('passes on a failure to start gh for the compare, and keeps the base head it saved', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const failure = new Error('gh could not start: spawn gh ENOENT');
+
+    const failure = new GhCommandError({
+      message: 'gh could not start: spawn gh ENOENT',
+      exitStatus: null,
+    });
+
     const reads = [pending, onMovedBase(checks('pending', 'pending'))];
 
     expect(() => waitOnBase(folder, 'ready', reads, [failure])).toThrow(failure);
@@ -1163,7 +1168,11 @@ describe('waitForPullRequest', () => {
 
   test('passes on a failure of gh and gives the lock back', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const failure = new Error('gh: Bad credentials (HTTP 401)');
+
+    const failure = new GhCommandError({
+      message: 'gh: Bad credentials (HTTP 401)',
+      exitStatus: 1,
+    });
 
     expect(() => wait(folder, 'ready', [pending], ['event'])).toThrow(
       new Error('the test has no answer for gh api graphql'),
