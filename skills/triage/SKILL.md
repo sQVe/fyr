@@ -36,6 +36,9 @@ findings, report that and stop.
      then note the `file:line` or the run that beats it.
    - **Not worth changing:** the claim holds, but the fix costs more than the harm it prevents, or a
      repository rule says to keep the code. Give the reason.
+   - **Already fixed:** the claim held when it was written, and a commit on the head fixed it, such
+     as a fix that the Triage section of a report in `fyr/reviews/` records for the same point. Step
+     5 marks it Fixed with that commit.
    - Any other finding goes to step 3.
 
 3. Mark a finding **Blocked** and hold its fix when the fix needs a design choice, changes a
@@ -60,7 +63,8 @@ findings, report that and stop.
    - When something else causes the failure, or a check could not run or is unverified, mark each
      finding you fixed Blocked, with the failure or its reason as its block, and report it with its
      evidence.
-   - When the checks pass, mark each fixed finding **Fixed**, with its commit.
+   - When the checks pass, mark each finding you fixed or found already fixed **Fixed**, with its
+     commit.
 
 6. Report each finding with its verdict and evidence, and the commit for each Fixed one. List the
    findings held by the budget apart, as open risks, with no choice. Put each other Blocked finding
