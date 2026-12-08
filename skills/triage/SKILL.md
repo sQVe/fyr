@@ -32,6 +32,9 @@ findings, report that and stop.
 
 2. Check each claim against the current code, its callers and its tests. Run a test when that
    settles it. Do not judge by how sure the finding sounds.
+   - **Already fixed:** the claim held at an earlier commit, and a commit on the head fixed it, such
+     as a fix that the Triage section of a report in `fyr/reviews/` records for the same point. Step
+     5 marks it Fixed with that commit.
    - **Incorrect:** the claim does not hold. First write the best case that the finding is right,
      then note the `file:line` or the run that beats it.
    - **Not worth changing:** the claim holds, but the fix costs more than the harm it prevents, or a
@@ -55,12 +58,13 @@ findings, report that and stop.
    its stop reason as the block.
 
 5. Run the focused checks on the committed head, by the check rules.
-   - When a fix causes a failure you cannot fix without weakening a check, revert the fix, mark the
-     finding Blocked with the failure as its block, and run the checks again.
+   - When a fix causes a failure you cannot fix without weakening a check, revert the fix from step
+     4, mark the finding Blocked with the failure as its block, and run the checks again.
    - When something else causes the failure, or a check could not run or is unverified, mark each
-     finding you fixed Blocked, with the failure or its reason as its block, and report it with its
-     evidence.
-   - When the checks pass, mark each fixed finding **Fixed**, with its commit.
+     finding you fixed or found already fixed Blocked, with the failure or its reason as its block,
+     and report it with its evidence.
+   - When the checks pass, mark each finding you fixed or found already fixed **Fixed**, with its
+     commit.
 
 6. Report each finding with its verdict and evidence, and the commit for each Fixed one. List the
    findings held by the budget apart, as open risks, with no choice. Put each other Blocked finding
