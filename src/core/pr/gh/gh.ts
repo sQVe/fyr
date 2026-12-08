@@ -1,8 +1,8 @@
 import { Effect, Schema } from 'effect';
 
 import { readBoolean, readData, readNodes, readNumber, readRecord } from './json.ts';
-import { Gh, GhExitError } from './process.ts';
-import type { GhCommandError, RunGh } from './process.ts';
+import { Gh, GhCommandError } from './process.ts';
+import type { RunGh } from './process.ts';
 import { parsePullRequest, pullRequestQuery } from './pullRequest.ts';
 import type { PullRequestFacts } from './pullRequest.ts';
 import { nameRepository, repositoryOfGh } from './repository.ts';
@@ -27,7 +27,6 @@ export type { Permission } from './permission.ts';
 export {
   Gh,
   GhCommandError,
-  GhExitError,
   hasGhExitStatus,
   isRefusedByGitHub,
   runGhProcess,
@@ -235,7 +234,7 @@ export const listenForEvents = (
 
     return { outcome: 'event' };
   } catch (error) {
-    const timedOut = error instanceof GhExitError && error.exitStatus === timeoutExitStatus;
+    const timedOut = error instanceof GhCommandError && error.exitStatus === timeoutExitStatus;
 
     if (timedOut) {
       return { outcome: 'timeout' };

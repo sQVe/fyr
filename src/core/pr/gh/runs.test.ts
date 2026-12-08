@@ -9,7 +9,7 @@ import {
 } from '../../../../tests/feedbackResponse.ts';
 import { baseHead, head, repository } from '../../../../tests/pullRequestResponse.ts';
 import {
-  GhExitError,
+  GhCommandError,
   readFailedLog,
   readJob,
   readLatestAttempt,
@@ -200,7 +200,10 @@ describe('readFailedLog', () => {
 
   test('reports the log as unavailable with the message of gh when gh refuses', () => {
     const log = readFailedLog(repository, { jobId: 7, attempt: 2 }, () => {
-      throw new GhExitError('run 47 is still in progress; logs will be available later', 1);
+      throw new GhCommandError({
+        message: 'run 47 is still in progress; logs will be available later',
+        exitStatus: 1,
+      });
     });
 
     expect(log).toEqual({
@@ -229,7 +232,7 @@ describe('readFailedLog', () => {
   });
 
   test('passes on the error when gh ended without an exit status', () => {
-    const failure = new GhExitError('gh exited with status null', null);
+    const failure = new GhCommandError({ message: 'gh exited with status null', exitStatus: null });
 
     expect(() =>
       readFailedLog(repository, { jobId: 7, attempt: 2 }, () => {

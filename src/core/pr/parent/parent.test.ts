@@ -8,7 +8,7 @@ import {
   makeHeadsResponse,
   stackNode,
 } from '../../../../tests/parentFakes.ts';
-import { GhExitError } from '../gh/gh.ts';
+import { GhCommandError } from '../gh/gh.ts';
 import { checkParent, compareWithApproved } from './parent.ts';
 import type { ParentResult } from './parent.ts';
 
@@ -239,7 +239,7 @@ describe('checkParent with a parent', () => {
   test('reports a missing gh-stack, so the caller can stop with the install step', () => {
     const runGh = fakeParentGh({
       branches: makeBranchesResponse({ base: [parent(topOfStack)] }),
-      version: new GhExitError('unknown command "stack" for "gh"', 1),
+      version: new GhCommandError({ message: 'unknown command "stack" for "gh"', exitStatus: 1 }),
     });
 
     const result = checkParent('feat/b', 'feat/a', { runGh, runGit: fakeParentGit({}) });
@@ -265,7 +265,7 @@ describe('checkParent with a parent', () => {
   ])('reports a missing gh-stack among the problems when %s', (_name, testCase, problem) => {
     const runGh = fakeParentGh({
       branches: makeBranchesResponse({ base: testCase.base ?? [] }),
-      version: new GhExitError('unknown command "stack" for "gh"', 1),
+      version: new GhCommandError({ message: 'unknown command "stack" for "gh"', exitStatus: 1 }),
     });
 
     const runGit = fakeParentGit({ hasOrigin: testCase.hasOrigin ?? true });

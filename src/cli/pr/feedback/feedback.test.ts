@@ -5,7 +5,7 @@ import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { actionsCheckRun } from '../../../../tests/feedbackResponse.ts';
 import { storeFiles } from '../../../../tests/storeFiles.ts';
-import { GhExitError } from '../../../core/pr/gh/gh.ts';
+import { GhCommandError } from '../../../core/pr/gh/gh.ts';
 
 interface WrittenFile {
   path: unknown;
@@ -83,7 +83,10 @@ describe('fyr pr feedback', () => {
 describe('fyr pr feedback, when it cannot read', () => {
   test('prints the message of gh and exits 2 when a gh call fails', () => {
     const result = run(['pr', 'feedback', '9999', '--json'], () => {
-      throw new GhExitError('gh: Could not resolve to a PullRequest with the number of 9999.', 1);
+      throw new GhCommandError({
+        message: 'gh: Could not resolve to a PullRequest with the number of 9999.',
+        exitStatus: 1,
+      });
     });
 
     expect(result).toEqual({

@@ -15,7 +15,6 @@ import {
   findBranchPullRequest,
   findBranchPullRequestOf,
   GhCommandError,
-  GhExitError,
   GhResponseError,
   listenForEvents,
   readPullRequest,
@@ -63,7 +62,7 @@ describe('readPullRequest', () => {
 
       const reading = readPullRequest(9999).pipe(
         withGh(() => {
-          throw new GhExitError(message, 1);
+          throw new GhCommandError({ message: message, exitStatus: 1 });
         }),
       );
 
@@ -321,7 +320,7 @@ describe('listenForEvents', () => {
 
   test('reports a timeout when gh exits with status 8', () => {
     const result = listenForEvents(pullRequestUrl, 60, () => {
-      throw new GhExitError('Timed out waiting for events.', 8);
+      throw new GhCommandError({ message: 'Timed out waiting for events.', exitStatus: 8 });
     });
 
     expect(result).toEqual({ outcome: 'timeout' });
@@ -330,9 +329,12 @@ describe('listenForEvents', () => {
   test.each([
     {
       name: 'gh exits with another status',
-      failure: new GhExitError('unknown command "event"', 1),
+      failure: new GhCommandError({ message: 'unknown command "event"', exitStatus: 1 }),
     },
-    { name: 'a signal ends gh', failure: new GhExitError('gh exited with status null', null) },
+    {
+      name: 'a signal ends gh',
+      failure: new GhCommandError({ message: 'gh exited with status null', exitStatus: null }),
+    },
     { name: 'gh does not start', failure: new Error('gh could not start: spawnSync gh ENOENT') },
   ])('reports a failure with its message when $name', ({ failure }) => {
     const result = listenForEvents(pullRequestUrl, 60, () => {

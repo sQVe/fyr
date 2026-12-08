@@ -1,5 +1,5 @@
 import type { RunGit } from '../src/core/git.ts';
-import { GhExitError } from '../src/core/pr/gh/gh.ts';
+import { GhCommandError } from '../src/core/pr/gh/gh.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';
 import { CommandFailureError } from '../src/core/process.ts';
 import { connection } from './pullRequestResponse.ts';
@@ -74,7 +74,7 @@ export const makeHeadsResponse = (nodes: JsonRecord[]): string =>
   JSON.stringify({ data: { repository: { pullRequests: connection(nodes) } } });
 
 const refuse = (ghArguments: string[]): Error =>
-  new GhExitError(`unexpected gh call: ${ghArguments.join(' ')}`, 1);
+  new GhCommandError({ message: `unexpected gh call: ${ghArguments.join(' ')}`, exitStatus: 1 });
 
 const pickAnswer = (answers: GhAnswers, ghArguments: string[]): string | Error | undefined => {
   if (ghArguments[0] === 'stack') {

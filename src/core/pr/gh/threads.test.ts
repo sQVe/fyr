@@ -10,7 +10,7 @@ import {
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import { GhExitError, readReviewThreads } from './gh.ts';
+import { GhCommandError, readReviewThreads } from './gh.ts';
 import type { RunGh } from './gh.ts';
 
 const target = { repository, number: 30 };
@@ -159,10 +159,10 @@ describe('readReviewThreads', () => {
   test('leaves out a thread deleted before its later comments are read', () => {
     const threads = readReviewThreads(target, (ghArguments) => {
       if (ghArguments.includes('id=thread-1')) {
-        throw new GhExitError(
-          "gh: Could not resolve to a node with the global id of 'thread-1'",
-          1,
-        );
+        throw new GhCommandError({
+          message: "gh: Could not resolve to a node with the global id of 'thread-1'",
+          exitStatus: 1,
+        });
       }
 
       return makeThreadsResponse(
@@ -183,10 +183,10 @@ describe('readReviewThreads', () => {
 
     const runGh: RunGh = (ghArguments) => {
       if (ghArguments.includes('id=thread-1')) {
-        throw new GhExitError(
-          "gh: Could not resolve to a node with the global id of 'thread-9'",
-          1,
-        );
+        throw new GhCommandError({
+          message: "gh: Could not resolve to a node with the global id of 'thread-9'",
+          exitStatus: 1,
+        });
       }
 
       return makeThreadsResponse(threads);

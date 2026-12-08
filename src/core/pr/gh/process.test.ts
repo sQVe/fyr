@@ -1,25 +1,63 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Exit } from 'effect';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { makeGhExecutable } from '../../../../tests/ghExecutable.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
-import { Gh, GhCommandError, GhExitError, isRefusedByGitHub, runGhProcess } from './process.ts';
+import {
+  Gh,
+  GhCommandError,
+  hasGhExitStatus,
+  isRefusedByGitHub,
+  runGhProcess,
+  runGhWith,
+} from './process.ts';
 
-describe('GhExitError', () => {
-  test('carries its own name, the message and the exit status of gh', () => {
-    const failure = new GhExitError('gh: Not Found (HTTP 404)', 1);
+const catchThrown = (run: () => unknown): unknown => {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
 
-    expect(String(failure)).toBe('GhExitError: gh: Not Found (HTTP 404)');
-    expect(failure.exitStatus).toBe(1);
+  return undefined;
+};
+
+describe('hasGhExitStatus', () => {
+  test.each([
+    [
+      'gh exited with a status',
+      new GhCommandError({ message: 'gh: Not Found', exitStatus: 1 }),
+      true,
+    ],
+    [
+      'gh did not run to the end',
+      new GhCommandError({ message: 'killed', exitStatus: null }),
+      false,
+    ],
+    ['an error from another source', new Error('gh: Not Found'), false],
+  ] as const)('reports whether %s', (_name, error, expected) => {
+    expect(hasGhExitStatus(error)).toBe(expected);
   });
 });
 
 describe('isRefusedByGitHub', () => {
   test.each([
-    ['a REST refusal', new GhExitError('gh: Validation Failed (HTTP 422)', 1), true],
-    ['a server error', new GhExitError('gh: Bad Gateway (HTTP 502)', 1), false],
-    ['a connection reset', new GhExitError('read: connection reset by peer', 1), false],
+    [
+      'a REST refusal',
+      new GhCommandError({ message: 'gh: Validation Failed (HTTP 422)', exitStatus: 1 }),
+      true,
+    ],
+    [
+      'a server error',
+      new GhCommandError({ message: 'gh: Bad Gateway (HTTP 502)', exitStatus: 1 }),
+      false,
+    ],
+    [
+      'a connection reset',
+      new GhCommandError({ message: 'read: connection reset by peer', exitStatus: 1 }),
+      false,
+    ],
     ['an error from another source', new Error('Bad Request (HTTP 400)'), false],
   ] as const)('reports whether %s is a refusal', (_name, error, expected) => {
     expect(isRefusedByGitHub(error)).toBe(expected);
@@ -54,20 +92,24 @@ describe('runGhProcess', () => {
       makeGhExecutable('echo "partial"; echo "gh: Not Found (HTTP 404)" >&2; exit 1'),
     );
 
-    expect(() => runGhProcess(['api'])).toThrow(new GhExitError('gh: Not Found (HTTP 404)', 1));
+    expect(catchThrown(() => runGhProcess(['api']))).toStrictEqual(
+      new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 }),
+    );
   });
 
   test('throws with the exit status when gh fails without writing to stderr', () => {
     vi.stubEnv('PATH', makeGhExecutable('exit 4'));
 
-    expect(() => runGhProcess(['api'])).toThrow(new GhExitError('gh exited with status 4', 4));
+    expect(catchThrown(() => runGhProcess(['api']))).toStrictEqual(
+      new GhCommandError({ message: 'gh exited with status 4', exitStatus: 4 }),
+    );
   });
 
   test('throws with the spawn error when gh is not installed', () => {
     vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-gh-'));
 
-    expect(() => runGhProcess(['api'])).toThrow(
-      new Error('gh could not start: spawnSync gh ENOENT'),
+    expect(catchThrown(() => runGhProcess(['api']))).toStrictEqual(
+      new GhCommandError({ message: 'gh could not start: spawnSync gh ENOENT', exitStatus: null }),
     );
   });
 });
@@ -115,5 +157,35 @@ describe('Gh', () => {
         }),
       );
     }).pipe(Effect.provide(Gh.layer)),
+  );
+});
+
+describe('runGhWith', () => {
+  it.effect('passes on a gh failure in the error channel', () =>
+    Effect.gen(function* () {
+      const failure = new GhCommandError({ message: 'gh: Not Found', exitStatus: 1 });
+
+      const running = runGhWith(() => {
+        throw failure;
+      })(['api']);
+
+      const result = yield* Effect.flip(running);
+
+      expect(result).toBe(failure);
+    }),
+  );
+
+  it.effect('dies on a throw that is no gh failure', () =>
+    Effect.gen(function* () {
+      const bug = new TypeError('cannot read properties of undefined');
+
+      const running = runGhWith(() => {
+        throw bug;
+      })(['api']);
+
+      const exit = yield* Effect.exit(running);
+
+      expect(exit).toEqual(Exit.die(bug));
+    }),
   );
 });

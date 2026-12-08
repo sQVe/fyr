@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { baseHead, earlierHead, repository } from '../../../../tests/pullRequestResponse.ts';
 import { listBaseChanges } from './baseChanges.ts';
 import type { BaseChanges } from './baseChanges.ts';
-import { GhExitError } from './process.ts';
+import { GhCommandError } from './process.ts';
 
 const compare = (comparison: unknown): BaseChanges =>
   listBaseChanges(repository, earlierHead, baseHead, () => JSON.stringify(comparison));
@@ -84,7 +84,9 @@ describe('listBaseChanges', () => {
   );
 
   test('says that the files are unknown when gh exits with a status of its own', () => {
-    const { changes } = compareInTurn([new GhExitError('gh: Not Found (HTTP 404)', 1)]);
+    const { changes } = compareInTurn([
+      new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 }),
+    ]);
 
     expect(changes).toEqual({ outcome: 'unknown' });
   });
@@ -92,7 +94,7 @@ describe('listBaseChanges', () => {
   test('says that the files are unknown when gh fails the compare of the commits that the base branch lost', () => {
     const { changes } = compareInTurn([
       { status: 'behind', files: [{ filename: 'src/cli.ts' }] },
-      new GhExitError('gh: Not Found (HTTP 404)', 1),
+      new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 }),
     ]);
 
     expect(changes).toEqual({ outcome: 'unknown' });
@@ -100,7 +102,10 @@ describe('listBaseChanges', () => {
 
   test.each([
     { name: 'gh could not start', failure: new Error('gh could not start: spawn gh ENOENT') },
-    { name: 'gh ended without an exit status', failure: new GhExitError('gh was killed', null) },
+    {
+      name: 'gh ended without an exit status',
+      failure: new GhCommandError({ message: 'gh was killed', exitStatus: null }),
+    },
   ])('passes on the failure when $name', ({ failure }) => {
     expect(() => compareInTurn([failure])).toThrow(failure);
   });

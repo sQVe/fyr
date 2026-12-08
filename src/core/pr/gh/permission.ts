@@ -1,5 +1,5 @@
 import { readResponse, readString } from './json.ts';
-import { GhExitError } from './process.ts';
+import { GhCommandError } from './process.ts';
 import type { RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
 
@@ -14,12 +14,12 @@ const permissions = new Map<string, Permission>([
 
 // GitHub answers 404 for an author that is no user, such as an account from an import.
 const isUnknownUser = (error: unknown): boolean =>
-  error instanceof GhExitError && error.message.includes('(HTTP 404)');
+  error instanceof GhCommandError && error.message.includes('(HTTP 404)');
 
 // GitHub answers 403 to an account without push access to the repository. It also answers 403 for a
 // rate limit, which says nothing about the permission.
 const isHidden = (error: unknown): boolean => {
-  const isRefused = error instanceof GhExitError && error.message.includes('(HTTP 403)');
+  const isRefused = error instanceof GhCommandError && error.message.includes('(HTTP 403)');
   const isRateLimit = error instanceof Error && /rate limit/iu.test(error.message);
 
   return isRefused && !isRateLimit;

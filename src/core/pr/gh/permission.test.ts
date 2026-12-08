@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import { GhExitError, readPermission } from './gh.ts';
+import { GhCommandError, readPermission } from './gh.ts';
 
 const answer = (permission: string, roleName: string): string =>
   JSON.stringify({ permission, role_name: roleName, user: { login: 'octocat' } });
@@ -36,7 +36,10 @@ describe('readPermission', () => {
 
   test('reads a login that GitHub does not know as a user as other', () => {
     const permission = readPermission(repository, 'ghost-writer', () => {
-      throw new GhExitError('gh: ghost-writer is not a user (HTTP 404)', 1);
+      throw new GhCommandError({
+        message: 'gh: ghost-writer is not a user (HTTP 404)',
+        exitStatus: 1,
+      });
     });
 
     expect(permission).toBe('other');
@@ -44,17 +47,20 @@ describe('readPermission', () => {
 
   test('reads a permission that the signed-in account may not see as unknown', () => {
     const permission = readPermission(repository, 'octocat', () => {
-      throw new GhExitError(
-        'gh: Must have push access to view collaborator permission. (HTTP 403)',
-        1,
-      );
+      throw new GhCommandError({
+        message: 'gh: Must have push access to view collaborator permission. (HTTP 403)',
+        exitStatus: 1,
+      });
     });
 
     expect(permission).toBe('unknown');
   });
 
   test('passes on a rate limit, which GitHub also answers with 403', () => {
-    const failure = new GhExitError('gh: API rate limit exceeded for user ID 1. (HTTP 403)', 1);
+    const failure = new GhCommandError({
+      message: 'gh: API rate limit exceeded for user ID 1. (HTTP 403)',
+      exitStatus: 1,
+    });
 
     expect(() =>
       readPermission(repository, 'octocat', () => {
@@ -64,7 +70,10 @@ describe('readPermission', () => {
   });
 
   test('passes on any other failure of gh', () => {
-    const failure = new GhExitError('gh: Bad credentials (HTTP 401)', 1);
+    const failure = new GhCommandError({
+      message: 'gh: Bad credentials (HTTP 401)',
+      exitStatus: 1,
+    });
 
     expect(() =>
       readPermission(repository, 'octocat', () => {

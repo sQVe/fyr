@@ -20,7 +20,7 @@ import {
 } from '../../../../tests/feedbackResponse.ts';
 import { pullRequestId } from '../../../../tests/pullRequestResponse.ts';
 import type { RunGit } from '../../git.ts';
-import { GhExitError } from '../gh/gh.ts';
+import { GhCommandError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { publishFeedback } from './publish.ts';
 import type { PublishResult } from './publish.ts';
@@ -69,7 +69,7 @@ const failThreadReadAfter = (reads: number, fake: GitHubFake): RunGh => {
 
     if (isThreadRead) {
       if (readsLeft === 0) {
-        throw new GhExitError('gh: HTTP 502: Bad Gateway', 1);
+        throw new GhCommandError({ message: 'gh: HTTP 502: Bad Gateway', exitStatus: 1 });
       }
 
       readsLeft -= 1;
