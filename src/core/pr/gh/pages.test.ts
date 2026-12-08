@@ -43,14 +43,19 @@ describe('readAllPages', () => {
     }).pipe(withGh((ghArguments) => JSON.stringify(pages.get(ghArguments[1] ?? ''))));
   });
 
-  it.effect('fails when gh names an earlier cursor after another one', () => {
+  it.effect.each([
+    { name: 'after one other', cycle: ['a', 'b'] },
+    { name: 'after two others', cycle: ['a', 'b', 'c'] },
+  ])('fails when gh names an earlier cursor $name', ({ cycle }) => {
     const asked: string[] = [];
 
-    const cursors = new Map([
-      ['first', 'a'],
-      ['a', 'b'],
-      ['b', 'a'],
-    ]);
+    const links = cycle.map((cursor, index) => {
+      const nextCursor = cycle[(index + 1) % cycle.length] ?? 'a';
+
+      return [cursor, nextCursor] as const;
+    });
+
+    const cursors = new Map([['first', 'a'] as const, ...links]);
 
     const runGh = (ghArguments: string[]) => {
       const cursor = ghArguments[1] ?? '';
@@ -68,7 +73,7 @@ describe('readAllPages', () => {
 
       expect({ failure, asked }).toEqual({
         failure: new GhResponseError({ message }),
-        asked: ['first', 'a', 'b'],
+        asked: ['first', ...cycle],
       });
     }).pipe(withGh(runGh));
   });

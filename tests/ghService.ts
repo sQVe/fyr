@@ -9,4 +9,7 @@ export const withGh =
   <Value, Failure, Services>(
     effect: Effect.Effect<Value, Failure, Services>,
   ): Effect.Effect<Value, Failure, Exclude<Services, Gh>> =>
-    effect.pipe(Effect.provideService(Gh, { run: runGhWith(runGh) }));
+    effect.pipe(
+      Effect.updateService(Gh, () => ({ run: runGhWith(runGh) })),
+      Effect.provide(Gh.layer),
+    );

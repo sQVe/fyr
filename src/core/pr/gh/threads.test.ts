@@ -234,7 +234,7 @@ describe('readReviewThreads', () => {
     }),
   );
 
-  it.effect('fails on a later comment of a thread that resolves to another node', () =>
+  it.effect('fails when gh cannot resolve a node other than the thread it reads', () =>
     Effect.gen(function* () {
       const threads = page([
         reviewThread('thread-1', page([reviewComment('comment-1', account('sQVe'))], 'second')),
