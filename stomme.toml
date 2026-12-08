@@ -48,6 +48,10 @@ imports = ["check/git"]
 path = "src/core/git.ts"
 imports = ["process"]
 
+[modules.grant]
+path = "src/core/grant"
+imports = ["git", "lock", "pr/gh"]
+
 [modules.install]
 path = "src/core/install"
 imports = []

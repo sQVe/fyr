@@ -1,0 +1,267 @@
+import { Clock, Effect, Schema } from 'effect';
+import type { FileSystem, PlatformError } from 'effect';
+import { SecureRandom } from 'effect/crypto';
+
+import type { Git, GitCommandError } from '../git.ts';
+import { takeLock } from '../lock.ts';
+import type { LockFiles } from '../lock.ts';
+import { readCurrentRepository } from '../pr/gh/gh.ts';
+import type { Gh, GhCommandError, GhResponseError } from '../pr/gh/gh.ts';
+import {
+  describeAbsentGrant,
+  describeExpiry,
+  describePlannedGrant,
+  digestPlannedGrant,
+  findGrantProblem,
+  findStartRefusals,
+  grantProblemReasons,
+  isExpired,
+} from './record.ts';
+import type { Grant, GrantRequest, PlannedGrant, StartRefusal } from './record.ts';
+import {
+  findGrantFolder,
+  nameGrantFile,
+  readAllGrants,
+  readCeiling,
+  readGrant,
+  removeGrant,
+  writeGrant,
+} from './store.ts';
+import type { GrantConfigError, GrantFileError } from './store.ts';
+
+export type StartInput = Omit<PlannedGrant, 'repository'>;
+
+export interface StartPreview {
+  text: string;
+  digest: string;
+  refusals: StartRefusal[];
+}
+
+export type StartResult =
+  | { outcome: 'refused'; refusals: StartRefusal[] }
+  | { outcome: 'started'; grant: Grant; expiresAt: string };
+
+export type EndResult = 'ended' | 'absent' | 'wrong-token';
+
+type StoreError = GitCommandError | GrantFileError | PlatformError.PlatformError;
+
+type ReadError = StoreError | GhCommandError | GhResponseError | GrantConfigError;
+
+export { GrantConfigError, GrantFileError } from './store.ts';
+export type { Grant, StartRefusal } from './record.ts';
+
+export class GrantDigestError extends Schema.TaggedError<
+  GrantDigestError,
+  { readonly brand: unique symbol }
+>()('GrantDigestError', { message: Schema.String }) {}
+
+export class GrantLockError extends Schema.TaggedError<
+  GrantLockError,
+  { readonly brand: unique symbol }
+>()('GrantLockError', { message: Schema.String }) {}
+
+export class GrantCheckError extends Schema.TaggedError<
+  GrantCheckError,
+  { readonly brand: unique symbol }
+>()('GrantCheckError', {
+  reason: Schema.Literals(grantProblemReasons),
+  message: Schema.String,
+}) {}
+
+const tokenBytes = 16;
+
+const readActiveGrant = Effect.fn('readActiveGrant')(function* (
+  folder: string,
+  branch: string,
+): Effect.fn.Return<Grant | undefined, StoreError, FileSystem.FileSystem> {
+  const grant = yield* readGrant(folder, branch);
+  const now = yield* Clock.currentTimeMillis;
+
+  return grant === undefined || isExpired(grant, now) ? undefined : grant;
+});
+
+// Each run that writes takes the lock of its branch, so two runs never both find the branch free.
+const withBranchLock = <Value, Failure, Services>(
+  folder: string,
+  branch: string,
+  lockFiles: LockFiles,
+  effect: Effect.Effect<Value, Failure, Services>,
+): Effect.Effect<Value, Failure | GrantLockError, Services> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => takeLock(folder, nameGrantFile(branch), lockFiles)),
+    (lock): Effect.Effect<Value, Failure | GrantLockError, Services> => {
+      if (lock.outcome === 'held') {
+        const message = `process ${lock.pid} holds the lock of the grant of ${branch}`;
+
+        return Effect.fail(new GrantLockError({ message }));
+      }
+
+      return effect;
+    },
+    (lock) =>
+      Effect.sync(() => {
+        if (lock.outcome === 'taken') {
+          lock.release();
+        }
+      }),
+  );
+
+const planGrant = Effect.fn('planGrant')(function* (
+  input: StartInput,
+): Effect.fn.Return<
+  { planned: PlannedGrant; defaultBranch: string | undefined },
+  GhCommandError | GhResponseError,
+  Gh
+> {
+  const current = yield* readCurrentRepository;
+  const planned = { ...input, repository: current.nameWithOwner };
+
+  return { planned, defaultBranch: current.defaultBranch };
+});
+
+const findRefusals = Effect.fn('findRefusals')(function* (
+  folder: string,
+  planned: PlannedGrant,
+  defaultBranch: string | undefined,
+): Effect.fn.Return<StartRefusal[], StoreError | GrantConfigError, Git | FileSystem.FileSystem> {
+  const ceiling = yield* readCeiling();
+  const activeGrant = yield* readActiveGrant(folder, planned.branch);
+
+  return findStartRefusals({ planned, defaultBranch, ceiling, activeGrant });
+});
+
+// Reads what `startGrant` reads and writes nothing, so it takes no lock.
+export const previewGrantStart = Effect.fn('previewGrantStart')(function* (
+  input: StartInput,
+): Effect.fn.Return<StartPreview, ReadError, Gh | Git | FileSystem.FileSystem> {
+  const { planned, defaultBranch } = yield* planGrant(input);
+  const folder = yield* findGrantFolder();
+  const refusals = yield* findRefusals(folder, planned, defaultBranch);
+
+  return { text: describePlannedGrant(planned), digest: digestPlannedGrant(planned), refusals };
+});
+
+const writeNewGrant = Effect.fn('writeNewGrant')(function* (
+  folder: string,
+  planned: PlannedGrant,
+): Effect.fn.Return<
+  StartResult,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | SecureRandom.SecureRandom
+> {
+  const random = yield* SecureRandom.SecureRandom;
+  const bytes = yield* random.randomBytes(tokenBytes);
+  const now = yield* Clock.currentTimeMillis;
+  const token = Buffer.from(bytes).toString('hex');
+  const grant = { ...planned, startedAt: new Date(now).toISOString(), token };
+
+  yield* writeGrant(folder, grant);
+
+  return { outcome: 'started', grant, expiresAt: describeExpiry(grant) };
+});
+
+// Writes the grant whose planned record has `digest`, which is the one a dry run printed.
+export const startGrant = Effect.fn('startGrant')(function* (
+  input: StartInput,
+  digest: string,
+  lockFiles: LockFiles,
+): Effect.fn.Return<
+  StartResult,
+  ReadError | GrantDigestError | GrantLockError,
+  Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom
+> {
+  const { planned, defaultBranch } = yield* planGrant(input);
+  const plannedDigest = digestPlannedGrant(planned);
+
+  if (plannedDigest !== digest) {
+    return yield* new GrantDigestError({
+      message:
+        `the planned grant has the digest ${plannedDigest}, and the given digest is ${digest}; ` +
+        'run --dry-run again',
+    });
+  }
+
+  const folder = yield* findGrantFolder();
+
+  const start = Effect.gen(function* () {
+    const refusals = yield* findRefusals(folder, planned, defaultBranch);
+
+    if (refusals.length > 0) {
+      return { outcome: 'refused', refusals } as const;
+    }
+
+    return yield* writeNewGrant(folder, planned);
+  });
+
+  return yield* withBranchLock(folder, planned.branch, lockFiles, start);
+});
+
+const compareBranches = (first: Grant, second: Grant): number =>
+  first.branch < second.branch ? -1 : Number(first.branch > second.branch);
+
+// The active grants of this clone, by branch. With a branch, only its grant.
+export const listActiveGrants = Effect.fn('listActiveGrants')(function* (
+  branch: string | undefined,
+): Effect.fn.Return<Grant[], StoreError, Git | FileSystem.FileSystem> {
+  const folder = yield* findGrantFolder();
+
+  if (branch !== undefined) {
+    const grant = yield* readActiveGrant(folder, branch);
+
+    return grant === undefined ? [] : [grant];
+  }
+
+  const grants = yield* readAllGrants(folder);
+  const now = yield* Clock.currentTimeMillis;
+
+  return grants.filter((grant) => !isExpired(grant, now)).toSorted(compareBranches);
+});
+
+// Removes the grant of `branch` when `token` is its token, also after it expired.
+export const endGrant = Effect.fn('endGrant')(function* (
+  branch: string,
+  token: string,
+  lockFiles: LockFiles,
+): Effect.fn.Return<EndResult, StoreError | GrantLockError, Git | FileSystem.FileSystem> {
+  const folder = yield* findGrantFolder();
+
+  const end = Effect.gen(function* () {
+    const grant = yield* readGrant(folder, branch);
+
+    if (grant === undefined) {
+      return 'absent';
+    }
+
+    if (grant.token !== token) {
+      return 'wrong-token';
+    }
+
+    yield* removeGrant(folder, branch);
+
+    return 'ended';
+  });
+
+  return yield* withBranchLock(folder, branch, lockFiles, end);
+});
+
+// The check a write under a grant runs: an active grant of at least the kind, for the branch and
+// the repository, with the token.
+export const checkGrant = Effect.fn('checkGrant')(function* (
+  request: GrantRequest,
+): Effect.fn.Return<Grant, StoreError | GrantCheckError, Git | FileSystem.FileSystem> {
+  const folder = yield* findGrantFolder();
+  const grant = yield* readGrant(folder, request.branch);
+
+  if (grant === undefined) {
+    return yield* new GrantCheckError(describeAbsentGrant(request.branch));
+  }
+
+  const now = yield* Clock.currentTimeMillis;
+  const problem = findGrantProblem(grant, request, now);
+
+  if (problem !== undefined) {
+    return yield* new GrantCheckError(problem);
+  }
+
+  return grant;
+});

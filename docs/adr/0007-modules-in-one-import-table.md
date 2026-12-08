@@ -32,6 +32,7 @@ Keep the table below in sync with that file.
 | `check/git`      | `src/core/check/git.ts`      | none                         | none                                                                                                       |
 | `check/snapshot` | `src/core/check/snapshot.ts` | none                         | `check/git`                                                                                                |
 | `git`            | `src/core/git.ts`            | none                         | `process`                                                                                                  |
+| `grant`          | `src/core/grant`             | none                         | `git`, `lock`, `pr/gh`                                                                                     |
 | `install`        | `src/core/install`           | none                         | none                                                                                                       |
 | `lock`           | `src/core/lock.ts`           | none                         | `process`                                                                                                  |
 | `main`           | `src/main.ts`                | none                         | none                                                                                                       |
@@ -64,6 +65,11 @@ imports only `node:` modules and loads `program` with a dynamic import, so it ca
 whose packages are missing. `program` imports `pr/gh`, `git`, `pr/wait` and `process` to hand the
 CLI the functions and services that run the real `gh` and `git`, find the state folder, sleep and
 write output, and it runs the CLI with Effect's Node runtime.
+
+`src/core/grant/` owns the grants of a clone: their store in the git folder that the worktrees
+share, the rules that `fyr grant` checks before it writes one, and the check that a write under a
+grant runs. It reads the repository and its default branch through `pr/gh`, the ceiling through
+`git`, and takes the lock of a branch from `lock`.
 
 `src/core/process.ts` holds what a command needs from its own process and from others. It says
 whether a process has exited, which the lock of a check copy and the lock of a pull request watcher

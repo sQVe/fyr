@@ -1,0 +1,148 @@
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+
+import { Effect, FileSystem, Predicate, Schema } from 'effect';
+import type { PlatformError } from 'effect';
+
+import { Git } from '../git.ts';
+import type { GitCommandError } from '../git.ts';
+import { grantKinds, grantRecord } from './record.ts';
+import type { Grant, GrantKind } from './record.ts';
+
+export class GrantConfigError extends Schema.TaggedError<
+  GrantConfigError,
+  { readonly brand: unique symbol }
+>()('GrantConfigError', { message: Schema.String }) {}
+
+export class GrantFileError extends Schema.TaggedError<
+  GrantFileError,
+  { readonly brand: unique symbol }
+>()('GrantFileError', { message: Schema.String }) {}
+
+const decodeGrant = Schema.decodeUnknownEffect(Schema.fromJsonString(grantRecord));
+
+const isGrantKind = (value: string): value is GrantKind =>
+  grantKinds.some((kind) => kind === value);
+
+const isNotFound = (error: PlatformError.PlatformError): boolean =>
+  Predicate.isTagged(error.reason, 'NotFound');
+
+// A branch name can hold a slash, and two names can differ only in letter case, which some file
+// systems ignore. A digest of the name is a safe file name either way. The record keeps the name.
+export const nameGrantFile = (branch: string): string =>
+  createHash('sha256').update(branch).digest('hex');
+
+// Every worktree of a repository shares this folder, so a grant covers its branch in each of them.
+export const findGrantFolder = Effect.fn('findGrantFolder')(function* (): Effect.fn.Return<
+  string,
+  GitCommandError,
+  Git
+> {
+  const git = yield* Git;
+  const output = yield* git.run(['rev-parse', '--path-format=absolute', '--git-common-dir']);
+
+  // git ends its answer with one line feed. Any other space at an end belongs to the name.
+  return join(output.replace(/\n$/u, ''), 'fyr', 'grants');
+});
+
+// Unset allows no grant. git exits 1 when the key is unset.
+export const readCeiling = Effect.fn('readCeiling')(function* (): Effect.fn.Return<
+  GrantKind | undefined,
+  GitCommandError | GrantConfigError,
+  Git
+> {
+  const git = yield* Git;
+
+  const output = yield* git.run(['config', '--get', 'fyr.grant.max']).pipe(
+    Effect.catchIf(
+      (error) => error.exitStatus === 1,
+      () => Effect.undefined,
+    ),
+  );
+
+  if (output === undefined) {
+    return undefined;
+  }
+
+  const value = output.replace(/\n$/u, '');
+
+  if (!isGrantKind(value)) {
+    return yield* new GrantConfigError({
+      message: `git config fyr.grant.max is '${value}'; it must be full-stop or full-send`,
+    });
+  }
+
+  return value;
+});
+
+const readGrantFile = Effect.fn('readGrantFile')(function* (
+  file: string,
+): Effect.fn.Return<
+  Grant | undefined,
+  GrantFileError | PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  const text = yield* fileSystem
+    .readFileString(file)
+    .pipe(Effect.catchIf(isNotFound, () => Effect.undefined));
+
+  if (text === undefined) {
+    return undefined;
+  }
+
+  return yield* decodeGrant(text).pipe(
+    Effect.mapError(
+      (error) =>
+        new GrantFileError({ message: `the grant ${file} is unreadable: ${error.message}` }),
+    ),
+  );
+});
+
+export const readGrant = (
+  folder: string,
+  branch: string,
+): Effect.Effect<
+  Grant | undefined,
+  GrantFileError | PlatformError.PlatformError,
+  FileSystem.FileSystem
+> => readGrantFile(join(folder, `${nameGrantFile(branch)}.json`));
+
+export const readAllGrants = Effect.fn('readAllGrants')(function* (
+  folder: string,
+): Effect.fn.Return<Grant[], GrantFileError | PlatformError.PlatformError, FileSystem.FileSystem> {
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  const names = yield* fileSystem
+    .readDirectory(folder)
+    .pipe(Effect.catchIf(isNotFound, () => Effect.succeed([])));
+
+  const files = names.filter((name) => name.endsWith('.json')).map((name) => join(folder, name));
+  const grants = yield* Effect.forEach(files, readGrantFile);
+
+  return grants.filter((grant) => grant !== undefined);
+});
+
+// The rename replaces the record whole, so a reader never sees a part of it.
+export const writeGrant = Effect.fn('writeGrant')(function* (
+  folder: string,
+  grant: Grant,
+): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const file = join(folder, `${nameGrantFile(grant.branch)}.json`);
+  const partFile = `${file}.${grant.token}.part`;
+
+  yield* fileSystem.makeDirectory(folder, { recursive: true });
+  yield* fileSystem.writeFileString(partFile, `${JSON.stringify(grant, undefined, 2)}\n`);
+  yield* fileSystem.rename(partFile, file);
+});
+
+export const removeGrant = Effect.fn('removeGrant')(function* (
+  folder: string,
+  branch: string,
+): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  yield* fileSystem.remove(join(folder, `${nameGrantFile(branch)}.json`));
+});
