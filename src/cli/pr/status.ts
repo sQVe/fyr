@@ -12,7 +12,7 @@ const reportStop = (error: { message: string }) =>
 const runPrStatus: (givenNumber: number | undefined) => Effect.Effect<number, never, Gh> =
   Effect.fn('runPrStatus')(
     function* (givenNumber: number | undefined) {
-      const number = givenNumber ?? (yield* findBranchPullRequest());
+      const number = givenNumber ?? (yield* findBranchPullRequest);
       const facts = yield* readPullRequest(number);
       const report = describeStatus(facts);
 

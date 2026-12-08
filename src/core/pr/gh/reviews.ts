@@ -1,7 +1,7 @@
-import { readAuthor } from './author.ts';
+import { Schema } from 'effect';
+
+import { authorAnswer, toAuthor } from './author.ts';
 import type { Author } from './author.ts';
-import { readLatestNodes, readNodes, readOptionalRecord, readString } from './json.ts';
-import type { JsonRecord } from './json.ts';
 
 type BotReviewState = 'this-head' | 'earlier-head' | 'pending';
 
@@ -24,49 +24,95 @@ interface Review {
   commit: string | undefined;
 }
 
-const readReview = (review: JsonRecord): Review => {
-  const commit = readOptionalRecord(review, 'commit');
+// The review lists of a pull request, each one read in full.
+export interface ReviewLists {
+  comments: readonly CommentAnswer[];
+  threads: readonly ThreadAnswer[];
+  reviews: readonly ReviewAnswer[];
+  reviewRequests: readonly ReviewRequestAnswer[];
+}
 
-  return {
-    id: readString(review, 'id'),
-    state: readString(review, 'state'),
-    body: readString(review, 'body'),
-    author: readAuthor(review),
-    commit: commit === undefined ? undefined : readString(commit, 'oid'),
-  };
-};
+const loginAnswer = Schema.NullOr(Schema.Struct({ login: Schema.String }));
 
-const readRequestedBots = (pullRequest: JsonRecord): string[] => {
-  const logins: string[] = [];
+export const commentAnswer = Schema.Struct({ id: Schema.String, author: loginAnswer });
 
-  for (const request of readNodes(pullRequest, 'reviewRequests')) {
-    const reviewer = readOptionalRecord(request, 'requestedReviewer');
-    const isBot = reviewer !== undefined && readString(reviewer, '__typename') === 'Bot';
+const threadCommentAnswer = Schema.Struct({
+  id: Schema.String,
+  author: loginAnswer,
+  replyTo: Schema.NullOr(Schema.Struct({ id: Schema.String })),
+  pullRequestReview: Schema.NullOr(Schema.Struct({ id: Schema.String })),
+});
 
-    if (isBot) {
-      logins.push(readString(reviewer, 'login'));
-    }
-  }
+export const threadAnswer = Schema.Struct({
+  isResolved: Schema.Boolean,
+  comments: Schema.Struct({ nodes: Schema.Array(threadCommentAnswer) }),
+});
 
-  return logins;
-};
+export const reviewAnswer = Schema.Struct({
+  id: Schema.String,
+  state: Schema.String,
+  body: Schema.String,
+  author: authorAnswer,
+  commit: Schema.NullOr(Schema.Struct({ oid: Schema.String })),
+});
 
-const listThreadComments = (pullRequest: JsonRecord): JsonRecord[] =>
-  readNodes(pullRequest, 'reviewThreads').flatMap((thread) => readLatestNodes(thread, 'comments'));
+const requestedBotAnswer = Schema.Struct({
+  __typename: Schema.Literal('Bot'),
+  login: Schema.String,
+});
 
-const isReply = (comment: JsonRecord): boolean =>
-  readOptionalRecord(comment, 'replyTo') !== undefined;
+const requestedOtherAnswer = Schema.Struct({
+  __typename: Schema.String.check(Schema.makeFilter((kind) => kind !== 'Bot')),
+});
 
-const readReviewId = (comment: JsonRecord): string | undefined => {
-  const review = readOptionalRecord(comment, 'pullRequestReview');
+const requestedReviewerAnswer = Schema.Union([requestedBotAnswer, requestedOtherAnswer]);
 
-  return review === undefined ? undefined : readString(review, 'id');
-};
+export const reviewRequestAnswer = Schema.Struct({
+  requestedReviewer: Schema.NullOr(requestedReviewerAnswer.annotate({ expected: 'object' })),
+});
+
+export const opinionatedReviewAnswer = Schema.Struct({
+  state: Schema.String,
+  author: authorAnswer,
+});
+
+type CommentAnswer = typeof commentAnswer.Type;
+
+type ThreadAnswer = typeof threadAnswer.Type;
+
+type ThreadCommentAnswer = typeof threadCommentAnswer.Type;
+
+type ReviewAnswer = typeof reviewAnswer.Type;
+
+type ReviewRequestAnswer = typeof reviewRequestAnswer.Type;
+
+type OpinionatedReviewAnswer = typeof opinionatedReviewAnswer.Type;
+
+const toReview = (review: ReviewAnswer): Review => ({
+  id: review.id,
+  state: review.state,
+  body: review.body,
+  author: toAuthor(review.author),
+  commit: review.commit?.oid,
+});
+
+const readRequestedBots = (requests: readonly ReviewRequestAnswer[]): string[] =>
+  requests.flatMap(({ requestedReviewer }) =>
+    requestedReviewer !== null && 'login' in requestedReviewer ? [requestedReviewer.login] : [],
+  );
+
+const listThreadComments = (threads: readonly ThreadAnswer[]): ThreadCommentAnswer[] =>
+  threads.flatMap((thread) => thread.comments.nodes);
+
+const isReply = (comment: ThreadCommentAnswer): boolean => comment.replyTo !== null;
+
+const readReviewId = (comment: ThreadCommentAnswer): string | undefined =>
+  comment.pullRequestReview?.id;
 
 // GitHub makes a review for each reply that is written on its own. Such a review holds replies and
 // starts no thread.
-const listReplyReviewIds = (pullRequest: JsonRecord): Set<string | undefined> => {
-  const comments = listThreadComments(pullRequest);
+const listReplyReviewIds = (threads: readonly ThreadAnswer[]): Set<string | undefined> => {
+  const comments = listThreadComments(threads);
   const starters = comments.filter((comment) => !isReply(comment));
   const starterReviewIds = new Set(starters.map(readReviewId));
   const reviewIds = comments.map(readReviewId);
@@ -76,9 +122,9 @@ const listReplyReviewIds = (pullRequest: JsonRecord): Set<string | undefined> =>
 
 // Only its author sees a review that is not submitted yet. A review that only holds replies, and
 // gives no verdict and no summary, is no review of its own: its replies stand for it.
-const listSubmittedReviews = (pullRequest: JsonRecord): Review[] => {
-  const replyReviewIds = listReplyReviewIds(pullRequest);
-  const reviews = readNodes(pullRequest, 'reviews').map(readReview);
+const listSubmittedReviews = (lists: ReviewLists): Review[] => {
+  const replyReviewIds = listReplyReviewIds(lists.threads);
+  const reviews = lists.reviews.map(toReview);
 
   const holdsOnlyReplies = (review: Review): boolean => {
     const hasNoSummary = review.body.trim() === '';
@@ -91,11 +137,11 @@ const listSubmittedReviews = (pullRequest: JsonRecord): Review[] => {
 };
 
 // A bot that is a requested reviewer has not reviewed the head yet, whatever it reviewed before.
-export const readBotReviews = (pullRequest: JsonRecord, head: string): BotReview[] => {
+export const readBotReviews = (lists: ReviewLists, head: string): BotReview[] => {
   const reviewIdsByLogin = new Map<string, string[]>();
-  const requestedBots = readRequestedBots(pullRequest);
+  const requestedBots = readRequestedBots(lists.reviewRequests);
 
-  for (const { id, author, commit } of listSubmittedReviews(pullRequest)) {
+  for (const { id, author, commit } of listSubmittedReviews(lists)) {
     if (author?.isBot === true) {
       const earlierIds = reviewIdsByLogin.get(author.login) ?? [];
       const newIds = commit === head ? [id] : [];
@@ -116,12 +162,12 @@ export const readBotReviews = (pullRequest: JsonRecord, head: string): BotReview
   });
 };
 
-export const readChangeRequesters = (pullRequest: JsonRecord): string[] => {
+export const readChangeRequesters = (reviews: readonly OpinionatedReviewAnswer[]): string[] => {
   const requesters: string[] = [];
 
-  for (const review of readNodes(pullRequest, 'latestOpinionatedReviews')) {
-    const author = readAuthor(review);
-    const requestsChanges = readString(review, 'state') === 'CHANGES_REQUESTED';
+  for (const review of reviews) {
+    const author = toAuthor(review.author);
+    const requestsChanges = review.state === 'CHANGES_REQUESTED';
 
     if (requestsChanges && author?.isBot !== true) {
       requesters.push(author?.login ?? 'ghost');
@@ -132,21 +178,17 @@ export const readChangeRequesters = (pullRequest: JsonRecord): string[] => {
 };
 
 // GitHub shows the writing of a deleted account under the name `ghost`.
-const readLogin = (owner: JsonRecord): string => {
-  const author = readOptionalRecord(owner, 'author');
+const readLogin = (author: typeof loginAnswer.Type): string => author?.login ?? 'ghost';
 
-  return author === undefined ? 'ghost' : readString(author, 'login');
-};
-
-const readComments = (pullRequest: JsonRecord): Activity[] =>
-  readLatestNodes(pullRequest, 'comments').map((comment) => ({
+const readComments = (comments: readonly CommentAnswer[]): Activity[] =>
+  comments.map((comment) => ({
     kind: 'comment',
-    id: readString(comment, 'id'),
-    login: readLogin(comment),
+    id: comment.id,
+    login: readLogin(comment.author),
   }));
 
-const readReviews = (pullRequest: JsonRecord): Activity[] =>
-  listSubmittedReviews(pullRequest).map(({ id, author, state }) => ({
+const readReviews = (lists: ReviewLists): Activity[] =>
+  listSubmittedReviews(lists).map(({ id, author, state }) => ({
     kind: 'review',
     id,
     login: author?.login ?? 'ghost',
@@ -154,23 +196,22 @@ const readReviews = (pullRequest: JsonRecord): Activity[] =>
   }));
 
 // The first comment of a thread belongs to a review, which is listed as such.
-const readReplies = (pullRequest: JsonRecord): Activity[] =>
-  listThreadComments(pullRequest)
+const readReplies = (threads: readonly ThreadAnswer[]): Activity[] =>
+  listThreadComments(threads)
     .filter(isReply)
-    .map((comment) => ({
-      kind: 'reply',
-      id: readString(comment, 'id'),
-      login: readLogin(comment),
-    }));
+    .map((comment) => ({ kind: 'reply', id: comment.id, login: readLogin(comment.author) }));
 
-export const readActivityByOthers = (pullRequest: JsonRecord, viewer: JsonRecord): Activity[] => {
-  const ownLogins = new Set([readLogin(pullRequest), readString(viewer, 'login')]);
+export const readActivityByOthers = (
+  lists: ReviewLists,
+  ownLogins: { author: typeof loginAnswer.Type; viewer: string },
+): Activity[] => {
+  const own = new Set([readLogin(ownLogins.author), ownLogins.viewer]);
 
   const activity = [
-    ...readComments(pullRequest),
-    ...readReviews(pullRequest),
-    ...readReplies(pullRequest),
+    ...readComments(lists.comments),
+    ...readReviews(lists),
+    ...readReplies(lists.threads),
   ];
 
-  return activity.filter((entry) => !ownLogins.has(entry.login));
+  return activity.filter((entry) => !own.has(entry.login));
 };

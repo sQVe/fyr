@@ -2,7 +2,6 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { errorFields } from '../../../../tests/errorFields.ts';
 import {
   account,
   bot,
@@ -11,7 +10,7 @@ import {
   page,
   reviewSummary,
 } from '../../../../tests/feedbackResponse.ts';
-import { failureFields } from '../../../../tests/ghFailure.ts';
+import { failureOf } from '../../../../tests/ghFailure.ts';
 import { readBothWays, withGh } from '../../../../tests/ghService.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
 import {
@@ -161,10 +160,10 @@ describe('the conversation readers on the Gh service', () => {
     Effect.gen(function* () {
       const list = { pageInfo: { hasNextPage: true, endCursor: null }, nodes: [] };
       const reading = readReviews(target).pipe(withGh(() => makeListResponse('reviews', list)));
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
       const message = 'gh returned a page that goes on but names no end cursor';
 
-      expect(failure).toEqual(errorFields(new GhResponseError({ message })));
+      expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
 });

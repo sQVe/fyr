@@ -2,8 +2,7 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { errorFields } from '../../../../tests/errorFields.ts';
-import { failureFields } from '../../../../tests/ghFailure.ts';
+import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { makeRepositoryResponse } from '../../../../tests/pullRequestResponse.ts';
 import { findRepository, findRepositorySync } from './repository.ts';
@@ -80,9 +79,9 @@ describe('findRepository', () => {
   ])('fails on $name', ({ data, message }) =>
     Effect.gen(function* () {
       const reading = findRepository.pipe(withGh(() => JSON.stringify({ data })));
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
 
-      expect(failure).toEqual(errorFields(new GhResponseError({ message })));
+      expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
 });

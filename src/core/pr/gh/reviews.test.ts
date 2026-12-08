@@ -12,6 +12,7 @@ import {
   thread,
   threadComment,
 } from '../../../../tests/pullRequestResponse.ts';
+import { GhResponseError } from './response.ts';
 
 describe('readPullRequest', () => {
   test('says per bot whether one of its reviews is on the head', () => {
@@ -316,37 +317,44 @@ describe('readPullRequest', () => {
     {
       name: 'a requested reviewer that is not an object',
       changes: { reviewRequests: connection([{ requestedReviewer: 'copilot' }]) },
-      message: "gh returned an unexpected response: 'requestedReviewer' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewRequests.nodes[0].requestedReviewer: Expected object | null',
     },
     {
       name: 'a requested bot without a login',
       changes: { reviewRequests: connection([{ requestedReviewer: { __typename: 'Bot' } }]) },
-      message: "gh returned an unexpected response: 'login' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewRequests.nodes[0].requestedReviewer.login: Missing key',
     },
     {
       name: 'an author that is not an object',
       changes: { author: 'sQVe' },
-      message: "gh returned an unexpected response: 'author' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.author: Expected object | null',
     },
     {
       name: 'comments that are not an object',
       changes: { comments: [] },
-      message: "gh returned an unexpected response: 'comments' is not an object",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.comments: Expected object',
     },
     {
       name: 'comments that are not a list',
       changes: { comments: { nodes: null } },
-      message: "gh returned an unexpected response: 'nodes' is not a list of objects",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.comments.nodes: Expected array',
     },
     {
       name: 'a comment without an ID',
       changes: { comments: { nodes: [{ author: { login: 'alice' } }] } },
-      message: "gh returned an unexpected response: 'id' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.comments.nodes[0].id: Missing key',
     },
     {
       name: 'a comment whose author has no login',
       changes: { comments: { nodes: [{ id: 'comment-1', author: {} }] } },
-      message: "gh returned an unexpected response: 'login' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.comments.nodes[0].author.login: Missing key',
     },
     {
       name: 'a review without an ID',
@@ -360,12 +368,14 @@ describe('readPullRequest', () => {
           },
         ]),
       },
-      message: "gh returned an unexpected response: 'id' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviews.nodes[0].id: Missing key',
     },
     {
       name: 'a thread without comments',
       changes: { reviewThreads: connection([{ isResolved: true }]) },
-      message: "gh returned an unexpected response: 'comments' is not an object",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewThreads.nodes[0].comments: Missing key',
     },
     {
       name: 'a thread comment whose earlier comment is not an object',
@@ -374,14 +384,16 @@ describe('readPullRequest', () => {
           thread(true, [{ id: 'reply-1', author: null, replyTo: 'thread-1' }]),
         ]),
       },
-      message: "gh returned an unexpected response: 'replyTo' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewThreads.nodes[0].comments.nodes[0].replyTo: Expected object | null',
     },
     {
       name: 'a review whose summary is not a string',
       changes: {
         reviews: connection([{ ...review('User', 'alice', 'APPROVED', head), body: null }]),
       },
-      message: "gh returned an unexpected response: 'body' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviews.nodes[0].body: Expected string',
     },
     {
       name: 'a thread comment whose review is not an object',
@@ -392,7 +404,8 @@ describe('readPullRequest', () => {
           ]),
         ]),
       },
-      message: "gh returned an unexpected response: 'pullRequestReview' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewThreads.nodes[0].comments.nodes[0].pullRequestReview: Expected object | null',
     },
     {
       name: 'a thread comment whose review has no ID',
@@ -403,7 +416,8 @@ describe('readPullRequest', () => {
           ]),
         ]),
       },
-      message: "gh returned an unexpected response: 'id' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviewThreads.nodes[0].comments.nodes[0].pullRequestReview.id: Missing key',
     },
     {
       name: 'more reviews than one page holds',
@@ -425,7 +439,8 @@ describe('readPullRequest', () => {
           { ...review('Bot', 'github-actions', 'COMMENTED', head), commit: 'abc' },
         ]),
       },
-      message: "gh returned an unexpected response: 'commit' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviews.nodes[1].commit: Expected object | null',
     },
     {
       name: 'a review that is not submitted whose commit is not an object',
@@ -434,7 +449,8 @@ describe('readPullRequest', () => {
           { ...review('Bot', 'github-actions', 'PENDING', head), commit: 'abc' },
         ]),
       },
-      message: "gh returned an unexpected response: 'commit' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviews.nodes[0].commit: Expected object | null',
     },
     {
       name: 'a review that only holds a reply whose commit is not an object',
@@ -453,9 +469,10 @@ describe('readPullRequest', () => {
           ]),
         ]),
       },
-      message: "gh returned an unexpected response: 'commit' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.reviews.nodes[0].commit: Expected object | null',
     },
   ])('refuses $name', ({ changes, message }) => {
-    expect(() => read(changes)).toThrow(new Error(message));
+    expect(() => read(changes)).toThrow(new GhResponseError({ message }));
   });
 });

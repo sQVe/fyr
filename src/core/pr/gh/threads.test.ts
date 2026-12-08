@@ -2,7 +2,6 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { errorFields } from '../../../../tests/errorFields.ts';
 import {
   account,
   bot,
@@ -12,7 +11,7 @@ import {
   reviewComment,
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
-import { failureFields } from '../../../../tests/ghFailure.ts';
+import { failureOf } from '../../../../tests/ghFailure.ts';
 import { readBothWays, withGh } from '../../../../tests/ghService.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
 import { GhCommandError } from './process.ts';
@@ -283,9 +282,9 @@ describe('readReviewThreads', () => {
         }),
       );
 
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
 
-      expect(failure).toEqual(errorFields(failed));
+      expect(failure).toEqual(failed);
     }),
   );
 
@@ -297,12 +296,12 @@ describe('readReviewThreads', () => {
         withGh(() => makeThreadsResponse(page([thread]))),
       );
 
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
 
       const message =
         'gh returned an unexpected response at data.repository.pullRequest.reviewThreads.nodes[0].path: Expected string';
 
-      expect(failure).toEqual(errorFields(new GhResponseError({ message })));
+      expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
 });

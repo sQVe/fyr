@@ -2,8 +2,7 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { errorFields } from '../../../../tests/errorFields.ts';
-import { failureFields } from '../../../../tests/ghFailure.ts';
+import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { baseHead, earlierHead, repository } from '../../../../tests/pullRequestResponse.ts';
 import { listBaseChanges, listBaseChangesSync } from './baseChanges.ts';
@@ -226,9 +225,9 @@ describe('listBaseChanges', () => {
         answerInTurn([killed], []),
       );
 
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
 
-      expect(failure).toEqual(errorFields(killed));
+      expect(failure).toEqual(killed);
     }),
   );
 });

@@ -93,3 +93,13 @@ export const runAndParseSync = <Value>(
   ghArguments: readonly string[],
   parse: Parse<Value>,
 ): Value => Result.getOrThrow(parse(runGh([...ghArguments])));
+
+const pageMarkAnswer = Schema.Struct({ hasNextPage: Schema.Boolean });
+
+// A list that asks for its first page and its page mark only.
+export const firstPageAnswer = <Node extends Schema.Top>(
+  node: Node,
+): Schema.Struct<{
+  readonly pageInfo: typeof pageMarkAnswer;
+  readonly nodes: Schema.$Array<Node>;
+}> => Schema.Struct({ pageInfo: pageMarkAnswer, nodes: Schema.Array(node) });

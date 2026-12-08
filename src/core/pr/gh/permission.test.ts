@@ -2,8 +2,7 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { errorFields } from '../../../../tests/errorFields.ts';
-import { failureFields } from '../../../../tests/ghFailure.ts';
+import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
 import { readPermission, readPermissionSync } from './permission.ts';
@@ -137,19 +136,19 @@ describe('readPermission', () => {
     Effect.gen(function* () {
       const message = 'gh: API rate limit exceeded for user ID 1. (HTTP 403)';
       const reading = readPermission(repository, 'octocat').pipe(withGh(failWith(message)));
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
 
-      expect(failure).toEqual(errorFields(new GhCommandError({ message, exitStatus: 1 })));
+      expect(failure).toEqual(new GhCommandError({ message, exitStatus: 1 }));
     }),
   );
 
   it.effect('fails on an answer without a permission', () =>
     Effect.gen(function* () {
       const reading = readPermission(repository, 'octocat').pipe(withGh(() => '{}'));
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
       const message = 'gh returned an unexpected response at permission: Missing key';
 
-      expect(failure).toEqual(errorFields(new GhResponseError({ message })));
+      expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
 });

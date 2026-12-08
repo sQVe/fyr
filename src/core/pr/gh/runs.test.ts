@@ -2,7 +2,6 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { errorFields } from '../../../../tests/errorFields.ts';
 import {
   makeJobResponse,
   makeRunJobsResponse,
@@ -10,7 +9,7 @@ import {
   runJob,
   workflowRun,
 } from '../../../../tests/feedbackResponse.ts';
-import { failureFields } from '../../../../tests/ghFailure.ts';
+import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { baseHead, head, repository } from '../../../../tests/pullRequestResponse.ts';
 import type { Gh } from './process.ts';
@@ -344,10 +343,10 @@ describe('the readers of workflow runs on the Gh service', () => {
     Effect.gen(function* () {
       const output = makeJobResponse({ run_attempt: '2' });
       const reading = readJob(repository, 7).pipe(withGh(() => output));
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
       const message = 'gh returned an unexpected response at run_attempt: Expected number';
 
-      expect(failure).toEqual(errorFields(new GhResponseError({ message })));
+      expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
 
@@ -392,9 +391,9 @@ describe('the readers of workflow runs on the Gh service', () => {
         }),
       );
 
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
 
-      expect(failure).toEqual(errorFields(gone));
+      expect(failure).toEqual(gone);
     }),
   );
 });

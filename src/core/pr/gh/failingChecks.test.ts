@@ -2,7 +2,6 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { errorFields } from '../../../../tests/errorFields.ts';
 import {
   actionsCheckRun,
   appCheckRun,
@@ -11,7 +10,7 @@ import {
   makeChecksResponse,
   page,
 } from '../../../../tests/feedbackResponse.ts';
-import { failureFields } from '../../../../tests/ghFailure.ts';
+import { failureOf } from '../../../../tests/ghFailure.ts';
 import { readBothWays, withGh } from '../../../../tests/ghService.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
 import { readFailingChecks, readFailingChecksSync } from './failingChecks.ts';
@@ -174,13 +173,13 @@ describe('readFailingChecks', () => {
       );
 
       const reading = readFailingChecks(target).pipe(withGh(() => output));
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
 
       const message =
         'gh returned an unexpected response at ' +
         'data.repository.pullRequest.statusCheckRollup.contexts.nodes[0].name: Expected string';
 
-      expect(failure).toEqual(errorFields(new GhResponseError({ message })));
+      expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
 
@@ -188,10 +187,10 @@ describe('readFailingChecks', () => {
     Effect.gen(function* () {
       const output = makeChecksResponse(page([{ __typename: 'Deployment' }]));
       const reading = readFailingChecks(target).pipe(withGh(() => output));
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
       const message = "gh returned an unknown kind of check: 'Deployment'";
 
-      expect(failure).toEqual(errorFields(new GhResponseError({ message })));
+      expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
 });

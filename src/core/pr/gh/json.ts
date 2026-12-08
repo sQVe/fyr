@@ -39,20 +39,6 @@ export const readNumber = (owner: JsonRecord, key: string): number => {
   return value;
 };
 
-export const readOptionalNumber = (owner: JsonRecord, key: string): number | undefined => {
-  const value = owner[key];
-
-  if (value === null) {
-    return undefined;
-  }
-
-  if (typeof value !== 'number') {
-    throw unexpected(key, 'a number or null');
-  }
-
-  return value;
-};
-
 export const readRecord = (owner: JsonRecord, key: string): JsonRecord => {
   const value = owner[key];
 
@@ -77,7 +63,7 @@ export const readOptionalRecord = (owner: JsonRecord, key: string): JsonRecord |
   return value;
 };
 
-export const readRecordList = (owner: JsonRecord, key: string): JsonRecord[] => {
+const readRecordList = (owner: JsonRecord, key: string): JsonRecord[] => {
   const value = owner[key];
 
   if (!isRecordList(value)) {
@@ -96,12 +82,6 @@ export const readNodes = (owner: JsonRecord, key: string): JsonRecord[] => {
       `gh returned more than 100 entries in '${key}', and fyr reads only the first 100`,
     );
   }
-
-  return readRecordList(list, 'nodes');
-};
-
-export const readLatestNodes = (owner: JsonRecord, key: string): JsonRecord[] => {
-  const list = readRecord(owner, key);
 
   return readRecordList(list, 'nodes');
 };

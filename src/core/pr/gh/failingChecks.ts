@@ -1,6 +1,12 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { keepLatestRuns, toCheckRunState, toCommitStatusState } from './checks.ts';
+import {
+  keepLatestRuns,
+  otherKindAnswer,
+  toCheckRunState,
+  toCommitStatusState,
+  unknownKind,
+} from './checks.ts';
 import type { RunIdentity } from './checks.ts';
 import {
   askForPullRequestPage,
@@ -11,7 +17,7 @@ import {
 } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
 import type { Gh, GhCommandError, RunGh } from './process.ts';
-import { decodeGhResponse, failResponse } from './response.ts';
+import { decodeGhResponse } from './response.ts';
 import type { GhResponseError } from './response.ts';
 
 interface OtherCheck {
@@ -110,12 +116,6 @@ const commitStatusAnswer = Schema.Struct({
   targetUrl: Schema.NullOr(Schema.String),
 });
 
-const knownKinds: ReadonlySet<string> = new Set(['CheckRun', 'StatusContext']);
-
-const otherKindAnswer = Schema.Struct({
-  __typename: Schema.String.check(Schema.makeFilter((kind) => !knownKinds.has(kind))),
-});
-
 const checkAnswer = Schema.Union([checkRunAnswer, commitStatusAnswer, otherKindAnswer]);
 
 type CheckAnswer = typeof checkAnswer.Type;
@@ -171,9 +171,7 @@ const toCheck = (check: CheckAnswer): Result.Result<ReportedCheck, GhResponseErr
     }));
   }
 
-  const { __typename: kind } = check;
-
-  return failResponse(`gh returned an unknown kind of check: '${kind}'`);
+  return unknownKind(check);
 };
 
 // Two workflows, or one workflow on two events, can each report a check of one name, and a passing

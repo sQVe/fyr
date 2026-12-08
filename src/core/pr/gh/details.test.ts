@@ -2,9 +2,8 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { errorFields } from '../../../../tests/errorFields.ts';
 import { makeDetailsResponse } from '../../../../tests/feedbackResponse.ts';
-import { failureFields } from '../../../../tests/ghFailure.ts';
+import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import {
   baseHead,
@@ -133,9 +132,9 @@ describe('readPullRequestDetails', () => {
   ])('fails on $name', ({ changes, message }) =>
     Effect.gen(function* () {
       const reading = readPullRequestDetails(30).pipe(withGh(() => makeDetailsResponse(changes)));
-      const failure = yield* failureFields(reading);
+      const failure = yield* failureOf(reading);
 
-      expect(failure).toEqual(errorFields(new GhResponseError({ message })));
+      expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
 });

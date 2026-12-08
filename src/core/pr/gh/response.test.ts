@@ -1,7 +1,6 @@
 import { Option, Result, Schema } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { errorFields } from '../../../../tests/errorFields.ts';
 import { decodeGhResponse, GhResponseError, readFirstPage } from './response.ts';
 
 const answer = Schema.Struct({
@@ -43,9 +42,7 @@ describe('decodeGhResponse', () => {
   ])('fails on $name with the place of the problem', ({ output, message }) => {
     const failure = Result.getFailure(decodeAnswer(output));
 
-    expect(failure.pipe(Option.map(errorFields))).toEqual(
-      Option.some(errorFields(new GhResponseError({ message }))),
-    );
+    expect(failure).toEqual(Option.some(new GhResponseError({ message })));
   });
 });
 
@@ -64,8 +61,6 @@ describe('readFirstPage', () => {
 
     const failure = Result.getFailure(readFirstPage(list, 'reviews'));
 
-    expect(failure.pipe(Option.map(errorFields))).toEqual(
-      Option.some(errorFields(new GhResponseError({ message }))),
-    );
+    expect(failure).toEqual(Option.some(new GhResponseError({ message })));
   });
 });

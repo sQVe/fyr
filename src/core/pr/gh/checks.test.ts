@@ -16,7 +16,8 @@ import {
   statusContext,
   upToDateRule,
 } from '../../../../tests/pullRequestResponse.ts';
-import { readWatchedPullRequest } from './gh.ts';
+import { readWatchedPullRequestSync } from './gh.ts';
+import { GhResponseError } from './response.ts';
 
 describe('readPullRequest', () => {
   test.each([
@@ -280,7 +281,7 @@ describe('readPullRequest', () => {
     'reads for a watcher a pull request that is $state and whose base branch is gone, with no rule',
     ({ reported, state }) => {
       const output = makePullRequestResponse({ state: reported, baseRef: null });
-      const facts = readWatchedPullRequest(repository, 30, () => output);
+      const facts = readWatchedPullRequestSync(repository, 30, () => output);
 
       expect(facts.state).toBe(state);
       expect(facts.baseHead).toBeUndefined();
@@ -302,8 +303,10 @@ describe('readPullRequest', () => {
   test('refuses for a watcher an open pull request whose base branch is gone', () => {
     const output = makePullRequestResponse({ baseRef: null });
 
-    expect(() => readWatchedPullRequest(repository, 30, () => output)).toThrow(
-      new Error('the base branch no longer exists, so its required checks are unknown'),
+    expect(() => readWatchedPullRequestSync(repository, 30, () => output)).toThrow(
+      new GhResponseError({
+        message: 'the base branch no longer exists, so its required checks are unknown',
+      }),
     );
   });
 
@@ -383,17 +386,20 @@ describe('readPullRequest', () => {
     {
       name: 'a base branch that points at nothing',
       changes: { baseRef: { target: null, branchProtectionRule: null, rules: connection([]) } },
-      message: "gh returned an unexpected response: 'target' is not an object",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.baseRef.target: Expected object',
     },
     {
       name: 'a base branch whose commit has no ID',
       changes: { baseRef: { target: {}, branchProtectionRule: null, rules: connection([]) } },
-      message: "gh returned an unexpected response: 'oid' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.baseRef.target.oid: Missing key',
     },
     {
       name: 'a base branch that is not an object',
       changes: { baseRef: 'main' },
-      message: "gh returned an unexpected response: 'baseRef' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.baseRef: Expected object | null',
     },
     {
       name: 'a branch protection without its up-to-date flag',
@@ -404,7 +410,8 @@ describe('readPullRequest', () => {
           rules: connection([]),
         },
       },
-      message: "gh returned an unexpected response: 'requiresStrictStatusChecks' is not a boolean",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.baseRef.branchProtectionRule.requiresStrictStatusChecks: Missing key',
     },
     {
       name: 'a ruleset whose up-to-date flag is not a boolean',
@@ -418,7 +425,7 @@ describe('readPullRequest', () => {
         },
       },
       message:
-        "gh returned an unexpected response: 'strictRequiredStatusChecksPolicy' is not a boolean",
+        'gh returned an unexpected response at data.repository.pullRequest.baseRef.rules.nodes[0].parameters.strictRequiredStatusChecksPolicy: Expected boolean',
     },
     {
       name: 'more branch rules than one page holds',
@@ -444,7 +451,7 @@ describe('readPullRequest', () => {
       changes: {
         statusCheckRollup: { contexts: connection([checkRun('Check', 'COMPLETED', null)]) },
       },
-      message: "gh returned an unexpected response: 'conclusion' is not a string",
+      message: 'gh returned a completed check run without a conclusion',
     },
     {
       name: 'a commit status state it does not know',
@@ -467,7 +474,8 @@ describe('readPullRequest', () => {
           contexts: connection([checkRun('Check', 'QUEUED', null, { databaseId: null })]),
         },
       },
-      message: "gh returned an unexpected response: 'databaseId' is not a number",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.statusCheckRollup.contexts.nodes[0].databaseId: Expected number',
     },
     {
       name: 'a check run without its check suite',
@@ -476,7 +484,8 @@ describe('readPullRequest', () => {
           contexts: connection([checkRun('Check', 'QUEUED', null, { checkSuite: null })]),
         },
       },
-      message: "gh returned an unexpected response: 'checkSuite' is not an object",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.statusCheckRollup.contexts.nodes[0].checkSuite: Expected object',
     },
     {
       name: 'a check run whose app is not an object',
@@ -487,7 +496,8 @@ describe('readPullRequest', () => {
           ]),
         },
       },
-      message: "gh returned an unexpected response: 'app' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.statusCheckRollup.contexts.nodes[0].checkSuite.app: Expected object | null',
     },
     {
       name: 'a check run whose app has no number',
@@ -498,7 +508,8 @@ describe('readPullRequest', () => {
           ]),
         },
       },
-      message: "gh returned an unexpected response: 'databaseId' is not a number or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.statusCheckRollup.contexts.nodes[0].checkSuite.app.databaseId: Expected number | null',
     },
     {
       name: 'a check without its required flag',
@@ -507,7 +518,8 @@ describe('readPullRequest', () => {
           contexts: connection([checkRun('Check', 'QUEUED', null, { isRequired: undefined })]),
         },
       },
-      message: "gh returned an unexpected response: 'isRequired' is not a boolean",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.statusCheckRollup.contexts.nodes[0].isRequired: Missing key',
     },
     {
       name: 'a required check rule that is not a list',
@@ -519,7 +531,7 @@ describe('readPullRequest', () => {
         },
       },
       message:
-        "gh returned an unexpected response: 'requiredStatusChecks' is not a list of objects",
+        'gh returned an unexpected response at data.repository.pullRequest.baseRef.rules.nodes[0].parameters.requiredStatusChecks: Expected array',
     },
     {
       name: 'a required check whose app is not a number',
@@ -534,7 +546,8 @@ describe('readPullRequest', () => {
           ]),
         },
       },
-      message: "gh returned an unexpected response: 'integrationId' is not a number or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.baseRef.rules.nodes[0].parameters.requiredStatusChecks[0].integrationId: Expected number | null',
     },
     {
       name: 'branch protection checks that are not a list',
@@ -546,7 +559,7 @@ describe('readPullRequest', () => {
         },
       },
       message:
-        "gh returned an unexpected response: 'requiredStatusChecks' is not a list of objects",
+        'gh returned an unexpected response at data.repository.pullRequest.baseRef.branchProtectionRule.requiredStatusChecks: Expected array',
     },
     {
       name: 'a branch protection check without a name',
@@ -557,7 +570,8 @@ describe('readPullRequest', () => {
           rules: connection([]),
         },
       },
-      message: "gh returned an unexpected response: 'context' is not a string",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.baseRef.branchProtectionRule.requiredStatusChecks[0].context: Missing key',
     },
     {
       name: 'a branch protection check whose app is not an object',
@@ -568,9 +582,10 @@ describe('readPullRequest', () => {
           rules: connection([]),
         },
       },
-      message: "gh returned an unexpected response: 'app' is not an object or null",
+      message:
+        'gh returned an unexpected response at data.repository.pullRequest.baseRef.branchProtectionRule.requiredStatusChecks[0].app: Expected object | null',
     },
   ])('refuses $name', ({ changes, message }) => {
-    expect(() => read(changes)).toThrow(new Error(message));
+    expect(() => read(changes)).toThrow(new GhResponseError({ message }));
   });
 });
