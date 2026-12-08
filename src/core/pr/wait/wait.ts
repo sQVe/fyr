@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
 
+import { joinStateFolder } from '../../git.ts';
 import { takeLock } from '../../lock.ts';
 import type { LockFiles } from '../../lock.ts';
 import { reportRead, takeNextSnapshot, takeStartSnapshot } from '../events.ts';
@@ -79,10 +79,7 @@ export const findStateFolder = (workingFolder: string, environment: NodeJS.Proce
     throw new Error(`git could not find the repository: ${result.stderr.trim()}`);
   }
 
-  // git ends its answer with one line feed. Any other space at an end belongs to the name.
-  const gitFolder = result.stdout.replace(/\n$/u, '');
-
-  return join(gitFolder, 'fyr', 'pr-wait');
+  return joinStateFolder(result.stdout, 'pr-wait');
 };
 
 const holds = (condition: WaitCondition, facts: PullRequestFacts, report: ReadReport): boolean => {

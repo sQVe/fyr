@@ -20,7 +20,7 @@ import {
 } from './record.ts';
 import type { Grant, GrantProblem, GrantRequest, PlannedGrant, StartRefusal } from './record.ts';
 import {
-  findGrantFolder,
+  grantFolder,
   nameGrantFile,
   readAllGrants,
   readCeiling,
@@ -137,7 +137,7 @@ export const previewGrantStart = Effect.fn('previewGrantStart')(function* (
   input: StartInput,
 ): Effect.fn.Return<StartPreview, ReadError, Gh | Git | FileSystem.FileSystem> {
   const { planned, defaultBranch } = yield* planGrant(input);
-  const folder = yield* findGrantFolder();
+  const folder = yield* grantFolder;
   const refusals = yield* findRefusals(folder, planned, defaultBranch);
 
   return { text: describePlannedGrant(planned), digest: digestPlannedGrant(planned), refusals };
@@ -183,7 +183,7 @@ export const startGrant = Effect.fn('startGrant')(function* (
     });
   }
 
-  const folder = yield* findGrantFolder();
+  const folder = yield* grantFolder;
 
   const start = Effect.gen(function* () {
     const [firstRefusal, ...otherRefusals] = yield* findRefusals(folder, planned, defaultBranch);
@@ -204,7 +204,7 @@ const byBranch = Order.mapInput(Order.String, (grant: Grant) => grant.branch);
 export const listActiveGrants = Effect.fn('listActiveGrants')(function* (
   branch: string | undefined,
 ): Effect.fn.Return<Grant[], StoreError, Git | FileSystem.FileSystem> {
-  const folder = yield* findGrantFolder();
+  const folder = yield* grantFolder;
 
   if (branch !== undefined) {
     const grant = yield* readActiveGrant(folder, branch);
@@ -224,7 +224,7 @@ export const endGrant = Effect.fn('endGrant')(function* (
   token: string,
   lockFiles: LockFiles,
 ): Effect.fn.Return<EndResult, StoreError | GrantLockError, Git | FileSystem.FileSystem> {
-  const folder = yield* findGrantFolder();
+  const folder = yield* grantFolder;
 
   const end = Effect.gen(function* () {
     const grant = yield* readGrant(folder, branch);
@@ -250,7 +250,7 @@ export const endGrant = Effect.fn('endGrant')(function* (
 export const checkGrant = Effect.fn('checkGrant')(function* (
   request: GrantRequest,
 ): Effect.fn.Return<Grant, StoreError | GrantCheckError, Git | FileSystem.FileSystem> {
-  const folder = yield* findGrantFolder();
+  const folder = yield* grantFolder;
   const grant = yield* readGrant(folder, request.branch);
 
   if (grant === undefined) {

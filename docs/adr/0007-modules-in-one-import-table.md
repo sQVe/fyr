@@ -46,7 +46,7 @@ Keep the table below in sync with that file.
 | `pr/restack`     | `src/core/pr/restack.ts`     | none                         | `git`                                                                                                                              |
 | `pr/stack`       | `src/core/pr/stack`          | `src/core/pr/stack/reads.ts` | `pr/gh`                                                                                                                            |
 | `pr/status`      | `src/core/pr/status.ts`      | none                         | `pr/gh`                                                                                                                            |
-| `pr/wait`        | `src/core/pr/wait`           | none                         | `lock`, `pr/events`, `pr/gh`, `pr/status`, `process`                                                                               |
+| `pr/wait`        | `src/core/pr/wait`           | none                         | `git`, `lock`, `pr/events`, `pr/gh`, `pr/status`, `process`                                                                        |
 | `program`        | `src/program.ts`             | none                         | `cli`, `git`, `pr/gh`, `pr/wait`, `process`                                                                                        |
 | `process`        | `src/core/process.ts`        | none                         | none                                                                                                                               |
 

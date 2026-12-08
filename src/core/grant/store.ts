@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Effect, FileSystem, Predicate, Schema } from 'effect';
 import type { PlatformError } from 'effect';
 
-import { Git } from '../git.ts';
+import { Git, findStateFolder } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
 import { grantKinds, grantRecord } from './record.ts';
 import type { Grant, GrantKind } from './record.ts';
@@ -27,23 +27,12 @@ const isGrantKind = (value: string): value is GrantKind =>
 const isNotFound = (error: PlatformError.PlatformError): boolean =>
   Predicate.isTagged(error.reason, 'NotFound');
 
+export const grantFolder = findStateFolder('grants');
+
 // A branch name can hold a slash, and two names can differ only in letter case, which some file
 // systems ignore. A digest of the name is a safe file name either way. The record keeps the name.
 export const nameGrantFile = (branch: string): string =>
   createHash('sha256').update(branch).digest('hex');
-
-// Every worktree of a repository shares this folder, so a grant covers its branch in each of them.
-export const findGrantFolder = Effect.fn('findGrantFolder')(function* (): Effect.fn.Return<
-  string,
-  GitCommandError,
-  Git
-> {
-  const git = yield* Git;
-  const output = yield* git.run(['rev-parse', '--path-format=absolute', '--git-common-dir']);
-
-  // git ends its answer with one line feed. Any other space at an end belongs to the name.
-  return join(output.replace(/\n$/u, ''), 'fyr', 'grants');
-});
 
 // Unset allows no grant. git exits 1 when the key is unset.
 export const readCeiling = Effect.fn('readCeiling')(function* (): Effect.fn.Return<

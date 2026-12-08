@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import { Context, Effect, Layer, Schema } from 'effect';
 
 import { CommandFailureError, runCommand } from './process.ts';
@@ -11,6 +13,12 @@ export const exitedWithStatusOne = (error: unknown): boolean =>
 
 export const runGitProcess: RunGit = (gitArguments, environment) =>
   runCommand('git', gitArguments, environment);
+
+// `commonFolderAnswer` is what `git rev-parse --path-format=absolute --git-common-dir` prints. Every
+// worktree of a repository shares that folder, so state in it covers the repository in each of them.
+export const joinStateFolder = (commonFolderAnswer: string, name: string): string =>
+  // git ends its answer with one line feed. Any other space at an end belongs to the name.
+  join(commonFolderAnswer.replace(/\n$/u, ''), 'fyr', name);
 
 // A bare repository's HEAD names a branch that no checkout holds.
 export const readCurrentBranch = (runGit: RunGit): string | undefined => {
@@ -55,3 +63,12 @@ export class Git extends Context.Service<
       }),
   });
 }
+
+export const findStateFolder = Effect.fn('findStateFolder')(function* (
+  name: string,
+): Effect.fn.Return<string, GitCommandError, Git> {
+  const git = yield* Git;
+  const output = yield* git.run(['rev-parse', '--path-format=absolute', '--git-common-dir']);
+
+  return joinStateFolder(output, name);
+});

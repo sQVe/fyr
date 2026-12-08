@@ -110,7 +110,7 @@ imports = ["pr/gh"]
 
 [modules."pr/wait"]
 path = "src/core/pr/wait"
-imports = ["lock", "pr/events", "pr/gh", "pr/status", "process"]
+imports = ["git", "lock", "pr/events", "pr/gh", "pr/status", "process"]
 
 [modules.program]
 path = "src/program.ts"
