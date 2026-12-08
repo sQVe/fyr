@@ -1,9 +1,10 @@
-import { Console, Effect } from 'effect';
+import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
 
 import type { RunGit } from '../../core/git.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import type { WaitEffects } from '../../core/pr/wait/wait.ts';
+import { describeArgumentProblem, reportArgumentProblem } from '../output.ts';
 import type { CliOutput } from '../output.ts';
 import { runPrFeedbackCommand } from './feedback/feedback.ts';
 import { runPrParentCommand } from './parent.ts';
@@ -29,9 +30,6 @@ export interface PrArgumentHandling {
   // The same report as `rejectArguments`, on the console, for a command that runs on Effect.
   reportArgumentProblem: (problem: string) => Effect.Effect<number>;
 }
-
-const describeArgumentProblem = (problem: string, usage: string): string =>
-  `fyr: ${problem}\n${usage}`;
 
 const rejectPrArguments = (problem: string, output: CliOutput, usage: string): number => {
   output.stderr(describeArgumentProblem(problem, usage));
@@ -97,14 +95,11 @@ export const runPrCommand = (
   const [command, ...commandArguments] = prArguments;
   const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
 
-  const reportArgumentProblem = (problem: string) => {
-    // The message ends with the line feed of `usage`, and `Console.error` adds its own.
-    const lines = describeArgumentProblem(problem, usage).slice(0, -1);
-
-    return Console.error(lines).pipe(Effect.as(2));
+  const argumentHandling = {
+    parsePullRequestNumber,
+    rejectArguments,
+    reportArgumentProblem: (problem: string) => reportArgumentProblem(problem, usage),
   };
-
-  const argumentHandling = { parsePullRequestNumber, rejectArguments, reportArgumentProblem };
 
   if (command === undefined) {
     return Effect.sync(() => rejectArguments('pr needs a command'));

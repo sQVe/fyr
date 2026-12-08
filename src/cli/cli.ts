@@ -12,7 +12,7 @@ import {
 import type { InstallPaths } from '../core/install/install.ts';
 import type { Gh } from '../core/pr/gh/gh.ts';
 import { runGrantCommand } from './grant/grant.ts';
-import { describeError } from './output.ts';
+import { describeArgumentProblem, describeError } from './output.ts';
 import type { CliOutput } from './output.ts';
 import { runPrCommand } from './pr/pr.ts';
 import type { CliEffects } from './pr/pr.ts';
@@ -96,7 +96,7 @@ const runInstall = (mode: InstallMode, output: CliOutput, paths: InstallPaths): 
 };
 
 const rejectOption = (option: string, output: CliOutput): number => {
-  output.stderr(`fyr: unknown option '${option}' for install\n${usage}`);
+  output.stderr(describeArgumentProblem(`unknown option '${option}' for install`, usage));
 
   return 2;
 };
@@ -154,7 +154,7 @@ export const runCli = (
       return runInstallCommand(options, output, paths);
     }
 
-    output.stderr(`fyr: unknown command '${command}'\n${usage}`);
+    output.stderr(describeArgumentProblem(`unknown command '${command}'`, usage));
 
     return 2;
   });

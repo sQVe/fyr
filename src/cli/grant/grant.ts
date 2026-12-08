@@ -16,7 +16,7 @@ import type { Grant, GrantKind, StartInput, StartRefusal } from '../../core/gran
 import type { LockFiles } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../digest.ts';
-import { describeError } from '../output.ts';
+import { describeError, reportArgumentProblem } from '../output.ts';
 import { parseOptions } from './options.ts';
 
 type GrantServices = Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom;
@@ -229,10 +229,6 @@ const runEnd = Effect.fn('runEnd')(function* (branch: string, token: string, loc
 
   return 0;
 });
-
-const reportArgumentProblem = (problem: string, usage: string) =>
-  // `usage` ends with a line feed, and `Console.error` adds its own.
-  Console.error(`fyr: ${problem}\n${usage.slice(0, -1)}`).pipe(Effect.as(2));
 
 const runStartCommand = (startArguments: string[], lockFiles: LockFiles, usage: string) => {
   const request = parseStartArguments(startArguments);
