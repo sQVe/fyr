@@ -16,6 +16,7 @@ import {
   makeBranchResponse,
   makePullRequestResponse,
 } from '../../../tests/pullRequestResponse.ts';
+import { GhCommandError } from '../../core/pr/gh/gh.ts';
 import { runPrCommand } from './pr.ts';
 import type { CliEffects } from './pr.ts';
 
@@ -93,7 +94,10 @@ describe('fyr pr status', () => {
 
   test('reports a gh failure with its message and exits 2', () => {
     const result = run(['pr', 'status', '9999'], unusedPaths, () => {
-      throw new Error('gh: Could not resolve to a PullRequest with the number of 9999.');
+      throw new GhCommandError({
+        message: 'gh: Could not resolve to a PullRequest with the number of 9999.',
+        exitStatus: 1,
+      });
     });
 
     expect(result).toEqual({
