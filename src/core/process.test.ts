@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { it } from '@effect/vitest';
 import { Console, Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
@@ -218,25 +219,26 @@ describe('runCommand', () => {
 });
 
 describe('makeWriteNowConsole', () => {
-  test('writes a log line to stdout and an error line to stderr through a pipe that takes text in parts', () => {
-    const pipe = scriptPipe([3, fullPipe, 100, 100]);
-    const console = makeWriteNowConsole(pipe.effects);
+  it.effect(
+    'writes a log line to stdout and an error line to stderr through a pipe that takes text in parts',
+    () => {
+      const pipe = scriptPipe([3, fullPipe, 100, 100]);
+      const console = makeWriteNowConsole(pipe.effects);
 
-    const program = Effect.gen(function* () {
-      yield* Console.log('Ready:', 'ready');
-      yield* Console.error('fyr: stopped');
-    });
+      return Effect.gen(function* () {
+        yield* Console.log('Ready:', 'ready');
+        yield* Console.error('fyr: stopped');
 
-    Effect.runSync(program.pipe(Effect.provideService(Console.Console, console)));
-
-    expect({ writes: pipe.writes, taken: pipe.taken }).toEqual({
-      writes: [
-        [1, 'Ready: ready\n'],
-        [1, 'dy: ready\n'],
-        [1, 'dy: ready\n'],
-        [2, 'fyr: stopped\n'],
-      ],
-      taken: ['Rea', 'dy: ready\n', 'fyr: stopped\n'],
-    });
-  });
+        expect({ writes: pipe.writes, taken: pipe.taken }).toEqual({
+          writes: [
+            [1, 'Ready: ready\n'],
+            [1, 'dy: ready\n'],
+            [1, 'dy: ready\n'],
+            [2, 'fyr: stopped\n'],
+          ],
+          taken: ['Rea', 'dy: ready\n', 'fyr: stopped\n'],
+        });
+      }).pipe(Effect.provideService(Console.Console, console));
+    },
+  );
 });

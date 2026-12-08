@@ -1,7 +1,8 @@
 import process from 'node:process';
 
-import { Effect } from 'effect';
-import { afterEach, describe, expect, test } from 'vitest';
+import { it } from '@effect/vitest';
+import { Effect, Exit } from 'effect';
+import { afterEach, describe, expect } from 'vitest';
 
 import { withDefaultSignals } from './program.ts';
 
@@ -13,28 +14,55 @@ afterEach(() => {
   process.removeListener('SIGTERM', runtimeListener);
 });
 
+const installListeners = () => {
+  process.on('SIGTERM', callerListener);
+
+  const callerListeners = new Set(process.listeners('SIGTERM'));
+
+  process.on('SIGTERM', runtimeListener);
+
+  return callerListeners;
+};
+
+const countCallerListeners = () =>
+  process.listeners('SIGTERM').filter((listener) => listener === callerListener).length;
+
 describe('withDefaultSignals', () => {
-  test('keeps the listeners that were there before the runtime started, and restores its own after', () => {
-    process.on('SIGTERM', callerListener);
+  it.effect(
+    'keeps the listeners that were there before the runtime started, and restores its own after',
+    () =>
+      Effect.gen(function* () {
+        const callerListeners = installListeners();
 
-    const callerListeners = new Set(process.listeners('SIGTERM'));
+        const during = yield* withDefaultSignals(
+          Effect.sync(() => process.listeners('SIGTERM')),
+          callerListeners,
+        );
 
-    process.on('SIGTERM', runtimeListener);
+        const after = process.listeners('SIGTERM');
 
-    const during = Effect.runSync(
-      withDefaultSignals(
-        Effect.sync(() => process.listeners('SIGTERM')),
-        callerListeners,
-      ),
-    );
+        expect({
+          keptCaller: during.includes(callerListener),
+          keptRuntime: during.includes(runtimeListener),
+          restoredRuntime: after.includes(runtimeListener),
+          afterCount: countCallerListeners(),
+        }).toEqual({ keptCaller: true, keptRuntime: false, restoredRuntime: true, afterCount: 1 });
+      }),
+  );
 
-    const after = process.listeners('SIGTERM');
+  it.effect('restores the runtime listeners when the command dies', () =>
+    Effect.gen(function* () {
+      const callerListeners = installListeners();
 
-    expect({
-      keptCaller: during.includes(callerListener),
-      keptRuntime: during.includes(runtimeListener),
-      restoredRuntime: after.includes(runtimeListener),
-      afterCount: after.filter((listener) => listener === callerListener).length,
-    }).toEqual({ keptCaller: true, keptRuntime: false, restoredRuntime: true, afterCount: 1 });
-  });
+      const command = withDefaultSignals(Effect.die('broken'), callerListeners);
+      const exit = yield* Effect.exit(command);
+      const after = process.listeners('SIGTERM');
+
+      expect({
+        died: Exit.hasDies(exit),
+        restoredRuntime: after.includes(runtimeListener),
+        afterCount: countCallerListeners(),
+      }).toEqual({ died: true, restoredRuntime: true, afterCount: 1 });
+    }),
+  );
 });

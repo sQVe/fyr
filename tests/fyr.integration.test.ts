@@ -42,6 +42,9 @@ import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 const entryPoint = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
 
+// Only Linux has `/dev/full`, whose every write fails with ENOSPC.
+const lacksFullDevice = process.platform !== 'linux';
+
 const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check | --help]',
@@ -258,44 +261,66 @@ describe('the fyr command', () => {
       env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
     });
 
-    expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: '' });
-    expect(result.stdout).toMatch(/^Head: \w+\n[^]*\nReady: ready\n$/u);
-  });
-
-  test('exits 2 with the failure on stderr when stdout cannot take the report', () => {
-    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`);
-    const fullDevice = openSync('/dev/full', 'w');
-
-    onTestFinished(() => {
-      closeSync(fullDevice);
-    });
-
-    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status', '30'], {
-      encoding: 'utf8',
-      env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
-      stdio: ['ignore', fullDevice, 'pipe'],
-    });
-
-    expect({ status: result.status, stderr: result.stderr }).toEqual({
-      status: 2,
-      stderr: 'fyr: pr status stopped: ENOSPC: no space left on device, write\n',
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 0,
+      stdout: [
+        `Head: ${head}`,
+        'Draft: no',
+        'Checks: required',
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Bot review: this-head copilot-pull-request-reviewer',
+        'Threads: 0 unresolved',
+        'Changes requested: none',
+        'Merge state: CLEAN',
+        'Mergeable: MERGEABLE',
+        'Ready: ready',
+        '',
+      ].join('\n'),
+      stderr: '',
     });
   });
 
-  test('exits 2 when neither stdout nor stderr can take what a command writes', () => {
-    const fullDevice = openSync('/dev/full', 'w');
+  test.skipIf(lacksFullDevice)(
+    'exits 2 with the failure on stderr when stdout cannot take the report',
+    () => {
+      const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`);
+      const fullDevice = openSync('/dev/full', 'w');
 
-    onTestFinished(() => {
-      closeSync(fullDevice);
-    });
+      onTestFinished(() => {
+        closeSync(fullDevice);
+      });
 
-    const result = spawnSync(process.execPath, [entryPoint, '--help'], {
-      env: { ...childEnv, NODE_NO_WARNINGS: '1' },
-      stdio: ['ignore', fullDevice, fullDevice],
-    });
+      const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status', '30'], {
+        encoding: 'utf8',
+        env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
+        stdio: ['ignore', fullDevice, 'pipe'],
+      });
 
-    expect(result.status).toBe(2);
-  });
+      expect({ status: result.status, stderr: result.stderr }).toEqual({
+        status: 2,
+        stderr: 'fyr: pr status stopped: ENOSPC: no space left on device, write\n',
+      });
+    },
+  );
+
+  test.skipIf(lacksFullDevice)(
+    'exits 2 when neither stdout nor stderr can take what a command writes',
+    () => {
+      const fullDevice = openSync('/dev/full', 'w');
+
+      onTestFinished(() => {
+        closeSync(fullDevice);
+      });
+
+      const result = spawnSync(process.execPath, [entryPoint, '--help'], {
+        env: { ...childEnv, NODE_NO_WARNINGS: '1' },
+        stdio: ['ignore', fullDevice, fullDevice],
+      });
+
+      expect(result.status).toBe(2);
+    },
+  );
 
   test('exits 2 with the message when the setup of a command fails', () => {
     const folder = join(makeTemporaryFolder('fyr-cli-gone-'), 'gone');
@@ -596,26 +621,29 @@ describe('the fyr command', () => {
     );
   });
 
-  test('exits 2 when a checkout has no packages and stderr cannot take the message', () => {
-    const checkout = makeTemporaryFolder('fyr-cli-checkout-');
-    const packageRoot = fileURLToPath(new URL('..', import.meta.url));
-    cpSync(join(packageRoot, 'src'), join(checkout, 'src'), { recursive: true });
-    cpSync(join(packageRoot, 'package.json'), join(checkout, 'package.json'));
+  test.skipIf(lacksFullDevice)(
+    'exits 2 when a checkout has no packages and stderr cannot take the message',
+    () => {
+      const checkout = makeTemporaryFolder('fyr-cli-checkout-');
+      const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+      cpSync(join(packageRoot, 'src'), join(checkout, 'src'), { recursive: true });
+      cpSync(join(packageRoot, 'package.json'), join(checkout, 'package.json'));
 
-    const fullDevice = openSync('/dev/full', 'w');
+      const fullDevice = openSync('/dev/full', 'w');
 
-    onTestFinished(() => {
-      closeSync(fullDevice);
-    });
+      onTestFinished(() => {
+        closeSync(fullDevice);
+      });
 
-    const result = spawnSync(process.execPath, [join(checkout, 'src/cli.ts'), '--help'], {
-      encoding: 'utf8',
-      env: { ...process.env, NODE_NO_WARNINGS: '1' },
-      stdio: ['ignore', 'pipe', fullDevice],
-    });
+      const result = spawnSync(process.execPath, [join(checkout, 'src/cli.ts'), '--help'], {
+        encoding: 'utf8',
+        env: { ...process.env, NODE_NO_WARNINGS: '1' },
+        stdio: ['ignore', 'pipe', fullDevice],
+      });
 
-    expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
-  });
+      expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
+    },
+  );
 
   test('imports without running when argv[1] names a path that does not exist', () => {
     const script = `process.argv[1] = '/missing/fyr'; await import(${JSON.stringify(entryPoint)});`;

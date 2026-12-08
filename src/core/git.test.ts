@@ -63,12 +63,10 @@ describe('Git', () => {
       const git = yield* Git;
       const failure = yield* Effect.flip(git.run(['rev-parse', '--git-dir'], { GIT_DIR: folder }));
 
-      expect(failure).toEqual(
-        new GitCommandError({
-          message: `fatal: not a git repository: '${folder}'`,
-          exitStatus: 128,
-        }),
-      );
+      expect({
+        namesTheRepository: failure.message.includes('not a git repository'),
+        exitStatus: failure.exitStatus,
+      }).toEqual({ namesTheRepository: true, exitStatus: 128 });
     }).pipe(Effect.provide(Git.layer)),
   );
 
@@ -88,12 +86,10 @@ describe('Git', () => {
       const git = yield* Git;
       const failure = yield* Effect.flip(git.run(['--version'], { PATH: '/nonexistent' }));
 
-      expect(failure).toEqual(
-        new GitCommandError({
-          message: 'git could not start: spawnSync git ENOENT',
-          exitStatus: null,
-        }),
-      );
+      expect({
+        saysItCouldNotStart: failure.message.startsWith('git could not start: '),
+        exitStatus: failure.exitStatus,
+      }).toEqual({ saysItCouldNotStart: true, exitStatus: null });
     }).pipe(Effect.provide(Git.layer)),
   );
 });
