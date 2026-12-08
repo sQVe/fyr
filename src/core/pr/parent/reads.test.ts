@@ -11,6 +11,9 @@ import { readBranches, readOpenHeads } from './reads.ts';
 const readSecondPage = () =>
   readBranches('feat/b', 'feat/a', () => makeBranchesResponse({ hasNextPage: true }));
 
+const readSecondHeadPage = () =>
+  readBranches('feat/b', 'feat/a', () => makeBranchesResponse({ hasNextHeadPage: true }));
+
 describe('readBranches', () => {
   test('passes both branches as text fields, so a branch with a plus sign reaches GitHub whole', () => {
     const calls: string[][] = [];
@@ -120,6 +123,10 @@ describe('readBranches', () => {
 
   test('refuses a second page of pull requests', () => {
     expect(readSecondPage).toThrow("gh returned more than 100 entries in 'base'");
+  });
+
+  test('refuses a second page of pull requests with the head as head', () => {
+    expect(readSecondHeadPage).toThrow("gh returned more than 100 entries in 'head'");
   });
 });
 

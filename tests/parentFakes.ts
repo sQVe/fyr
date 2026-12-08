@@ -11,6 +11,7 @@ interface BranchesResponse {
   base?: JsonRecord[];
   defaultBranch?: string;
   hasNextPage?: boolean;
+  hasNextHeadPage?: boolean;
 }
 
 interface GhAnswers {
@@ -54,6 +55,7 @@ export const makeBranchesResponse = ({
   base = [],
   defaultBranch = 'main',
   hasNextPage = false,
+  hasNextHeadPage = false,
 }: BranchesResponse): string =>
   JSON.stringify({
     data: {
@@ -62,7 +64,7 @@ export const makeBranchesResponse = ({
         name: 'fyr',
         url: 'https://github.com/sQVe/fyr',
         defaultBranchRef: { name: defaultBranch },
-        head: connection(head),
+        head: connection(head, hasNextHeadPage),
         base: connection(base, hasNextPage),
       },
     },
