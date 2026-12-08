@@ -1548,6 +1548,19 @@ describe('findStateFolder', () => {
     }),
   );
 
+  it.effect('names the signal that ended git when git printed nothing', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-ended-git-');
+      const gitFolder = makeGitScript('kill -TERM $$');
+
+      const failure = yield* Effect.flip(
+        findStateFolder.pipe(withGitIn(folder, { PATH: gitFolder })),
+      );
+
+      expect(failure).toEqual(new StateFolderError({ message: 'git was ended by signal SIGTERM' }));
+    }),
+  );
+
   it.effect('fails with the spawn error when git is not installed', () =>
     Effect.gen(function* () {
       const folder = makeTemporaryFolder('fyr-wait-no-git-');
