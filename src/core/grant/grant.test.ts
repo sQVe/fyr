@@ -336,8 +336,8 @@ describe('endGrant', () => {
 
         expect(yield* endGrant('feat/grant', 'cd'.repeat(16), storeFiles)).toEqual({
           outcome: 'refused',
-          problem: {
-            reason: 'wrong-token',
+          refusal: {
+            tag: 'wrong-token',
             message: 'the token does not match the grant of feat/grant',
           },
         });
@@ -352,7 +352,7 @@ describe('endGrant', () => {
       Effect.gen(function* () {
         expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({
           outcome: 'refused',
-          problem: { reason: 'absent', message: 'feat/grant has no grant in this clone' },
+          refusal: { tag: 'no-grant', message: 'feat/grant has no grant in this clone' },
         });
       }),
     ),

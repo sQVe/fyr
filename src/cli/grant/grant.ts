@@ -218,16 +218,11 @@ const runShow = Effect.fn('runShow')(function* (branch: string | undefined, isJs
   return 0;
 });
 
-const endTags = { absent: 'no-grant', 'wrong-token': 'wrong-token' } as const;
-
 const runEnd = Effect.fn('runEnd')(function* (branch: string, token: string, lockFiles: LockFiles) {
   const result = yield* endGrant(branch, token, lockFiles);
 
   if (result.outcome === 'refused') {
-    const { problem } = result;
-    const tag = problem.reason === 'absent' ? endTags.absent : endTags['wrong-token'];
-
-    return yield* reportRefusals([problem], tag);
+    return yield* reportRefusals([result.refusal], result.refusal.tag);
   }
 
   yield* Console.log('Result: ended');

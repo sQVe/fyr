@@ -18,7 +18,7 @@ import {
   grantProblemReasons,
   isExpired,
 } from './record.ts';
-import type { Grant, GrantProblem, GrantRequest, PlannedGrant, StartRefusal } from './record.ts';
+import type { Grant, GrantRequest, PlannedGrant, StartRefusal } from './record.ts';
 import {
   grantFolder,
   nameGrantFile,
@@ -42,7 +42,12 @@ export type StartResult =
   | { outcome: 'refused'; refusals: readonly [StartRefusal, ...StartRefusal[]] }
   | { outcome: 'started'; grant: Grant; expiresAt: string };
 
-export type EndResult = { outcome: 'ended' } | { outcome: 'refused'; problem: GrantProblem };
+interface EndRefusal {
+  tag: 'no-grant' | 'wrong-token';
+  message: string;
+}
+
+export type EndResult = { outcome: 'ended' } | { outcome: 'refused'; refusal: EndRefusal };
 
 type StoreError = GitCommandError | GrantFileError | PlatformError.PlatformError;
 
@@ -230,11 +235,15 @@ export const endGrant = Effect.fn('endGrant')(function* (
     const grant = yield* readGrant(folder, branch);
 
     if (grant === undefined) {
-      return { outcome: 'refused', problem: describeAbsentGrant(branch) } as const;
+      const { message } = describeAbsentGrant(branch);
+
+      return { outcome: 'refused', refusal: { tag: 'no-grant', message } } as const;
     }
 
     if (grant.token !== token) {
-      return { outcome: 'refused', problem: describeWrongToken(branch) } as const;
+      const { message } = describeWrongToken(branch);
+
+      return { outcome: 'refused', refusal: { tag: 'wrong-token', message } } as const;
     }
 
     yield* removeGrant(folder, branch);
