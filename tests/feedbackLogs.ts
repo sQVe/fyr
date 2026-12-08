@@ -11,8 +11,9 @@ interface LogFile {
 
 interface ReadWithLogs<Value> {
   value: Value;
-  // The folders that the read made in the temporary folder, and the files in them.
+  // The folders that the read made in the temporary folder.
   logFolders: string[];
+  // Each file write of the read, in order, with the text the file holds after the read.
   logFiles: LogFile[];
 }
 
@@ -21,14 +22,9 @@ const listSorted = (fileSystem: FileSystem.FileSystem, folder: string) =>
     .readDirectory(folder)
     .pipe(Effect.map((names) => names.toSorted().map((name) => join(folder, name))));
 
-const readLogFiles = (fileSystem: FileSystem.FileSystem, folders: string[]) =>
-  Effect.forEach(folders, (folder) => listSorted(fileSystem, folder)).pipe(
-    Effect.map((paths) => paths.flat()),
-    Effect.flatMap((paths) =>
-      Effect.forEach(paths, (path) =>
-        fileSystem.readFileString(path).pipe(Effect.map((text) => ({ path, text }))),
-      ),
-    ),
+const readWrittenFiles = (fileSystem: FileSystem.FileSystem, paths: string[]) =>
+  Effect.forEach(paths, (path) =>
+    fileSystem.readFileString(path).pipe(Effect.map((text) => ({ path, text }))),
   );
 
 // Runs `read` with a new temporary folder on the real file system, and returns what it wrote
@@ -44,9 +40,20 @@ export const readWithLogs = <Value, Failure, Services>(
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const temporaryFolder = yield* fileSystem.makeTempDirectoryScoped();
-      const value = yield* read(temporaryFolder);
+      const writtenPaths: string[] = [];
+
+      const recordWrites = Effect.updateService(FileSystem.FileSystem, (real) => ({
+        ...real,
+        writeFileString: (path, text, options) => {
+          writtenPaths.push(path);
+
+          return real.writeFileString(path, text, options);
+        },
+      }));
+
+      const value = yield* read(temporaryFolder).pipe(recordWrites);
       const logFolders = yield* listSorted(fileSystem, temporaryFolder);
-      const logFiles = yield* readLogFiles(fileSystem, logFolders);
+      const logFiles = yield* readWrittenFiles(fileSystem, writtenPaths);
 
       return { value, logFolders, logFiles };
     }),
