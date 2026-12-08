@@ -36,8 +36,8 @@ export interface Baseline {
     body: string;
   };
   threads: BaselineThread[];
-  // The IDs of the top-level comments, so a later one is known as new.
-  commentIds: string[];
+  comments: BaselineComment[];
+  reviews: BaselineComment[];
   checks: BaselineCheck[];
 }
 
@@ -90,9 +90,6 @@ const parseThread = (value: unknown, name: string): BaselineThread => {
   };
 };
 
-const parseCommentId = (value: unknown, name: string): string =>
-  readString(readRecord(value, name).id, `${name}.id`);
-
 // A check outside GitHub Actions has no job to rerun, so the baseline leaves it out.
 const parseCheck = (value: unknown, name: string): BaselineCheck[] => {
   const check = readRecord(value, name);
@@ -125,8 +122,11 @@ export const parseBaseline = (value: unknown): Baseline => {
     threads: readList(document.threads, 'document.threads').map((thread, index) =>
       parseThread(thread, `document.threads[${index}]`),
     ),
-    commentIds: readList(document.comments, 'document.comments').map((comment, index) =>
-      parseCommentId(comment, `document.comments[${index}]`),
+    comments: readList(document.comments, 'document.comments').map((comment, index) =>
+      parseComment(comment, `document.comments[${index}]`),
+    ),
+    reviews: readList(document.reviews, 'document.reviews').map((review, index) =>
+      parseComment(review, `document.reviews[${index}]`),
     ),
     checks: readList(document.failingChecks, 'document.failingChecks').flatMap((check, index) =>
       parseCheck(check, `document.failingChecks[${index}]`),

@@ -55,6 +55,23 @@ export const findDigestProblem = (digest: string, name: string): string | undefi
 const readOptionalString = (value: unknown, name: string): string | undefined =>
   value === undefined ? undefined : readString(value, name);
 
+// Publish hands each text to gh as a process argument, and the system cannot pass a NUL in one. A
+// plan with it would fail at its send, after earlier writes landed. A lone surrogate has no UTF-8
+// form, so the argument would carry U+FFFD in its place, and GitHub would get another text.
+const readArgumentText = (value: unknown, name: string): string => {
+  const text = readString(value, name);
+
+  if (text.includes('\0')) {
+    throw new Error(`${name} holds a NUL character, which no gh argument can carry`);
+  }
+
+  if (!text.isWellFormed()) {
+    throw new Error(`${name} holds a lone UTF-16 surrogate, which gh would send as U+FFFD`);
+  }
+
+  return text;
+};
+
 const parseDocument = (value: unknown): PublishPlan['document'] => {
   const document = readRecord(value, 'plan.document');
 
@@ -100,7 +117,7 @@ const parsePush = (value: unknown): string | undefined => {
 
 // GitHub refuses a comment without text, and a refused write would stop a run after its push.
 const readText = (value: unknown, name: string): string => {
-  const text = readString(value, name);
+  const text = readArgumentText(value, name);
 
   if (text.trim() === '') {
     throw new Error(`${name} is blank`);
@@ -192,6 +209,8 @@ export const parsePlan = (value: unknown): PublishPlan => {
 
   rejectUnknownKeys(plan, planKeys, 'plan');
 
+  const body = plan.body === undefined ? undefined : readArgumentText(plan.body, 'plan.body');
+
   const summaryComment =
     plan.summaryComment === undefined
       ? undefined
@@ -201,7 +220,7 @@ export const parsePlan = (value: unknown): PublishPlan => {
     document: parseDocument(plan.document),
     mode: parseMode(plan.mode),
     push: parsePush(plan.push),
-    body: readOptionalString(plan.body, 'plan.body'),
+    body,
     reruns: parseReruns(plan.reruns),
     replies: parseReplies(plan.replies),
     summaryComment,

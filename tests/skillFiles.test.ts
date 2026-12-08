@@ -195,6 +195,31 @@ describe('findSkillDocumentProblems', () => {
     ).toEqual([]);
   });
 
+  test('accepts the flags of fyr pr feedback publish', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument(
+          'Run `fyr pr feedback publish <plan> --dry-run`, then ' +
+            '`fyr pr feedback publish <plan> --sha256 <digest>`.',
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  test('rejects a flag that fyr pr feedback publish does not take', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `fyr pr feedback publish <plan> --json`.'),
+      ),
+    ).toEqual([
+      'names the flag "--json" for "fyr pr feedback publish", which the command does not take',
+    ]);
+  });
+
   test('rejects a fyr pr subcommand that does not exist', () => {
     expect(
       findSkillDocumentProblems(roleNames, skillNames, skillDocument('Run `fyr pr stats 30`.')),
@@ -219,6 +244,49 @@ describe('findSkillDocumentProblems', () => {
         skillDocument('Run `fyr pr status>status.txt`.'),
       ),
     ).toEqual([]);
+  });
+
+  test('rejects a flag of a fyr command inside a subshell', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `(true; fyr pr feedback publish <plan> --json)`.'),
+      ),
+    ).toEqual([
+      'names the flag "--json" for "fyr pr feedback publish", which the command does not take',
+    ]);
+  });
+
+  test('rejects a flag of a fyr command inside nested subshells', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `( (fyr pr feedback publish <plan> --json) )`.'),
+      ),
+    ).toEqual([
+      'names the flag "--json" for "fyr pr feedback publish", which the command does not take',
+    ]);
+  });
+
+  test.each([
+    ["printf '%s\\n' 'Example (fyr pr stats)'"],
+    ['echo "Run (fyr launch; fyr pr stats)"'],
+  ])('reads no fyr command in quoted text: `%s`', (use) => {
+    expect(
+      findSkillDocumentProblems(roleNames, skillNames, skillDocument(`Run \`${use}\`.`)),
+    ).toEqual([]);
+  });
+
+  test('reads the fyr command after a double-quoted text with an escaped quote', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument('Run `echo "a \\" b" && fyr pr stats`.'),
+      ),
+    ).toEqual(['names the fyr command "pr stats", which does not exist']);
   });
 
   test('rejects an unknown fyr pr subcommand after extra spaces', () => {

@@ -17,6 +17,10 @@ export class GhExitError extends Error {
 export const hasGhExitStatus = (error: unknown): error is GhExitError =>
   error instanceof GhExitError && error.exitStatus !== null;
 
+// gh ends the message of a refused REST request with its HTTP status, as in `(HTTP 422)`.
+export const isRefusedByGitHub = (error: unknown): boolean =>
+  error instanceof GhExitError && /\(HTTP 4\d\d\)/u.test(error.message);
+
 const maxOutputBytes = 1_073_741_824;
 
 export const runGhProcess: RunGh = (ghArguments) => {

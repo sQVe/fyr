@@ -196,6 +196,36 @@ describe('parsePlan', () => {
       { ...fullPlan, summaryComment: '' },
       'plan.summaryComment is blank',
     ],
+    [
+      'a body with a NUL character',
+      { ...fullPlan, body: 'a\0b' },
+      'plan.body holds a NUL character, which no gh argument can carry',
+    ],
+    [
+      'a reply with a NUL character',
+      { ...fullPlan, replies: [{ threadId: 'thread-1', body: 'a\0b' }] },
+      'plan.replies[0].body holds a NUL character, which no gh argument can carry',
+    ],
+    [
+      'a summary comment with a NUL character',
+      { ...fullPlan, summaryComment: 'a\0b' },
+      'plan.summaryComment holds a NUL character, which no gh argument can carry',
+    ],
+    [
+      'a body with a lone surrogate',
+      { ...fullPlan, body: 'a\uD800b' },
+      'plan.body holds a lone UTF-16 surrogate, which gh would send as U+FFFD',
+    ],
+    [
+      'a reply with a lone surrogate',
+      { ...fullPlan, replies: [{ threadId: 'thread-1', body: 'a\uDC00' }] },
+      'plan.replies[0].body holds a lone UTF-16 surrogate, which gh would send as U+FFFD',
+    ],
+    [
+      'a summary comment with a lone surrogate',
+      { ...fullPlan, summaryComment: '\uD83Da' },
+      'plan.summaryComment holds a lone UTF-16 surrogate, which gh would send as U+FFFD',
+    ],
     ['no resolves', without(fullPlan, 'resolves'), 'plan.resolves is missing'],
     ['resolves that are no list', { ...fullPlan, resolves: null }, 'plan.resolves is not a list'],
     [

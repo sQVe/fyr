@@ -19,7 +19,7 @@ export type { FailingCheck } from './failingChecks.ts';
 export type { PullRequestTarget } from './pages.ts';
 export { readPermission } from './permission.ts';
 export type { Permission } from './permission.ts';
-export { GhExitError, runGhProcess } from './process.ts';
+export { GhExitError, isRefusedByGitHub, runGhProcess } from './process.ts';
 export type { RunGh } from './process.ts';
 export type { PullRequestFacts, PullRequestState } from './pullRequest.ts';
 export { findRepository } from './repository.ts';
@@ -37,6 +37,14 @@ export {
 export type { RunJob, WorkflowRun } from './runs.ts';
 export { readReviewThreads } from './threads.ts';
 export type { ReviewThread } from './threads.ts';
+
+export {
+  addPullRequestComment,
+  replyToThread,
+  rerunJob,
+  resolveThread,
+  updatePullRequestBody,
+} from './writes.ts';
 
 export type ListenResult =
   | { outcome: 'event' }

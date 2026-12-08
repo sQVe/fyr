@@ -1,28 +1,25 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
-import { refuseGh, refuseGit } from '../../../../tests/cliHarness.ts';
+import { refuseGh } from '../../../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
-import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
-import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
 import {
-  account,
-  actionsCheckRun,
-  page,
-  reviewComment,
-  reviewThread,
-} from '../../../../tests/feedbackResponse.ts';
+  effectsWith,
+  isReadCall,
+  makeHistory,
+  publishThreadFixture,
+  writePlan,
+} from '../../../../tests/feedbackPublish.ts';
+import { actionsCheckRun } from '../../../../tests/feedbackResponse.ts';
 import {
   earlierHead,
   head,
   pullRequestId,
   pullRequestUrl,
 } from '../../../../tests/pullRequestResponse.ts';
-import { storeFiles } from '../../../../tests/storeFiles.ts';
-import type { RunGit } from '../../git.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { previewPublish, publishFeedback } from './publish.ts';
 
@@ -30,17 +27,7 @@ interface SavedPlan {
   document: { path: string; sha256: string };
 }
 
-const readFile = (path: string): Uint8Array => readFileSync(path);
-
-const effectsWith = (runGh: RunGh, runGit: RunGit = refuseGit) => ({
-  runGh,
-  runGit,
-  readFile,
-  files: storeFiles,
-});
-
-const thread = reviewThread('thread-1', page([reviewComment('comment-1', account('mallory'))]));
-const reply = { threadId: 'thread-1', body: 'Not worth changing.' };
+const { thread, reply } = publishThreadFixture;
 const lockName = `${pullRequestId}.lock`;
 
 const findLockFolder = (repositoryFolder: string): string =>
@@ -170,7 +157,7 @@ describe('previewPublish', () => {
 });
 
 describe('publishFeedback', () => {
-  const gitHub: FeedbackGitHub = { threads: [thread] };
+  const { gitHub } = publishThreadFixture;
 
   test('refuses a plan whose digest is not the given one, before it reads anything else', () => {
     const { planPath, documentPath, digest } = writePlan({ replies: [reply] }, gitHub);
@@ -298,33 +285,5 @@ describe('publishFeedback', () => {
     );
 
     expect(readFileSync(join(lockFolder, lockName), 'utf8')).toBe('1');
-  });
-
-  test('says that it cannot send yet for a plan whose targets hold, and sends nothing', () => {
-    const { repository, runGit, head: pullRequestHead, fix } = makeHistory();
-    const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
-    const { planPath, digest } = writePlan({ push: fix, replies: [reply] }, live);
-    const ghCalls: string[][] = [];
-    const gitCalls: string[][] = [];
-
-    const recordGit: RunGit = (gitArguments) => {
-      gitCalls.push(gitArguments);
-
-      return runGit(gitArguments);
-    };
-
-    const publish = () =>
-      publishFeedback(planPath, digest, effectsWith(makeFeedbackGh(live, ghCalls), recordGit));
-
-    expect(publish).toThrow(
-      new Error(
-        'this version of fyr checks a plan and cannot send its writes yet; it sent nothing',
-      ),
-    );
-
-    expect(ghCalls.length).toBeGreaterThan(0);
-    expect(ghCalls.filter((call) => !isReadCall(call))).toEqual([]);
-    expect(gitCalls.filter((call) => call.includes('push'))).toEqual([]);
-    expect(existsSync(join(findLockFolder(repository.folder), lockName))).toBe(false);
   });
 });

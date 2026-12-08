@@ -81,3 +81,46 @@ export const listTouchedPaths = (commit: string, runGit: RunGit): string[] =>
   )
     .split('\0')
     .filter((path) => path !== '');
+
+// The commit that a branch of a remote repository points at, read from the remote itself. git
+// matches a pattern against the end of each ref name, so only the line of the full name counts.
+export const readRemoteHead = (url: string, branch: string, runGit: RunGit): string | undefined => {
+  const ref = `refs/heads/${branch}`;
+  const output = runGit(['ls-remote', '--refs', url, ref]);
+
+  const line = output
+    .split('\n')
+    .map((entry) => entry.split('\t'))
+    .find(([, name]) => name === ref);
+
+  return line?.[0];
+};
+
+const readUrlRules = (runGit: RunGit): string => {
+  try {
+    return runGit(['config', '-z', '--get-regexp', String.raw`^url\..*\.(push)?insteadof$`]);
+  } catch (error) {
+    if (exitedWithStatusOne(error)) {
+      return '';
+    }
+
+    throw error;
+  }
+};
+
+// The key of each `insteadOf` or `pushInsteadOf` rule that rewrites `url`. git rewrites a URL that
+// starts with the value of a rule, and an empty value starts every URL. `-z` ends each rule with a
+// NUL and puts a line feed between its key and its value.
+export const findUrlRewrites = (url: string, runGit: RunGit): string[] =>
+  readUrlRules(runGit)
+    .split('\0')
+    .filter((rule) => rule !== '')
+    .map((rule) => {
+      const split = rule.indexOf('\n');
+
+      return split === -1
+        ? { key: rule, prefix: '' }
+        : { key: rule.slice(0, split), prefix: rule.slice(split + 1) };
+    })
+    .filter(({ prefix }) => url.startsWith(prefix))
+    .map(({ key }) => key);

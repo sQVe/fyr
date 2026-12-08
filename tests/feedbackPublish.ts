@@ -1,11 +1,17 @@
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import type { RunGit } from '../src/core/git.ts';
 import { readFeedback } from '../src/core/pr/feedback/feedback.ts';
+import type { PublishEffects } from '../src/core/pr/feedback/feedback.ts';
+import type { RunGh } from '../src/core/pr/gh/gh.ts';
+import { refuseGit } from './cliHarness.ts';
 import { makeFeedbackGh } from './feedbackGh.ts';
 import type { FeedbackGitHub } from './feedbackGh.ts';
+import { account, page, reviewComment, reviewThread } from './feedbackResponse.ts';
 import { makeRebase } from './rebaseRepository.ts';
+import { storeFiles } from './storeFiles.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 type JsonRecord = Record<string, unknown>;
@@ -26,6 +32,22 @@ interface PlanFiles {
   // The SHA-256 digest of the plan file.
   digest: string;
 }
+
+const readFile = (path: string): Uint8Array => readFileSync(path);
+
+export const effectsWith = (runGh: RunGh, runGit: RunGit = refuseGit): PublishEffects => ({
+  runGh,
+  runGit,
+  readFile,
+  files: storeFiles,
+  sleep: () => undefined,
+});
+
+const threadComment = reviewComment('comment-1', account('mallory'));
+const thread = reviewThread('thread-1', page([threadComment]));
+const reply = { threadId: 'thread-1', body: 'Not worth changing.' };
+
+export const publishThreadFixture = { threadComment, thread, reply, gitHub: { threads: [thread] } };
 
 // The text of the document that `fyr pr feedback 30 --json` prints for what `gitHub` holds.
 export const readDocumentText = (gitHub: FeedbackGitHub): string => {

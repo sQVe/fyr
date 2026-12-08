@@ -30,7 +30,8 @@ Code holds only what text cannot guarantee:
 - PR read-back;
 - PR status for the ready gate;
 - the read of the feedback on a PR: its threads, review summaries and failing checks;
-- PR feedback publish: the check of a plan of writes to a PR against the live PR, before any write;
+- PR feedback publish: a plan of writes to a PR, checked against the live PR before any write, and
+  sent in a fixed order that a second run can resume;
 - the PRs a task covers, with their stack;
 - PR wait, which reports what changes on a pull request;
 - resumable Linear slice writes.
@@ -300,11 +301,10 @@ failingChecks[]: kind <actions|other>, name, link
 ### PR feedback publish
 
 `fyr pr feedback publish <plan>` takes the writes that the `pr-feedback` skill decided on as one
-plan file and checks them against the live pull request. A skill that sends these writes by hand can
-push over a head that moved, answer a thread twice after a failure, or publish in `validated` mode
-what needs the owner. The command sends no write yet. It parses the plan, prints it with `--dry-run`
-and runs the preflight. With `--sha256` it stops after a preflight that passed, says that it cannot
-send the writes, and exits 2.
+plan file, checks them against the live pull request and sends them. A skill that sends these writes
+by hand can push over a head that moved, answer a thread twice after a failure, or publish in
+`validated` mode what needs the owner. `--dry-run` prints the plan and runs the preflight.
+`--sha256` runs the preflight and then sends the writes.
 
 - **Plan:** a JSON file with the decisions of one publish. It holds no state of the pull request.
   That state comes from the read document that the plan names, so the plan and the judgment share
@@ -323,9 +323,11 @@ send the writes, and exits 2.
   ```
 
   The plan takes one rerun per run, one reply per thread and one resolve per thread. A reply and a
-  summary comment need text, and an empty `body` clears the body of the pull request. A plan with
-  `push` holds no rerun, because the push replaces the head that the jobs ran for. `push` must
-  differ from the head in the document.
+  summary comment need text, and an empty `body` clears the body of the pull request. No `body`,
+  reply or summary comment may hold a NUL character, because gh gets each one as a process argument,
+  which cannot carry it. None may hold a lone UTF-16 surrogate either, because the argument would
+  carry U+FFFD in its place. A plan with `push` holds no rerun, because the push replaces the head
+  that the jobs ran for. `push` must differ from the head in the document.
 
 - **Targets:** each write names its target in the document: a rerun names a failing `actions` check
   by its run and its job, and a reply or a resolve names a thread. A plan that names a target the
@@ -346,19 +348,25 @@ send the writes, and exits 2.
 - **Push:** the push names the head repository and the head branch of the document, and its lease
   names the head of the document. So it reaches the branch of the pull request whatever the remotes
   of the checkout are, and GitHub refuses it when the head moved after the preflight. It passes
-  `--no-follow-tags`, so it sends one branch and no tag.
+  `--no-follow-tags` and `--no-recurse-submodules`, so it sends one branch, no tag and no commit of
+  a submodule, whatever the git config of the checkout says. git sends a push, and reads its target,
+  at the URL that its `insteadOf` and `pushInsteadOf` rules make of the given one, and that URL can
+  name another repository. So the command refuses a push when the git config of the checkout has
+  such a rule whose value starts the URL of the head repository. An empty value starts every URL. A
+  rule that only switches the protocol, such as from HTTPS to SSH, is refused too, because the
+  command cannot tell that it names the same repository.
 - **Lock:** one publish at a time may run for a pull request, because two would both send each
   write. The lock is the one of `fyr pr wait`: a file named by the node ID of the pull request that
   holds the process ID of its holder. It lives in its own folder, `fyr/pr-feedback` in the git
   folder that the worktrees share, so a watcher of the pull request does not block a publish. A
   taker holds a separate recovery lock while it checks again that a stale lock can be removed. The
   preflight runs after the lock is taken.
-- **Preflight:** the command reads the live pull request, its threads and its top-level comments. It
-  exits 2 when `gh` reads another pull request than the one of the document, by the node ID. The
-  pull request must be open and have the head of the document or the pushed head. The head branch
-  and repository must match the document. Each target must then hold the state of the document, or
-  the state that its planned write leaves. Anything else is drift, the command names each drift, and
-  nothing is written.
+- **Preflight:** the command reads the live pull request, its threads, its top-level comments and
+  its review summaries. It exits 2 when `gh` reads another pull request than the one of the
+  document, by the node ID. The pull request must be open and have the head of the document or the
+  pushed head. The head branch and repository must match the document. Each target must then hold
+  the state of the document, or the state that its planned write leaves. Anything else is drift, the
+  command names each drift, and nothing is written.
   - The body is the one of the document or the planned one.
   - A thread holds the comments of the document, each with its ID, its body and its edit time. It
     may hold one more: the planned reply, by the signed-in account, as the last comment. It is
@@ -370,6 +378,8 @@ send the writes, and exits 2.
   - The summary comment is in place when a top-level comment that the document does not hold has the
     planned body and is by the signed-in account. A new top-level comment with the planned body from
     another account is drift. New top-level comments with other text can stay.
+  - The summary comment answers the top-level comments and review summaries of the document, so each
+    one must still be there with its body and its edit time. A new one can stay.
 - **Validated mode:** a `validated` plan goes out without the owner's approval, so the command
   refuses what the skill's exception does not cover. Each refusal has its own message:
   - the author of the pull request is not the signed-in account;
@@ -407,16 +417,59 @@ send the writes, and exits 2.
     `tsconfig*.json`. A `biome`, `golangci` or `lefthook` config, with or without a leading dot and
     as `json`, `jsonc`, `toml`, `yml` or `yaml`, also counts. So does a dot file whose name ends in
     `rc` or `rc` followed by one extension.
+- **Writes:** after a preflight that passed, the command sends the writes in the order of the dry
+  run. Before each write it reads that target again by the rules of the preflight. A write whose
+  target holds the planned state is `already` and is not sent. Drift stops the run. After the
+  target, the command reads the pull request, so that read stays right before the write. It must
+  still be open. Before each write but the push, it must also be at the commit that the plan pushes,
+  or at the head of the document when the plan pushes nothing. A resolve also needs the planned
+  reply of its thread in place, so the only change to the thread is the reply of this plan. The push
+  goes out with `git push`, and its target is read before with `git ls-remote` on the head
+  repository, after the command checks the URL rules of the git config again. The push is `landed`
+  only when the pull request shows the pushed commit after the pause, and `unknown` otherwise. The
+  other writes are GitHub GraphQL mutations, apart from a rerun, which is the REST call that reruns
+  one job. The command waits one second between two writes, as GitHub asks for writes to stay under
+  its secondary rate limit. It reads the target after that wait, so the read stays right before the
+  write.
+- **Stop and replay:** the first write call that fails stops the run, a rate limit included. The
+  command reads the target of that write again, and not the pull request, because a pull request
+  that moved since does not undo the write. The write is `landed` when the target holds it and
+  `not sent` when it does not. It is `unknown` when the target changed in another way or cannot be
+  read. A push that git refuses because its lease does not hold is `not sent`. A push that landed so
+  is still `unknown` when the pull request does not show its commit after the pause. A rerun, a
+  reply or a summary comment whose call got no answer and that the target lacks is `unknown` too,
+  because GitHub may still apply it, and a second run would then send it twice. The run stops, and
+  the owner reads the pull request. A body, a resolve or a leased push sent twice changes nothing,
+  so each of them is `not sent` then. An error that gh ends with an HTTP status from 400 to 499 is
+  an answer. A GraphQL error that names no HTTP status counts as a lost answer. gh prints a refused
+  GraphQL write with no HTTP status, so a reply or a summary comment that GitHub refuses is
+  `unknown` too, because GitHub does not say whether an error came before or after the write. After
+  a write whose call failed but that landed, the command reads the target of each later write and
+  sends none of them. Each one in place is `already`, the others are `not sent`, and the run ends as
+  published when all of them are in place. After any other stop, every later write is `not sent`. A
+  second run of the same plan finds each landed write in place, so it sends only the writes that had
+  not landed. This needs no marker in a reply: the document holds the comments of each thread, and a
+  new comment by the signed-in account with the planned body is the reply.
+- **Output:** one line per write, with its kind, its outcome and its target, in the order of the
+  writes. A run that stopped ends with the reason.
 - **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
   device. Replace refs and legacy grafts cannot change the history that the command reads.
-- **Exit codes:** 0 after a dry run whose preflight passed. 1 on drift or a refusal, with each
-  problem on its own line. 2 for bad input, a digest that differs, a lock that another publish
-  holds, and a failed `gh` or `git` call.
+- **Exit codes:** 0 after a dry run whose preflight passed, and after a run whose every write landed
+  or was in place. 1 on drift or a refusal, with each problem on its own line, and on a run that
+  stopped after its first write call. 2 for bad input, a digest that differs, a lock that another
+  publish holds, and a failed `gh` or `git` call before the first write call.
 - **Limits:**
   - The list of guarded paths is a list of names. A check script under another name, such as a
     `tools/verify.sh` that a workflow calls, is not guarded.
   - The rule for a rerun that is in place was not tested against a live rerun on GitHub.
+  - GitHub may take more than one second to show a pushed head on the pull request. The push is then
+    `unknown`, and the run stops.
+  - The writes were tested against an in-memory GitHub, not the live one. A reply may join a pending
+    review of the signed-in account and stay hidden, and the command does not refuse a plan then.
+    The replay of a reply assumes that GitHub returns its body as sent.
   - The command does not compare the base branch or the draft state with the document.
+  - A bot that edits its top-level comment during a run, such as after a push, stops the run before
+    the summary comment.
   - A dry run and the run after it read the pull request apart, so a change between them shows only
     in the second one.
 

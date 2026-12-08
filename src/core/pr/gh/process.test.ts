@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { makeGhExecutable } from '../../../../tests/ghExecutable.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
-import { GhExitError, runGhProcess } from './process.ts';
+import { GhExitError, isRefusedByGitHub, runGhProcess } from './process.ts';
 
 describe('GhExitError', () => {
   test('carries its own name, the message and the exit status of gh', () => {
@@ -10,6 +10,17 @@ describe('GhExitError', () => {
 
     expect(String(failure)).toBe('GhExitError: gh: Not Found (HTTP 404)');
     expect(failure.exitStatus).toBe(1);
+  });
+});
+
+describe('isRefusedByGitHub', () => {
+  test.each([
+    ['a REST refusal', new GhExitError('gh: Validation Failed (HTTP 422)', 1), true],
+    ['a server error', new GhExitError('gh: Bad Gateway (HTTP 502)', 1), false],
+    ['a connection reset', new GhExitError('read: connection reset by peer', 1), false],
+    ['an error from another source', new Error('Bad Request (HTTP 400)'), false],
+  ] as const)('reports whether %s is a refusal', (_name, error, expected) => {
+    expect(isRefusedByGitHub(error)).toBe(expected);
   });
 });
 

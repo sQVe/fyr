@@ -1,86 +1,53 @@
 import type { RunGit } from '../../git.ts';
-import { readJob, readLatestAttempt, readRunJobs } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
-import type { BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
+import type { BaselineThread } from './baseline.ts';
 import { findRefusals } from './gate.ts';
 import { isAncestor, isTagObject, resolveCommit } from './git.ts';
 import { readLive } from './live.ts';
 import type { LivePullRequest } from './live.ts';
+import {
+  checkBodyTarget,
+  checkHeadTarget,
+  checkOpen,
+  checkRerun,
+  checkSummaryTarget,
+  drift,
+  findPushRewrite,
+  findState,
+  readThread,
+} from './targets.ts';
+import type {
+  Checked,
+  CheckedPush,
+  CheckedThread,
+  CheckedWrite,
+  Drift,
+  LiveThread,
+  Problem,
+  WriteState,
+} from './targets.ts';
 import type { PlannedWrites } from './writes.ts';
 
-// `already` says that the target holds the planned state, so publish has nothing to send for it.
-type WriteState = 'planned' | 'already';
-
-interface CheckedPush {
-  kind: 'push';
-  state: WriteState;
-  gitArguments: string[];
-  isForcePush: boolean;
-}
-
-export type CheckedWrite =
-  | CheckedPush
-  | { kind: 'body'; state: WriteState; from: string; to: string }
-  | { kind: 'rerun'; state: WriteState; check: BaselineCheck }
-  | { kind: 'reply'; state: WriteState; thread: BaselineThread; body: string }
-  | { kind: 'summaryComment'; state: WriteState; body: string }
-  | { kind: 'resolve'; state: WriteState; thread: BaselineThread };
-
-// A target that left the state of the document.
-interface Drift {
-  kind: 'drift';
-  text: string;
-}
-
-// A refusal is a planned write that the publish rules forbid.
-export type Problem = Drift | { kind: 'refused'; text: string };
-
+// A clear preflight hands on what it read, so each later write rereads only its own target.
 export type Preflight =
-  | { outcome: 'clear'; writes: CheckedWrite[] }
+  | { outcome: 'clear'; writes: CheckedWrite[]; live: LivePullRequest }
   | { outcome: 'stopped'; problems: Problem[] };
-
-type Checked = CheckedWrite | Problem;
-
-type LiveThread = LivePullRequest['threads'][number];
-
-type LiveComment = LiveThread['comments'][number];
-
-interface ThreadTarget {
-  thread: BaselineThread;
-  // The reply that the plan holds for the thread, and whether the plan resolves it.
-  reply: string | undefined;
-  resolves: boolean;
-}
-
-interface ThreadState {
-  isReplied: boolean;
-  isResolved: boolean;
-}
-
-interface CheckedThread {
-  liveThread: LiveThread | undefined;
-  state: ThreadState | Drift;
-}
 
 export interface PreflightEffects {
   runGh: RunGh;
   runGit: RunGit;
 }
 
-const drift = (text: string): Drift => ({ kind: 'drift', text });
-
-const findState = (isInPlace: boolean): WriteState => (isInPlace ? 'already' : 'planned');
-
-const checkHead = (writes: PlannedWrites, live: LivePullRequest): Drift[] => {
+const checkHead = (writes: PlannedWrites, live: LivePullRequest) => {
   const { push, pullRequest } = writes;
-  const baselineHead = pullRequest.headRefOid;
   const { headRefName, headRefOid, headRepositoryUrl } = live.details;
-  const isKnownHead = headRefOid === baselineHead || headRefOid === push?.sha;
+  const target = checkHeadTarget(pullRequest.headRefOid, push?.sha, headRefOid);
+  const holdsTarget = typeof target === 'string';
   const liveRepository = headRepositoryUrl ?? null;
   const problems: Drift[] = [];
 
-  if (!isKnownHead) {
-    problems.push(drift(`the head is ${headRefOid}, and the document has ${baselineHead}`));
+  if (!holdsTarget) {
+    problems.push(target);
   }
 
   if (headRefName !== pullRequest.headRefName) {
@@ -97,19 +64,20 @@ const checkHead = (writes: PlannedWrites, live: LivePullRequest): Drift[] => {
     );
   }
 
-  return problems;
+  const state = holdsTarget && problems.length === 0 ? target : undefined;
+
+  return { state, problems };
 };
 
 // The lease of the push names the head of the document, so git needs both commits to tell whether
 // the push only adds commits.
 const checkPush = (
   writes: PlannedWrites,
-  live: LivePullRequest,
+  state: WriteState,
   runGit: RunGit,
 ): CheckedPush | undefined => {
   const { push, pullRequest } = writes;
   const baselineHead = pullRequest.headRefOid;
-  const liveHead = live.details.headRefOid;
 
   if (push === undefined) {
     return undefined;
@@ -131,165 +99,23 @@ const checkPush = (
 
   return {
     kind: 'push',
-    state: findState(liveHead === push.sha),
-    gitArguments: push.gitArguments,
+    state,
+    push,
     isForcePush: !isAncestor(baselineHead, push.sha, runGit),
   };
 };
 
 const checkBody = (writes: PlannedWrites, live: LivePullRequest): Checked[] => {
-  const from = writes.pullRequest.body;
   const to = writes.body;
-  const liveBody = live.details.body;
 
   if (to === undefined) {
     return [];
   }
 
-  const isKnownBody = liveBody === from || liveBody === to;
-
-  if (!isKnownBody) {
-    return [drift('the body of the pull request changed since the document was read')];
-  }
-
-  return [{ kind: 'body', state: findState(liveBody === to), from, to }];
-};
-
-const rerunDrift = (check: BaselineCheck, latest: number): Drift =>
-  drift(
-    `the run ${check.runId} is at attempt ${latest}, and the document has attempt ${check.attempt}`,
-  );
-
-// A new attempt also lists jobs that did not run again. Each job names the attempt it ran in.
-const checkRerunReplay = (
-  check: BaselineCheck,
-  attempt: number,
-  live: LivePullRequest,
-  runGh: RunGh,
-): Checked => {
-  const { repository } = live.details;
-  const { runId, name } = check;
-  const jobs = readRunJobs(repository, { runId, attempt }, runGh);
-  const [job, sibling] = jobs.filter((candidate) => candidate.name === name);
-
-  if (sibling !== undefined) {
-    return drift(`the run ${runId} has more than one job named ${name} in attempt ${attempt}`);
-  }
-
-  if (job !== undefined && readJob(repository, job.id, runGh).attempt === attempt) {
-    return { kind: 'rerun', state: 'already', check };
-  }
-
-  return rerunDrift(check, attempt);
-};
-
-const checkRerun = (check: BaselineCheck, live: LivePullRequest, runGh: RunGh): Checked => {
-  const { runId, attempt } = check;
-  const latest = readLatestAttempt(live.details.repository, runId, runGh);
-
-  if (latest === attempt) {
-    if (attempt > 1) {
-      return {
-        kind: 'refused',
-        text: `the run ${runId} is at attempt ${attempt} and can only be rerun once`,
-      };
-    }
-
-    return { kind: 'rerun', state: 'planned', check };
-  }
-
-  if (latest === attempt + 1) {
-    return checkRerunReplay(check, latest, live, runGh);
-  }
-
-  return rerunDrift(check, latest);
-};
-
-const isSameComment = (known: BaselineComment, live: LiveComment | undefined): boolean => {
-  const lastEditedAt = live?.lastEditedAt ?? null;
-
-  return [
-    known.id === live?.id,
-    known.body === live?.body,
-    known.lastEditedAt === lastEditedAt,
-  ].every(Boolean);
-};
-
-// The comments of a thread hold when they are those of the document, or those and one more: the
-// planned reply, by the signed-in account. It says whether that reply is there, or nothing when
-// the comments changed in any other way.
-const findReply = (
-  target: ThreadTarget,
-  liveThread: LiveThread,
-  viewer: string,
-): boolean | undefined => {
-  const known = target.thread.comments;
-  const [added, later] = liveThread.comments.slice(known.length);
-
-  const holdsKnown = known.every((comment, index) =>
-    isSameComment(comment, liveThread.comments[index]),
-  );
-
-  if (!holdsKnown || later !== undefined) {
-    return undefined;
-  }
-
-  if (added === undefined) {
-    return false;
-  }
-
-  const isOwnReply = added.author?.login === viewer && added.body === target.reply;
-
-  return isOwnReply ? true : undefined;
-};
-
-// A thread that the plan resolves may be resolved already, but only after its planned reply.
-const isResolvedByPlan = (
-  target: ThreadTarget,
-  isReplied: boolean,
-  isResolved: boolean,
-): boolean => {
-  const hasPlannedReply = target.reply === undefined || isReplied;
-
-  return target.resolves && isResolved && hasPlannedReply;
-};
-
-const describeResolution = (isResolved: boolean): string => (isResolved ? 'resolved' : 'open');
-
-// A thread holds its baseline when its comments hold and nobody but the plan resolved or opened it.
-const readThreadState = (
-  target: ThreadTarget,
-  liveThread: LiveThread | undefined,
-  viewer: string,
-): ThreadState | Drift => {
-  const { thread } = target;
-
-  if (liveThread === undefined) {
-    return drift(`the thread ${thread.id} is gone`);
-  }
-
-  const isReplied = findReply(target, liveThread, viewer);
-
-  if (isReplied === undefined) {
-    return drift(`the comments of the thread ${thread.id} changed since the document was read`);
-  }
-
-  const { isResolved } = liveThread;
-  const holdsResolution = isResolved === thread.isResolved;
-
-  if (!holdsResolution && !isResolvedByPlan(target, isReplied, isResolved)) {
-    const now = describeResolution(isResolved);
-    const before = describeResolution(thread.isResolved);
-
-    return drift(`the thread ${thread.id} is ${now} now, and the document has it ${before}`);
-  }
-
-  return { isReplied, isResolved };
+  return [checkBodyTarget(writes.pullRequest.body, to, live.details.body)];
 };
 
 const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
-  const replyBodies = new Map(writes.replies.map(({ thread, body }) => [thread.id, body]));
-  const resolvedIds = new Set(writes.resolves.map(({ id }) => id));
   const checkedThreads = new Map<string, CheckedThread>();
 
   const checkThread = (thread: BaselineThread): CheckedThread => {
@@ -299,11 +125,7 @@ const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
       return checked;
     }
 
-    const reply = replyBodies.get(thread.id);
-    const resolves = resolvedIds.has(thread.id);
-    const liveThread = live.threads.find((candidate) => candidate.id === thread.id);
-    const state = readThreadState({ thread, reply, resolves }, liveThread, live.details.viewer);
-    const result = { liveThread, state };
+    const result = readThread(thread, writes, live);
 
     checkedThreads.set(thread.id, result);
 
@@ -328,10 +150,10 @@ const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
   });
 
   const resolves = writes.resolves.flatMap((thread): Checked[] => {
-    const { state } = checkThread(thread);
+    const { state, target } = checkThread(thread);
 
     if ('kind' in state) {
-      return replyBodies.has(thread.id) ? [] : [state];
+      return target.reply === undefined ? [state] : [];
     }
 
     return [{ kind: 'resolve', state: findState(state.isResolved), thread }];
@@ -340,30 +162,10 @@ const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
   return { replies, resolves, answeredThreads };
 };
 
-// The summary comment is in place when a comment that the document does not know holds the planned
-// text and is by the signed-in account.
 const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Checked[] => {
   const { summaryComment } = writes;
 
-  if (summaryComment === undefined) {
-    return [];
-  }
-
-  const { body, knownIds } = summaryComment;
-
-  const matches = live.comments.filter(
-    (comment) => comment.body === body && !knownIds.includes(comment.id),
-  );
-
-  const otherComment = matches.find((comment) => comment.author !== live.details.viewer);
-
-  if (otherComment !== undefined) {
-    return [
-      drift(`the planned summary matches a new comment by another account (${otherComment.id})`),
-    ];
-  }
-
-  return [{ kind: 'summaryComment', state: findState(matches.length > 0), body }];
+  return summaryComment === undefined ? [] : [checkSummaryTarget(summaryComment, live)];
 };
 
 // Reads the pull request and checks every target of the plan before anything is written. A target
@@ -371,20 +173,20 @@ const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Chec
 export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Preflight => {
   const { runGh, runGit } = effects;
   const live = readLive(writes, runGh);
-  const { state } = live.details;
+  const openProblem = checkOpen(live.details);
 
-  if (state !== 'open') {
-    return { outcome: 'stopped', problems: [drift(`the pull request is ${state}`)] };
+  if (openProblem !== undefined) {
+    return { outcome: 'stopped', problems: [openProblem] };
   }
 
-  const headDrift = checkHead(writes, live);
-  const holdsHead = headDrift.length === 0;
-  const pushCheck = holdsHead ? checkPush(writes, live, runGit) : undefined;
+  const { state: headState, problems: headDrift } = checkHead(writes, live);
+  const holdsHead = headState !== undefined;
+  const pushCheck = holdsHead ? checkPush(writes, headState, runGit) : undefined;
   const threads = checkThreads(writes, live);
   const checked: Checked[] = [...headDrift];
 
   if (pushCheck !== undefined) {
-    checked.push(pushCheck);
+    checked.push(pushCheck, ...findPushRewrite(writes.push, runGit));
   }
 
   checked.push(
@@ -425,5 +227,5 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
     return { outcome: 'stopped', problems };
   }
 
-  return { outcome: 'clear', writes: ready };
+  return { outcome: 'clear', writes: ready, live };
 };

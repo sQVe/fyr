@@ -10,6 +10,7 @@ import {
   conversationComment,
   page,
   reviewComment,
+  reviewSummary,
   reviewThread,
   runJob,
 } from '../../../../tests/feedbackResponse.ts';
@@ -42,7 +43,11 @@ const check = (
   const baseline = parseBaseline(JSON.parse(readDocumentText(before)));
   const writes = planWrites({ ...emptyPlan, ...planChanges }, baseline);
 
-  return checkPlan(writes, { runGh: makeFeedbackGh(after), runGit });
+  const preflight = checkPlan(writes, { runGh: makeFeedbackGh(after), runGit });
+
+  return preflight.outcome === 'clear'
+    ? { outcome: preflight.outcome, writes: preflight.writes }
+    : preflight;
 };
 
 const point = reviewComment('comment-1', account('octocat'));
@@ -87,13 +92,19 @@ describe('checkPlan', () => {
           kind: 'push',
           state: 'planned',
           isForcePush: false,
-          gitArguments: [
-            'push',
-            '--no-follow-tags',
-            `--force-with-lease=refs/heads/feat/read:${pullRequestHead}`,
-            'https://github.com/sQVe/fyr',
-            `${fix}:refs/heads/feat/read`,
-          ],
+          push: {
+            sha: fix,
+            url: 'https://github.com/sQVe/fyr',
+            branch: 'feat/read',
+            gitArguments: [
+              'push',
+              '--no-follow-tags',
+              '--no-recurse-submodules',
+              `--force-with-lease=refs/heads/feat/read:${pullRequestHead}`,
+              'https://github.com/sQVe/fyr',
+              `${fix}:refs/heads/feat/read`,
+            ],
+          },
         },
         {
           kind: 'body',
@@ -102,7 +113,15 @@ describe('checkPlan', () => {
           to: 'Adds the read and the publish.',
         },
         { kind: 'reply', state: 'planned', thread: baselineThread, body: reply },
-        { kind: 'summaryComment', state: 'planned', body: 'Both points are fixed.' },
+        {
+          kind: 'summaryComment',
+          state: 'planned',
+          body: 'Both points are fixed.',
+          sources: {
+            comments: [{ id: 'comment-4', body: 'Body of comment-4', lastEditedAt: null }],
+            reviews: [],
+          },
+        },
         { kind: 'resolve', state: 'planned', thread: baselineThread },
       ],
     });
@@ -152,6 +171,43 @@ describe('checkPlan', () => {
     const after = { ...threadWith([]), details: { ...details, body: 'Another body.' } };
 
     expect(check({ body: 'New body.', replies }, open, after)).toEqual(drift(text));
+  });
+
+  // git prints the key of a rule with its last part in lowercase.
+  test.each([
+    [
+      'pushInsteadOf',
+      'url.https://github.com/octocat/fyr',
+      'pushInsteadOf',
+      'https://github.com/sQVe/',
+    ],
+    ['insteadOf', 'url.git@example.com:fyr', 'insteadOf', 'https://github.com/sQVe/fyr'],
+    ['insteadOf with an empty value', 'url.https://example.com/', 'insteadOf', ''],
+  ])('refuses a push whose URL a %s rule rewrites', (_name, base, variable, prefix) => {
+    const { runGit, head: pullRequestHead, fix } = makeHistory();
+    const gitHub = { details: { headRefOid: pullRequestHead } };
+    const rule = `${base}.${variable.toLowerCase()}`;
+
+    runGit(['config', `${base}.${variable}`, prefix]);
+
+    expect(check({ push: fix }, gitHub, gitHub, runGit)).toEqual({
+      outcome: 'stopped',
+      problems: [
+        {
+          kind: 'refused',
+          text: `git rewrites the URL https://github.com/sQVe/fyr by ${rule}, so the push could reach another repository`,
+        },
+      ],
+    });
+  });
+
+  test('pushes when a URL rule rewrites only other URLs', () => {
+    const { runGit, head: pullRequestHead, fix } = makeHistory();
+    const gitHub = { details: { headRefOid: pullRequestHead } };
+
+    runGit(['config', 'url.git@example.com:.pushInsteadOf', 'https://github.com/sQVe/fyr-other']);
+
+    expect(check({ push: fix }, gitHub, gitHub, runGit)).toMatchObject({ outcome: 'clear' });
   });
 
   test('stops when the head moved and the plan pushes nothing', () => {
@@ -437,6 +493,7 @@ describe('checkPlan, for two threads', () => {
 describe('checkPlan, for the summary comment', () => {
   const summaryComment = 'Both points are fixed.';
   const known = { ...conversationComment('comment-4', account('sQVe')), body: summaryComment };
+  const knownSource = { id: 'comment-4', body: summaryComment, lastEditedAt: null };
   const before = { comments: [known] };
 
   test('stops when another account posted the planned summary comment', () => {
@@ -468,8 +525,61 @@ describe('checkPlan, for the summary comment', () => {
   ])('says %s: %s', (_name, comments, state) => {
     expect(check({ summaryComment }, before, { comments })).toEqual({
       outcome: 'clear',
-      writes: [{ kind: 'summaryComment', state, body: summaryComment }],
+      writes: [
+        {
+          kind: 'summaryComment',
+          state,
+          body: summaryComment,
+          sources: { comments: [knownSource], reviews: [] },
+        },
+      ],
     });
+  });
+});
+
+describe('checkPlan, for the sources of the summary comment', () => {
+  const summaryComment = 'Both points are fixed.';
+  const comment = conversationComment('comment-4', account('octocat'));
+  const review = reviewSummary('review-1', account('octocat'), 'Please split the read.');
+  const before = { comments: [comment], reviews: [review] };
+  const editedAt = '2026-12-07T11:00:00Z';
+
+  test.each<[string, FeedbackGitHub, string]>([
+    [
+      'a top-level comment was edited',
+      { reviews: [review], comments: [{ ...comment, body: 'Edited.', lastEditedAt: editedAt }] },
+      'the top-level comment comment-4 changed since the document was read',
+    ],
+    [
+      'a top-level comment is gone',
+      { reviews: [review], comments: [] },
+      'the top-level comment comment-4 is gone',
+    ],
+    [
+      'a review summary was edited',
+      { comments: [comment], reviews: [{ ...review, body: 'Split it.', lastEditedAt: editedAt }] },
+      'the review review-1 changed since the document was read',
+    ],
+    [
+      'a review summary is gone',
+      { comments: [comment], reviews: [] },
+      'the review review-1 is gone',
+    ],
+  ])('stops when %s', (_name, after, text) => {
+    expect(check({ summaryComment }, before, after)).toEqual(drift(text));
+  });
+
+  test('lets a new review summary stay', () => {
+    const newReview = reviewSummary('review-2', account('octocat'), 'One more point.');
+    const after = { ...before, reviews: [review, newReview] };
+
+    expect(check({ summaryComment }, before, after)).toMatchObject({ outcome: 'clear' });
+  });
+
+  test('leaves the sources alone when the plan posts no summary comment', () => {
+    const after = { comments: [], reviews: [] };
+
+    expect(check({ body: 'New body.' }, before, after)).toMatchObject({ outcome: 'clear' });
   });
 });
 

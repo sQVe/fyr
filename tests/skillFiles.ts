@@ -13,7 +13,8 @@ export interface SkillDocument {
 }
 
 interface FyrInvocation {
-  commandName: string;
+  // The words before the first argument, such as `pr feedback publish`.
+  commandWords: string[];
   flags: string[];
 }
 
@@ -21,13 +22,119 @@ export const maximumSkillLines = 150;
 
 export const maximumDescriptionWords = 40;
 
-// A square-bracket group or a placeholder such as `<pr>` is one token, so a `|` or `>` inside it is
-// usage notation. Anywhere else a newline, `;`, `&`, `|` and `>` end a shell command.
-const readTokens = (text: string): string[] =>
-  [...text.matchAll(/\[[^\]]*\]|<[^>]*>|[\n;&|>]|[^\s;&|>]+/g)].map((match) => match[0]);
+const groupCloses = new Map([
+  ['[', ']'],
+  ['(', ')'],
+  ['<', '>'],
+]);
+
+const quotes = new Set(["'", '"']);
 
 const isShellOperator = (token: string): boolean => /^[\n;&|>]/.test(token);
 
+// The index after the quote that closes the one at `start`, or the end of the text. Inside double
+// quotes a backslash escapes the next character, as in a shell.
+const skipQuoted = (text: string, start: number): number => {
+  const quote = text.charAt(start);
+  let index = start + 1;
+
+  while (index < text.length) {
+    const character = text.charAt(index);
+
+    if (quote === '"' && character === '\\') {
+      index += 2;
+
+      continue;
+    }
+
+    if (character === quote) {
+      return index + 1;
+    }
+
+    index += 1;
+  }
+
+  return text.length;
+};
+
+// The index after the bracket that closes the one at `start`, or the end of the text. A group of
+// the same bracket nests, and quoted text inside a group is skipped.
+const skipGroup = (text: string, start: number): number => {
+  const open = text.charAt(start);
+  const close = groupCloses.get(open);
+  let depth = 0;
+  let index = start;
+
+  while (index < text.length) {
+    const character = text.charAt(index);
+
+    if (quotes.has(character)) {
+      index = skipQuoted(text, index);
+
+      continue;
+    }
+
+    if (character === open) {
+      depth += 1;
+    } else if (character === close) {
+      depth -= 1;
+    }
+
+    index += 1;
+
+    if (depth === 0) {
+      return index;
+    }
+  }
+
+  return text.length;
+};
+
+// A square-bracket or round-bracket group, or a placeholder such as `<pr>`, is one token, so a `|`
+// or `>` inside it is usage notation. Quoted text belongs to its word, so nothing inside it is read
+// as a command. Anywhere else a newline, `;`, `&`, `|` and `>` end a shell command.
+const readTokens = (text: string): string[] => {
+  const tokens: string[] = [];
+  let word = '';
+  let index = 0;
+
+  const endWord = (): void => {
+    if (word !== '') {
+      tokens.push(word);
+      word = '';
+    }
+  };
+
+  while (index < text.length) {
+    const character = text.charAt(index);
+    const startsGroup = word === '' && groupCloses.has(character);
+    let end = index + 1;
+
+    if (isShellOperator(character)) {
+      endWord();
+      tokens.push(character);
+    } else if (/\s/.test(character)) {
+      endWord();
+    } else if (startsGroup) {
+      end = skipGroup(text, index);
+      tokens.push(text.slice(index, end));
+    } else if (quotes.has(character)) {
+      end = skipQuoted(text, index);
+      word += text.slice(index, end);
+    } else {
+      word += character;
+    }
+
+    index = end;
+  }
+
+  endWord();
+
+  return tokens;
+};
+
+// A round-bracket group is also a subshell, as in `(cd x; fyr pr status)`, so the commands inside
+// it are read too.
 const readShellCommands = (text: string): string[][] => {
   const commands: string[][] = [];
   let command: string[] = [];
@@ -39,6 +146,10 @@ const readShellCommands = (text: string): string[][] => {
     } else {
       command.push(token);
     }
+
+    if (token.startsWith('(') && token.endsWith(')')) {
+      commands.push(...readShellCommands(token.slice(1, -1)));
+    }
   }
 
   commands.push(command);
@@ -46,27 +157,24 @@ const readShellCommands = (text: string): string[][] => {
   return commands;
 };
 
-const isArgument = (token: string): boolean => /^[-[<]/.test(token);
+const isArgument = (token: string): boolean => /^[-[(<]/.test(token);
 
-// `pr` only groups commands, so the word after it is part of the command name.
-const readCommandName = (words: string[]): string => {
+const readCommandWords = (words: string[]): string[] => {
   const argumentIndex = words.findIndex(isArgument);
-  const commandWords = argumentIndex === -1 ? words : words.slice(0, argumentIndex);
-  const [first = '', second = ''] = commandWords;
 
-  return first === 'pr' ? `pr ${second}`.trim() : first;
+  return argumentIndex === -1 ? words : words.slice(0, argumentIndex);
 };
 
 const readFlags = (words: string[]): string[] =>
   words
-    .flatMap((word) => (word.startsWith('[') ? word.slice(1, -1).split(/[\s|]/) : [word]))
+    .flatMap((word) => (/^[[(]/.test(word) ? word.slice(1, -1).split(/[\s|]/) : [word]))
     .filter((word) => word.startsWith('-'));
 
 const readFyrInvocations = (text: string): FyrInvocation[] =>
   readShellCommands(text)
     .filter(([program]) => program === 'fyr')
     .map(([, ...words]) => ({
-      commandName: readCommandName(words),
+      commandWords: readCommandWords(words),
       flags: readFlags(words),
     }));
 
@@ -74,7 +182,8 @@ const readFyrCommandFlags = (usageText: string): ReadonlyMap<string, ReadonlySet
   const commandFlags = new Map<string, Set<string>>();
 
   for (const line of usageText.split('\n')) {
-    for (const { commandName, flags } of readFyrInvocations(line.replace(/^Usage:/, ''))) {
+    for (const { commandWords, flags } of readFyrInvocations(line.replace(/^Usage:/, ''))) {
+      const commandName = commandWords.join(' ');
       const knownFlags = commandFlags.get(commandName) ?? new Set<string>();
 
       flags.forEach((flag) => knownFlags.add(flag));
@@ -86,6 +195,23 @@ const readFyrCommandFlags = (usageText: string): ReadonlyMap<string, ReadonlySet
 };
 
 const fyrCommandFlags = readFyrCommandFlags(usage);
+
+// A skill writes a value where the usage text writes a placeholder, as in `fyr pr feedback 30`, so
+// the longest run of leading words that names a command wins. `pr` only groups commands, so an
+// unknown command keeps the word after it.
+const findCommandName = (commandWords: string[]): string => {
+  for (let length = commandWords.length; length > 0; length -= 1) {
+    const commandName = commandWords.slice(0, length).join(' ');
+
+    if (fyrCommandFlags.has(commandName)) {
+      return commandName;
+    }
+  }
+
+  const [first = '', second = ''] = commandWords;
+
+  return first === 'pr' ? `pr ${second}`.trim() : first;
+};
 
 // Names that only ever mean a harness tool, so any mention is a mistake.
 const distinctiveToolNames = [
@@ -209,7 +335,8 @@ const findFyrCommandProblems = (text: string): string[] => {
   const problems: string[] = [];
   const codeSpans = [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
 
-  for (const { commandName, flags } of codeSpans.flatMap(readFyrInvocations)) {
+  for (const { commandWords, flags } of codeSpans.flatMap(readFyrInvocations)) {
+    const commandName = findCommandName(commandWords);
     const knownFlags = fyrCommandFlags.get(commandName);
 
     if (knownFlags === undefined) {

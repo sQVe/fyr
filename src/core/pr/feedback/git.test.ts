@@ -6,7 +6,14 @@ import { describe, expect, test } from 'vitest';
 import { makeRebase } from '../../../../tests/rebaseRepository.ts';
 import { runGitProcess } from '../../git.ts';
 import type { RunGit } from '../../git.ts';
-import { findLockFolder, isAncestor, listCommits, listTouchedPaths, resolveCommit } from './git.ts';
+import {
+  findLockFolder,
+  isAncestor,
+  listCommits,
+  listTouchedPaths,
+  readRemoteHead,
+  resolveCommit,
+} from './git.ts';
 
 describe('findLockFolder', () => {
   test('names a folder in the git folder that all worktrees share', () => {
@@ -170,5 +177,30 @@ describe('listTouchedPaths', () => {
     expect(listTouchedPaths(repository.head(), repository.runGit)).toEqual([
       'docs/guides/publish.md',
     ]);
+  });
+});
+
+describe('readRemoteHead', () => {
+  const url = 'https://github.com/sQVe/fyr';
+
+  test('reads the branch of the remote by its full name, not by a ref that ends in it', () => {
+    const calls: string[][] = [];
+
+    const runGit: RunGit = (gitArguments) => {
+      calls.push(gitArguments);
+
+      return [
+        `${'1'.repeat(40)}\trefs/heads/other/refs/heads/feat/read`,
+        `${'2'.repeat(40)}\trefs/heads/feat/read`,
+        '',
+      ].join('\n');
+    };
+
+    expect(readRemoteHead(url, 'feat/read', runGit)).toBe('2'.repeat(40));
+    expect(calls).toEqual([['ls-remote', '--refs', url, 'refs/heads/feat/read']]);
+  });
+
+  test('reads nothing for a branch that the remote lacks', () => {
+    expect(readRemoteHead(url, 'feat/read', () => '')).toBeUndefined();
   });
 });
