@@ -109,7 +109,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Right before the push, and again right before the link, compare the head, the tree and the PR
      with what was approved. Run step 1's `fyr pr parent` again with `--sha256` and step 1's
      `digest`, which reports a changed parent, stack or remote. Before the push, preview again on a
-     stop or on a change that this step did not write.
+     stop or on a change that this step did not write. Note the repository that
+     `gh repo view --json nameWithOwner` prints.
    - Push the branch to the `remote` that `fyr pr parent` printed, then create the PR with
      `gh pr create --base <base> --head <remoteOwner>:<branch> --body-file <file>`, with `--draft`
      for a draft, or update it with `gh pr edit <number>`. Change an open PR's draft status with
@@ -125,14 +126,13 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    URLs in place of local artifact paths in the body. Report each difference and the URL.
 
 10. Settle the PR's feedback. A round is one run of the `pr-feedback` skill with this PR as the PR
-    the owner names.
+    the owner names. Before each wait or round, stop when `gh repo view --json nameWithOwner` prints
+    another repository than step 8 noted.
     - When step 8 neither created the PR as ready nor marked it ready, or step 4 found that the
       repository has no CI or that CI skips this head, start no watch. Run one round when
       `fyr pr feedback <pr> --json` shows an `open` PR with an unresolved thread, then stop. On exit
       2, report its message and that no thread was read.
     - Otherwise watch it until its checks pass.
-    - Note the repository that `gh repo view --json nameWithOwner` prints. Before each later wait or
-      round, stop when it prints another one.
     - Run `fyr pr wait <pr> --until green --timeout <minutes>` in the background when the harness
       can, and wait for it to end. Give it what is left of 30 minutes since the first wait started,
       rounded up to a whole minute.
