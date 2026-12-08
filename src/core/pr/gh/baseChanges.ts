@@ -4,6 +4,7 @@ import { hasGhExitStatus, runGhCommand, runOnRunGh } from './process.ts';
 import type { Gh, GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse } from './response.ts';
+import type { GhResponseError } from './response.ts';
 
 export type BaseChanges = { outcome: 'listed'; files: string[] } | { outcome: 'unknown' };
 
@@ -47,24 +48,18 @@ const askForComparison = (repository: Repository, heads: Heads): string[] => {
   return ['api', `repos/${owner}/${name}/compare/${heads.base}...${heads.head}?per_page=1`];
 };
 
-// A file that the base branch renamed counts under both of its names. An answer that cannot be read
-// stays the same on every later run, so it is no answer and no failure of the command.
-const parseComparison = (output: string): Comparison | undefined => {
-  const comparison = Result.getOrUndefined(decodeComparison(output));
-
-  if (comparison === undefined) {
-    return undefined;
-  }
-
-  return {
-    hasLostCommits: lostCommitsByStatus[comparison.status],
-    files: comparison.files.flatMap((file) =>
-      file.previous_filename === undefined
-        ? [file.filename]
-        : [file.filename, file.previous_filename],
-    ),
-  };
-};
+// A file that the base branch renamed counts under both of its names.
+const parseComparison = (output: string): Result.Result<Comparison, GhResponseError> =>
+  decodeComparison(output).pipe(
+    Result.map((comparison) => ({
+      hasLostCommits: lostCommitsByStatus[comparison.status],
+      files: comparison.files.flatMap((file) =>
+        file.previous_filename === undefined
+          ? [file.filename]
+          : [file.filename, file.previous_filename],
+      ),
+    })),
+  );
 
 const answerBoth = (gained: Comparison, lost: Comparison | undefined): BaseChanges => {
   if (lost === undefined) {
@@ -75,13 +70,15 @@ const answerBoth = (gained: Comparison, lost: Comparison | undefined): BaseChang
 };
 
 // gh exits with a status of its own when GitHub refuses the compare, as it does for a head that
-// it no longer knows after a force push. That head stays unknown, so the failure is an answer.
+// it no longer knows after a force push. That head stays unknown, so the failure is an answer. An
+// answer that cannot be read stays the same on every later run, so it is no answer either.
 const compareHeads = (
   repository: Repository,
   heads: Heads,
 ): Effect.Effect<Comparison | undefined, GhCommandError, Gh> =>
   runGhCommand(askForComparison(repository, heads)).pipe(
-    Effect.map(parseComparison),
+    Effect.flatMap((output) => Effect.fromResult(parseComparison(output))),
+    Effect.catchTag('GhResponseError', () => Effect.undefined),
     Effect.catchIf(hasGhExitStatus, () => Effect.undefined),
   );
 
