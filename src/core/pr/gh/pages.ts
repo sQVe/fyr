@@ -90,27 +90,35 @@ const findNextCursor = <Node>({
   return Result.succeed(pageInfo.endCursor);
 };
 
-// Collects the entries of `firstPage` and of every page after it.
+// Collects the entries of `firstPage` and of every page after it. A cursor that gh names twice
+// would ask for the same page forever.
 export const readLaterPages = <Node>(
   firstPage: Page<Node>,
   askPage: AskPage,
   parsePage: ParsePage<Node>,
 ): GhRead<Node[]> =>
-  Effect.fromResult(findNextCursor(firstPage)).pipe(
-    Effect.flatMap((cursor) => {
-      if (cursor === undefined) {
-        return Effect.succeed([...firstPage.nodes]);
+  Effect.gen(function* () {
+    const nodes = [...firstPage.nodes];
+    const askedCursors = new Set<string>();
+    let cursor = yield* Effect.fromResult(findNextCursor(firstPage));
+
+    while (cursor !== undefined) {
+      if (askedCursors.has(cursor)) {
+        return yield* Effect.fromResult(
+          failResponse(`gh returned the page cursor '${cursor}' twice`),
+        );
       }
 
-      const nextPage = runAndParse(askPage(cursor), parsePage);
+      askedCursors.add(cursor);
 
-      const laterNodes = nextPage.pipe(
-        Effect.flatMap((page) => readLaterPages(page, askPage, parsePage)),
-      );
+      const page = yield* runAndParse(askPage(cursor), parsePage);
 
-      return laterNodes.pipe(Effect.map((nodes) => [...firstPage.nodes, ...nodes]));
-    }),
-  );
+      nodes.push(...page.nodes);
+      cursor = yield* Effect.fromResult(findNextCursor(page));
+    }
+
+    return nodes;
+  });
 
 // Reads one list to its end. `askPage` asks for one page of the list, and `parsePage` finds the
 // list in the answer.

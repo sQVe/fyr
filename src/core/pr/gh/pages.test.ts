@@ -1,8 +1,10 @@
-import { Option, Result } from 'effect';
+import { it } from '@effect/vitest';
+import { Effect, Option, Result, Schema } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { readFirstPage } from './pages.ts';
-import { GhResponseError } from './response.ts';
+import { withGh } from '../../../../tests/ghService.ts';
+import { pageAnswer, readAllPages, readFirstPage } from './pages.ts';
+import { decodeGhResponse, GhResponseError } from './response.ts';
 
 describe('readFirstPage', () => {
   test('returns the entries of a list that fits on one page', () => {
@@ -20,5 +22,44 @@ describe('readFirstPage', () => {
     const failure = Result.getFailure(readFirstPage(list, 'reviews'));
 
     expect(failure).toEqual(Option.some(new GhResponseError({ message })));
+  });
+});
+
+const parseStringPage = decodeGhResponse(pageAnswer(Schema.String));
+const askPage = (cursor: string | undefined) => ['api', cursor ?? 'first'];
+
+describe('readAllPages', () => {
+  it.effect('collects the entries of every page in order', () => {
+    const pages = new Map([
+      ['first', { pageInfo: { hasNextPage: true, endCursor: 'b' }, nodes: ['1', '2'] }],
+      ['b', { pageInfo: { hasNextPage: true, endCursor: 'c' }, nodes: ['3'] }],
+      ['c', { pageInfo: { hasNextPage: false, endCursor: null }, nodes: ['4'] }],
+    ]);
+
+    return Effect.gen(function* () {
+      const nodes = yield* readAllPages(askPage, parseStringPage);
+
+      expect(nodes).toEqual(['1', '2', '3', '4']);
+    }).pipe(withGh((ghArguments) => JSON.stringify(pages.get(ghArguments[1] ?? ''))));
+  });
+
+  it.effect('fails when gh names a cursor it named before, instead of asking again', () => {
+    const asked: string[] = [];
+
+    const runGh = (ghArguments: string[]) => {
+      asked.push(ghArguments[1] ?? '');
+
+      return JSON.stringify({ pageInfo: { hasNextPage: true, endCursor: 'same' }, nodes: ['1'] });
+    };
+
+    return Effect.gen(function* () {
+      const failure = yield* Effect.flip(readAllPages(askPage, parseStringPage));
+      const message = "gh returned the page cursor 'same' twice";
+
+      expect({ failure, asked }).toEqual({
+        failure: new GhResponseError({ message }),
+        asked: ['first', 'same'],
+      });
+    }).pipe(withGh(runGh));
   });
 });
