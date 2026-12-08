@@ -5,11 +5,6 @@ import type { GhCommandError } from './process.ts';
 
 type Parse<Value> = (output: string) => Result.Result<Value, GhResponseError>;
 
-interface FirstPage<Node> {
-  readonly pageInfo: { readonly hasNextPage: boolean };
-  readonly nodes: readonly Node[];
-}
-
 // gh's output did not hold what fyr reads.
 export class GhResponseError extends Schema.TaggedError<
   GhResponseError,
@@ -62,20 +57,6 @@ export const decodeGhResponse = <Decoded extends Schema.Decoder<unknown>>(schema
     );
 };
 
-// A list that asks for its first page only, which fyr refuses to read in part.
-export const readFirstPage = <Node>(
-  list: FirstPage<Node>,
-  key: string,
-): Result.Result<Node[], GhResponseError> => {
-  if (list.pageInfo.hasNextPage) {
-    return failResponse(
-      `gh returned more than 100 entries in '${key}', and fyr reads only the first 100`,
-    );
-  }
-
-  return Result.succeed([...list.nodes]);
-};
-
 // Runs gh through the Gh service and parses what it prints.
 export const runAndParse = <Value>(
   ghArguments: readonly string[],
@@ -85,13 +66,3 @@ export const runAndParse = <Value>(
     Effect.flatMap((gh) => gh.run(ghArguments)),
     Effect.flatMap((output) => Effect.fromResult(parse(output))),
   );
-
-const pageMarkAnswer = Schema.Struct({ hasNextPage: Schema.Boolean });
-
-// A list that asks for its first page and its page mark only.
-export const firstPageAnswer = <Node extends Schema.Top>(
-  node: Node,
-): Schema.Struct<{
-  readonly pageInfo: typeof pageMarkAnswer;
-  readonly nodes: Schema.$Array<Node>;
-}> => Schema.Struct({ pageInfo: pageMarkAnswer, nodes: Schema.Array(node) });

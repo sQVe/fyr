@@ -11,6 +11,11 @@ export interface PullRequestTarget {
   number: number;
 }
 
+interface FirstPage<Node> {
+  readonly pageInfo: { readonly hasNextPage: boolean };
+  readonly nodes: readonly Node[];
+}
+
 interface Page<Node> {
   readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null };
   readonly nodes: readonly Node[];
@@ -35,6 +40,30 @@ export const pageAnswer = <Node extends Schema.Top>(
 }> => Schema.Struct({ pageInfo: pageInfoAnswer, nodes: Schema.Array(node) });
 
 export const noPage: Page<never> = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] };
+
+const pageMarkAnswer = Schema.Struct({ hasNextPage: Schema.Boolean });
+
+// A list that asks for its first page and its page mark only.
+export const firstPageAnswer = <Node extends Schema.Top>(
+  node: Node,
+): Schema.Struct<{
+  readonly pageInfo: typeof pageMarkAnswer;
+  readonly nodes: Schema.$Array<Node>;
+}> => Schema.Struct({ pageInfo: pageMarkAnswer, nodes: Schema.Array(node) });
+
+// A list that asks for its first page only, which fyr refuses to read in part.
+export const readFirstPage = <Node>(
+  list: FirstPage<Node>,
+  key: string,
+): Result.Result<Node[], GhResponseError> => {
+  if (list.pageInfo.hasNextPage) {
+    return failResponse(
+      `gh returned more than 100 entries in '${key}', and fyr reads only the first 100`,
+    );
+  }
+
+  return Result.succeed([...list.nodes]);
+};
 
 // Asks for the page of a list that starts after `cursor`. Without a cursor the list starts at its
 // first entry. `-f` keeps gh from reading a cursor as anything but text.

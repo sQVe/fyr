@@ -9,7 +9,8 @@ import {
   toReportedChecks,
 } from './checks.ts';
 import type { Check } from './checks.ts';
-import { decodeGhResponse, failResponse, firstPageAnswer, readFirstPage } from './response.ts';
+import { firstPageAnswer, noPage, readFirstPage } from './pages.ts';
+import { decodeGhResponse, failResponse } from './response.ts';
 import type { GhResponseError } from './response.ts';
 import {
   commentAnswer,
@@ -197,8 +198,6 @@ const decodePullRequest = decodeGhResponse(
   }),
 );
 
-const noChecks = { pageInfo: { hasNextPage: false }, nodes: [] };
-
 export const parsePullRequest = (
   output: string,
   reader: Reader,
@@ -213,7 +212,7 @@ export const parsePullRequest = (
     const { requiredChecks, requiresUpToDateBranch } = baseBranch;
 
     const contexts = yield* readFirstPage(
-      pullRequest.statusCheckRollup?.contexts ?? noChecks,
+      pullRequest.statusCheckRollup?.contexts ?? noPage,
       'contexts',
     );
 

@@ -1,12 +1,13 @@
 import { Effect, Result, Schema } from 'effect';
 
+import { firstPageAnswer, readFirstPage } from './pages.ts';
 import { Gh, runOnRunGh } from './process.ts';
 import type { GhCommandError, RunGh } from './process.ts';
 import { parsePullRequest, pullRequestQuery } from './pullRequest.ts';
 import type { PullRequestFacts } from './pullRequest.ts';
 import { nameRepository, repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
-import { decodeGhResponse, firstPageAnswer, readFirstPage, runAndParse } from './response.ts';
+import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhResponseError } from './response.ts';
 
 export type { Author } from './author.ts';

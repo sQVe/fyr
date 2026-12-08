@@ -1,6 +1,7 @@
 import { Result, Schema } from 'effect';
 
-import { failResponse, firstPageAnswer, readFirstPage } from './response.ts';
+import { firstPageAnswer, readFirstPage } from './pages.ts';
+import { failResponse } from './response.ts';
 import type { GhResponseError } from './response.ts';
 
 export type CheckState = 'passed' | 'failed' | 'pending' | 'skipped' | 'neutral';
