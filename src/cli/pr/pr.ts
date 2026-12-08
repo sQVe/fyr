@@ -2,6 +2,7 @@ import type { RunGit } from '../../core/git.ts';
 import type { WaitEffects } from '../../core/pr/wait/wait.ts';
 import type { CliOutput } from '../output.ts';
 import { runPrFeedbackCommand } from './feedback/feedback.ts';
+import { runPrParentCommand } from './parent.ts';
 import { runPrRebasedCommand } from './rebased.ts';
 import { runPrStackCommand } from './stack.ts';
 import { runPrStatusCommand } from './status.ts';
@@ -71,6 +72,10 @@ export const runPrCommand = (
 
   if (command === 'stack') {
     return runPrStackCommand(commandArguments, output, effects, argumentHandling);
+  }
+
+  if (command === 'parent') {
+    return runPrParentCommand(commandArguments, output, effects, rejectArguments);
   }
 
   if (command === 'rebased') {

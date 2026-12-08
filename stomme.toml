@@ -20,6 +20,7 @@ imports = [
   "git",
   "pr/feedback",
   "pr/gh",
+  "pr/parent",
   "pr/restack",
   "pr/stack",
   "pr/status",
@@ -70,6 +71,10 @@ imports = []
 [modules."pr/lock"]
 path = "src/core/pr/lock.ts"
 imports = ["process"]
+
+[modules."pr/parent"]
+path = "src/core/pr/parent"
+imports = ["git", "pr/gh"]
 
 [modules."pr/restack"]
 path = "src/core/pr/restack.ts"
