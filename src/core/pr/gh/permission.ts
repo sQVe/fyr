@@ -1,6 +1,6 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { runOnRunGh } from './process.ts';
+import { httpStatusOf, runOnRunGh } from './process.ts';
 import type { Gh, GhCommandError, RunGh } from './process.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
@@ -15,6 +15,10 @@ const permissions = new Map<string, Permission>([
   ['write', 'write'],
 ]);
 
+const forbidden = 403;
+
+const notFound = 404;
+
 const decodePermission = decodeGhResponse(Schema.Struct({ permission: Schema.String }));
 
 const askForPermission = (repository: Repository, login: string): string[] => [
@@ -28,14 +32,16 @@ const parsePermission = (output: string): Result.Result<Permission, GhResponseEr
 // GitHub answers 404 for an author that is no user, such as an account from an import. It answers
 // 403 to an account without push access to the repository, and also for a rate limit, which says
 // nothing about the permission. Any other failure has no answer.
-const answerFailure = ({ message }: GhCommandError): Permission | undefined => {
-  if (message.includes('(HTTP 404)')) {
+const answerFailure = (error: GhCommandError): Permission | undefined => {
+  const status = httpStatusOf(error);
+
+  if (status === notFound) {
     return 'other';
   }
 
-  const isRateLimit = /rate limit/iu.test(message);
+  const isRateLimit = /rate limit/iu.test(error.message);
 
-  if (message.includes('(HTTP 403)') && !isRateLimit) {
+  if (status === forbidden && !isRateLimit) {
     return 'unknown';
   }
 

@@ -8,6 +8,7 @@ import {
   Gh,
   GhCommandError,
   hasGhExitStatus,
+  httpStatusOf,
   isRefusedByGitHub,
   runGhProcess,
   runGhWith,
@@ -42,6 +43,29 @@ describe('hasGhExitStatus', () => {
   });
 });
 
+describe('httpStatusOf', () => {
+  test.each([
+    [
+      'a refused request',
+      new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 }),
+      404,
+    ],
+    [
+      'a failure of gh with no HTTP status',
+      new GhCommandError({ message: 'unknown command "stack"', exitStatus: 1 }),
+      undefined,
+    ],
+    [
+      'a gh that did not run to the end',
+      new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: null }),
+      undefined,
+    ],
+    ['an error from another source', new Error('gh: Not Found (HTTP 404)'), undefined],
+  ] as const)('reads the HTTP status of %s', (_name, error, expected) => {
+    expect(httpStatusOf(error)).toBe(expected);
+  });
+});
+
 describe('isRefusedByGitHub', () => {
   test.each([
     [
@@ -57,6 +81,11 @@ describe('isRefusedByGitHub', () => {
     [
       'a connection reset',
       new GhCommandError({ message: 'read: connection reset by peer', exitStatus: 1 }),
+      false,
+    ],
+    [
+      'a gh that did not run to the end',
+      new GhCommandError({ message: 'gh: Validation Failed (HTTP 422)', exitStatus: null }),
       false,
     ],
     ['an error from another source', new Error('Bad Request (HTTP 400)'), false],

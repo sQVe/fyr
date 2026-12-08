@@ -27,6 +27,7 @@ export {
   Gh,
   GhCommandError,
   hasGhExitStatus,
+  httpStatusOf,
   isRefusedByGitHub,
   runGhProcess,
   runGhWith,
