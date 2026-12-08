@@ -227,6 +227,53 @@ describe('startGrant', () => {
     ),
   );
 
+  it.effect('refuses a kind above the ceiling and writes nothing', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const sendRequest = { ...request, kind: 'full-send' } as const;
+        const sendDigest = digestPlannedGrant({ ...planned, kind: 'full-send' });
+        const result = yield* startGrant(sendRequest, sendDigest, storeFiles);
+
+        expect(result.value).toEqual({
+          outcome: 'refused',
+          refusals: [
+            {
+              tag: 'above-ceiling',
+              message:
+                'full-send is above full-stop, the highest kind that git config fyr.grant.max allows',
+            },
+          ],
+        });
+
+        expect(yield* fileSystem.exists(grantFile(folder, 'feat/grant'))).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect('refuses the default branch and writes nothing', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const mainRequest = { ...request, branch: 'main' };
+        const mainDigest = digestPlannedGrant({ ...planned, branch: 'main' });
+        const result = yield* startGrant(mainRequest, mainDigest, storeFiles);
+
+        expect(result.value).toEqual({
+          outcome: 'refused',
+          refusals: [
+            {
+              tag: 'default-branch',
+              message: 'main is the default branch of sQVe/fyr; a grant covers a task branch',
+            },
+          ],
+        });
+
+        expect(yield* fileSystem.exists(grantFile(folder, 'main'))).toBe(false);
+      }),
+    ),
+  );
+
   it.effect('refuses a second grant on a branch and keeps the first', () =>
     inRepository('full-send', (folder) =>
       Effect.gen(function* () {
