@@ -134,7 +134,7 @@ export const keepLatestRuns = <Reported>(
 const identifyReportedRun = (check: ReportedCheck): RunIdentity | undefined =>
   check.kind === 'run' ? check : undefined;
 
-const appAnswer = Schema.NullOr(Schema.Struct({ databaseId: Schema.NullOr(Schema.Int) }));
+export const appAnswer = Schema.NullOr(Schema.Struct({ databaseId: Schema.NullOr(Schema.Int) }));
 
 const checkRunAnswer = Schema.Struct({
   __typename: Schema.Literal('CheckRun'),

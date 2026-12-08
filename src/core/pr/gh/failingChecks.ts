@@ -1,6 +1,7 @@
 import { Effect, Result, Schema } from 'effect';
 
 import {
+  appAnswer,
   keepLatestRuns,
   otherKindAnswer,
   toCheckRunState,
@@ -93,7 +94,7 @@ const checkRunAnswer = Schema.Struct({
   databaseId: Schema.Int,
   detailsUrl: Schema.NullOr(Schema.String),
   checkSuite: Schema.Struct({
-    app: Schema.NullOr(Schema.Struct({ databaseId: Schema.NullOr(Schema.Int) })),
+    app: appAnswer,
     workflowRun: Schema.NullOr(
       Schema.Struct({
         databaseId: Schema.Int,
