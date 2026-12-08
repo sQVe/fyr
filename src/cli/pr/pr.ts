@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Console, Effect } from 'effect';
 
 import type { RunGit } from '../../core/git.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
@@ -25,6 +25,8 @@ export type RejectPrArguments = (problem: string) => number;
 export interface PrArgumentHandling {
   parsePullRequestNumber: (number: string) => ParsedNumber;
   rejectArguments: RejectPrArguments;
+  // The same report as `rejectArguments`, on the console, for a command that runs on Effect.
+  reportArgumentProblem: (problem: string) => Effect.Effect<number>;
 }
 
 const rejectPrArguments = (problem: string, output: CliOutput, usage: string): number => {
@@ -95,7 +97,13 @@ export const runPrCommand = (
   const [command, ...commandArguments] = prArguments;
   const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
 
-  const argumentHandling = { parsePullRequestNumber, rejectArguments };
+  // `usage` ends with a line feed, and `Console.error` adds its own.
+  const usageLines = usage.slice(0, -1);
+
+  const reportArgumentProblem = (problem: string) =>
+    Console.error(`fyr: ${problem}\n${usageLines}`).pipe(Effect.as(2));
+
+  const argumentHandling = { parsePullRequestNumber, rejectArguments, reportArgumentProblem };
 
   if (command === undefined) {
     return Effect.sync(() => rejectArguments('pr needs a command'));

@@ -15,13 +15,13 @@ import process from 'node:process';
 
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as NodeServices from '@effect/platform-node/NodeServices';
-import { Effect, Layer } from 'effect';
+import { Console, Effect, Layer } from 'effect';
 
 import { runCli } from './cli/cli.ts';
 import { Git, runGitProcess } from './core/git.ts';
 import { Gh, runGhProcess } from './core/pr/gh/gh.ts';
 import { findStateFolder } from './core/pr/wait/wait.ts';
-import { sleepProcess, writeNow } from './core/process.ts';
+import { makeWriteNowConsole, sleepProcess, writeNow } from './core/process.ts';
 
 const findHarnessHome = (variable: string | undefined, defaultFolder: string): string => {
   const isSet = variable !== undefined && variable !== '';
@@ -29,12 +29,12 @@ const findHarnessHome = (variable: string | undefined, defaultFolder: string): s
   return isSet ? resolve(variable) : defaultFolder;
 };
 
+const writeEffects = { write: writeSync, sleep: sleepProcess };
+
 const runCommandLine = (source: string): Effect.Effect<number, never, Gh> => {
   const home = homedir();
   const claudeHome = findHarnessHome(process.env.CLAUDE_CONFIG_DIR, join(home, '.claude'));
   const codexHome = findHarnessHome(process.env.CODEX_HOME, join(home, '.codex'));
-
-  const writeEffects = { write: writeSync, sleep: sleepProcess };
 
   return runCli(
     process.argv.slice(2),
@@ -108,7 +108,8 @@ export const runProgram = (source: string): void => {
   });
 
   const layers = Layer.mergeAll(NodeServices.layer, Gh.layer, Git.layer);
-  const main = withDefaultSignals(command);
+  const console = makeWriteNowConsole(writeEffects);
+  const main = withDefaultSignals(command).pipe(Effect.provideService(Console.Console, console));
 
   NodeRuntime.runMain(main.pipe(Effect.provide(layers)));
 };

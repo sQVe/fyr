@@ -1,11 +1,23 @@
+import { Effect } from 'effect';
+import { TestConsole } from 'effect/testing';
 import { describe, expect, test } from 'vitest';
 
-import { runCliTest as run, unusedPaths, usage } from '../../../tests/cliHarness.ts';
+import {
+  refuseGh,
+  refuseGit,
+  refuseWait,
+  runCliTest as run,
+  unusedPaths,
+  usage,
+} from '../../../tests/cliHarness.ts';
+import { withGh } from '../../../tests/ghService.ts';
 import {
   head,
   makeBranchResponse,
   makePullRequestResponse,
 } from '../../../tests/pullRequestResponse.ts';
+import { runPrCommand } from './pr.ts';
+import type { CliEffects } from './pr.ts';
 
 describe('fyr pr status', () => {
   test('prints the status of the pull request and exits 0 when it is ready', () => {
@@ -178,6 +190,48 @@ describe('fyr pr status', () => {
       exitCode: 2,
       stdout: '',
       stderr: `fyr: unexpected argument '31' for pr status\n${usage}`,
+    });
+  });
+});
+
+const refusingEffects: CliEffects = {
+  ...refuseWait,
+  runGh: refuseGh,
+  runGit: refuseGit,
+  ghRepository: undefined,
+  makeLogFolder: () => {
+    throw new Error('this command must not make a folder for logs');
+  },
+};
+
+describe('runPrStatusCommand', () => {
+  test('reports an extra argument on the console, not through the command output', () => {
+    const outputWrites: string[] = [];
+
+    const output = {
+      stdout: (text: string) => {
+        outputWrites.push(text);
+      },
+      stderr: (text: string) => {
+        outputWrites.push(text);
+      },
+    };
+
+    const program = Effect.gen(function* () {
+      const exitCode = yield* runPrCommand(['status', '30', '31'], output, refusingEffects, usage);
+      const errorLines = yield* TestConsole.errorLines;
+
+      return { exitCode, errorLines };
+    });
+
+    const result = Effect.runSync(
+      program.pipe(withGh(refuseGh), Effect.provide(TestConsole.layer)),
+    );
+
+    expect({ ...result, outputWrites }).toEqual({
+      exitCode: 2,
+      errorLines: [`fyr: unexpected argument '31' for pr status\n${usage.slice(0, -1)}`],
+      outputWrites: [],
     });
   });
 });

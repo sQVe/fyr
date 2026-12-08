@@ -31,14 +31,12 @@ const runPrStatus: (givenNumber: number | undefined) => Effect.Effect<number, ne
 
 export const runPrStatusCommand = (
   statusArguments: string[],
-  { parsePullRequestNumber, rejectArguments }: PrArgumentHandling,
+  { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
 ): Effect.Effect<number, never, Gh> => {
   const [number, extraArgument] = statusArguments;
 
   if (extraArgument !== undefined) {
-    return Effect.sync(() =>
-      rejectArguments(`unexpected argument '${extraArgument}' for pr status`),
-    );
+    return reportArgumentProblem(`unexpected argument '${extraArgument}' for pr status`);
   }
 
   if (number === undefined) {
@@ -48,7 +46,7 @@ export const runPrStatusCommand = (
   const parsed = parsePullRequestNumber(number);
 
   if ('problem' in parsed) {
-    return Effect.sync(() => rejectArguments(parsed.problem));
+    return reportArgumentProblem(parsed.problem);
   }
 
   return runPrStatus(parsed.number);
