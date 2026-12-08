@@ -15,11 +15,16 @@ import {
 import type {
   EndResult,
   Grant,
+  GrantBranchError,
+  GrantDigestError,
   GrantFileError,
   GrantKind,
+  GrantLockError,
+  ReadError,
   StartInput,
   StartRefusal,
   StartResult,
+  StoreError,
 } from '../../core/grant/grant.ts';
 import type { LockFiles } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
@@ -27,7 +32,9 @@ import { parseDigestChoice } from '../digest.ts';
 import { describeError, findStopExitCode, reportArgumentProblem } from '../output.ts';
 import { parseOptions } from './options.ts';
 
-type GrantServices = Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom;
+type StoreServices = Git | FileSystem.FileSystem;
+
+type GrantServices = Gh | StoreServices | SecureRandom.SecureRandom;
 
 // `digest` names the planned record that a dry run printed. Without it the run is a dry run.
 interface StartRequest {
@@ -124,10 +131,12 @@ const parseStartArguments = (startArguments: string[]): Parsed<StartRequest> => 
   return { input, digest: digestChoice.digest };
 };
 
-const reportStop = (command: string) => (error: { message: string }) =>
-  Console.error(`fyr: grant ${command} stopped: ${error.message}`).pipe(
-    Effect.as(findStopExitCode(error)),
-  );
+const reportStop =
+  (command: string) =>
+  (error: { message: string }): Effect.Effect<number> =>
+    Console.error(`fyr: grant ${command} stopped: ${error.message}`).pipe(
+      Effect.as(findStopExitCode(error)),
+    );
 
 // Each failure that reaches here leaves the call to fix or the command unable to run.
 const catchStops =
@@ -155,7 +164,9 @@ const reportRefusals = Effect.fn('reportRefusals')(function* (
 
 const firstTag = ([first]: StartRefusal[]): string | undefined => first?.tag;
 
-const runDryRun = Effect.fn('runDryRun')(function* (input: StartInput) {
+const runDryRun = Effect.fn('runDryRun')(function* (
+  input: StartInput,
+): Effect.fn.Return<number, ReadError | GrantBranchError, Gh | StoreServices> {
   const preview = yield* previewGrantStart(input);
   const tag = firstTag(preview.refusals);
 
@@ -171,7 +182,9 @@ const runDryRun = Effect.fn('runDryRun')(function* (input: StartInput) {
   return 0;
 });
 
-const printStartResult = Effect.fn('printStartResult')(function* (result: StartResult) {
+const printStartResult = Effect.fn('printStartResult')(function* (
+  result: StartResult,
+): Effect.fn.Return<number> {
   if (result.outcome === 'refused') {
     return yield* reportRefusals(result.refusals, result.refusals[0].tag);
   }
@@ -185,14 +198,18 @@ const printStartResult = Effect.fn('printStartResult')(function* (result: StartR
 });
 
 // The step is done when the lock stays, so the problem goes to stderr and the exit code stands.
-const reportReleaseProblem = (command: string, problem: string | undefined) =>
+const reportReleaseProblem = (command: string, problem: string | undefined): Effect.Effect<void> =>
   problem === undefined ? Effect.void : Console.error(`fyr: grant ${command}: ${problem}`);
 
 const runStart = Effect.fn('runStart')(function* (
   input: StartInput,
   digest: string,
   lockFiles: LockFiles,
-) {
+): Effect.fn.Return<
+  number,
+  ReadError | GrantBranchError | GrantDigestError | GrantLockError,
+  GrantServices
+> {
   const { value, releaseProblem } = yield* startGrant(input, digest, lockFiles);
   const exitCode = yield* printStartResult(value);
 
@@ -214,7 +231,10 @@ const describeGrantDocument = (grant: Grant) => {
   return { kind, branch, repository, task, words, source, startedAt, expiresAt };
 };
 
-const runShow = Effect.fn('runShow')(function* (branch: string | undefined, isJson: boolean) {
+const runShow = Effect.fn('runShow')(function* (
+  branch: string | undefined,
+  isJson: boolean,
+): Effect.fn.Return<number, StoreError, StoreServices> {
   const grants = yield* listActiveGrants(branch);
   const result = grants.length === 0 ? 'none' : 'active';
 
@@ -239,7 +259,9 @@ const runShow = Effect.fn('runShow')(function* (branch: string | undefined, isJs
   return 0;
 });
 
-const printEndResult = Effect.fn('printEndResult')(function* (result: EndResult) {
+const printEndResult = Effect.fn('printEndResult')(function* (
+  result: EndResult,
+): Effect.fn.Return<number> {
   if (result.outcome === 'refused') {
     return yield* reportRefusals([result.refusal], result.refusal.tag);
   }
@@ -249,7 +271,11 @@ const printEndResult = Effect.fn('printEndResult')(function* (result: EndResult)
   return 0;
 });
 
-const runEnd = Effect.fn('runEnd')(function* (branch: string, token: string, lockFiles: LockFiles) {
+const runEnd = Effect.fn('runEnd')(function* (
+  branch: string,
+  token: string,
+  lockFiles: LockFiles,
+): Effect.fn.Return<number, StoreError | GrantLockError, StoreServices> {
   const { value, releaseProblem } = yield* endGrant(branch, token, lockFiles);
   const exitCode = yield* printEndResult(value);
 
@@ -258,7 +284,11 @@ const runEnd = Effect.fn('runEnd')(function* (branch: string, token: string, loc
   return exitCode;
 });
 
-const runStartCommand = (startArguments: string[], lockFiles: LockFiles, usage: string) => {
+const runStartCommand = (
+  startArguments: string[],
+  lockFiles: LockFiles,
+  usage: string,
+): Effect.Effect<number, never, GrantServices> => {
   const request = parseStartArguments(startArguments);
 
   if ('problem' in request) {
@@ -274,7 +304,9 @@ const runStartCommand = (startArguments: string[], lockFiles: LockFiles, usage: 
 };
 
 // A caller of --json reads stdout, so the problem goes there too, as the one document.
-const reportUnreadableJson = Effect.fn('reportUnreadableJson')(function* (error: GrantFileError) {
+const reportUnreadableJson = Effect.fn('reportUnreadableJson')(function* (
+  error: GrantFileError,
+): Effect.fn.Return<number> {
   const document = { problem: error.message, result: 'unreadable' };
 
   yield* Console.log(JSON.stringify(document, undefined, 2));
@@ -282,7 +314,10 @@ const reportUnreadableJson = Effect.fn('reportUnreadableJson')(function* (error:
   return yield* reportStop('show')(error);
 });
 
-const runShowCommand = (showArguments: string[], usage: string) => {
+const runShowCommand = (
+  showArguments: string[],
+  usage: string,
+): Effect.Effect<number, never, StoreServices> => {
   const names = { values: ['--branch'], flags: ['--json'] };
   const parsed = parseOptions(showArguments, names, 'grant show');
 
@@ -309,7 +344,11 @@ const requiredEndOptions = new Map([
   ['--token', 'grant end needs --token <token>'],
 ]);
 
-const runEndCommand = (endArguments: string[], lockFiles: LockFiles, usage: string) => {
+const runEndCommand = (
+  endArguments: string[],
+  lockFiles: LockFiles,
+  usage: string,
+): Effect.Effect<number, never, StoreServices> => {
   const names = { values: ['--branch', '--token'], flags: [] };
   const parsed = parseOptions(endArguments, names, 'grant end');
 
