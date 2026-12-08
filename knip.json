@@ -1,4 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["stryker.vitest.config.ts"]
+  "entry": ["stryker.vitest.config.ts"],
+  "ignoreDependencies": ["@effect/language-service"]
 }

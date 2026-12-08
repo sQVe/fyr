@@ -24,7 +24,7 @@ The `full_check` list in `stomme.toml` names the same command.
 
 The check runs these steps in order and stops at the first step that fails:
 
-1. `tsc --noEmit`
+1. `effect-tsgo tsc --noEmit`
 2. `stomme-style`
 3. `vp fmt --check`
 4. `knip`: unused files, exports and dependencies
