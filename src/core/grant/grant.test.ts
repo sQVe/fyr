@@ -630,6 +630,51 @@ describe('endGrant', () => {
     ),
   );
 
+  it.effect('removes a grant that starts in the future with its token', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        const file = yield* writeRecord(folder, 'feat/grant', {
+          ...record,
+          startedAt: '2026-12-08T12:00:00.000Z',
+        });
+
+        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({
+          value: { outcome: 'ended' },
+          releaseProblem: undefined,
+        });
+
+        expect(yield* fileSystem.exists(file)).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect('refuses a wrong token for a grant that starts in the future and keeps it', () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        const file = yield* writeRecord(folder, 'feat/grant', {
+          ...record,
+          startedAt: '2026-12-08T12:00:00.000Z',
+        });
+
+        const result = yield* endGrant('feat/grant', 'cd'.repeat(16), storeFiles);
+
+        expect(result.value).toEqual({
+          outcome: 'refused',
+          refusal: {
+            tag: 'wrong-token',
+            message: 'the token does not match the grant of feat/grant',
+          },
+        });
+
+        expect(yield* fileSystem.exists(file)).toBe(true);
+      }),
+    ),
+  );
+
   it.effect('removes an expired grant with its token', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {

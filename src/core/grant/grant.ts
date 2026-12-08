@@ -27,6 +27,7 @@ import {
   readAllGrants,
   readCeiling,
   readGrant,
+  readGrantToEnd,
   removeGrant,
   writeGrant,
 } from './store.ts';
@@ -293,7 +294,8 @@ export const listActiveGrants = Effect.fn('listActiveGrants')(function* (
   return grants.filter((grant) => !isExpired(grant, now)).toSorted(byBranch);
 });
 
-// Removes the grant of `branch` when `token` is its token, also after it expired.
+// Removes the grant of `branch` when `token` is its token, also after it expired or when it starts
+// in the future.
 export const endGrant = Effect.fn('endGrant')(function* (
   branch: string,
   token: string,
@@ -302,7 +304,7 @@ export const endGrant = Effect.fn('endGrant')(function* (
   const folder = yield* grantFolder;
 
   const end = Effect.gen(function* () {
-    const grant = yield* readGrant(folder, branch);
+    const grant = yield* readGrantToEnd(folder, branch);
 
     if (grant === undefined) {
       const { message } = describeAbsentGrant(branch);

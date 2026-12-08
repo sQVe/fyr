@@ -831,7 +831,9 @@ approval checks it, so a skill cannot skip a preview on its own say.
   differ only in letter case. The record holds the exact branch. The record holds the token, so its
   file has mode 0600, and the folder has mode 0700 when fyr makes it. A record cannot be read when
   its branch is not the one its file is named by, when its start time names no real instant, or when
-  it starts more than a minute after now, so a copied or edited file never passes the check.
+  it starts more than a minute after now, so a copied or edited file never passes the check. `end`
+  with the token still removes a record that starts in the future, because the holder of the token
+  owns the grant.
 - **Ceiling:** `git config --local fyr.grant.max` names the highest kind that the clone allows,
   `full-stop` or `full-send`. `full-stop` is below `full-send`, and unset allows none. The owner
   sets it once per clone. A global or system value does not count, so it never grants on a clone

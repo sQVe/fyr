@@ -68,8 +68,8 @@ export const readCeiling = Effect.fn('readCeiling')(function* (): Effect.fn.Retu
 const describeUnreadable = (file: string, problem: string): GrantFileError =>
   new GrantFileError({ message: `the grant ${file} is unreadable: ${problem}` });
 
-// A copied or edited file can hold a record that its name or the clock contradicts.
-const readGrantFile = Effect.fn('readGrantFile')(function* (
+// A copied or edited file can hold a record of another branch.
+const readGrantRecord = Effect.fn('readGrantRecord')(function* (
   file: string,
 ): Effect.fn.Return<Grant | undefined, GrantFileError, FileSystem.FileSystem> {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -93,6 +93,19 @@ const readGrantFile = Effect.fn('readGrantFile')(function* (
     return yield* describeUnreadable(file, `it holds the grant of ${grant.branch}`);
   }
 
+  return grant;
+});
+
+// A copied or edited file can also hold a start that the clock contradicts.
+const readGrantFile = Effect.fn('readGrantFile')(function* (
+  file: string,
+): Effect.fn.Return<Grant | undefined, GrantFileError, FileSystem.FileSystem> {
+  const grant = yield* readGrantRecord(file);
+
+  if (grant === undefined) {
+    return undefined;
+  }
+
   const futureStart = findFutureStart(grant, yield* Clock.currentTimeMillis);
 
   if (futureStart !== undefined) {
@@ -107,6 +120,14 @@ export const readGrant = (
   branch: string,
 ): Effect.Effect<Grant | undefined, GrantFileError, FileSystem.FileSystem> =>
   readGrantFile(findGrantFile(folder, branch));
+
+// The holder of the token may end a grant whatever its start time, so a record that starts in the
+// future can still be removed.
+export const readGrantToEnd = (
+  folder: string,
+  branch: string,
+): Effect.Effect<Grant | undefined, GrantFileError, FileSystem.FileSystem> =>
+  readGrantRecord(findGrantFile(folder, branch));
 
 export const readAllGrants = Effect.fn('readAllGrants')(function* (
   folder: string,
