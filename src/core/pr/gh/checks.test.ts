@@ -355,6 +355,18 @@ describe('readPullRequest', () => {
     expect(read({ baseRef }).requiresUpToDateBranch).toBe(false);
   });
 
+  test('requires no up-to-date branch when a ruleset sets the flag but lists no checks', () => {
+    const facts = read({
+      baseRef: {
+        target: baseTarget,
+        branchProtectionRule: null,
+        rules: connection([{ parameters: { strictRequiredStatusChecksPolicy: true } }]),
+      },
+    });
+
+    expect(facts.requiresUpToDateBranch).toBe(false);
+  });
+
   test('requires no up-to-date branch when neither a ruleset nor the branch protection does', () => {
     const facts = read({
       baseRef: {
