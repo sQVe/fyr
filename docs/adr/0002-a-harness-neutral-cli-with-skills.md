@@ -558,8 +558,9 @@ write.
   - With a link, the branch pushes to a remote that is not this repository. GitHub stacks only
     branches of one repository. Git pushes to every push URL of the remote, so each must name this
     repository's host, owner and name. Only an HTTPS, SSH, scp-like or `git://` URL names a
-    repository, so a `file://` URL or a path never does. A host alias from the SSH config reads as
-    another host. The problem names the remote, never its URL, which may hold a token.
+    repository, so a `file://` URL or a path never does. `ssh.github.com`, GitHub's SSH over port
+    443, reads as `github.com`, but a host alias from the SSH config reads as another host. The
+    problem names the remote, never its URL, which may hold a token.
 - **Remote:** the remote that `git push` picks for the branch: `branch.<name>.pushRemote`,
   `remote.pushDefault`, `branch.<name>.remote`, then `origin` when it exists, else the only remote.
   With none, it prints `none` and a problem. Git also takes a URL in place of a remote name. Such a

@@ -86,6 +86,9 @@ const urlPattern =
 // Git reads `[user@]host:path` as SSH when no slash comes before the colon.
 const scpPattern = /^(?:[^@/:]+@)?([^/:]+):([^/:]+)\/([^/]+?)(?:\.git)?\/*$/u;
 
+// GitHub serves SSH over port 443 at this host.
+const sshOverHttpsHost = 'ssh.github.com';
+
 // Returns `host/owner/name` in lower case, as GitHub ignores case in each.
 const readUrlAddress = (url: string): string | undefined => {
   const match = urlPattern.exec(url) ?? scpPattern.exec(url);
@@ -94,7 +97,10 @@ const readUrlAddress = (url: string): string | undefined => {
     return undefined;
   }
 
-  return `${String(match[1])}/${String(match[2])}/${String(match[3])}`.toLowerCase();
+  const host = String(match[1]).toLowerCase();
+  const webHost = host === sshOverHttpsHost ? 'github.com' : host;
+
+  return `${webHost}/${String(match[2])}/${String(match[3])}`.toLowerCase();
 };
 
 export const describeAddress = ({ host, owner, name }: Repository): string =>

@@ -144,6 +144,8 @@ describe('checkPushRemote', () => {
     'https://GitHub.com/sQVe/fyr.git',
     'git://github.com/sQVe/fyr.git',
     'github.com:sQVe/fyr.git',
+    'ssh://git@ssh.github.com:443/sQVe/fyr.git',
+    'git@ssh.github.com:sQVe/fyr.git',
   ])('reads %s as this repository', (url) => {
     expect(checkOrigin(url)).toBeUndefined();
   });
