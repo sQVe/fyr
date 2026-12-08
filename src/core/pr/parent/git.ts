@@ -44,20 +44,38 @@ const findDefaultRemote = (branch: string, names: string[]): PushRemote => {
   };
 };
 
-// The order in which `git push` picks a remote for a branch.
+const readRemoteSetting = (branch: string, runGit: RunGit) => {
+  const keys = [`branch.${branch}.pushRemote`, 'remote.pushDefault', `branch.${branch}.remote`];
+
+  for (const key of keys) {
+    const value = readConfig(key, runGit);
+
+    if (value !== undefined) {
+      return { key, value };
+    }
+  }
+
+  return undefined;
+};
+
+// The order in which `git push` picks a remote for a branch. Git also takes a URL in place of a
+// remote name, and a URL may hold a token, so the problem names only the setting.
 export const findPushRemote = (branch: string, runGit: RunGit): PushRemote => {
   const names = readRemoteNames(runGit);
+  const setting = readRemoteSetting(branch, runGit);
 
-  const name =
-    readConfig(`branch.${branch}.pushRemote`, runGit) ??
-    readConfig('remote.pushDefault', runGit) ??
-    readConfig(`branch.${branch}.remote`, runGit);
-
-  if (name === undefined) {
+  if (setting === undefined) {
     return findDefaultRemote(branch, names);
   }
 
-  return { outcome: 'named', name };
+  if (!names.includes(setting.value)) {
+    return {
+      outcome: 'unusable',
+      problem: `${branch} pushes to the URL in ${setting.key}, not to a named remote; set it to a remote name`,
+    };
+  }
+
+  return { outcome: 'named', name: setting.value };
 };
 
 // Takes the host and the last two path parts of an HTTPS, SSH or scp-like URL, after any user and

@@ -124,6 +124,19 @@ describe('fyr pr parent', () => {
     expect(JSON.parse(result.stdout)).toMatchObject({ remote: null });
   });
 
+  test.each([[[]], [['--json']]])(
+    'never prints a URL that a remote setting holds, with %j',
+    (options) => {
+      const url = 'https://x-access-token:secret@github.com/sQVe/fyr.git';
+      const runGit = fakeParentGit({ config: { 'branch.feat/b.remote': url } });
+      const result = run(['main', ...options], answerBranches([], []), runGit);
+
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout).toContain('feat/b pushes to the URL in branch.feat/b.remote');
+      expect(result.stdout).not.toContain('secret');
+    },
+  );
+
   test('prints one JSON document with --json', () => {
     const head = [branchNode(78, { baseRefName: 'feat/a', ...stackNode(46, 3, 3) })];
     const result = run(['feat/a', '--json'], answerBranches(head, [parent(stackNode(46, 2, 3))]));

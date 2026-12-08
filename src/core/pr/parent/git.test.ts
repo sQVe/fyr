@@ -117,6 +117,18 @@ describe('findPushRemote', () => {
     expect(findPushRemote('feat/b', runGit)).toEqual({ outcome: 'named', name: 'mine' });
   });
 
+  test.each(['branch.feat/b.pushRemote', 'remote.pushDefault', 'branch.feat/b.remote'])(
+    'reports a problem that names %s, never its value, when it holds a URL',
+    (key) => {
+      const runGit = fakeGit({ ...origin, [key]: 'https://x-access-token:secret@github.com/a/b' });
+
+      expect(findPushRemote('feat/b', runGit)).toEqual({
+        outcome: 'unusable',
+        problem: `feat/b pushes to the URL in ${key}, not to a named remote; set it to a remote name`,
+      });
+    },
+  );
+
   test('throws when git config fails for another reason than a missing key', () => {
     expect(() => findPushRemote('feat/b', brokenGit)).toThrow('bad config line 1');
   });
