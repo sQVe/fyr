@@ -1467,6 +1467,15 @@ const withGitIn =
       return yield* effect.pipe(Effect.provideService(Git, gitInFolder));
     }).pipe(Effect.provide(Git.layer));
 
+// A folder whose only program is a `git` that runs `script` with `/bin/sh`.
+const makeGitScript = (script: string): string => {
+  const folder = makeTemporaryFolder('fyr-wait-git-script-');
+
+  writeFileSync(join(folder, 'git'), `#!/bin/sh\n${script}\n`, { mode: 0o700 });
+
+  return folder;
+};
+
 describe('findStateFolder', () => {
   it.effect('names a folder inside the git folder of the repository', () =>
     Effect.gen(function* () {
@@ -1518,6 +1527,23 @@ describe('findStateFolder', () => {
 
       expect(failure.message).toMatch(
         /^git could not find the repository: fatal: not a git repository/u,
+      );
+    }),
+  );
+
+  it.effect('says how git exited when git finds no repository and prints nothing', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-silent-git-');
+      const gitFolder = makeGitScript('exit 128');
+
+      const failure = yield* Effect.flip(
+        findStateFolder.pipe(withGitIn(folder, { PATH: gitFolder })),
+      );
+
+      expect(failure).toEqual(
+        new StateFolderError({
+          message: 'git could not find the repository: git exited with status 128',
+        }),
       );
     }),
   );
