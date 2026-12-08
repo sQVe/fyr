@@ -51,10 +51,12 @@ its first commit, and a change that ports a module removes it from the list.
 `check/copy`, `check/git`, `check/snapshot`, `cli`, `cli/output`, `cli/pr`, `git`, `install`,
 `pr/feedback`, `pr/gh`, `pr/lock`, `pr/parent`, `pr/restack`, `pr/stack`, `pr/wait`, `process`
 
-A listed module may already hold ported parts, such as the `Gh` service in `pr/gh` or the
-`pr status` command in `cli/pr`. An unported command runs inside the Effect program as one
-synchronous step and keeps its output and exit codes, except for a failure it does not report, which
-the defects rule below covers.
+A listed module may already hold ported parts, such as the `pr status` command in `cli/pr`. In
+`pr/gh`, the `Gh` service and the readers of the repository, pull requests, checks, workflow runs,
+reviews, threads, permissions and base changes are ported. Its writes and the hand-written JSON
+readers in `json.ts`, which `pr/stack` and `pr/parent` use, are not. An unported command runs inside
+the Effect program as one synchronous step and keeps its output and exit codes, except for a failure
+it does not report, which the defects rule below covers.
 
 - **Output:** a ported command writes only through Effect's `Console`, its argument problems
   included. The entry provides a `Console` that writes each line in full before it returns, as the
@@ -68,6 +70,12 @@ the defects rule below covers.
   such as the release of the `pr wait` lock, run on a signal.
 - **Defects:** a failure that no command reports, such as a write to a full disk, ends the run with
   `fyr: <message>` on stderr and exit 2.
+- **Readers of `gh`:** a ported reader splits into pure steps: one that returns the arguments for
+  `gh`, and one that parses the output, with Effect Schema when it is JSON, and returns a
+  `GhResponseError` for a bad response. An Effect runner runs both on the `Gh` service. Until every
+  caller of a reader is ported, a synchronous runner runs the same steps on `RunGh` and throws what
+  the Effect runner fails with. The change that ports the last caller of a reader removes its
+  synchronous runner.
 
 ### The entry
 
