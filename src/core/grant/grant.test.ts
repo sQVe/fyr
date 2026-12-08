@@ -267,6 +267,37 @@ describe('startGrant', () => {
     ),
   );
 
+  it.effect('reads the repository and its default branch only under the lock', () => {
+    const events: string[] = [];
+
+    const recordingFiles: LockFiles = {
+      ...storeFiles,
+      linkSync: (existingPath, newPath) => {
+        events.push('lock');
+        storeFiles.linkSync(existingPath, newPath);
+      },
+    };
+
+    const answerRepository = () => {
+      events.push('gh');
+
+      return JSON.stringify({
+        data: { repository: { nameWithOwner: 'sQVe/fyr', defaultBranchRef: { name: 'main' } } },
+      });
+    };
+
+    return inRepository(
+      'full-stop',
+      () =>
+        Effect.gen(function* () {
+          yield* startGrant(request, digest, recordingFiles);
+
+          expect(events).toEqual(['lock', 'gh']);
+        }),
+      answerRepository,
+    );
+  });
+
   it.effect('keeps the written grant and reports a lock it could not release', () =>
     inRepository('full-stop', (folder) =>
       Effect.gen(function* () {

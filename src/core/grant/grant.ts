@@ -205,20 +205,21 @@ export const startGrant = Effect.fn('startGrant')(function* (
   ReadError | GrantDigestError | GrantLockError,
   Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom
 > {
-  const { planned, defaultBranch } = yield* planGrant(input);
-  const plannedDigest = digestPlannedGrant(planned);
-
-  if (plannedDigest !== digest) {
-    return yield* new GrantDigestError({
-      message:
-        `the planned grant has the digest ${plannedDigest}, and the given digest is ${digest}; ` +
-        'run --dry-run again',
-    });
-  }
-
   const folder = yield* grantFolder;
 
+  // gh is read under the lock, so a default branch that changed since the dry run counts.
   const start = Effect.gen(function* () {
+    const { planned, defaultBranch } = yield* planGrant(input);
+    const plannedDigest = digestPlannedGrant(planned);
+
+    if (plannedDigest !== digest) {
+      return yield* new GrantDigestError({
+        message:
+          `the planned grant has the digest ${plannedDigest}, and the given digest is ${digest}; ` +
+          'run --dry-run again',
+      });
+    }
+
     const [firstRefusal, ...otherRefusals] = yield* findRefusals(folder, planned, defaultBranch);
 
     if (firstRefusal !== undefined) {
@@ -228,7 +229,7 @@ export const startGrant = Effect.fn('startGrant')(function* (
     return yield* writeNewGrant(folder, planned);
   });
 
-  return yield* withBranchLock(folder, planned.branch, lockFiles, start);
+  return yield* withBranchLock(folder, input.branch, lockFiles, start);
 });
 
 const byBranch = Order.mapInput(Order.String, (grant: Grant) => grant.branch);
