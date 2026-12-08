@@ -1,6 +1,9 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { read } from '../../../../tests/pullRequestFacts.ts';
+import { withGh } from '../../../../tests/ghService.ts';
+import { parseFacts, read } from '../../../../tests/pullRequestFacts.ts';
 import {
   actionsAppId,
   appChecksRule,
@@ -19,126 +22,130 @@ import {
 import { readPullRequest } from './gh.ts';
 
 describe('readPullRequest', () => {
-  test('asks gh for one pull request of the current repository', () => {
-    const calls: string[][] = [];
+  it.effect('asks gh for one pull request of the current repository', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
 
-    readPullRequest(30, (ghArguments) => {
-      calls.push(ghArguments);
+      yield* readPullRequest(30).pipe(
+        withGh((ghArguments) => {
+          calls.push(ghArguments);
 
-      return makePullRequestResponse();
-    });
+          return makePullRequestResponse();
+        }),
+      );
 
-    expect(calls).toEqual([
-      [
-        'api',
-        'graphql',
-        '-F',
-        'owner={owner}',
-        '-F',
-        'name={repo}',
-        '-F',
-        'number=30',
-        '-f',
+      expect(calls).toEqual([
         [
-          'query=query($owner: String!, $name: String!, $number: Int!) {',
-          '  viewer { login }',
-          '  repository(owner: $owner, name: $name) {',
-          '    pullRequest(number: $number) {',
-          '      id',
-          '      url',
-          '      state',
-          '      author { login }',
-          '      headRefOid',
-          '      isDraft',
-          '      mergeable',
-          '      mergeStateStatus',
-          '      baseRef {',
-          '        target { oid }',
-          '        branchProtectionRule {',
-          '          requiresStrictStatusChecks',
-          '          requiredStatusChecks { context app { databaseId } }',
-          '        }',
-          '        rules(first: 100) {',
-          '          pageInfo { hasNextPage }',
-          '          nodes {',
-          '            parameters {',
-          '              ... on RequiredStatusChecksParameters {',
-          '                strictRequiredStatusChecksPolicy',
-          '                requiredStatusChecks { context integrationId }',
-          '              }',
-          '            }',
-          '          }',
-          '        }',
-          '      }',
-          '      files(first: 100) {',
-          '        nodes { path }',
-          '      }',
-          '      comments(last: 100) {',
-          '        nodes { id author { login } }',
-          '      }',
-          '      reviewThreads(first: 100) {',
-          '        pageInfo { hasNextPage }',
-          '        nodes {',
-          '          isResolved',
-          '          comments(last: 100) {',
-          '            nodes { id author { login } replyTo { id } pullRequestReview { id } }',
-          '          }',
-          '        }',
-          '      }',
-          '      reviews(first: 100) {',
-          '        pageInfo { hasNextPage }',
-          '        nodes {',
-          '          id',
-          '          state',
-          '          body',
-          '          author { __typename login }',
-          '          commit { oid }',
-          '        }',
-          '      }',
-          '      reviewRequests(first: 100) {',
-          '        pageInfo { hasNextPage }',
-          '        nodes {',
-          '          requestedReviewer {',
-          '            __typename',
-          '            ... on Bot { login }',
-          '          }',
-          '        }',
-          '      }',
-          '      latestOpinionatedReviews(first: 100) {',
-          '        pageInfo { hasNextPage }',
-          '        nodes {',
-          '          state',
-          '          author { __typename login }',
-          '        }',
-          '      }',
-          '      statusCheckRollup {',
-          '        contexts(first: 100) {',
-          '          pageInfo { hasNextPage }',
-          '          nodes {',
-          '            __typename',
-          '            ... on CheckRun {',
-          '              name',
-          '              status',
-          '              conclusion',
-          '              databaseId',
-          '              isRequired(pullRequestNumber: $number)',
-          '              checkSuite { app { databaseId } }',
-          '            }',
-          '            ... on StatusContext {',
-          '              context',
-          '              state',
-          '              isRequired(pullRequestNumber: $number)',
-          '            }',
-          '          }',
-          '        }',
-          '      }',
-          '    }',
-          '  }',
-          '}',
-        ].join('\n'),
-      ],
-    ]);
-  });
+          'api',
+          'graphql',
+          '-F',
+          'owner={owner}',
+          '-F',
+          'name={repo}',
+          '-F',
+          'number=30',
+          '-f',
+          [
+            'query=query($owner: String!, $name: String!, $number: Int!) {',
+            '  viewer { login }',
+            '  repository(owner: $owner, name: $name) {',
+            '    pullRequest(number: $number) {',
+            '      id',
+            '      url',
+            '      state',
+            '      author { login }',
+            '      headRefOid',
+            '      isDraft',
+            '      mergeable',
+            '      mergeStateStatus',
+            '      baseRef {',
+            '        target { oid }',
+            '        branchProtectionRule {',
+            '          requiresStrictStatusChecks',
+            '          requiredStatusChecks { context app { databaseId } }',
+            '        }',
+            '        rules(first: 100) {',
+            '          pageInfo { hasNextPage }',
+            '          nodes {',
+            '            parameters {',
+            '              ... on RequiredStatusChecksParameters {',
+            '                strictRequiredStatusChecksPolicy',
+            '                requiredStatusChecks { context integrationId }',
+            '              }',
+            '            }',
+            '          }',
+            '        }',
+            '      }',
+            '      files(first: 100) {',
+            '        nodes { path }',
+            '      }',
+            '      comments(last: 100) {',
+            '        nodes { id author { login } }',
+            '      }',
+            '      reviewThreads(first: 100) {',
+            '        pageInfo { hasNextPage }',
+            '        nodes {',
+            '          isResolved',
+            '          comments(last: 100) {',
+            '            nodes { id author { login } replyTo { id } pullRequestReview { id } }',
+            '          }',
+            '        }',
+            '      }',
+            '      reviews(first: 100) {',
+            '        pageInfo { hasNextPage }',
+            '        nodes {',
+            '          id',
+            '          state',
+            '          body',
+            '          author { __typename login }',
+            '          commit { oid }',
+            '        }',
+            '      }',
+            '      reviewRequests(first: 100) {',
+            '        pageInfo { hasNextPage }',
+            '        nodes {',
+            '          requestedReviewer {',
+            '            __typename',
+            '            ... on Bot { login }',
+            '          }',
+            '        }',
+            '      }',
+            '      latestOpinionatedReviews(first: 100) {',
+            '        pageInfo { hasNextPage }',
+            '        nodes {',
+            '          state',
+            '          author { __typename login }',
+            '        }',
+            '      }',
+            '      statusCheckRollup {',
+            '        contexts(first: 100) {',
+            '          pageInfo { hasNextPage }',
+            '          nodes {',
+            '            __typename',
+            '            ... on CheckRun {',
+            '              name',
+            '              status',
+            '              conclusion',
+            '              databaseId',
+            '              isRequired(pullRequestNumber: $number)',
+            '              checkSuite { app { databaseId } }',
+            '            }',
+            '            ... on StatusContext {',
+            '              context',
+            '              state',
+            '              isRequired(pullRequestNumber: $number)',
+            '            }',
+            '          }',
+            '        }',
+            '      }',
+            '    }',
+            '  }',
+            '}',
+          ].join('\n'),
+        ],
+      ]);
+    }),
+  );
 
   test('returns the facts of the head that gh reports', () => {
     const facts = read({
@@ -243,7 +250,7 @@ describe('readPullRequest', () => {
       message: "gh returned an unexpected response: 'pullRequest' is not an object",
     },
   ])('refuses $name', ({ output, message }) => {
-    expect(() => readPullRequest(30, () => output)).toThrow(new Error(message));
+    expect(() => parseFacts(output)).toThrow(new Error(message));
   });
 
   test.each([
@@ -315,7 +322,7 @@ describe('readPullRequest', () => {
   test('refuses a response that does not name the signed-in user', () => {
     const output = makePullRequestResponse().replace('"viewer":{"login":"sQVe"}', '"viewer":null');
 
-    expect(() => readPullRequest(30, () => output)).toThrow(
+    expect(() => parseFacts(output)).toThrow(
       new Error("gh returned an unexpected response: 'viewer' is not an object"),
     );
   });
@@ -337,7 +344,7 @@ describe('readPullRequest', () => {
       message: "gh returned an unexpected response: 'data' is not an object",
     },
   ])('refuses $name', ({ output, message }) => {
-    expect(() => readPullRequest(30, () => output)).toThrow(new Error(message));
+    expect(() => parseFacts(output)).toThrow(new Error(message));
   });
 
   test.each([

@@ -135,9 +135,11 @@ rule file into each Claude Code account's `rules` folder and writes the rules bl
 when that file holds more than whitespace, else `AGENTS.md`. It also links `~/.local/bin/fyr` to the
 checkout's `src/cli.ts`, whether or not a harness folder exists, because skills can name a `fyr`
 command only when every harness finds it on `PATH`. The command runs only where `~/.local/bin` is on
-the harness's `PATH` with no other `fyr` before it, and `node` is the version `package.json` names
-under `engines`, which runs TypeScript directly. The links point at the checkout that runs the
-command, so the owner runs it from a checkout that stays on `main`.
+the harness's `PATH` with no other `fyr` before it, `node` is the version `package.json` names under
+`engines`, which runs TypeScript directly, and `pnpm install` has installed the checkout's packages.
+Without them the command names the missing package, says to run `pnpm install` in the checkout and
+exits 2. The links point at the checkout that runs the command, so the owner runs it from a checkout
+that stays on `main`, and runs `pnpm install` there after each pull that changes the packages.
 
 - **Accounts:** the owner signs in to a second account of a harness with its own folder, such as
   `~/.claude_work` through `CLAUDE_CONFIG_DIR` or `~/.codex_work` through `CODEX_HOME`. A session in
@@ -165,7 +167,9 @@ command, so the owner runs it from a checkout that stays on `main`.
   owner's text whole.
 - **Staleness:** the block is a copy, so it goes stale when a rule changes. `fyr install --check`
   fails while any link or block is stale, and `fyr install --dry-run` prints the plan without
-  writing.
+  writing. `--check` also fails while a package that `package.json` pins under `dependencies` is
+  missing from the checkout's `node_modules` or has another version there, because a pull can change
+  a pin without a `pnpm install`.
 
 ### PR status
 

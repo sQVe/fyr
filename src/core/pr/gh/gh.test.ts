@@ -1,5 +1,8 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
+import { withGh } from '../../../../tests/ghService.ts';
 import {
   connection,
   makeBranchResponse,
@@ -8,9 +11,12 @@ import {
   repository,
 } from '../../../../tests/pullRequestResponse.ts';
 import {
+  BranchPullRequestError,
   findBranchPullRequest,
   findBranchPullRequestOf,
+  GhCommandError,
   GhExitError,
+  GhResponseError,
   listenForEvents,
   readPullRequest,
   readWatchedPullRequest,
@@ -42,59 +48,83 @@ describe('readPullRequest', () => {
     ]);
   });
 
-  test('reads for a watcher what it reads otherwise', () => {
-    const output = makePullRequestResponse({ mergeStateStatus: 'BEHIND' });
+  it.effect('reads for a watcher what it reads otherwise', () =>
+    Effect.gen(function* () {
+      const output = makePullRequestResponse({ mergeStateStatus: 'BEHIND' });
+      const facts = yield* readPullRequest(30).pipe(withGh(() => output));
 
-    expect(readWatchedPullRequest(repository, 30, () => output)).toEqual(
-      readPullRequest(30, () => output),
-    );
-  });
+      expect(readWatchedPullRequest(repository, 30, () => output)).toEqual(facts);
+    }),
+  );
 
-  test('passes on the error when gh fails', () => {
-    const failure = new Error('gh: Could not resolve to a PullRequest with the number of 9999.');
+  it.effect('fails with the message of gh when gh fails', () =>
+    Effect.gen(function* () {
+      const message = 'gh: Could not resolve to a PullRequest with the number of 9999.';
 
-    expect(() =>
-      readPullRequest(9999, () => {
-        throw failure;
-      }),
-    ).toThrow(failure);
-  });
+      const reading = readPullRequest(9999).pipe(
+        withGh(() => {
+          throw new GhExitError(message, 1);
+        }),
+      );
+
+      const failure = yield* Effect.flip(reading);
+
+      expect(failure).toEqual(new GhCommandError({ message, exitStatus: 1 }));
+    }),
+  );
+
+  it.effect('fails with the problem when the response is not a pull request', () =>
+    Effect.gen(function* () {
+      const reading = readPullRequest(30).pipe(withGh(() => '{}'));
+      const failure = yield* Effect.flip(reading);
+
+      expect(failure).toEqual(
+        new GhResponseError({
+          message: "gh returned an unexpected response: 'data' is not an object",
+        }),
+      );
+    }),
+  );
 });
 
 describe('findBranchPullRequest', () => {
-  test('asks gh for the open pull requests of the current branch', () => {
-    const calls: string[][] = [];
+  it.effect('asks gh for the open pull requests of the current branch', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
 
-    findBranchPullRequest((ghArguments) => {
-      calls.push(ghArguments);
+      yield* findBranchPullRequest().pipe(
+        withGh((ghArguments) => {
+          calls.push(ghArguments);
 
-      return makeBranchResponse([31]);
-    });
+          return makeBranchResponse([31]);
+        }),
+      );
 
-    expect(calls).toEqual([
-      [
-        'api',
-        'graphql',
-        '-F',
-        'owner={owner}',
-        '-F',
-        'name={repo}',
-        '-F',
-        'branch={branch}',
-        '-f',
+      expect(calls).toEqual([
         [
-          'query=query($owner: String!, $name: String!, $branch: String!) {',
-          '  repository(owner: $owner, name: $name) {',
-          '    pullRequests(headRefName: $branch, states: OPEN, first: 100) {',
-          '      pageInfo { hasNextPage }',
-          '      nodes { number isCrossRepository }',
-          '    }',
-          '  }',
-          '}',
-        ].join('\n'),
-      ],
-    ]);
-  });
+          'api',
+          'graphql',
+          '-F',
+          'owner={owner}',
+          '-F',
+          'name={repo}',
+          '-F',
+          'branch={branch}',
+          '-f',
+          [
+            'query=query($owner: String!, $name: String!, $branch: String!) {',
+            '  repository(owner: $owner, name: $name) {',
+            '    pullRequests(headRefName: $branch, states: OPEN, first: 100) {',
+            '      pageInfo { hasNextPage }',
+            '      nodes { number isCrossRepository }',
+            '    }',
+            '  }',
+            '}',
+          ].join('\n'),
+        ],
+      ]);
+    }),
+  );
 
   test('asks gh for the open pull requests of the current branch in the repository that it is given', () => {
     const calls: string[][] = [];
@@ -125,19 +155,30 @@ describe('findBranchPullRequest', () => {
     ]);
   });
 
-  test('returns the number of the only open pull request of the branch', () => {
-    expect(findBranchPullRequest(() => makeBranchResponse([31]))).toBe(31);
-  });
+  it.effect('returns the number of the only open pull request of the branch', () =>
+    Effect.gen(function* () {
+      const number = yield* findBranchPullRequest().pipe(withGh(() => makeBranchResponse([31])));
 
-  test('ignores pull requests that forks opened from a branch of the same name', () => {
-    expect(findBranchPullRequest(() => makeBranchResponse([31], [7, 9]))).toBe(31);
-  });
+      expect(number).toBe(31);
+    }),
+  );
+
+  it.effect('ignores pull requests that forks opened from a branch of the same name', () =>
+    Effect.gen(function* () {
+      const response = makeBranchResponse([31], [7, 9]);
+      const number = yield* findBranchPullRequest().pipe(withGh(() => response));
+
+      expect(number).toBe(31);
+    }),
+  );
 
   test.each([
     { name: 'no open pull request', forkNumbers: [] },
     { name: 'only pull requests from forks', forkNumbers: [7, 9] },
   ])('refuses a branch with $name', ({ forkNumbers }) => {
-    expect(() => findBranchPullRequest(() => makeBranchResponse([], forkNumbers))).toThrow(
+    expect(() =>
+      findBranchPullRequestOf(repository, () => makeBranchResponse([], forkNumbers)),
+    ).toThrow(
       new Error(
         'no open pull request from this repository has the current branch as its head; ' +
           'pass a pull request number',
@@ -145,8 +186,42 @@ describe('findBranchPullRequest', () => {
     );
   });
 
-  test('refuses a branch that is the head of several open pull requests', () => {
-    expect(() => findBranchPullRequest(() => makeBranchResponse([12, 15], [7]))).toThrow(
+  it.effect('fails for a branch with no open pull request of its own', () =>
+    Effect.gen(function* () {
+      const response = makeBranchResponse([], [7]);
+      const reading = findBranchPullRequest().pipe(withGh(() => response));
+      const failure = yield* Effect.flip(reading);
+
+      expect(failure).toEqual(
+        new BranchPullRequestError({
+          message:
+            'no open pull request from this repository has the current branch as its head; ' +
+            'pass a pull request number',
+        }),
+      );
+    }),
+  );
+
+  it.effect('fails for a branch that is the head of several open pull requests', () =>
+    Effect.gen(function* () {
+      const response = makeBranchResponse([12, 15], [7]);
+      const reading = findBranchPullRequest().pipe(withGh(() => response));
+      const failure = yield* Effect.flip(reading);
+
+      expect(failure).toEqual(
+        new BranchPullRequestError({
+          message:
+            'the open pull requests #12 and #15 both have the current branch as their head; ' +
+            'pass a pull request number',
+        }),
+      );
+    }),
+  );
+
+  test('refuses a branch that is the head of several open pull requests in the repository that it is given', () => {
+    expect(() =>
+      findBranchPullRequestOf(repository, () => makeBranchResponse([12, 15], [7])),
+    ).toThrow(
       new Error(
         'the open pull requests #12 and #15 both have the current branch as their head; ' +
           'pass a pull request number',
@@ -197,8 +272,19 @@ describe('findBranchPullRequest', () => {
       message: "gh returned an unexpected response: 'isCrossRepository' is not a boolean",
     },
   ])('refuses $name', ({ output, message }) => {
-    expect(() => findBranchPullRequest(() => output)).toThrow(new Error(message));
+    expect(() => findBranchPullRequestOf(repository, () => output)).toThrow(new Error(message));
   });
+
+  it.effect('fails with the problem when the response is not a list of pull requests', () =>
+    Effect.gen(function* () {
+      const reading = findBranchPullRequest().pipe(withGh(() => 'not json'));
+      const failure = yield* Effect.flip(reading);
+
+      expect(failure).toEqual(
+        new GhResponseError({ message: 'gh returned output that is not JSON' }),
+      );
+    }),
+  );
 });
 
 describe('listenForEvents', () => {

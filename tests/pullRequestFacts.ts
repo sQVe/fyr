@@ -1,5 +1,5 @@
-import { readPullRequest } from '../src/core/pr/gh/gh.ts';
 import type { BotReview, PullRequestFacts } from '../src/core/pr/gh/gh.ts';
+import { parsePullRequest } from '../src/core/pr/gh/pullRequest.ts';
 import {
   baseHead,
   head,
@@ -42,6 +42,9 @@ export const readyFacts: PullRequestFacts = {
   activityByOthers: [],
 };
 
+// The facts that a ready gate reads from `output`, a response of gh.
+export const parseFacts = (output: string): PullRequestFacts => parsePullRequest(output, 'verdict');
+
 // The facts of the pull request of the fixture, with `changes` laid over its response.
 export const read = (changes: Record<string, unknown> = {}): PullRequestFacts =>
-  readPullRequest(30, () => makePullRequestResponse(changes));
+  parseFacts(makePullRequestResponse(changes));

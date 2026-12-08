@@ -1,5 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { env, kill } from 'node:process';
+import { format } from 'node:util';
+
+import type { Console } from 'effect';
 
 // What a write needs of the process: a write to a file descriptor, as `writeSync` of `node:fs`
 // makes it, and a pause.
@@ -90,3 +93,14 @@ export const runCommand = (
 
   return result.stdout;
 };
+
+// A console whose `log` and `error` write each line in full before they return, as `writeNow` does.
+export const makeWriteNowConsole = (effects: WriteEffects): Console.Console => ({
+  ...globalThis.console,
+  log: (...values: unknown[]) => {
+    writeNow(1, `${format(...values)}\n`, effects);
+  },
+  error: (...values: unknown[]) => {
+    writeNow(2, `${format(...values)}\n`, effects);
+  },
+});

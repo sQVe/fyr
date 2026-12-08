@@ -1,6 +1,9 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { readCurrentBranch, runGitProcess } from './git.ts';
+import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
+import { Git, GitCommandError, readCurrentBranch, runGitProcess } from './git.ts';
 
 describe('readCurrentBranch', () => {
   test('reads the branch that is checked out', () => {
@@ -42,4 +45,51 @@ describe('runGitProcess', () => {
   test('runs git and returns its output', () => {
     expect(runGitProcess(['--version'])).toMatch(/^git version /u);
   });
+});
+
+describe('Git', () => {
+  it.effect('runs git and returns its output', () =>
+    Effect.gen(function* () {
+      const git = yield* Git;
+      const output = yield* git.run(['--version']);
+
+      expect(output).toMatch(/^git version /u);
+    }).pipe(Effect.provide(Git.layer)),
+  );
+
+  it.effect('fails with the message and the exit status of git', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-git-');
+      const git = yield* Git;
+      const failure = yield* Effect.flip(git.run(['rev-parse', '--git-dir'], { GIT_DIR: folder }));
+
+      expect({
+        namesTheRepository: failure.message.includes('not a git repository'),
+        exitStatus: failure.exitStatus,
+      }).toEqual({ namesTheRepository: true, exitStatus: 128 });
+    }).pipe(Effect.provide(Git.layer)),
+  );
+
+  it.effect('names the exit status when git prints no message', () =>
+    Effect.gen(function* () {
+      const git = yield* Git;
+      const failure = yield* Effect.flip(git.run(['config', '--file', '/dev/null', 'fyr.none']));
+
+      expect(failure).toEqual(
+        new GitCommandError({ message: 'git exited with status 1', exitStatus: 1 }),
+      );
+    }).pipe(Effect.provide(Git.layer)),
+  );
+
+  it.effect('fails with no exit status when git cannot start', () =>
+    Effect.gen(function* () {
+      const git = yield* Git;
+      const failure = yield* Effect.flip(git.run(['--version'], { PATH: '/nonexistent' }));
+
+      expect({
+        saysItCouldNotStart: failure.message.startsWith('git could not start: '),
+        exitStatus: failure.exitStatus,
+      }).toEqual({ saysItCouldNotStart: true, exitStatus: null });
+    }).pipe(Effect.provide(Git.layer)),
+  );
 });

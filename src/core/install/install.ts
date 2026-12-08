@@ -20,6 +20,8 @@ import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'no
 
 import { placeBlock, renderBlock } from './agentsBlock.ts';
 
+export { listPackageProblems } from './packages.ts';
+
 type InstallAction =
   | { kind: 'link'; path: string; target: string }
   | { kind: 'relink'; path: string; target: string; previousTarget: string }

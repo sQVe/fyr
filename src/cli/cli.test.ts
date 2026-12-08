@@ -1,4 +1,4 @@
-import { chmodSync, lstatSync, mkdirSync, readlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
@@ -33,6 +33,15 @@ describe('runCli', () => {
   });
 });
 
+const installedPackages = { '@effect/platform-node': '4.2.0', effect: '4.2.0' };
+
+const installPackage = (source: string, name: string, version: string): void => {
+  const folder = join(source, 'node_modules', name);
+
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'package.json'), JSON.stringify({ name, version }));
+};
+
 const makeInstallPaths = (): InstallPaths => {
   const source = makeTemporaryFolder('fyr-cli-source-');
   const home = makeTemporaryFolder('fyr-cli-home-');
@@ -40,6 +49,12 @@ const makeInstallPaths = (): InstallPaths => {
   mkdirSync(join(source, 'skills/tdd'), { recursive: true });
   mkdirSync(join(source, 'rules'));
   writeFileSync(join(source, 'rules/writing.md'), '# Writing\n');
+  writeFileSync(join(source, 'package.json'), JSON.stringify({ dependencies: installedPackages }));
+
+  for (const [name, version] of Object.entries(installedPackages)) {
+    installPackage(source, name, version);
+  }
+
   mkdirSync(join(home, '.claude'));
 
   return { home, source, claudeHome: join(home, '.claude'), codexHome: join(home, '.codex') };
@@ -109,6 +124,45 @@ describe('fyr install', () => {
     run(['install'], paths);
 
     const result = run(['install', '--check'], paths);
+
+    expect(result).toMatchObject({ exitCode: 0, stderr: '' });
+  });
+
+  test('fails --check when a package of the source is not installed', () => {
+    const paths = makeInstallPaths();
+    run(['install'], paths);
+    rmSync(join(paths.source, 'node_modules/@effect/platform-node'), { recursive: true });
+
+    const result = run(['install', '--check'], paths);
+
+    expect(result).toMatchObject({
+      exitCode: 1,
+      stderr:
+        "fyr: the package '@effect/platform-node' is not installed; " +
+        `run \`pnpm install\` in ${paths.source}\n`,
+    });
+
+    expect(result.stdout).toMatch(/\nNothing to change\.\n$/);
+  });
+
+  test('fails --check when a package of the source has another version than its pin', () => {
+    const paths = makeInstallPaths();
+    run(['install'], paths);
+    installPackage(paths.source, 'effect', '4.1.0');
+
+    const result = run(['install', '--check'], paths);
+
+    expect(result).toMatchObject({
+      exitCode: 1,
+      stderr: `fyr: the package 'effect' is 4.1.0, not 4.2.0; run \`pnpm install\` in ${paths.source}\n`,
+    });
+  });
+
+  test('leaves the packages of the source to --check', () => {
+    const paths = makeInstallPaths();
+    rmSync(join(paths.source, 'node_modules/effect'), { recursive: true });
+
+    const result = run(['install', '--dry-run'], paths);
 
     expect(result).toMatchObject({ exitCode: 0, stderr: '' });
   });

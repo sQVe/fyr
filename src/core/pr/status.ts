@@ -139,5 +139,5 @@ export const describeStatus = (facts: PullRequestFacts): StatusReport => {
 
   const text = lines.map(onOneLine).join('\n');
 
-  return { text: `${text}\n`, isReady };
+  return { text, isReady };
 };

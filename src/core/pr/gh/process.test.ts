@@ -1,8 +1,10 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { makeGhExecutable } from '../../../../tests/ghExecutable.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
-import { GhExitError, isRefusedByGitHub, runGhProcess } from './process.ts';
+import { Gh, GhCommandError, GhExitError, isRefusedByGitHub, runGhProcess } from './process.ts';
 
 describe('GhExitError', () => {
   test('carries its own name, the message and the exit status of gh', () => {
@@ -68,4 +70,50 @@ describe('runGhProcess', () => {
       new Error('gh could not start: spawnSync gh ENOENT'),
     );
   });
+});
+
+describe('Gh', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.effect('runs gh with each argument as given and returns what it prints', () =>
+    Effect.gen(function* () {
+      vi.stubEnv('PATH', makeGhExecutable(String.raw`printf '<%s>\n' "$@"`));
+
+      const gh = yield* Gh;
+      const output = yield* gh.run(['api', '{owner}']);
+
+      expect(output).toBe('<api>\n<{owner}>\n');
+    }).pipe(Effect.provide(Gh.layer)),
+  );
+
+  it.effect('fails with what gh wrote to stderr and its exit status', () =>
+    Effect.gen(function* () {
+      vi.stubEnv('PATH', makeGhExecutable('echo "gh: Not Found (HTTP 404)" >&2; exit 1'));
+
+      const gh = yield* Gh;
+      const failure = yield* Effect.flip(gh.run(['api']));
+
+      expect(failure).toEqual(
+        new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 }),
+      );
+    }).pipe(Effect.provide(Gh.layer)),
+  );
+
+  it.effect('fails with no exit status when gh is not installed', () =>
+    Effect.gen(function* () {
+      vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-gh-'));
+
+      const gh = yield* Gh;
+      const failure = yield* Effect.flip(gh.run(['api']));
+
+      expect(failure).toEqual(
+        new GhCommandError({
+          message: 'gh could not start: spawnSync gh ENOENT',
+          exitStatus: null,
+        }),
+      );
+    }).pipe(Effect.provide(Gh.layer)),
+  );
 });

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
+import { parseFacts } from '../../../../tests/pullRequestFacts.ts';
 import {
   baseHead,
   baseTarget,
@@ -28,7 +29,7 @@ import {
 import { storeFiles } from '../../../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import { takeSnapshot } from '../events.ts';
-import { GhExitError, readPullRequest } from '../gh/gh.ts';
+import { GhExitError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { loadSnapshot, saveSnapshot } from './store.ts';
 import { findStateFolder, waitForPullRequest } from './wait.ts';
@@ -488,7 +489,7 @@ describe('waitForPullRequest', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     wait(folder, 'ready', [pending, withComment], ['event']);
 
-    const facts = readPullRequest(30, () => withComment);
+    const facts = parseFacts(withComment);
 
     expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(takeSnapshot(facts));
 
@@ -836,7 +837,7 @@ describe('waitForPullRequest', () => {
       events: ['Check: passed Check', 'Timed out'],
     });
 
-    const facts = readPullRequest(30, () => halfDone);
+    const facts = parseFacts(halfDone);
 
     expect(loadSnapshot(folder, pullRequestId, storeFiles)).toEqual(takeSnapshot(facts));
   });
@@ -888,7 +889,7 @@ describe('waitForPullRequest', () => {
 
   test('reports at the start what arrived while no watcher ran', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const earlier = readPullRequest(30, () => makePullRequestResponse({ headRefOid: earlierHead }));
+    const earlier = parseFacts(makePullRequestResponse({ headRefOid: earlierHead }));
     saveSnapshot(folder, pullRequestId, takeSnapshot(earlier), storeFiles);
 
     const run = wait(folder, 'ready', [withComment]);
@@ -969,7 +970,7 @@ describe('waitForPullRequest', () => {
       const output = answer(ghArguments);
 
       if (isFirstCall) {
-        const reported = readPullRequest(30, () => pendingWithComment);
+        const reported = parseFacts(pendingWithComment);
 
         saveSnapshot(folder, pullRequestId, takeSnapshot(reported), storeFiles);
       }
@@ -1003,7 +1004,7 @@ describe('waitForPullRequest', () => {
       ['timeout', 'timeout'],
     );
 
-    const lastFacts = readPullRequest(30, () => renamedReady);
+    const lastFacts = parseFacts(renamedReady);
 
     expect(run.outcome).toBe('met');
     expect(readdirSync(folder)).toEqual([stateName]);
@@ -1035,7 +1036,7 @@ describe('waitForPullRequest', () => {
 
     expect(() => waitWith(folder, wanted, run, runGh)).toThrow(otherPullRequestProblem);
 
-    const watchedFacts = readPullRequest(30, () => pending);
+    const watchedFacts = parseFacts(pending);
 
     expect(run.events).toEqual([]);
     expect(readdirSync(folder)).toEqual([stateName]);

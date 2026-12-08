@@ -4,12 +4,15 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { it } from '@effect/vitest';
+import { Console, Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import {
   CommandFailureError,
   hasErrorCode,
+  makeWriteNowConsole,
   processHasExited,
   runCommand,
   sleepProcess,
@@ -213,4 +216,29 @@ describe('runCommand', () => {
     expect(caught).toBeInstanceOf(Error);
     expect(caught).not.toBeInstanceOf(CommandFailureError);
   });
+});
+
+describe('makeWriteNowConsole', () => {
+  it.effect(
+    'writes a log line to stdout and an error line to stderr through a pipe that takes text in parts',
+    () => {
+      const pipe = scriptPipe([3, fullPipe, 100, 100]);
+      const console = makeWriteNowConsole(pipe.effects);
+
+      return Effect.gen(function* () {
+        yield* Console.log('Ready:', 'ready');
+        yield* Console.error('fyr: stopped');
+
+        expect({ writes: pipe.writes, taken: pipe.taken }).toEqual({
+          writes: [
+            [1, 'Ready: ready\n'],
+            [1, 'dy: ready\n'],
+            [1, 'dy: ready\n'],
+            [2, 'fyr: stopped\n'],
+          ],
+          taken: ['Rea', 'dy: ready\n', 'fyr: stopped\n'],
+        });
+      }).pipe(Effect.provideService(Console.Console, console));
+    },
+  );
 });

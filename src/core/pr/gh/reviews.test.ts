@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { read } from '../../../../tests/pullRequestFacts.ts';
+import { parseFacts, read } from '../../../../tests/pullRequestFacts.ts';
 import {
   comment,
   connection,
@@ -12,7 +12,6 @@ import {
   thread,
   threadComment,
 } from '../../../../tests/pullRequestResponse.ts';
-import { readPullRequest } from './gh.ts';
 
 describe('readPullRequest', () => {
   test('says per bot whether one of its reviews is on the head', () => {
@@ -293,7 +292,7 @@ describe('readPullRequest', () => {
       'viewer',
     );
 
-    const facts = readPullRequest(30, () => output);
+    const facts = parseFacts(output);
 
     expect(facts.activityByOthers).toEqual([{ kind: 'comment', id: 'comment-3', login: 'alice' }]);
   });

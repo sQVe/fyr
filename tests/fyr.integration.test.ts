@@ -1,7 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
+  closeSync,
+  cpSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -9,6 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -29,6 +33,7 @@ import {
   checkRun,
   connection,
   head,
+  makeBranchResponse,
   makePullRequestResponse,
   pullRequestId,
 } from './pullRequestResponse.ts';
@@ -36,6 +41,9 @@ import { makeSummaryResponse, pullRequestNode } from './stackResponse.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 const entryPoint = fileURLToPath(new URL('../src/cli.ts', import.meta.url));
+
+// Only Linux has `/dev/full`, whose every write fails with ENOSPC.
+const lacksFullDevice = process.platform !== 'linux';
 
 const usage = [
   'Usage: fyr [--help]',
@@ -217,11 +225,144 @@ describe('the fyr command', () => {
       env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
     });
 
-    expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 1, stderr: '' });
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 1,
+      stdout: [
+        `Head: ${head}`,
+        'Draft: no',
+        'Checks: required',
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Bot review: this-head copilot-pull-request-reviewer',
+        'Threads: 0 unresolved',
+        'Changes requested: none',
+        'Merge state: DIRTY',
+        'Mergeable: CONFLICTING',
+        'Ready: not ready: merge state is DIRTY',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
 
-    expect(result.stdout.split('\n')).toEqual(
-      expect.arrayContaining([`Head: ${head}`, 'Ready: not ready: merge state is DIRTY']),
+  test('reads the pull request of the current branch through the gh on PATH and exits 0 when it is ready', () => {
+    const ghFolder = makeGhExecutable(
+      [
+        'case "$*" in',
+        `  *branch=*) /bin/cat <<'JSON'\n${makeBranchResponse([30])}\nJSON\n;;`,
+        `  *number=30*) /bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON\n;;`,
+        '  *) exit 1 ;;',
+        'esac',
+      ].join('\n'),
     );
+
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status'], {
+      encoding: 'utf8',
+      env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 0,
+      stdout: [
+        `Head: ${head}`,
+        'Draft: no',
+        'Checks: required',
+        'Check: passed Check',
+        'Check: passed review / OCR review',
+        'Bot review: this-head copilot-pull-request-reviewer',
+        'Threads: 0 unresolved',
+        'Changes requested: none',
+        'Merge state: CLEAN',
+        'Mergeable: MERGEABLE',
+        'Ready: ready',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  test.skipIf(lacksFullDevice)(
+    'exits 2 with the failure on stderr when stdout cannot take the report',
+    () => {
+      const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`);
+      const fullDevice = openSync('/dev/full', 'w');
+
+      onTestFinished(() => {
+        closeSync(fullDevice);
+      });
+
+      const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status', '30'], {
+        encoding: 'utf8',
+        env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
+        stdio: ['ignore', fullDevice, 'pipe'],
+      });
+
+      expect({ status: result.status, stderr: result.stderr }).toEqual({
+        status: 2,
+        stderr: 'fyr: pr status stopped: ENOSPC: no space left on device, write\n',
+      });
+    },
+  );
+
+  test.skipIf(lacksFullDevice)(
+    'exits 2 when neither stdout nor stderr can take what a command writes',
+    () => {
+      const fullDevice = openSync('/dev/full', 'w');
+
+      onTestFinished(() => {
+        closeSync(fullDevice);
+      });
+
+      const result = spawnSync(process.execPath, [entryPoint, '--help'], {
+        env: { ...childEnv, NODE_NO_WARNINGS: '1' },
+        stdio: ['ignore', fullDevice, fullDevice],
+      });
+
+      expect(result.status).toBe(2);
+    },
+  );
+
+  test('exits 2 with the message when the setup of a command fails', () => {
+    const folder = join(makeTemporaryFolder('fyr-cli-gone-'), 'gone');
+    const script = `mkdir '${folder}' && cd '${folder}' && rmdir '${folder}' && exec '${process.execPath}' '${entryPoint}' --help`;
+
+    const result = spawnSync('/bin/sh', ['-c', script], {
+      encoding: 'utf8',
+      env: { ...childEnv, CLAUDE_CONFIG_DIR: 'relative', NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
+    expect(result.stderr).toMatch(/^fyr: ENOENT: [^\n]*uv_cwd\n$/u);
+  });
+
+  test('exits 2 with the problem when the current branch has no open pull request', () => {
+    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makeBranchResponse([])}\nJSON`);
+
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status'], {
+      encoding: 'utf8',
+      env: { ...childEnv, PATH: ghFolder, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 2,
+      stdout: '',
+      stderr:
+        'fyr: pr status stopped: no open pull request from this repository has the current ' +
+        'branch as its head; pass a pull request number\n',
+    });
+  });
+
+  test('rejects a second pull request number with the usage and exits 2', () => {
+    const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status', '30', '31'], {
+      encoding: 'utf8',
+      env: { ...childEnv, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout, stderr: result.stderr }).toEqual({
+      status: 2,
+      stdout: '',
+      stderr: `fyr: unexpected argument '31' for pr status\n${usage}`,
+    });
   });
 
   test('exits 2 with the message of gh when gh fails', () => {
@@ -402,6 +543,43 @@ describe('the fyr command', () => {
     expect({ status, isWhole: stdout === expected }).toEqual({ status: 0, isWhole: true });
   });
 
+  test.each(['SIGINT', 'SIGTERM'] as const)(
+    'ends on %s at once while a command waits for gh',
+    async (signalName) => {
+      const folder = makeTemporaryFolder('fyr-cli-signal-');
+
+      // gh lasts until the folder of the test is gone.
+      const ghFolder = makeGhExecutable(
+        [`: > '${folder}/started'`, `while [ -d '${folder}' ]; do sleep 0.05; done`].join('\n'),
+      );
+
+      const child = spawn(process.execPath, [entryPoint, 'pr', 'status', '30'], {
+        env: { ...childEnv, PATH: `${ghFolder}:${process.env.PATH}`, NODE_NO_WARNINGS: '1' },
+        stdio: 'ignore',
+      });
+
+      const exited = once(child, 'exit');
+
+      onTestFinished(() => {
+        child.kill('SIGKILL');
+      });
+
+      await vi.waitFor(
+        () => {
+          expect(readdirSync(folder)).toEqual(['started']);
+        },
+        { timeout: 3000 },
+      );
+
+      child.kill(signalName);
+
+      const stillRunning = setTimeout(2000, ['running', null]);
+      const [status, signal] = (await Promise.race([exited, stillRunning])) as unknown[];
+
+      expect({ status, signal }).toEqual({ status: null, signal: signalName });
+    },
+  );
+
   test('exits 2 with the message of git when pr wait runs outside a repository', () => {
     const folder = makeTemporaryFolder('fyr-cli-no-repository-');
     const readPullRequest = `/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`;
@@ -424,6 +602,48 @@ describe('the fyr command', () => {
       /^fyr: pr wait stopped: git could not find the repository: fatal: not a git repository/u,
     );
   });
+
+  test('tells the owner to run pnpm install and exits 2 when a checkout has no packages', () => {
+    const checkout = makeTemporaryFolder('fyr-cli-checkout-');
+    const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+    cpSync(join(packageRoot, 'src'), join(checkout, 'src'), { recursive: true });
+    cpSync(join(packageRoot, 'package.json'), join(checkout, 'package.json'));
+
+    const result = spawnSync(process.execPath, [join(checkout, 'src/cli.ts'), '--help'], {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
+
+    expect(result.stderr).toBe(
+      `fyr: the package '@effect/platform-node' is not installed; run \`pnpm install\` in ${checkout}\n`,
+    );
+  });
+
+  test.skipIf(lacksFullDevice)(
+    'exits 2 when a checkout has no packages and stderr cannot take the message',
+    () => {
+      const checkout = makeTemporaryFolder('fyr-cli-checkout-');
+      const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+      cpSync(join(packageRoot, 'src'), join(checkout, 'src'), { recursive: true });
+      cpSync(join(packageRoot, 'package.json'), join(checkout, 'package.json'));
+
+      const fullDevice = openSync('/dev/full', 'w');
+
+      onTestFinished(() => {
+        closeSync(fullDevice);
+      });
+
+      const result = spawnSync(process.execPath, [join(checkout, 'src/cli.ts'), '--help'], {
+        encoding: 'utf8',
+        env: { ...process.env, NODE_NO_WARNINGS: '1' },
+        stdio: ['ignore', 'pipe', fullDevice],
+      });
+
+      expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
+    },
+  );
 
   test('imports without running when argv[1] names a path that does not exist', () => {
     const script = `process.argv[1] = '/missing/fyr'; await import(${JSON.stringify(entryPoint)});`;

@@ -27,5 +27,7 @@ export default defineConfig({
       'tests/**/*.test.ts',
       'mods/**/*.test.ts',
     ],
+    // `vp test` runs its own copy of Vitest. Inlined, `@effect/vitest` imports that copy.
+    server: { deps: { inline: ['@effect/vitest'] } },
   },
 });

@@ -1,5 +1,13 @@
-import { applyInstall, describePlan, planInstall } from '../core/install/install.ts';
+import { Effect } from 'effect';
+
+import {
+  applyInstall,
+  describePlan,
+  listPackageProblems,
+  planInstall,
+} from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
+import type { Gh } from '../core/pr/gh/gh.ts';
 import { describeError } from './output.ts';
 import type { CliOutput } from './output.ts';
 import { runPrCommand } from './pr/pr.ts';
@@ -39,10 +47,16 @@ const runInstallSteps = (mode: InstallMode, output: CliOutput, paths: InstallPat
     return 1;
   }
 
+  const packageProblems = mode === 'check' ? listPackageProblems(paths.source) : [];
+
+  for (const problem of packageProblems) {
+    output.stderr(`fyr: ${problem}; run \`pnpm install\` in ${paths.source}\n`);
+  }
+
   if (plan.actions.length === 0) {
     output.stdout('Nothing to change.\n');
 
-    return 0;
+    return packageProblems.length === 0 ? 0 : 1;
   }
 
   if (mode === 'check') {
@@ -110,24 +124,26 @@ export const runCli = (
   output: CliOutput,
   paths: InstallPaths,
   effects: CliEffects,
-): number => {
+): Effect.Effect<number, never, Gh> => {
   const [command, ...options] = cliArguments;
-
-  if (command === undefined || command === '--help') {
-    output.stdout(usage);
-
-    return 0;
-  }
-
-  if (command === 'install') {
-    return runInstallCommand(options, output, paths);
-  }
 
   if (command === 'pr') {
     return runPrCommand(options, output, effects, usage);
   }
 
-  output.stderr(`fyr: unknown command '${command}'\n${usage}`);
+  return Effect.sync(() => {
+    if (command === undefined || command === '--help') {
+      output.stdout(usage);
 
-  return 2;
+      return 0;
+    }
+
+    if (command === 'install') {
+      return runInstallCommand(options, output, paths);
+    }
+
+    output.stderr(`fyr: unknown command '${command}'\n${usage}`);
+
+    return 2;
+  });
 };
