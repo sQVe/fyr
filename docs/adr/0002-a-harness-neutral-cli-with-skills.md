@@ -544,7 +544,9 @@ write.
   because a link of PR numbers must list every PR already in the stack. Otherwise it is
   `gh stack link --base <parent's base> <parent> <pr>`, which keeps the parent's base. Without a PR,
   `<pr>` stays a placeholder for the number of the PR the skill creates.
-- **Problems:** each one stops the skill, and the command reports each one that applies.
+- **Problems:** each one stops the skill, and the command reports each one that applies. A PR in
+  another stack than the parent's must leave it and be linked, so the stops "with a link" apply to
+  it too.
   - This PR is in a stack and its base would change, with or without a parent. `gh stack` owns a
     stacked base.
   - With a parent, this PR is in a stack the parent is not in.
@@ -577,9 +579,11 @@ write.
 - **Exit codes:** 0 when nothing stops, 1 with a problem, 2 for bad input, such as an empty branch
   name or a head that is the base, or a failed `gh` or `git` call, and 4 when stack work cannot run:
   `gh` has no `stack` command, `gh-stack` is older than 0.3.0, or the Stacks API answers 404. Exit 4
-  prints only the reason and the install or enable step. A `gh stack --version` that fails another
-  way, or a Stacks API call that fails another way, such as a 403, is a failed call. It needs the
-  local repository, so it exits 2 when `GH_REPO` names the repository.
+  prints only the reason and the install or enable step. When another problem also stops, the
+  command exits 1 and lists the reason among the problems, so the owner sees every stop. A
+  `gh stack --version` that fails another way, or a Stacks API call that fails another way, such as
+  a 403, is a failed call. It needs the local repository, so it exits 2 when `GH_REPO` names the
+  repository.
 
 It prints one line each for this PR, the parent, the link, the remote and the digest, then one line
 per problem:

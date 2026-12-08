@@ -225,6 +225,57 @@ describe('checkParent with a parent', () => {
     });
   });
 
+  test.each<[string, Case, string]>([
+    [
+      'the parent is not at the top',
+      { base: [parent(stackNode(46, 2, 3))] },
+      'the parent #77 is at position 2 of 3 in stack 46, not at the top',
+    ],
+    [
+      'the branch has no push remote',
+      { base: [parent(topOfStack)], hasOrigin: false },
+      'feat/b has no push remote, since no setting names one, and the repository has no origin ' +
+        'and not exactly one remote',
+    ],
+  ])('reports a missing gh-stack among the problems when %s', (_name, testCase, problem) => {
+    const runGh = fakeParentGh({
+      branches: makeBranchesResponse({ base: testCase.base ?? [] }),
+      version: new GhExitError('unknown command "stack" for "gh"', 1),
+    });
+
+    const runGit = fakeParentGit({ hasOrigin: testCase.hasOrigin ?? true });
+    const result = checkParent('feat/b', 'feat/a', { runGh, runGit });
+
+    expect(readReport(result).problems).toEqual([
+      problem,
+      'gh-stack is not installed; run `gh extension install --force github/gh-stack`',
+    ]);
+  });
+
+  test.each<[string, Case, string]>([
+    [
+      'the parent is not at the top',
+      { base: [parent(stackNode(46, 2, 3))] },
+      'the parent #77 is at position 2 of 3 in stack 46, not at the top',
+    ],
+    [
+      'the branch pushes to a fork',
+      {
+        base: [parent(topOfStack)],
+        config: { 'remote.origin.url': 'git@github.com:someone/fyr.git' },
+      },
+      "feat/b pushes to the remote 'origin', which is not sQVe/fyr; GitHub stacks only " +
+        'branches of the same repository',
+    ],
+  ])('reports that %s also when the pull request is in another stack', (_name, testCase, stop) => {
+    const result = check({ head: [pullRequest(78, stackNode(50, 1, 2))], ...testCase });
+
+    expect(readReport(result).problems).toEqual([
+      '#78 is in stack 50, not in the stack of the parent #77',
+      stop,
+    ]);
+  });
+
   test('links a new pull request on top of the parent stack by the stack number', () => {
     const result = check({ base: [parent(topOfStack)] });
 
@@ -389,7 +440,7 @@ describe('checkParent with a parent', () => {
         'stack first',
     ]);
 
-    expect(ghCalls.at(-1)).toContain('branch=feat/z');
+    expect(ghCalls.flat()).toContain('branch=feat/z');
   });
 
   test('reads no pull requests below a parent in no stack whose base is the default branch', () => {

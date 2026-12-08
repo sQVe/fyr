@@ -242,6 +242,38 @@ const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
   };
 };
 
+// A missing stack tool stops alone only when nothing else stops, so the owner sees every stop.
+const checkWithParent = (
+  place: ReportPlace,
+  input: LinkInput,
+  stackProblems: string[],
+  effects: ParentEffects,
+): ParentResult => {
+  const { pullRequest, parent } = input;
+
+  const isInParentStack =
+    pullRequest?.stack !== undefined && pullRequest.stack.number === parent.stack?.number;
+
+  // A pull request in another stack than the parent's must leave it and be linked, so the stops of a
+  // link apply to it too.
+  const linkProblems = isInParentStack ? [] : checkLink(input, effects);
+  const problems = [...stackProblems, ...linkProblems];
+  const toolProblem = checkStackTools(effects.runGh);
+  const isOnlyToolProblem = problems.length === 0 && place.pushRemote.outcome === 'named';
+
+  if (toolProblem !== undefined && isOnlyToolProblem) {
+    return { outcome: 'noStackTools', problem: toolProblem };
+  }
+
+  if (toolProblem !== undefined) {
+    problems.push(toolProblem);
+  }
+
+  const link = pullRequest?.stack === undefined ? describeLink(parent, pullRequest) : undefined;
+
+  return report(place, { pullRequest, parent, link, problems });
+};
+
 // The pull request of a branch has its head in this repository, or in a repository that the branch
 // pushes to on the same host, as a fork does. A pull request from any other fork only shares the
 // branch name.
@@ -293,28 +325,16 @@ export const checkParent = (head: string, base: string, effects: ParentEffects):
     });
   }
 
-  if (parent === undefined || stackProblems.length > 0) {
-    return report(place, { pullRequest, parent, problems: stackProblems });
+  if (parent === undefined) {
+    return report(place, { pullRequest, problems: stackProblems });
   }
 
-  const toolProblem = checkStackTools(effects.runGh);
-
-  if (toolProblem !== undefined) {
-    return { outcome: 'noStackTools', problem: toolProblem };
-  }
-
-  if (pullRequest?.stack !== undefined) {
-    return report(place, { pullRequest, parent });
-  }
-
-  const problems = checkLink({ head, remote, branches, pullRequest, parent }, effects);
-
-  return report(place, {
-    pullRequest,
-    parent,
-    link: describeLink(parent, pullRequest),
-    problems,
-  });
+  return checkWithParent(
+    place,
+    { head, remote, branches, pullRequest, parent },
+    stackProblems,
+    effects,
+  );
 };
 
 const changedProblem =

@@ -242,6 +242,23 @@ describe('fyr pr parent', () => {
     });
   });
 
+  test('prints a missing gh-stack as a problem and exits 1 when another problem stops too', () => {
+    const runGh = fakeParentGh({
+      branches: makeBranchesResponse({ base: [parent(stackNode(46, 2, 3))] }),
+      version: new GhExitError('unknown command "stack" for "gh"', 1),
+    });
+
+    const result = run(['feat/a'], runGh);
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toBe('');
+
+    expect(result.stdout).toContain(
+      'Problem: the parent #77 is at position 2 of 3 in stack 46, not at the top\n' +
+        'Problem: gh-stack is not installed; run `gh extension install --force github/gh-stack`\n',
+    );
+  });
+
   test('exits 2 when a gh call fails', () => {
     expect(run(['feat/a'], unresolvedGh)).toEqual({
       exitCode: 2,
