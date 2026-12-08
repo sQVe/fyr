@@ -41,7 +41,7 @@ Keep the table below in sync with that file.
 | `main`           | `src/main.ts`                | none                         | none                                                                                                                               |
 | `pr/events`      | `src/core/pr/events.ts`      | none                         | `pr/gh`, `pr/status`                                                                                                               |
 | `pr/feedback`    | `src/core/pr/feedback`       | none                         | `digest`, `git`, `lock`, `pr/gh`                                                                                                   |
-| `pr/gh`          | `src/core/pr/gh`             | `src/core/pr/gh/json.ts`     | none                                                                                                                               |
+| `pr/gh`          | `src/core/pr/gh`             | `src/core/pr/gh/json.ts`     | `process`                                                                                                                          |
 | `pr/parent`      | `src/core/pr/parent`         | none                         | `git`, `pr/gh`                                                                                                                     |
 | `pr/restack`     | `src/core/pr/restack.ts`     | none                         | `git`                                                                                                                              |
 | `pr/stack`       | `src/core/pr/stack`          | `src/core/pr/stack/reads.ts` | `pr/gh`                                                                                                                            |
