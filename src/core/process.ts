@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
+import type { SpawnSyncReturns } from 'node:child_process';
 import { env, kill } from 'node:process';
 import { format } from 'node:util';
 
+import { Result } from 'effect';
 import type { Console } from 'effect';
 
 // What a write needs of the process: a write to a file descriptor, as `writeSync` of `node:fs`
@@ -72,31 +74,55 @@ export class CommandFailureError extends Error {
 
 const maxOutputBytes = 1_073_741_824;
 
-export const runCommand = (
+const isPermissionDenied = (error: unknown): error is Error =>
+  hasErrorCode(error, 'ERR_ACCESS_DENIED');
+
+// A spawn that the Node permission model denies throws in place of returning an error, so it is
+// caught here and returned as a failure like any other command that could not start.
+export const runCommandResult = (
   command: string,
-  commandArguments: string[],
+  commandArguments: readonly string[],
   environment?: NodeJS.ProcessEnv,
-): string => {
-  const result = spawnSync(command, commandArguments, {
-    encoding: 'utf8',
-    env: { ...env, ...environment },
-    maxBuffer: maxOutputBytes,
-  });
+): Result.Result<string, Error> => {
+  let result: SpawnSyncReturns<string>;
+
+  try {
+    result = spawnSync(command, [...commandArguments], {
+      encoding: 'utf8',
+      env: { ...env, ...environment },
+      maxBuffer: maxOutputBytes,
+    });
+  } catch (error) {
+    if (isPermissionDenied(error)) {
+      return Result.fail(error);
+    }
+
+    throw error;
+  }
 
   if (result.error !== undefined) {
-    throw new Error(`${command} could not start: ${result.error.message}`, { cause: result.error });
+    return Result.fail(
+      new Error(`${command} could not start: ${result.error.message}`, { cause: result.error }),
+    );
   }
 
   if (result.status !== 0) {
     const detail = result.stderr.trim() || `${command} exited with status ${result.status}`;
 
-    throw result.status === null
-      ? new Error(detail)
-      : new CommandFailureError(detail, result.status);
+    const failure =
+      result.status === null ? new Error(detail) : new CommandFailureError(detail, result.status);
+
+    return Result.fail(failure);
   }
 
-  return result.stdout;
+  return Result.succeed(result.stdout);
 };
+
+export const runCommand = (
+  command: string,
+  commandArguments: string[],
+  environment?: NodeJS.ProcessEnv,
+): string => Result.getOrThrow(runCommandResult(command, commandArguments, environment));
 
 // A console whose `log` and `error` write each line in full before they return, as `writeNow` does.
 export const makeWriteNowConsole = (effects: WriteEffects): Console.Console => ({

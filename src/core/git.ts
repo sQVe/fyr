@@ -1,11 +1,8 @@
-import { spawnSync } from 'node:child_process';
-import type { SpawnSyncReturns } from 'node:child_process';
 import { join } from 'node:path';
-import { env } from 'node:process';
 
 import { Context, Effect, Layer, Result, Schema } from 'effect';
 
-import { CommandFailureError, hasErrorCode, isMissingCommand } from './process.ts';
+import { CommandFailureError, isMissingCommand, runCommandResult } from './process.ts';
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
@@ -14,47 +11,8 @@ export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) =
 export const exitedWithStatusOne = (error: unknown): boolean =>
   error instanceof CommandFailureError && error.exitStatus === 1;
 
-const maxOutputBytes = 1_073_741_824;
-
-const isPermissionDenied = (error: unknown): error is Error =>
-  hasErrorCode(error, 'ERR_ACCESS_DENIED');
-
-const runGitResult = (gitArguments: readonly string[], environment?: NodeJS.ProcessEnv) => {
-  const commandEnvironment = { ...env, ...environment };
-  const commandArguments = [...gitArguments];
-  let result: SpawnSyncReturns<string>;
-
-  try {
-    result = spawnSync('git', commandArguments, {
-      encoding: 'utf8',
-      env: commandEnvironment,
-      maxBuffer: maxOutputBytes,
-    });
-  } catch (error) {
-    if (isPermissionDenied(error)) {
-      return Result.fail(error);
-    }
-
-    throw error;
-  }
-
-  if (result.error !== undefined) {
-    return Result.fail(
-      new Error(`git could not start: ${result.error.message}`, { cause: result.error }),
-    );
-  }
-
-  if (result.status !== 0) {
-    const detail = result.stderr.trim() || `git exited with status ${result.status}`;
-
-    const failure =
-      result.status === null ? new Error(detail) : new CommandFailureError(detail, result.status);
-
-    return Result.fail(failure);
-  }
-
-  return Result.succeed(result.stdout);
-};
+const runGitResult = (gitArguments: readonly string[], environment?: NodeJS.ProcessEnv) =>
+  runCommandResult('git', gitArguments, environment);
 
 export const runGitProcess: RunGit = (gitArguments, environment) =>
   Result.getOrThrow(runGitResult(gitArguments, environment));
