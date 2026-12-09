@@ -55,21 +55,37 @@ export const isReviewStatus = Schema.is(reviewStatus);
 
 export const isReportName = Schema.is(reportName);
 
-// The merge check walks only clean, complete records, so one of those wins over the others. Among
-// equals, the first report name in code point order wins, so the choice never depends on the order
-// the folder lists its files in.
+// A round continues only a round of its own base. The merge check walks only clean, complete
+// records, so one of those wins over the others. Among those, the latest round at the head wins: a
+// repeated report takes the next number, as `x.md`, `x-2.md`, `x-3.md`. Among equals, the first
+// report name in code point order wins, so the choice never depends on the order the folder lists
+// its files in.
 const isWalkable = (record: ReviewRecord): boolean => record.clean && record.status === 'complete';
+
+const repeatPattern = /-(?<round>[1-9]\d*)\.md$/u;
+
+const findRound = (report: string): number => {
+  const round = repeatPattern.exec(report)?.groups?.['round'];
+
+  return round === undefined ? 1 : Number(round);
+};
 
 const byWalkable = Order.mapInput(Order.Boolean, (record: ReviewRecord) => !isWalkable(record));
 
+const byLatestRound = Order.mapInput(Order.flip(Order.Number), (record: ReviewRecord) =>
+  findRound(record.report),
+);
+
 const byReport = Order.mapInput(Order.String, (record: ReviewRecord) => record.report);
+
+const byPreference = Order.combineAll([byWalkable, byLatestRound, byReport]);
 
 export const choosePrevious = (
   records: readonly ReviewRecord[],
-  from: string,
+  { base, from }: { base: string; from: string },
 ): ReviewRecord | undefined => {
-  const candidates = records.filter((record) => record.head === from);
-  const [chosen] = candidates.toSorted(Order.combine(byWalkable, byReport));
+  const candidates = records.filter((record) => record.base === base && record.head === from);
+  const [chosen] = candidates.toSorted(byPreference);
 
   return chosen;
 };

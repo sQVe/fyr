@@ -111,25 +111,28 @@ const checkAncestry = Effect.fn('checkAncestry')(function* ({
   yield* refuseAny(refusals);
 });
 
-// A whole-range round reads from its base and has no previous round.
+// A whole-range round reads from its base and has no previous round. Another round continues a
+// round of its own base.
 const findPrevious = Effect.fn('findPrevious')(function* (
   folder: string,
-  { base, from }: CommitRange,
+  range: CommitRange,
 ): Effect.fn.Return<
   string | null,
   ReviewRefusedError | ReviewFileError | PlatformError.PlatformError,
   FileSystem.FileSystem
 > {
-  if (from === base) {
+  if (range.from === range.base) {
     return null;
   }
 
-  const previous = choosePrevious(yield* readAllRecords(folder), from);
+  const previous = choosePrevious(yield* readAllRecords(folder), range);
 
   if (previous === undefined) {
     return yield* refuse({
       tag: 'unknown-from',
-      message: `--from ${from} is not --base, and no review record has it as its head`,
+      message:
+        `--from ${range.from} is not --base, and no review record of --base ${range.base} has it ` +
+        'as its head',
     });
   }
 

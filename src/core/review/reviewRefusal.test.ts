@@ -157,7 +157,8 @@ describe('recordReview, on input to refuse', () => {
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
             'unknown-from',
-            `--from ${commitAt(2)} is not --base, and no review record has it as its head`,
+            `--from ${commitAt(2)} is not --base, and no review record of --base ${commitAt(1)} ` +
+              'has it as its head',
           ),
         );
 
@@ -168,6 +169,37 @@ describe('recordReview, on input to refuse', () => {
         ]);
       }),
     ),
+  );
+
+  it.effect(
+    'refuses an incremental round whose from is the head only of a round of another base',
+    () =>
+      inReviewRepository(linearHistory, (commonFolder) =>
+        Effect.gen(function* () {
+          const firstReport = yield* writeReport(commonFolder, wholeRangeName);
+
+          yield* recordRound(firstReport, firstRound, ['1', '2']);
+
+          const otherBaseName = `${commitAt(2)}..${commitAt(5)}.md`;
+          const report = yield* writeReport(commonFolder, otherBaseName);
+          const commits = { base: commitAt(2), head: commitAt(5), from: commitAt(3) };
+          const recording = recordRound(report, commits, ['3']);
+
+          expect(yield* Effect.result(recording)).toEqual(
+            refusedWith(
+              'unknown-from',
+              `--from ${commitAt(3)} is not --base, and no review record of --base ${commitAt(2)} ` +
+                'has it as its head',
+            ),
+          );
+
+          expect(yield* listReviewFiles(commonFolder)).toEqual([
+            wholeRecordName,
+            wholeRangeName,
+            otherBaseName,
+          ]);
+        }),
+      ),
   );
 
   it.effect('fails on an incremental round when another record cannot be read', () =>
