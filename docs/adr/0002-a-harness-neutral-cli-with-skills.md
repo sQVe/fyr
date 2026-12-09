@@ -420,7 +420,9 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
   reply of its thread in place, so the only change to the thread is the reply of this plan. The push
   goes out with `git push`, and its target is read before with `git ls-remote` on the head
   repository, after the command checks the URL rules of the git config again. The push is `landed`
-  only when the pull request shows the pushed commit after the pause, and `unknown` otherwise. The
+  only when the pull request shows the pushed commit. GitHub may show it seconds late, so the
+  command reads the pull request up to four times, after pauses of one, two, four and eight seconds,
+  and reads again after a read that fails. The push is `unknown` when no read shows its commit. The
   other writes are GitHub GraphQL mutations, apart from a rerun, which is the REST call that reruns
   one job. The command waits one second between two writes, as GitHub asks for writes to stay under
   its secondary rate limit. It reads the target after that wait, so the read stays right before the
@@ -430,20 +432,20 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
   that moved since does not undo the write. The write is `landed` when the target holds it and
   `not sent` when it does not. It is `unknown` when the target changed in another way or cannot be
   read. A push that git refuses because its lease does not hold is `not sent`. A push that landed so
-  is still `unknown` when the pull request does not show its commit after the pause. A rerun, a
-  reply or a summary comment whose call got no answer and that the target lacks is `unknown` too,
-  because GitHub may still apply it, and a second run would then send it twice. The run stops, and
-  the owner reads the pull request. A body, a resolve or a leased push sent twice changes nothing,
-  so each of them is `not sent` then. An error that gh ends with an HTTP status from 400 to 499 is
-  an answer. A GraphQL error that names no HTTP status counts as a lost answer. gh prints a refused
-  GraphQL write with no HTTP status, so a reply or a summary comment that GitHub refuses is
-  `unknown` too, because GitHub does not say whether an error came before or after the write. After
-  a write whose call failed but that landed, the command reads the target of each later write and
-  sends none of them. Each one in place is `already`, the others are `not sent`, and the run ends as
-  published when all of them are in place. After any other stop, every later write is `not sent`. A
-  second run of the same plan finds each landed write in place, so it sends only the writes that had
-  not landed. This needs no marker in a reply: the document holds the comments of each thread, and a
-  new comment by the signed-in account with the planned body is the reply.
+  is still `unknown` when no read of the pull request shows its commit. A rerun, a reply or a
+  summary comment whose call got no answer and that the target lacks is `unknown` too, because
+  GitHub may still apply it, and a second run would then send it twice. The run stops, and the owner
+  reads the pull request. A body, a resolve or a leased push sent twice changes nothing, so each of
+  them is `not sent` then. An error that gh ends with an HTTP status from 400 to 499 is an answer. A
+  GraphQL error that names no HTTP status counts as a lost answer. gh prints a refused GraphQL write
+  with no HTTP status, so a reply or a summary comment that GitHub refuses is `unknown` too, because
+  GitHub does not say whether an error came before or after the write. After a write whose call
+  failed but that landed, the command reads the target of each later write and sends none of them.
+  Each one in place is `already`, the others are `not sent`, and the run ends as published when all
+  of them are in place. After any other stop, every later write is `not sent`. A second run of the
+  same plan finds each landed write in place, so it sends only the writes that had not landed. This
+  needs no marker in a reply: the document holds the comments of each thread, and a new comment by
+  the signed-in account with the planned body is the reply.
 - **Output:** one line per write, with its kind, its outcome and its target, in the order of the
   writes. A run that stopped ends with the reason.
 - **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
@@ -454,7 +456,7 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
   publish holds, and a failed `gh` or `git` call before the first write call.
 - **Limits:**
   - The rule for a rerun that is in place was not tested against a live rerun on GitHub.
-  - GitHub may take more than one second to show a pushed head on the pull request. The push is then
+  - GitHub may take more than 15 seconds to show a pushed head on the pull request. The push is then
     `unknown`, and the run stops.
   - The writes were tested against an in-memory GitHub, not the live one. A reply may join a pending
     review of the signed-in account and stay hidden, and the command does not refuse a plan then.
