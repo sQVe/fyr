@@ -1,4 +1,5 @@
-import { readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import type { PathLike, RmOptions } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
@@ -15,7 +16,8 @@ import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
 import { account, page, reviewComment, reviewThread } from '../../../../tests/feedbackResponse.ts';
-import { pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
+import { pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
+import { storeFiles } from '../../../../tests/storeFiles.ts';
 import type { RunGit } from '../../../core/git.ts';
 
 const run = (publishArguments: string[], runGh = refuseGh, runGit = refuseGit) =>
@@ -243,6 +245,57 @@ describe('fyr pr feedback publish --sha256', () => {
         '',
       ].join('\n'),
       stderr: '',
+    });
+  });
+
+  test('exits 2 when another process publishes on the pull request', () => {
+    const { repository, runGit } = makeHistory();
+    const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+    const lockFolder = join(repository.folder, '.git/fyr/pr-feedback');
+
+    mkdirSync(lockFolder, { recursive: true });
+    writeFileSync(join(lockFolder, `${pullRequestId}.lock`), '1');
+
+    expect(run([planPath, '--sha256', previewed], refuseGh, runGit)).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: pr feedback publish stopped: process 1 already publishes feedback on ${pullRequestUrl}\n`,
+    });
+  });
+
+  test('exits 2 with the failed release of the lock after it sent each write', () => {
+    const { repository, runGit } = makeHistory();
+    const plan = { body: 'New body.' };
+    const { planPath, digest: previewed } = writePlan(plan, gitHub);
+    const fake = makeGitHubFake(gitHub, runGit);
+    const lockFile = join(repository.folder, '.git/fyr/pr-feedback', `${pullRequestId}.lock`);
+
+    const files = {
+      ...storeFiles,
+      rmSync: (path: PathLike, options?: RmOptions) => {
+        if (path === lockFile) {
+          throw new Error(`EACCES: permission denied, unlink '${lockFile}'`);
+        }
+
+        rmSync(path, options);
+      },
+    };
+
+    const result = runCliWith(
+      ['pr', 'feedback', 'publish', planPath, '--sha256', previewed],
+      unusedPaths,
+      {
+        runGh: fake.runGh,
+        runGit: fake.runGit,
+        sleep: () => undefined,
+        files,
+      },
+    );
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: pr feedback publish stopped: EACCES: permission denied, unlink '${lockFile}'\n`,
     });
   });
 

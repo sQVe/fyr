@@ -432,6 +432,17 @@ describe('startGrant', () => {
     ),
   );
 
+  it.effect('fails with the failure of the step when the lock also cannot be released', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        const otherDigest = digestPlannedGrant({ ...planned, words: 'Full stop: fix ME-2411' });
+        const failure = yield* Effect.flip(startGrant(request, otherDigest, unreleasableFiles));
+
+        expect(failure).toBeInstanceOf(GrantDigestError);
+      }),
+    ),
+  );
+
   it.effect('keeps the token from other local users: record 0600 and grants folder 0700', () =>
     inRepository('full-stop', (folder) =>
       Effect.gen(function* () {
