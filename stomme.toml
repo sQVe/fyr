@@ -2,6 +2,9 @@ schema = 1
 full_check = ["pnpm", "run", "check"]
 layers = ["effect"]
 
+[exceptions]
+extra_docs = ["docs/skill-authoring.md"]
+
 [roles]
 cli = "src/cli"
 core = "src/core"
@@ -73,10 +76,6 @@ imports = []
 [modules.lock]
 path = "src/core/lock.ts"
 imports = ["process"]
-
-[modules.main]
-path = "src/main.ts"
-imports = []
 
 [modules."pr/events"]
 path = "src/core/pr/events.ts"
