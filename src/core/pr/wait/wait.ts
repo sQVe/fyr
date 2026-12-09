@@ -54,6 +54,14 @@ export type WaitError =
   | SavedStateError
   | StateFolderError;
 
+// The milliseconds at which the wait ends, on the clock that measures the limit. A timeout runs on
+// the monotonic clock, so a change of the wall clock does not move it. An instant is on the wall
+// clock, which also counts the time that the machine slept and the monotonic clock does not.
+interface Deadline {
+  clock: 'monotonic' | 'wall';
+  at: number;
+}
+
 interface Watch {
   repository: Repository;
   number: number;
@@ -62,7 +70,7 @@ interface Watch {
   // The node ID of the pull request, which names its lock and its saved state.
   id: string;
   url: string;
-  deadline: number | undefined;
+  deadline: Deadline | undefined;
 }
 
 // git found no repository for the folder that fyr runs in, or could not run.
@@ -163,30 +171,28 @@ const listen = Effect.fn('listen')(function* (
   return false;
 });
 
-// The deadline is on the monotonic clock, so a change of the wall clock during the wait does not
-// move it. The time starts when the command starts, before it asks gh for anything.
-const findDeadline = Effect.fn('findDeadline')(function* (
-  limit: WaitLimit,
-): Effect.fn.Return<number | undefined> {
-  if (limit.kind === 'none') {
-    return undefined;
-  }
+const readClock = (clock: Deadline['clock']): Effect.Effect<number> =>
+  clock === 'wall' ? Clock.currentTimeMillis : readNow;
 
-  const now = yield* readNow;
+// The time of a timeout starts when the command starts, before it asks gh for anything.
+const findDeadline = (limit: WaitLimit): Effect.Effect<Deadline | undefined> => {
+  if (limit.kind === 'none') {
+    return Effect.undefined;
+  }
 
   if (limit.kind === 'deadline') {
-    const wallNow = yield* Clock.currentTimeMillis;
-
-    return now + limit.instant - wallNow;
+    return Effect.succeed({ clock: 'wall', at: limit.instant });
   }
 
-  return now + limit.minutes * millisecondsPerMinute;
-});
+  return readNow.pipe(
+    Effect.map((now) => ({ clock: 'monotonic', at: now + limit.minutes * millisecondsPerMinute })),
+  );
+};
 
-const findTimeLeft = (deadline: number | undefined): Effect.Effect<number> =>
+const findTimeLeft = (deadline: Deadline | undefined): Effect.Effect<number> =>
   deadline === undefined
     ? Effect.succeed(Number.POSITIVE_INFINITY)
-    : readNow.pipe(Effect.map((now) => deadline - now));
+    : readClock(deadline.clock).pipe(Effect.map((now) => deadline.at - now));
 
 // The next read is due when the time is up at the latest, so the watcher listens no longer than
 // that. gh takes its timeout in whole seconds.
@@ -199,7 +205,7 @@ const limitListen = (timeLeft: number): number => {
 // Sleeps until the next read is due. It asks for the time left now, because gh may have failed to
 // listen late.
 const sleepUntilRead = Effect.fn('sleepUntilRead')(function* (
-  deadline: number | undefined,
+  deadline: Deadline | undefined,
 ): Effect.fn.Return<void> {
   const timeLeft = yield* findTimeLeft(deadline);
   const sleepMilliseconds = Math.min(pollIntervalSeconds * millisecondsPerSecond, timeLeft);

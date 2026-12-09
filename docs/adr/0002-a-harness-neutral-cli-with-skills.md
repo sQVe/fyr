@@ -724,20 +724,21 @@ checks and bot reviews by the same rules.
   deadline passed first. After each read the command looks at these in order: merged, closed, needs
   action, condition, timeout. So a new comment or a conflict exits 1 also when the condition holds,
   and a pull request that merged or closed has no problem left.
-- **Timeout:** `--timeout <minutes>` takes a whole number of at least 1, and without it the command
-  waits for as long as it takes. The time starts when the command starts. The command reads the pull
-  request once more when the time is up, so it listens and sleeps no longer than the time that is
-  left, rounded up to a whole second for the listener. When that read gives no other exit, the
-  command prints `Timed out` and exits 3. A caller that cannot wait without an end uses it to get
-  control back.
+- **Timeout:** `--timeout <minutes>` takes a whole number of at least 1, and without it or
+  `--deadline` the command waits for as long as it takes. The time starts when the command starts.
+  The command reads the pull request once more when the time is up, so it listens and sleeps no
+  longer than the time that is left, rounded up to a whole second for the listener. When that read
+  gives no other exit, the command prints `Timed out` and exits 3. A caller that cannot wait without
+  an end uses it to get control back.
 - **Deadline:** `--deadline <instant>` ends the wait at an instant instead of after a number of
   minutes, so a caller that waits several times within one budget sets the end once. The instant is
   a date, a time in whole seconds and an offset, such as `2026-12-09T21:00:00Z` or
   `2026-12-09T22:00:00+01:00`, so it means the same on every machine. The command refuses a date or
-  time that does not exist, such as February 30. It turns the instant into time left on the
-  monotonic clock when it starts, so a change of the wall clock during the wait does not move the
-  end. An instant that has passed still gets one read, and the command then exits as for a timeout.
-  `--timeout` and `--deadline` cannot be given together.
+  time that does not exist, such as February 30. It measures the time left to the instant on the
+  wall clock, which also counts the time that the machine slept, so a wait that spans a suspend
+  still ends at the instant. A timeout runs on the monotonic clock instead, so a change of the wall
+  clock does not move it. An instant that has passed still gets one read, and the command then exits
+  as for a timeout. `--timeout` and `--deadline` cannot be given together.
 - **Saved state:** the command keeps what each read found in `fyr/pr-wait/`, inside the folder that
   `git rev-parse --git-common-dir` prints, which all worktrees of a repository share. A file is
   named after the node ID of its pull request, which stays when the repository is renamed or moved.

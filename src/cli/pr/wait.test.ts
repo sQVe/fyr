@@ -77,6 +77,13 @@ const runWait = (
   return runWith(waitArguments, folder, runGh, { ...refuseTime, now: () => elapsed });
 };
 
+// The milliseconds that `gh event listen` waits, from its `--timeout` in whole seconds.
+const readListenMilliseconds = (ghArguments: readonly string[]): number => {
+  const seconds = ghArguments[ghArguments.indexOf('--timeout') + 1] ?? '';
+
+  return Number.parseInt(seconds, 10) * 1000;
+};
+
 const pendingPullRequest = makePullRequestResponse({ mergeStateStatus: 'UNKNOWN' });
 const draftPullRequest = makePullRequestResponse({ isDraft: true });
 const closedPullRequest = makePullRequestResponse({ state: 'CLOSED' });
@@ -345,7 +352,7 @@ describe('fyr pr wait', () => {
     Effect.gen(function* () {
       const folder = makeStateFolder();
       const listens: string[][] = [];
-      let elapsed = 5_000_000;
+      let elapsed = 0;
 
       const runGh: RunGh = (ghArguments) => {
         if (isRepositoryLookup(ghArguments)) {
@@ -354,7 +361,7 @@ describe('fyr pr wait', () => {
 
         if (ghArguments[0] === 'event') {
           listens.push(ghArguments);
-          elapsed += 60_000;
+          elapsed += readListenMilliseconds(ghArguments);
 
           throw new GhCommandError({ message: 'Timed out waiting for events.', exitStatus: 8 });
         }
@@ -364,8 +371,8 @@ describe('fyr pr wait', () => {
 
       const result = yield* runWith(['30', '--deadline', instant], folder, runGh, {
         ...refuseTime,
-        now: () => elapsed,
-        wall: Date.parse('2026-12-09T20:00:00Z'),
+        now: () => 5_000_000 + elapsed,
+        wall: () => Date.parse('2026-12-09T20:00:00Z') + elapsed,
       });
 
       expect(result).toEqual({ exitCode: 3, stdout: 'Timed out\n', stderr: '' });
@@ -377,7 +384,41 @@ describe('fyr pr wait', () => {
     }),
   );
 
-  it.effect('reads once and exits 3 when the instant of --deadline has passed', () =>
+  it.effect('ends at the instant of --deadline also when the machine slept during the wait', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+      const listens: string[][] = [];
+      let slept = 0;
+      let elapsed = 0;
+
+      const runGh: RunGh = (ghArguments) => {
+        if (isRepositoryLookup(ghArguments)) {
+          return makeRepositoryResponse();
+        }
+
+        if (ghArguments[0] === 'event') {
+          listens.push(ghArguments);
+          elapsed += readListenMilliseconds(ghArguments);
+          slept = 3_600_000;
+
+          throw new GhCommandError({ message: 'Timed out waiting for events.', exitStatus: 8 });
+        }
+
+        return pendingPullRequest;
+      };
+
+      const result = yield* runWith(['30', '--deadline', '2026-12-09T20:01:30Z'], folder, runGh, {
+        ...refuseTime,
+        now: () => elapsed,
+        wall: () => Date.parse('2026-12-09T20:00:00Z') + elapsed + slept,
+      });
+
+      expect(result).toEqual({ exitCode: 3, stdout: 'Timed out\n', stderr: '' });
+      expect(listens).toEqual([expect.arrayContaining(['--timeout', '60s'])]);
+    }),
+  );
+
+  it.effect('reads the pull request and exits 3 when the instant of --deadline has passed', () =>
     Effect.gen(function* () {
       const folder = makeStateFolder();
       const ghCalls: string[][] = [];
@@ -395,11 +436,13 @@ describe('fyr pr wait', () => {
       const result = yield* runWith(['30', '--deadline', '2026-12-09T19:59:59Z'], folder, runGh, {
         ...refuseTime,
         now: () => 0,
-        wall: Date.parse('2026-12-09T20:00:00Z'),
+        wall: () => Date.parse('2026-12-09T20:00:00Z'),
       });
 
       expect(result).toEqual({ exitCode: 3, stdout: 'Timed out\n', stderr: '' });
-      expect(ghCalls.filter((ghArguments) => ghArguments[0] === 'event')).toEqual([]);
+
+      // The first read finds the pull request for its lock, and the second is the read it watches.
+      expect(ghCalls.map((ghArguments) => ghArguments[0])).toEqual(['api', 'api']);
     }),
   );
 
