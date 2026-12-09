@@ -15,6 +15,7 @@
     "headRepositoryUrl": "https://github.com/sQVe/fyr",
     "isCrossRepository": false,
     "mergeable": "MERGEABLE",
+    "mergeState": "BLOCKED",
     "body": "Adds the read."
   },
   "threads": [
@@ -162,5 +163,7 @@
       "name": "Scan",
       "link": "https://checks.example/Scan"
     }
-  ]
+  ],
+  "ready": false,
+  "blockers": ["check failed: Check"]
 }
