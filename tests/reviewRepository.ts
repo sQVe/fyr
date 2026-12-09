@@ -1,0 +1,152 @@
+import { join } from 'node:path';
+
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
+import { Effect, FileSystem, Layer } from 'effect';
+import type { PlatformError, Scope } from 'effect';
+
+import { Git, GitCommandError } from '../src/core/git.ts';
+import { Lock } from '../src/core/lock.ts';
+
+// A linear history, oldest first, and commits that no branch of it holds.
+export interface FakeHistory {
+  commits: readonly string[];
+  outside: readonly string[];
+  head: string | undefined;
+  changes: string;
+}
+
+export type ReviewServices = Git | FileSystem.FileSystem | Lock | Scope.Scope;
+
+export const commitAt = (position: number): string => String(position).repeat(40);
+
+// The abbreviation that git accepts for the commit, as an agent may pass it.
+export const shortCommitAt = (position: number): string => commitAt(position).slice(0, 7);
+
+export const outsideCommit = 'e'.repeat(40);
+
+export const linearHistory: FakeHistory = {
+  commits: [1, 2, 3, 4, 5].map(commitAt),
+  outside: [outsideCommit],
+  head: commitAt(5),
+  changes: '',
+};
+
+const minimumPrefixLength = 4;
+
+const quietMiss = new GitCommandError({ message: '', exitStatus: 1, isToolMissing: false });
+
+const findCommit = (history: FakeHistory, name: string): string | undefined => {
+  if (name === 'HEAD') {
+    return history.head;
+  }
+
+  const known = [...history.commits, ...history.outside];
+  const isPrefix = name.length >= minimumPrefixLength;
+
+  return isPrefix ? known.find((commit) => commit.startsWith(name)) : undefined;
+};
+
+// Only a commit of the history descends from the commits before it.
+const isAncestor = (history: FakeHistory, ancestor: string, descendant: string): boolean => {
+  const ancestorPosition = history.commits.indexOf(ancestor);
+  const descendantPosition = history.commits.indexOf(descendant);
+  const areBothInHistory = ancestorPosition !== -1 && descendantPosition !== -1;
+  const isEarlierInHistory = areBothInHistory && ancestorPosition <= descendantPosition;
+
+  return ancestor === descendant || isEarlierInHistory;
+};
+
+const commitSuffix = '^{commit}';
+
+// Answers the git calls of the review records from `history`, with `commonFolder` as the folder
+// that every worktree shares. Any other call is a bug of the test.
+const answerGit = (
+  commonFolder: string,
+  history: FakeHistory,
+  gitArguments: readonly string[],
+): Effect.Effect<string, GitCommandError> => {
+  const call = gitArguments.join(' ');
+
+  if (call === 'rev-parse --path-format=absolute --git-common-dir') {
+    return Effect.succeed(`${commonFolder}\n`);
+  }
+
+  if (call === 'status --porcelain --untracked-files=all') {
+    return Effect.succeed(history.changes);
+  }
+
+  const [command, option, , ...rest] = gitArguments;
+
+  if (command === 'rev-parse' && option === '--verify' && rest.length === 2) {
+    const revision = rest[1] ?? '';
+    const name = revision.endsWith(commitSuffix) ? revision.slice(0, -commitSuffix.length) : '';
+    const commit = findCommit(history, name);
+
+    return commit === undefined ? Effect.fail(quietMiss) : Effect.succeed(`${commit}\n`);
+  }
+
+  if (command === 'merge-base' && option === '--is-ancestor') {
+    const [ancestor = '', descendant = ''] = gitArguments.slice(2);
+
+    return isAncestor(history, ancestor, descendant) ? Effect.succeed('') : Effect.fail(quietMiss);
+  }
+
+  return Effect.die(new Error(`unexpected git call: git ${call}`));
+};
+
+export const findReviewFolder = (commonFolder: string): string =>
+  join(commonFolder, 'fyr', 'reviews');
+
+export const writeReport = (
+  commonFolder: string,
+  name: string,
+): Effect.Effect<string, PlatformError.PlatformError, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const folder = findReviewFolder(commonFolder);
+    const report = join(folder, name);
+
+    yield* fileSystem.makeDirectory(folder, { recursive: true });
+    yield* fileSystem.writeFileString(report, '# Review\n');
+
+    return report;
+  });
+
+export const readRecordFile = (
+  commonFolder: string,
+  name: string,
+): Effect.Effect<unknown, PlatformError.PlatformError, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const text = yield* fileSystem.readFileString(join(findReviewFolder(commonFolder), name));
+
+    return JSON.parse(text) as unknown;
+  });
+
+export const listReviewFiles = (
+  commonFolder: string,
+): Effect.Effect<string[], PlatformError.PlatformError, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const names = yield* fileSystem.readDirectory(findReviewFolder(commonFolder));
+
+    return names.toSorted();
+  });
+
+// Runs `effect` with real files in a new folder, which stands for the common folder of a
+// repository whose git `history` answers.
+export const inReviewRepository = <Value, Failure>(
+  history: FakeHistory,
+  effect: (commonFolder: string) => Effect.Effect<Value, Failure, ReviewServices>,
+): Effect.Effect<Value, Failure | PlatformError.PlatformError, Scope.Scope> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const commonFolder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'fyr-review-' });
+    const realFolder = yield* fileSystem.realPath(commonFolder);
+
+    return yield* effect(realFolder).pipe(
+      Effect.provideService(Git, {
+        run: (gitArguments) => answerGit(realFolder, history, gitArguments),
+      }),
+    );
+  }).pipe(Effect.provide(Layer.provideMerge(Lock.layer, NodeFileSystem.layer)));

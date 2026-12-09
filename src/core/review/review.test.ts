@@ -1,0 +1,340 @@
+import { join } from 'node:path';
+
+import { it } from '@effect/vitest';
+import { Effect, FileSystem, Result } from 'effect';
+import { describe, expect } from 'vitest';
+
+import { failFileCall } from '../../../tests/lockFiles.ts';
+import {
+  commitAt,
+  findReviewFolder,
+  inReviewRepository,
+  linearHistory,
+  listReviewFiles,
+  readRecordFile,
+  shortCommitAt,
+  writeReport,
+} from '../../../tests/reviewRepository.ts';
+import { Git, GitCommandError } from '../git.ts';
+import { recordReview, recordVerdicts, ReviewRefusedError } from './review.ts';
+
+const wholeRangeName = `${commitAt(1)}..${commitAt(3)}.md`;
+
+const wholeRecordName = `${commitAt(1)}..${commitAt(3)}.json`;
+
+const nextName = `${commitAt(1)}..${commitAt(5)}.md`;
+
+// Records a whole-range round of commits 1 to 3 with findings 1 and 2, and an incremental round to
+// commit 5 with finding 3, and returns the report of the second.
+const recordTwoRounds = (commonFolder: string) =>
+  Effect.gen(function* () {
+    const firstReport = yield* writeReport(commonFolder, wholeRangeName);
+    const nextReport = yield* writeReport(commonFolder, nextName);
+
+    yield* recordReview({
+      report: firstReport,
+      base: commitAt(1),
+      head: commitAt(3),
+      from: commitAt(1),
+      status: 'complete',
+      findings: ['1', '2'],
+    });
+
+    yield* recordReview({
+      report: nextReport,
+      base: commitAt(1),
+      head: commitAt(5),
+      from: commitAt(3),
+      status: 'complete',
+      findings: ['Unsure 1'],
+    });
+
+    return nextReport;
+  });
+
+describe('recordReview', () => {
+  it.effect('writes a whole-range round beside its report, with full commit IDs', () =>
+    inReviewRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+
+        const record = yield* recordReview({
+          report,
+          base: shortCommitAt(1),
+          head: shortCommitAt(3),
+          from: shortCommitAt(1),
+          status: 'complete',
+          findings: ['1', 'Unsure 1'],
+        });
+
+        const expected = {
+          report: wholeRangeName,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          previous: null,
+          status: 'complete',
+          clean: true,
+          findings: ['1', 'Unsure 1'],
+          verdicts: {},
+        };
+
+        expect(record).toEqual(expected);
+
+        expect(yield* readRecordFile(commonFolder, `${commitAt(1)}..${commitAt(3)}.json`)).toEqual(
+          expected,
+        );
+      }),
+    ),
+  );
+
+  it.effect.each([
+    { case: 'the checkout is at another commit', head: commitAt(5), changes: '' },
+    { case: 'the tree has a change', head: commitAt(3), changes: ' M src/cli.ts\n' },
+    { case: 'the tree has an untracked file', head: commitAt(3), changes: '?? notes.md\n' },
+  ])('records a round as not clean when $case', ({ head, changes }) =>
+    inReviewRepository({ ...linearHistory, head, changes }, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+
+        const record = yield* recordReview({
+          report,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          status: 'complete',
+          findings: [],
+        });
+
+        expect(record.clean).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect('links an incremental round to the record whose head it reads from', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const firstReport = yield* writeReport(commonFolder, wholeRangeName);
+        const nextReport = yield* writeReport(commonFolder, nextName);
+
+        yield* recordReview({
+          report: firstReport,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          status: 'complete',
+          findings: ['1'],
+        });
+
+        const record = yield* recordReview({
+          report: nextReport,
+          base: commitAt(1),
+          head: commitAt(5),
+          from: commitAt(3),
+          status: 'incomplete',
+          findings: ['2'],
+        });
+
+        expect(record).toEqual({
+          report: nextName,
+          base: commitAt(1),
+          head: commitAt(5),
+          from: commitAt(3),
+          previous: wholeRangeName,
+          status: 'incomplete',
+          clean: true,
+          findings: ['2'],
+          verdicts: {},
+        });
+      }),
+    ),
+  );
+
+  it.effect('fails with the git failure when git cannot read a commit name', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+
+        const gitFailure = new GitCommandError({
+          message: 'fatal: bad object',
+          exitStatus: 128,
+          isToolMissing: false,
+        });
+
+        const recording = recordReview({
+          report,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          status: 'complete',
+          findings: [],
+        }).pipe(
+          Effect.updateService(Git, (git) => ({
+            run: (gitArguments, environment) =>
+              gitArguments[0] === 'rev-parse' && gitArguments[1] === '--verify'
+                ? Effect.fail(gitFailure)
+                : git.run(gitArguments, environment),
+          })),
+        );
+
+        expect(yield* Effect.result(recording)).toEqual(Result.fail(gitFailure));
+        expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
+      }),
+    ),
+  );
+
+  it.effect('removes the part file when the record cannot take its place', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+        const renameFailure = failFileCall('rename', report, 'ENOSPC: no space left on device');
+
+        const recording = recordReview({
+          report,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          status: 'complete',
+          findings: [],
+        }).pipe(
+          Effect.updateService(FileSystem.FileSystem, (files) => ({
+            ...files,
+            rename: () => Effect.fail(renameFailure),
+          })),
+        );
+
+        expect(yield* Effect.result(recording)).toEqual(Result.fail(renameFailure));
+        expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
+      }),
+    ),
+  );
+});
+
+describe('recordVerdicts', () => {
+  it.effect('adds verdicts to the record, with the full ID of each fixed commit', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordTwoRounds(commonFolder);
+
+        const record = yield* recordVerdicts({
+          report,
+          verdicts: {
+            '1': { verdict: 'fixed', commit: shortCommitAt(4) },
+            'Unsure 1': { verdict: 'incorrect' },
+          },
+        });
+
+        const expected = {
+          report: nextName,
+          base: commitAt(1),
+          head: commitAt(5),
+          from: commitAt(3),
+          previous: wholeRangeName,
+          status: 'complete',
+          clean: true,
+          findings: ['Unsure 1'],
+          verdicts: {
+            '1': { verdict: 'fixed', commit: commitAt(4) },
+            'Unsure 1': { verdict: 'incorrect' },
+          },
+        };
+
+        expect(record).toEqual(expected);
+
+        expect(yield* readRecordFile(commonFolder, `${commitAt(1)}..${commitAt(5)}.json`)).toEqual(
+          expected,
+        );
+      }),
+    ),
+  );
+
+  it.effect('replaces the verdict of a finding that a later call names, and keeps the others', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordTwoRounds(commonFolder);
+
+        yield* recordVerdicts({
+          report,
+          verdicts: { '1': { verdict: 'blocked' }, '2': { verdict: 'not-worth-changing' } },
+        });
+
+        const record = yield* recordVerdicts({
+          report,
+          verdicts: { '1': { verdict: 'fixed', commit: commitAt(2) } },
+        });
+
+        expect(record.verdicts).toEqual({
+          '1': { verdict: 'fixed', commit: commitAt(2) },
+          '2': { verdict: 'not-worth-changing' },
+        });
+      }),
+    ),
+  );
+
+  it.effect('refuses a fixed commit while the checkout has no commit', () =>
+    inReviewRepository({ ...linearHistory, head: undefined }, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordTwoRounds(commonFolder);
+
+        const recording = recordVerdicts({
+          report,
+          verdicts: { '1': { verdict: 'fixed', commit: commitAt(2) } },
+        });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          Result.fail(
+            new ReviewRefusedError({
+              refusals: [
+                {
+                  tag: 'fixed-outside-range',
+                  message:
+                    `the fixed commit ${commitAt(2)} of finding '1' is not in ` +
+                    `${commitAt(1)}..HEAD`,
+                },
+              ],
+            }),
+          ),
+        );
+      }),
+    ),
+  );
+
+  it.effect('ends the walk of a chain whose records name each other', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordTwoRounds(commonFolder);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const firstRecord = join(findReviewFolder(commonFolder), wholeRecordName);
+
+        const looped = {
+          report: wholeRangeName,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          previous: nextName,
+          status: 'complete',
+          clean: true,
+          findings: ['1', '2'],
+          verdicts: {},
+        };
+
+        yield* fileSystem.writeFileString(firstRecord, JSON.stringify(looped));
+
+        const recording = recordVerdicts({ report, verdicts: { '9': { verdict: 'blocked' } } });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          Result.fail(
+            new ReviewRefusedError({
+              refusals: [
+                {
+                  tag: 'unknown-finding',
+                  message: `finding '9' is in no record of the chain of ${nextName}`,
+                },
+              ],
+            }),
+          ),
+        );
+      }),
+    ),
+  );
+});

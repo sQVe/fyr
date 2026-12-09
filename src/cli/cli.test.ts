@@ -25,6 +25,16 @@ describe('runCli', () => {
     });
   });
 
+  test('runs fyr review', () => {
+    const result = run(['review']);
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: review needs a command: record or verdicts\n${usage}`,
+    });
+  });
+
   test('rejects an unknown command with its name and the usage on stderr', () => {
     const result = run(['deploy']);
 

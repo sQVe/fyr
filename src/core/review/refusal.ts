@@ -1,0 +1,39 @@
+import { Effect, Schema } from 'effect';
+
+const refusalTags = [
+  'missing-report',
+  'report-outside-reviews',
+  'report-not-markdown',
+  'unknown-commit',
+  'base-not-ancestor',
+  'from-not-ancestor',
+  'record-exists',
+  'unknown-from',
+  'no-record',
+  'unknown-finding',
+  'fixed-outside-range',
+] as const;
+
+const reviewRefusal = Schema.Struct({ tag: Schema.Literals(refusalTags), message: Schema.String });
+
+export type ReviewRefusal = typeof reviewRefusal.Type;
+
+// A refusal names input that the caller must fix. The first refusal names the result.
+export class ReviewRefusedError extends Schema.TaggedError<
+  ReviewRefusedError,
+  { readonly brand: unique symbol }
+>()('ReviewRefusedError', { refusals: Schema.NonEmptyArray(reviewRefusal) }) {}
+
+export const refuse = (
+  first: ReviewRefusal,
+  ...rest: ReviewRefusal[]
+): Effect.Effect<never, ReviewRefusedError> =>
+  Effect.fail(new ReviewRefusedError({ refusals: [first, ...rest] }));
+
+export const refuseAny = (
+  refusals: readonly ReviewRefusal[],
+): Effect.Effect<void, ReviewRefusedError> => {
+  const [first, ...rest] = refusals;
+
+  return first === undefined ? Effect.void : refuse(first, ...rest);
+};

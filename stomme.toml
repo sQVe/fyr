@@ -11,7 +11,7 @@ core = "src/core"
 
 [modules.cli]
 path = "src/cli"
-imports = ["cli/grant", "cli/output", "cli/pr", "git", "install", "lock", "pr/gh"]
+imports = ["cli/grant", "cli/output", "cli/pr", "cli/review", "git", "install", "lock", "pr/gh"]
 
 [modules."cli/digest"]
 path = "src/cli/digest.ts"
@@ -45,6 +45,10 @@ imports = [
   "pr/status",
   "pr/wait",
 ]
+
+[modules."cli/review"]
+path = "src/cli/review"
+imports = ["cli/options", "cli/output", "git", "lock", "review"]
 
 [modules.cliLauncher]
 path = "src/cli.ts"
@@ -123,6 +127,10 @@ imports = ["git", "lock", "pr/events", "pr/gh", "pr/status"]
 [modules.program]
 path = "src/program.ts"
 imports = ["cli", "git", "lock", "pr/gh", "process"]
+
+[modules.review]
+path = "src/core/review"
+imports = ["git", "lock", "platformError"]
 
 [modules.process]
 path = "src/core/process.ts"
