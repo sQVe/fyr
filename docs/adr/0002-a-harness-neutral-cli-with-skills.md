@@ -890,11 +890,12 @@ ADR 0003 decides why the records exist and what they hold.
 - **Store:** one JSON file per report, beside it in `fyr/reviews/` inside the folder that
   `git rev-parse --git-common-dir` prints, named as the report with `.json` for `.md`. The report's
   name is unique in the folder, so it is the record's ID. Every read decodes the record with its
-  schema.
-- **Record:** `report`; `base`, `head` and `from` as full commit IDs, where `from` is `base` for a
-  whole-range round and the head of the previous round otherwise; `previous`, the report of the
-  record whose `head` is `from`, or `null`; `status`, `complete` or `incomplete`; `clean`;
-  `findings`, the IDs the report numbers; and `verdicts`, by finding ID,
+  schema and checks that it holds the record of its own report. Only fyr writes JSON files there, so
+  one that fails either check stops the command and names the file.
+- **Record:** `report`, a Markdown file name with no slash; `base`, `head` and `from` as full commit
+  IDs, where `from` is `base` for a whole-range round and the head of the previous round otherwise;
+  `previous`, the report of the record whose `head` is `from`, or `null`; `status`, `complete` or
+  `incomplete`; `clean`; `findings`, the IDs the report numbers; and `verdicts`, by finding ID,
   `{ "verdict": "fixed", "commit": <full ID> }` or
   `{ "verdict": "not-worth-changing" | "incorrect" | "blocked" }`.
 - **Clean:** fyr sets it when the round is recorded: `HEAD` is `head` and `git status` shows no
@@ -909,10 +910,11 @@ ADR 0003 decides why the records exist and what they hold.
 - **Refusals:** `record` refuses a report that does not exist, is not in `fyr/reviews/` or is not a
   Markdown file; a commit name that names no commit; a `base` or `from` that is no ancestor of
   `head`; a report that has a record; and a `from` that is not `base` and that no record has as its
-  head. `verdicts` refuses the same reports, a report without a record, a finding ID that no record
-  of the chain from it through `previous` lists, and a fixed commit outside `<base>..HEAD`. A fix
-  lands after the round that found it, so the range ends at the checkout, not at the round's head. A
-  later verdict of a finding replaces the earlier one.
+  head. `verdicts` refuses the same reports, a report without a record, a chain from it through
+  `previous` that reaches a record that does not exist or one it saw before, a finding ID that no
+  record of the chain lists, and a fixed commit outside `<base>..HEAD`. A fix lands after the round
+  that found it, so the range ends at the checkout, not at the round's head. A later verdict of a
+  finding replaces the earlier one.
 - **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
   and checks and writes under it. It writes the record to a part file and renames it into place, so
   a reader never sees a part of it. The commands write local state that no owner approves, so they
@@ -920,10 +922,10 @@ ADR 0003 decides why the records exist and what they hold.
 - **Exit codes:** 0 with `Result: recorded`. Each refusal is a call to fix, so it exits 2 and prints
   one `Refused:` line per refusal and the tag of the first as `Result:`, one of `missing-report`,
   `report-outside-reviews`, `report-not-markdown`, `unknown-commit`, `base-not-ancestor`,
-  `from-not-ancestor`, `record-exists`, `unknown-from`, `no-record`, `unknown-finding` or
-  `fixed-outside-range`. Bad arguments, an input file that cannot be read or decoded, a record that
-  cannot be read, a lock that another run holds and a failed `git` call also exit 2, on stderr. It
-  exits 4 when `git` is not installed.
+  `from-not-ancestor`, `record-exists`, `unknown-from`, `no-record`, `broken-chain`,
+  `unknown-finding` or `fixed-outside-range`. Bad arguments, an input file that cannot be read or
+  decoded, a record that cannot be read, a lock that another run holds and a failed `git` call also
+  exit 2, on stderr. It exits 4 when `git` is not installed.
 
 ### Coding defaults
 

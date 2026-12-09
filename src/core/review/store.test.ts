@@ -11,13 +11,13 @@ import {
   linearHistory,
 } from '../../../tests/reviewRepository.ts';
 import type { ReviewRecord } from './record.ts';
-import { readAllRecords, readRecord, ReviewFileError } from './store.ts';
+import { readAllRecords, readRecord, ReviewFileError, walkChain } from './store.ts';
 
 const reportName = `${commitAt(1)}..${commitAt(3)}.md`;
 
 const recordName = `${commitAt(1)}..${commitAt(3)}.json`;
 
-const makeRecord = (fields: Partial<ReviewRecord> = {}) => ({
+const makeRecord = (fields: Partial<ReviewRecord> = {}): ReviewRecord => ({
   report: reportName,
   base: commitAt(1),
   head: commitAt(3),
@@ -146,6 +146,66 @@ describe('readAllRecords', () => {
             }),
           ),
         );
+      }),
+    ),
+  );
+});
+
+describe('walkChain', () => {
+  const first = makeRecord({ report: 'first.md' });
+  const second = makeRecord({ report: 'second.md', head: commitAt(4), previous: 'first.md' });
+  const third = makeRecord({ report: 'third.md', head: commitAt(5), previous: 'second.md' });
+
+  it.effect('ends at a record with no previous record', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const chain = yield* walkChain(findReviewFolder(commonFolder), first);
+
+        expect(chain).toEqual({ records: [first], end: 'root' });
+      }),
+    ),
+  );
+
+  it.effect('lists the records from the head back to the root', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        yield* writeRecordFile(commonFolder, 'first.json', first);
+        yield* writeRecordFile(commonFolder, 'second.json', second);
+
+        const chain = yield* walkChain(findReviewFolder(commonFolder), third);
+
+        expect(chain).toEqual({ records: [third, second, first], end: 'root' });
+      }),
+    ),
+  );
+
+  it.effect('ends with a gap at a previous record that does not exist', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        yield* writeRecordFile(commonFolder, 'second.json', second);
+
+        const chain = yield* walkChain(findReviewFolder(commonFolder), third);
+
+        expect(chain).toEqual({ records: [third, second], end: 'gap', previous: 'first.md' });
+      }),
+    ),
+  );
+
+  it.effect('ends with a loop at a previous record that the walk saw before', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const looped = { ...first, previous: 'third.md' };
+
+        yield* writeRecordFile(commonFolder, 'first.json', looped);
+        yield* writeRecordFile(commonFolder, 'second.json', second);
+
+        const chain = yield* walkChain(findReviewFolder(commonFolder), third);
+
+        expect(chain).toEqual({
+          records: [third, second, looped],
+          end: 'loop',
+          previous: 'third.md',
+        });
       }),
     ),
   );

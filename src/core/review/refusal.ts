@@ -10,6 +10,7 @@ const refusalTags = [
   'record-exists',
   'unknown-from',
   'no-record',
+  'broken-chain',
   'unknown-finding',
   'fixed-outside-range',
 ] as const;

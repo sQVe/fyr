@@ -10,7 +10,7 @@ import type { RecordedVerdict, RequestedVerdicts, ReviewRecord, ReviewStatus } f
 import { refuse, refuseAny } from './refusal.ts';
 import type { ReviewRefusal, ReviewRefusedError } from './refusal.ts';
 import { findReportName } from './report.ts';
-import { readAllRecords, readRecord, reviewFolder, writeRecord } from './store.ts';
+import { readAllRecords, readRecord, reviewFolder, walkChain, writeRecord } from './store.ts';
 import type { ReviewFileError } from './store.ts';
 
 export interface RecordRequest {
@@ -171,31 +171,34 @@ export const recordReview: (
   Effect.scoped,
 );
 
-// The findings of the record and of each earlier record of its chain. The walk ends at a record
-// that is gone or that it saw before.
+// The findings of a chain with a gap or a loop are unknown, so a verdict on any of them is refused.
 const listChainFindings = Effect.fn('listChainFindings')(function* (
   folder: string,
   record: ReviewRecord,
 ): Effect.fn.Return<
   Set<string>,
-  ReviewFileError | PlatformError.PlatformError,
+  ReviewRefusedError | ReviewFileError | PlatformError.PlatformError,
   FileSystem.FileSystem
 > {
-  const findings = new Set<string>();
-  const walked = new Set<string>();
-  let current: ReviewRecord | undefined = record;
+  const chain = yield* walkChain(folder, record);
 
-  while (current !== undefined && !walked.has(current.report)) {
-    walked.add(current.report);
-
-    for (const finding of current.findings) {
-      findings.add(finding);
-    }
-
-    current = current.previous === null ? undefined : yield* readRecord(folder, current.previous);
+  if (chain.end === 'gap') {
+    return yield* refuse({
+      tag: 'broken-chain',
+      message:
+        `the chain of ${record.report} needs the record of ${chain.previous}, which does not ` +
+        'exist; record a whole-range round',
+    });
   }
 
-  return findings;
+  if (chain.end === 'loop') {
+    return yield* refuse({
+      tag: 'broken-chain',
+      message: `the chain of ${record.report} returns to ${chain.previous}; record a whole-range round`,
+    });
+  }
+
+  return new Set(chain.records.flatMap((walked) => walked.findings));
 });
 
 // A fix lands after the round that found it, so its commit is in the range from the base to the

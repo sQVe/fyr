@@ -24,6 +24,8 @@ const wholeRecordName = `${commitAt(1)}..${commitAt(3)}.json`;
 
 const nextName = `${commitAt(1)}..${commitAt(5)}.md`;
 
+const nextRecordName = `${commitAt(1)}..${commitAt(5)}.json`;
+
 // Records a whole-range round of commits 1 to 3 with findings 1 and 2, and an incremental round to
 // commit 5 with finding 3, and returns the report of the second.
 const recordTwoRounds = (commonFolder: string) =>
@@ -299,7 +301,7 @@ describe('recordVerdicts', () => {
     ),
   );
 
-  it.effect('ends the walk of a chain whose records name each other', () =>
+  it.effect('refuses a chain whose records name each other, and records no verdict', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
         const report = yield* recordTwoRounds(commonFolder);
@@ -320,20 +322,61 @@ describe('recordVerdicts', () => {
 
         yield* fileSystem.writeFileString(firstRecord, JSON.stringify(looped));
 
-        const recording = recordVerdicts({ report, verdicts: { '9': { verdict: 'blocked' } } });
+        const recording = recordVerdicts({ report, verdicts: { '1': { verdict: 'blocked' } } });
 
         expect(yield* Effect.result(recording)).toEqual(
           Result.fail(
             new ReviewRefusedError({
               refusals: [
                 {
-                  tag: 'unknown-finding',
-                  message: `finding '9' is in no record of the chain of ${nextName}`,
+                  tag: 'broken-chain',
+                  message:
+                    `the chain of ${nextName} returns to ${nextName}; ` +
+                    'record a whole-range round',
                 },
               ],
             }),
           ),
         );
+
+        expect(yield* readRecordFile(commonFolder, nextRecordName)).toMatchObject({
+          verdicts: {},
+        });
+      }),
+    ),
+  );
+
+  it.effect('refuses a chain with a gap, and records no verdict', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordTwoRounds(commonFolder);
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        yield* fileSystem.remove(join(findReviewFolder(commonFolder), wholeRecordName));
+
+        const recording = recordVerdicts({
+          report,
+          verdicts: { 'Unsure 1': { verdict: 'incorrect' } },
+        });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          Result.fail(
+            new ReviewRefusedError({
+              refusals: [
+                {
+                  tag: 'broken-chain',
+                  message:
+                    `the chain of ${nextName} needs the record of ${wholeRangeName}, which does ` +
+                    'not exist; record a whole-range round',
+                },
+              ],
+            }),
+          ),
+        );
+
+        expect(yield* readRecordFile(commonFolder, nextRecordName)).toMatchObject({
+          verdicts: {},
+        });
       }),
     ),
   );

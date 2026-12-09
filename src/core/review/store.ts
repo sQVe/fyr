@@ -8,6 +8,13 @@ import { isNotFound } from '../platformError.ts';
 import { findingsFile, reviewRecord, verdictsFile } from './record.ts';
 import type { RequestedVerdicts, ReviewRecord } from './record.ts';
 
+// `records` runs from the record the walk started at back along `previous`. A walk that ends in a
+// `gap` or a `loop` stops at `previous`, the name that the last record holds: no record has it, or
+// the walk saw it before.
+export type Chain =
+  | { records: readonly [ReviewRecord, ...ReviewRecord[]]; end: 'root' }
+  | { records: readonly [ReviewRecord, ...ReviewRecord[]]; end: 'gap' | 'loop'; previous: string };
+
 export class ReviewFileError extends Schema.TaggedError<
   ReviewFileError,
   { readonly brand: unique symbol }
@@ -58,6 +65,33 @@ export const readRecord = Effect.fn('readRecord')(function* (
   }
 
   return record;
+});
+
+export const walkChain = Effect.fn('walkChain')(function* (
+  folder: string,
+  record: ReviewRecord,
+): Effect.fn.Return<Chain, ReviewFileError | PlatformError.PlatformError, FileSystem.FileSystem> {
+  const records: [ReviewRecord, ...ReviewRecord[]] = [record];
+  const walked = new Set([record.report]);
+  let current = record;
+
+  while (current.previous !== null) {
+    if (walked.has(current.previous)) {
+      return { records, end: 'loop', previous: current.previous };
+    }
+
+    const previous = yield* readRecord(folder, current.previous);
+
+    if (previous === undefined) {
+      return { records, end: 'gap', previous: current.previous };
+    }
+
+    records.push(previous);
+    walked.add(previous.report);
+    current = previous;
+  }
+
+  return { records, end: 'root' };
 });
 
 // The caller holds the lock of the record. The rename replaces the record whole, so a reader never
