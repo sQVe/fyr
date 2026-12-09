@@ -35,7 +35,8 @@ interface FeedbackPullRequest {
   headRepositoryUrl: string | null;
   isCrossRepository: boolean;
   mergeable: string;
-  mergeState: string;
+  // `null` when the verdict read could not read the pull request.
+  mergeState: string | null;
   body: string;
 }
 
@@ -57,9 +58,35 @@ export { describePreview, describeProblems, describeReports } from './preview.ts
 export { previewPublish, publishFeedback } from './publish.ts';
 export type { PublishEffects, PublishResult } from './publish.ts';
 
+interface Verdict {
+  mergeState: string | null;
+  blockers: string[];
+}
+
+const judgeFacts = (details: PullRequestDetails, facts: PullRequestFacts): Verdict => {
+  if (facts.head !== details.headRefOid) {
+    return { mergeState: null, blockers: [`head moved during the read: ${facts.head}`] };
+  }
+
+  return { mergeState: facts.mergeState, blockers: listBlockers(facts) };
+};
+
+// The verdict comes from a read that refuses a second page, as `fyr pr status` does. The document
+// still holds every page, so a refused read becomes a blocker instead of a failed read.
+const readVerdict = (details: PullRequestDetails) =>
+  readWatchedPullRequest(details.repository, details.number).pipe(
+    Effect.map((facts) => judgeFacts(details, facts)),
+    Effect.catchTag('GhResponseError', (error) =>
+      Effect.succeed<Verdict>({
+        mergeState: null,
+        blockers: [`verdict not read: ${error.message}`],
+      }),
+    ),
+  );
+
 const describePullRequest = (
   details: PullRequestDetails,
-  facts: PullRequestFacts,
+  verdict: Verdict,
 ): FeedbackPullRequest => ({
   number: details.number,
   id: details.id,
@@ -75,7 +102,7 @@ const describePullRequest = (
   headRepositoryUrl: details.headRepositoryUrl ?? null,
   isCrossRepository: details.isCrossRepository,
   mergeable: details.mergeable,
-  mergeState: facts.mergeState,
+  mergeState: verdict.mergeState,
   body: details.body,
 });
 
@@ -98,11 +125,11 @@ export const readFeedback = Effect.fn('readFeedback')(function* (
   const reviews = yield* readFeedbackReviews(target, findKind);
   const comments = yield* readFeedbackComments(target);
   const failingChecks = yield* readFeedbackChecks({ ...target, baseRefName }, temporaryFolder);
-  const facts = yield* readWatchedPullRequest(repository, number);
-  const blockers = listBlockers(facts);
+  const verdict = yield* readVerdict(details);
+  const { blockers } = verdict;
 
   return {
-    pullRequest: describePullRequest(details, facts),
+    pullRequest: describePullRequest(details, verdict),
     threads,
     reviews,
     comments,

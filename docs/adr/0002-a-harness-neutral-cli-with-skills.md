@@ -252,8 +252,10 @@ people can become the default.
   thread, reviews, top-level comments and checks. A thread comes with its first 100 comments, and
   the command reads the rest by the node ID of the thread. `fyr pr status` exits 2 past one page.
   This command reads on instead, because a missed thread goes unanswered and a missed check goes
-  unjudged. A thread deleted before its later comments are read is left out, because nobody can
-  answer it.
+  unjudged. Only its `ready` verdict comes from the one-page read of `fyr pr status`: past one page,
+  or when the head moved since the first read, `ready` is false and `blockers` says why, and
+  `mergeState` is `null`. A thread deleted before its later comments are read is left out, because
+  nobody can answer it.
 - **Threads and reviews:** the document holds each thread with every comment, says whether it is
   resolved, and names the author of the last comment. It keeps resolved threads, because a reviewer
   can answer in a thread that was resolved. It holds a review only when the review is submitted and
@@ -315,7 +317,8 @@ failingChecks[]: kind <actions|other>, name, link
   base: state no-run | state no-job, runId, attempt, headSha, link
         | state found, runId, jobId, attempt, headSha, link, conclusion, log <log|null>
 ready: true when blockers is empty
-blockers[]: the reasons of `fyr pr status`'s `Ready: not ready:` line, in its order
+blockers[]: the reasons of `fyr pr status`'s `Ready: not ready:` line, in its order, or why no
+            verdict was read
 ```
 
 ### PR feedback publish

@@ -21,9 +21,11 @@ import {
   baseHead,
   checkRun,
   connection,
+  earlierHead,
   head,
   pullRequestId,
   pullRequestUrl,
+  thread as threadNode,
 } from '../../../../tests/pullRequestResponse.ts';
 import { readFeedback } from './feedback.ts';
 
@@ -135,6 +137,32 @@ describe('readFeedback', () => {
       expect(document.pullRequest.mergeState).toBe('DIRTY');
       expect(document.ready).toBe(false);
       expect(document.blockers).toEqual(['check failed: Check', 'merge state is DIRTY']);
+    }),
+  );
+
+  it.effect('keeps the document when the verdict read refuses a second page', () =>
+    Effect.gen(function* () {
+      const document = yield* read({
+        threads: [reviewThread('thread-1', page([reviewComment('comment-1', bot('copilot'))]))],
+        pullRequest: { reviewThreads: connection([threadNode(false)], true) },
+      });
+
+      expect(document.threads.map((feedbackThread) => feedbackThread.id)).toEqual(['thread-1']);
+      expect(document.ready).toBe(false);
+
+      expect(document.blockers).toEqual([
+        "verdict not read: gh returned more than 100 entries in 'reviewThreads', and fyr reads only the first 100",
+      ]);
+    }),
+  );
+
+  it.effect('gives no verdict for a head that moved during the read', () =>
+    Effect.gen(function* () {
+      const document = yield* read({ pullRequest: { headRefOid: earlierHead } });
+
+      expect(document.pullRequest.headRefOid).toBe(head);
+      expect(document.ready).toBe(false);
+      expect(document.blockers).toEqual([`head moved during the read: ${earlierHead}`]);
     }),
   );
 
