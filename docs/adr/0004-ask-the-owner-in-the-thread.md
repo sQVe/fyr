@@ -9,7 +9,7 @@
 
 Agents need the owner for two kinds of answer. A choice is a decision between options, such as a
 design direction. An approval is consent to a write that others see or that is hard to undo, such as
-publishing a PR.
+publishing a PR. Linear writes need no approval, as ADR 0009's tiers say.
 
 Tau asked both in a dialog that locked the agent's terminal pane until the owner came to it, and
 dialogs often waited for hours. The owner now runs agents in T3 Code, which shows every thread that
@@ -102,5 +102,4 @@ judgement.
 ### No approvals
 
 Let agents publish PRs on their own. Rejected because PR writes are seen by others and are hard to
-undo. Repositories that want this can still opt in to publishing as ready. Linear writes need no
-approval, as ADR 0011 decides.
+undo. Repositories that want this can still opt in to publishing as ready.

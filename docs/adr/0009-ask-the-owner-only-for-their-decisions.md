@@ -19,7 +19,8 @@ prompt that matters must be rare, and must look different from routine ones.
 ## Decision
 
 Agents ask the owner only for a decision that is theirs to make, and for approval of writes that
-others see and no published exception covers. The agent decides everything else and reports it.
+others see, except Linear writes, and no published exception covers. The agent decides everything
+else and reports it.
 
 ### Three tiers
 
@@ -29,8 +30,8 @@ others see and no published exception covers. The agent decides everything else 
   repository's rules settle. The agent takes its recommendation and lists it under "Decided without
   asking" with the alternative, so the owner can reverse it.
 - **Ask:** a priority, preference, risk or cost only the owner can set, whose options lead to
-  results others see or that cost real work to undo. Also every write others see that no published
-  exception covers.
+  results others see or that cost real work to undo. Also every write others see, except a Linear
+  write, that no published exception covers. ADR 0011 explains the Linear exception.
 
 A skill's offer, such as a huddle or a premortem, stays an offer. A choice the work does not depend
 on waits for the next reply that needs the owner anyway, so it never stops the work alone.
@@ -44,8 +45,7 @@ choice inside an approval, such as ready or draft, stays an option.
 ### Published exceptions
 
 A write may skip approval only when a skill names the exception and a command or a read-back checks
-each of its conditions. A new exception needs its own check that can fail. Linear writes are outside
-this rule: ADR 0011 takes them out of approval entirely.
+each of its conditions. A new exception needs its own check that can fail.
 
 ### Review rounds stop on their own
 
