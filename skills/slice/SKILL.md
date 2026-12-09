@@ -47,8 +47,9 @@ If the preview is missing or ambiguous, ask which plan to use.
    chooses it.
 
 5. For filing, follow [tickets](../tickets/SKILL.md) to settle routing and check for duplicates.
-   When reusing an issue, keep its current parent unless the owner asks to move it. Carry each
-   slice's outcome, rollout conditions, and acceptance criteria into its issue body. A parent body
-   states the overall outcome, the first usable slice, and what later slices add. Make creates in
-   plan order, and `blocks` relations from prerequisite to dependent. Follow `tickets` for the write
-   order, recovery and the report, and add each ticket's dependencies to the report.
+   When reusing an issue, keep its current parent unless the owner asks to move it, and name each
+   parent that differs from the plan in the report. Carry each slice's outcome, rollout conditions,
+   and acceptance criteria into its issue body. A parent body states the overall outcome, the first
+   usable slice, and what later slices add. Make creates in plan order, and `blocks` relations from
+   prerequisite to dependent. Follow `tickets` for the write order, recovery and the report, and add
+   each ticket's dependencies to the report.

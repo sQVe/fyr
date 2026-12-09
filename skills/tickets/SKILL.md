@@ -34,9 +34,9 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
    its parent unless the owner says otherwise.
 
 2. Search for duplicates with `linear issue query --search "<keywords>" --team <team>`, using two or
-   three distinct words from the title. When an open ticket already covers a new ticket, read it,
-   and update it instead of creating a ticket. Note each near match you still create a ticket next
-   to.
+   three distinct words from the title. When an open ticket already covers a new ticket, skip the
+   create and use that ticket's ID wherever the writes name it. Change that ticket only when the
+   owner asked for the change. Note each near match you still create a ticket next to.
 
 3. Check relations after settling reuse. Read existing links with `linear issue relation list <id>`
    and leave out relations already present. Before proposing `A blocks B`, check whether `B` already
@@ -49,6 +49,8 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
      starts with `Fix`, followed by the symptom.
    - Body: the [ticket template](templates/ticket.md), or the [bug template](templates/bug.md) for a
      defect. Leave out an optional section with nothing to say.
+   - Edit: start from the current title and body that step 1 read, and change only what the owner
+     asked. Leave the description out of the command when it does not change.
 
 5. If there are no writes to make, report what already exists and stop. Otherwise order the writes:
    creates with parents before children, then edits, then relations. Name each parent and both
@@ -58,8 +60,9 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
 6. Make the writes in that order, one `linear` command each, with `--no-input` so a missing value
    fails instead of prompting. Write a body to a file in a scratch folder: pass a ticket body with
    `--description-file` and a comment with `--body-file`. A relation or status change has no body.
-   Record the ID each create returns. Use that ID wherever a later write names the plan reference,
-   including the `--parent` on a child create.
+   On an edit, change labels with `--add-label` and `--remove-label`, because `--label` replaces
+   them all. Record the ID each create returns. Use that ID wherever a later write names the plan
+   reference, including the `--parent` on a child create.
 
 7. If a write fails or its result is lost, stop and report what was written and what was not. Before
    you retry, find out which writes landed. For a create, search by the title and body. Reuse an ID
@@ -70,6 +73,7 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
    `linear issue view <id>`. Retry only the writes that did not land. If you cannot tell whether one
    landed, ask.
 
-8. Report every write: each created or changed ticket with its identifier, URL and title, and each
-   relation or status change with its direction. Name each near match from step 2 and why you still
-   created the ticket.
+8. Report every write: each created or changed ticket with its identifier, URL and title, each
+   comment with its ticket's identifier, and each relation with both endpoints and its direction.
+   Name each ticket step 2 used in place of a create, and each near match and why you still created
+   the ticket.
