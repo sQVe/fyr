@@ -1,9 +1,23 @@
+import { join } from 'node:path';
+
+import * as NodeServices from '@effect/platform-node/NodeServices';
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Exit, FileSystem, Result } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import { Git, GitCommandError, findStateFolder, readCurrentBranch, runGitProcess } from './git.ts';
+
+const makeGitThatEndsBySignal = Effect.fn('makeGitThatEndsBySignal')(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const folder = yield* fileSystem.makeTempDirectoryScoped();
+  const executable = join(folder, 'git');
+
+  yield* fileSystem.writeFileString(executable, '#!/bin/sh\necho stopped >&2\nkill -TERM "$$"\n');
+  yield* fileSystem.chmod(executable, 0o700);
+
+  return folder;
+});
 
 describe('readCurrentBranch', () => {
   test('reads the branch that is checked out', () => {
@@ -45,6 +59,16 @@ describe('runGitProcess', () => {
   test('runs git and returns its output', () => {
     expect(runGitProcess(['--version'])).toMatch(/^git version /u);
   });
+
+  it.effect('throws a plain error when a signal ends git', () =>
+    Effect.gen(function* () {
+      const folder = yield* makeGitThatEndsBySignal();
+
+      expect(() => runGitProcess(['--version'], { PATH: folder })).toThrow(
+        expect.objectContaining({ name: 'Error', message: 'stopped' }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
 });
 
 describe('Git', () => {
@@ -95,6 +119,35 @@ describe('Git', () => {
         exitStatus: failure.exitStatus,
         isToolMissing: failure.isToolMissing,
       }).toEqual({ saysItCouldNotStart: true, exitStatus: null, isToolMissing: true });
+    }).pipe(Effect.provide(Git.layer)),
+  );
+
+  it.effect('fails with no exit status when a signal ends git', () =>
+    Effect.gen(function* () {
+      const folder = yield* makeGitThatEndsBySignal();
+      const git = yield* Git;
+      const failure = yield* Effect.flip(git.run(['--version'], { PATH: folder }));
+
+      expect(failure).toEqual(
+        new GitCommandError({ message: 'stopped', exitStatus: null, isToolMissing: false }),
+      );
+    }).pipe(Effect.scoped, Effect.provide([Git.layer, NodeServices.layer])),
+  );
+
+  it.effect('keeps a thrown bug in the defect channel', () =>
+    Effect.gen(function* () {
+      const bug = new Error('cannot read the Git environment');
+
+      const environment = {
+        get GIT_DIR(): string {
+          throw bug;
+        },
+      };
+
+      const git = yield* Git;
+      const exit = yield* Effect.exit(git.run(['--version'], environment));
+
+      expect(Exit.findDefect(exit)).toEqual(Result.succeed(bug));
     }).pipe(Effect.provide(Git.layer)),
   );
 });

@@ -1,8 +1,10 @@
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { env } from 'node:process';
 
-import { Context, Effect, Layer, Schema } from 'effect';
+import { Context, Effect, Layer, Result, Schema } from 'effect';
 
-import { CommandFailureError, isMissingCommand, runCommand } from './process.ts';
+import { CommandFailureError, isMissingCommand } from './process.ts';
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
@@ -11,8 +13,35 @@ export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) =
 export const exitedWithStatusOne = (error: unknown): boolean =>
   error instanceof CommandFailureError && error.exitStatus === 1;
 
+const maxOutputBytes = 1_073_741_824;
+
+const runGitResult = (gitArguments: readonly string[], environment?: NodeJS.ProcessEnv) => {
+  const result = spawnSync('git', gitArguments, {
+    encoding: 'utf8',
+    env: { ...env, ...environment },
+    maxBuffer: maxOutputBytes,
+  });
+
+  if (result.error !== undefined) {
+    return Result.fail(
+      new Error(`git could not start: ${result.error.message}`, { cause: result.error }),
+    );
+  }
+
+  if (result.status !== 0) {
+    const detail = result.stderr.trim() || `git exited with status ${result.status}`;
+
+    const failure =
+      result.status === null ? new Error(detail) : new CommandFailureError(detail, result.status);
+
+    return Result.fail(failure);
+  }
+
+  return Result.succeed(result.stdout);
+};
+
 export const runGitProcess: RunGit = (gitArguments, environment) =>
-  runCommand('git', gitArguments, environment);
+  Result.getOrThrow(runGitResult(gitArguments, environment));
 
 // `commonFolderAnswer` is what `git rev-parse --path-format=absolute --git-common-dir` prints. Every
 // worktree of a repository shares that folder, so state in it covers the repository in each of them.
@@ -43,11 +72,14 @@ export class GitCommandError extends Schema.TaggedError<
 
 // A failure with no exit status ended before git did, as when git could not start or a signal ended
 // it.
-const toGitCommandError = (error: unknown): GitCommandError => {
+const toGitCommandError = (error: Error): GitCommandError => {
   const exitStatus = error instanceof CommandFailureError ? error.exitStatus : null;
-  const message = error instanceof Error ? error.message : String(error);
 
-  return new GitCommandError({ message, exitStatus, isToolMissing: isMissingCommand(error) });
+  return new GitCommandError({
+    message: error.message,
+    exitStatus,
+    isToolMissing: isMissingCommand(error),
+  });
 };
 
 export class Git extends Context.Service<
@@ -61,9 +93,10 @@ export class Git extends Context.Service<
 >()('fyr/core/git/Git') {
   static readonly layer = Layer.succeed(Git, {
     run: (gitArguments, environment) =>
-      Effect.try({
-        try: () => runGitProcess([...gitArguments], environment),
-        catch: toGitCommandError,
+      Effect.suspend(() => {
+        const result = runGitResult(gitArguments, environment);
+
+        return Effect.fromResult(Result.mapError(result, toGitCommandError));
       }),
   });
 }
