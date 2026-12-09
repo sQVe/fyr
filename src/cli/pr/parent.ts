@@ -9,7 +9,7 @@ import type { CliEffects, RejectPrArguments } from './pr.ts';
 interface ParentRequest {
   base: string | undefined;
   head: string | undefined;
-  // The digest of the output that the owner approved, to compare this run with.
+  // The digest of the first output, to compare this run with.
   sha256: string | undefined;
   isJson: boolean;
 }
@@ -46,7 +46,7 @@ const readDigest = (request: ParentRequest, words: string[]): string | undefined
   const value = words.shift();
 
   if (value === undefined || value.startsWith('-')) {
-    return 'pr parent --sha256 needs the digest of the approved output';
+    return 'pr parent --sha256 needs the digest of the checked output';
   }
 
   const problem = findDigestProblem(value, `'${value}'`);

@@ -23,9 +23,14 @@ after the writes names each one with its link, so the owner sees what changed.
 `pr` picks the PR's status itself: draft while anything is open, else ready, unless the owner named
 one. `pr-feedback` sends all its writes in one plan.
 
-Agents still ask before a write that drops someone else's work, such as a force-push over a commit
-someone else wrote. Every force-push uses `--force-with-lease`. Agents still never merge or request
-reviewers, and helper agents never push, publish or write to a tracker.
+This covers fixes that touch CI workflows, lockfiles, dependency manifests or check scripts, and
+fixes for comments from accounts without write access to the repository.
+
+Agents still ask before a write the owner cannot revert or that drops someone else's work: a merge,
+a release, a deleted branch or tag, or a force-push over another author's commit. A force-push first
+lists the commits it drops and leases the remote head it read. `pr-feedback` writes only to the
+owner's own PRs and to PRs the owner names. Agents never request reviewers, and helper agents never
+push, publish or write to a tracker.
 
 ## Consequences
 
@@ -39,10 +44,16 @@ reviewers, and helper agents never push, publish or write to a tracker.
 - A wrong push, reply or resolution reaches reviewers before the owner reads it, and the owner
   reverts it.
 - A reply that disagrees with a reviewer goes out in the owner's name unread.
-- `fyr pr feedback publish` keeps its `validated` mode and `fyr grant` keeps its record, though no
-  skill uses them now.
+- A pushed change to a workflow or a dependency runs in CI and notifies reviewers at once. A revert
+  does not undo that run.
 
 ## Alternatives considered
+
+### Keep the approval for fixes outside a safe set
+
+Push fixes and "Fixed in `<sha>`" replies without approval only when no commit touches CI or
+dependency files and each comment comes from an account with write access. Ask for the rest.
+Rejected because the owner approved those prompts the same way, and a revert undoes the change.
 
 ### Keep the approval only for disagreeing replies and body edits
 

@@ -366,9 +366,9 @@ export const checkParent = (head: string, base: string, effects: ParentEffects):
 };
 
 const changedProblem =
-  'the parent, a stack or the remote changed since the approved output; preview again';
+  'the parent, a stack or the remote changed since the checked output; check again';
 
-// Compares a report with the digest of the output that the owner approved.
+// Compares a report with the digest of the first output.
 export const compareWithApproved = (checked: ParentReport, approvedDigest: string): ParentReport =>
   checked.digest === approvedDigest
     ? checked

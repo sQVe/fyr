@@ -533,7 +533,7 @@ describe('the digest of a report', () => {
 
     expect(compared.problems).toEqual([
       ...later.problems,
-      'the parent, a stack or the remote changed since the approved output; preview again',
+      'the parent, a stack or the remote changed since the checked output; check again',
     ]);
   });
 });

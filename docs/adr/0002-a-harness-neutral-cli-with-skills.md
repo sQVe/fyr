@@ -71,18 +71,18 @@ such as `keep` or `delete` for each item.
 The CLI is how agents reach that code, because every harness, helper agent, hook and CI job can run
 a command without setup in each harness, and a skill can name a command exactly. The same holds for
 outside services: skills use their CLIs, such as `linear` and `gh`, rather than MCP servers, so one
-sign-in on the machine serves every harness, and the previewed command is the exact write. A
+sign-in on the machine serves every harness, and the reported command is the exact write. A
 read-only `fyr mcp` may come later over the same functions, for status lookups only.
 
 Stack work also needs the `gh-stack` extension, so that GitHub and the harness show a stack as one.
 A PR whose base is another open PR's head joins GitHub's native stack through `gh stack link`.
 `fyr pr parent` decides whether a link is needed, what would stop it, and the exact command. The
-skill runs it before the preview, again right before the push and the link, and once more to read
-the stack back. A PR still lands unlinked when the link or that recheck fails, and a retry then
-sends only the link. The link can change the base of any PR in the stack, so the preview shows it.
-Skills never pass `--open`, which marks the linked PRs ready whatever status the owner picked.
-Skills run no other `gh stack` command that writes, and never merge: `gh pr merge` cannot merge a
-stacked PR, and only the owner runs `gh stack merge`.
+skill runs it first, again right before the push and the link, and once more to read the stack back.
+A PR still lands unlinked when the link or that recheck fails, and a retry then sends only the link.
+The link can change the base of any PR in the stack, so the report names it. Skills never pass
+`--open`, which marks the linked PRs ready whatever status the skill picked. Skills run no other
+`gh stack` command that writes, and never merge: `gh pr merge` cannot merge a stacked PR, and only
+the owner runs `gh stack merge`.
 
 ### What fyr does not do
 
@@ -91,7 +91,7 @@ The harness does that, and fyr's core never calls a harness's tools directly. Ro
 skill and brief text that a different harness can replace.
 
 A skill's command, such as `gh`, `git`, `linear` or `fyr`, is the default route for every read and
-write of an outside service, so the previewed command is the exact write. A harness tool never makes
+write of an outside service, so the reported command is the exact write. A harness tool never makes
 a write that the command could make. It serves only what the command cannot give: a fact only the
 harness holds, such as which pull requests belong to a thread, or an action only the harness can
 take, such as linking a pull request to the thread or waking it on a pull request event. The harness
@@ -503,7 +503,7 @@ handles, so a skill that gets no number still finds every PR of its task. With `
 exactly the given numbers. Without it, it also prints the current branch's PR and walks that PR's
 stack. It never walks from a given number, because a PR the owner named or a thread linked must not
 pull in neighbours that nobody chose. The current branch's PR prints as `current` even when it is
-also given, because a skill lets only that PR and the PRs the owner named publish without a preview.
+also given, because a skill writes only to the owner's own PRs and to the PRs the owner named.
 
 - **Layers:** a layer is an open PR from this repository by the author of the current branch's PR,
   whose head is neither the default branch nor a locked branch. A branch is locked when branch
@@ -534,7 +534,7 @@ PR: <open|merged|closed> <number> <given|current|stack> base=<branch> head=<bran
 
 `fyr pr parent <base> [--head <branch>] [--sha256 <digest>] [--json]` tells whether the PR of a
 branch must join its parent's GitHub stack, and what would stop that. It writes nothing, so a skill
-runs it before a preview and again right before each write. It is its own command, not a part of
+runs it first and again right before each write. It is its own command, not a part of
 `fyr pr stack`, because `fyr pr stack` lists the PRs a task covers, while this command guards one
 write.
 
@@ -583,13 +583,13 @@ write.
   uses. It also prints the owner of the repository that every push URL of the remote names on this
   repository's host, for `gh pr create --head <owner>:<branch>`, so gh does not guess the head
   repository. When the URLs name no single such repository, the owner is `none` and a problem.
-- **Digest:** the SHA-256 digest of what an approved push and link depend on but the skill does not
-  write: the remote and its push URLs, the parent with its base and stack, and the stack of this PR.
-  The command prints only the digest of the URLs, never the URLs. With `--sha256 <digest>` of the
-  approved output, a different digest is a problem. So the rerun before each write checks these
-  facts in code, not by the skill's reading. A parent that merged or closed reads as none, so the
-  digest also covers its state. A PR that the skill created keeps the digest, because it is in no
-  stack, and the skill compares that PR itself.
+- **Digest:** the SHA-256 digest of what a push and link depend on but the skill does not write: the
+  remote and its push URLs, the parent with its base and stack, and the stack of this PR. The
+  command prints only the digest of the URLs, never the URLs. With `--sha256 <digest>` of the first
+  output, a different digest is a problem. So the rerun before each write checks these facts in
+  code, not by the skill's reading. A parent that merged or closed reads as none, so the digest also
+  covers its state. A PR that the skill created keeps the digest, because it is in no stack, and the
+  skill compares that PR itself.
 - **Exit codes:** 0 when nothing stops, 1 with a problem, 2 for bad input, such as an empty branch
   name or a head that is the base, or a failed `gh` or `git` call, and 4 when stack work cannot run:
   `gh` has no `stack` command, `gh-stack` is older than 0.3.0, or the Stacks API answers 404. Exit 4
@@ -957,9 +957,9 @@ user's Codex instances differ only in usage, not in which projects they serve.
 ### Prefer a harness's tools when it has them
 
 Use T3's pull request, CI and issue tools whenever they exist. Rejected because they make in one
-call what fyr previews as a command: T3's pull request create pushes the branch, its rerun is not
-the previewed `gh run rerun` and selects every failing check when no check is named, its review
-always submits, and its issue tools write to the tracker outside the previewed tracker command.
+call what fyr sends as a command: T3's pull request create pushes the branch, its rerun is not the
+planned `gh run rerun` and selects every failing check when no check is named, its review always
+submits, and its issue tools write to the tracker outside the tracker command.
 
 ### Trim Tau in place
 

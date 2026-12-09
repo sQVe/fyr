@@ -64,6 +64,5 @@ work an agent saves by not stopping. Revisit if agents often run outside T3.
 
 ### A blanket up-front grant
 
-Approve publishing, merging and force-pushing for a whole task up front, as tstack's full send does.
-Rejected because it overrides the repository's own rules and leaves the merge to an agent's
-judgement.
+Approve merging for a whole task up front, as tstack's full send does. Rejected because it overrides
+the repository's own rules and leaves the merge to an agent's judgement.
