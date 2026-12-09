@@ -69,7 +69,7 @@ const recordGitWrites =
   };
 
 const thread = reviewThread('thread-1', page([reviewComment('comment-1', account('octocat'))]));
-const gitHub: FeedbackGitHub = { threads: [thread], permissions: { octocat: 'write' } };
+const gitHub: FeedbackGitHub = { threads: [thread] };
 const reply = { threadId: 'thread-1', body: 'Not worth changing.' };
 const digest = 'd'.repeat(64);
 
