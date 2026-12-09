@@ -591,6 +591,30 @@ describe('planInstall with unusual home folders', () => {
     ]);
   });
 
+  test('reports instruction and rule marker conflicts alongside an invalid UTF-8 rule', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    const instructionsPath = join(home, '.codex/AGENTS.md');
+    const invalidRulePath = join(source, 'rules/coding.md');
+    const markerRulePath = join(source, 'rules/writing.md');
+    writeFileSync(instructionsPath, '<!-- fyr:end -->\n<!-- fyr:start -->\n');
+    writeFileSync(invalidRulePath, Buffer.from([0xff]));
+    writeFileSync(markerRulePath, '<!-- fyr:end -->\n');
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.conflicts).toEqual([
+      { path: instructionsPath, reason: 'the fyr end marker comes before the start marker' },
+      {
+        path: invalidRulePath,
+        reason: 'not valid UTF-8, so fyr cannot copy it into the rules block',
+      },
+      { path: markerRulePath, reason: 'holds a fyr marker, which would break the block' },
+    ]);
+
+    expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([]);
+  });
+
   test('reports a conflict for an instructions file that links into the source', () => {
     const source = makeSource();
     const home = makeHome(['.codex']);

@@ -6,7 +6,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   readlinkSync,
   realpathSync,
   renameSync,
@@ -19,6 +18,7 @@ import {
 import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 
 import { holdsMarker, placeBlock, renderBlock } from './agentsBlock.ts';
+import { readUtf8Text } from './utf8.ts';
 
 export { listPackageProblems } from './packages.ts';
 
@@ -59,12 +59,7 @@ export interface InstallPaths {
   codexHome: string;
 }
 
-interface BlockFile {
-  path: string;
-  read?: { destination: string; text: string | undefined };
-}
-
-type RulesDelivery = { kind: 'links'; folder: string } | { kind: 'block'; file: BlockFile };
+type RulesDelivery = { kind: 'links'; folder: string } | { kind: 'block'; file: string };
 
 interface Harness {
   name: string;
@@ -87,11 +82,6 @@ interface LinkFolderList {
 interface PlanPart {
   actions: InstallAction[];
   conflicts: InstallConflict[];
-}
-
-interface RuleFile {
-  path: string;
-  text: string;
 }
 
 type ExistingEntry =
@@ -369,15 +359,7 @@ const resolveRealPath = (path: string): string => {
   return parent === path ? path : join(resolveRealPath(parent), basename(path));
 };
 
-const readUtf8Text = (path: string): string | undefined => {
-  const bytes = readFileSync(path);
-  const text = bytes.toString('utf8');
-
-  return Buffer.from(text, 'utf8').equals(bytes) ? text : undefined;
-};
-
-const planBlock = (file: BlockFile, block: string, source: string): PlanPart => {
-  const { path, read } = file;
+const planBlock = (path: string, block: string, source: string): PlanPart => {
   const problem = findPathKindProblem(path, 'file');
 
   if (problem !== undefined) {
@@ -394,7 +376,7 @@ const planBlock = (file: BlockFile, block: string, source: string): PlanPart => 
     return planBlockText(path, destination, undefined, block);
   }
 
-  const fileText = read?.destination === destination ? read.text : readUtf8Text(destination);
+  const fileText = readUtf8Text(destination);
 
   if (fileText === undefined) {
     return conflictAt(path, 'not valid UTF-8, so fyr cannot keep its other text byte for byte');
@@ -403,14 +385,14 @@ const planBlock = (file: BlockFile, block: string, source: string): PlanPart => 
   return planBlockText(path, destination, fileText, block);
 };
 
-const dedupeByRealPath = (files: BlockFile[]): BlockFile[] => {
-  const byRealPath = new Map<string, BlockFile>();
+const dedupeByRealPath = (paths: string[]): string[] => {
+  const byRealPath = new Map<string, string>();
 
-  for (const file of files) {
-    const realPath = resolveRealPath(file.path);
+  for (const path of paths) {
+    const realPath = resolveRealPath(path);
 
     if (!byRealPath.has(realPath)) {
-      byRealPath.set(realPath, file);
+      byRealPath.set(realPath, path);
     }
   }
 
@@ -445,29 +427,21 @@ const listLinkFolders = (installed: Harness[], source: string): LinkFolderList =
   return { folders: [...folders.values()], conflicts };
 };
 
-const findMarkerConflicts = (rules: RuleFile[]): InstallConflict[] => {
-  return rules
-    .filter((rule) => holdsMarker(rule.text))
-    .map((rule) => ({
-      path: rule.path,
-      reason: 'holds a fyr marker, which would break the block',
-    }));
-};
-
-const planRuleBlocks = (files: BlockFile[], source: string): PlanPart[] => {
+const planRuleBlocks = (files: string[], source: string): PlanPart => {
   if (files.length === 0) {
-    return [];
+    return noChange;
   }
 
-  const rules: RuleFile[] = [];
-  const conflicts: InstallConflict[] = [];
+  const names = listRuleNames(source);
+  const ruleTexts: string[] = [];
+  const ruleConflicts: InstallConflict[] = [];
 
-  for (const name of listRuleNames(source)) {
+  for (const name of names) {
     const path = join(source, 'rules', name);
     const text = readUtf8Text(path);
 
     if (text === undefined) {
-      conflicts.push({
+      ruleConflicts.push({
         path,
         reason: 'not valid UTF-8, so fyr cannot copy it into the rules block',
       });
@@ -475,23 +449,24 @@ const planRuleBlocks = (files: BlockFile[], source: string): PlanPart[] => {
       continue;
     }
 
-    rules.push({ path, text });
+    if (holdsMarker(text)) {
+      ruleConflicts.push({ path, reason: 'holds a fyr marker, which would break the block' });
+    }
+
+    ruleTexts.push(text);
   }
 
-  if (conflicts.length > 0) {
-    return [{ actions: [], conflicts }];
-  }
+  const block = renderBlock(ruleTexts);
+  const plans = files.map((file) => planBlock(file, block, source));
+  const allRulesRead = ruleTexts.length === names.length;
+  const actions = allRulesRead ? plans.flatMap((plan) => plan.actions) : [];
+  const conflicts = plans.flatMap((plan) => plan.conflicts);
 
-  const block = renderBlock(rules.map((rule) => rule.text));
-
-  return [
-    ...files.map((file) => planBlock(file, block, source)),
-    { actions: [], conflicts: findMarkerConflicts(rules) },
-  ];
+  return { actions, conflicts: [...conflicts, ...ruleConflicts] };
 };
 
-const findCodexInstructions = (codexHome: string): BlockFile => {
-  const agents = { path: join(codexHome, 'AGENTS.md') };
+const findCodexInstructions = (codexHome: string): string => {
+  const agents = join(codexHome, 'AGENTS.md');
   const overridePath = join(codexHome, 'AGENTS.override.md');
 
   if (!isFolder(codexHome)) {
@@ -505,13 +480,12 @@ const findCodexInstructions = (codexHome: string): BlockFile => {
   const stats = followPath(overridePath);
 
   if (typeof stats === 'string' || !stats.isFile()) {
-    return { path: overridePath };
+    return overridePath;
   }
 
-  const destination = resolveRealPath(overridePath);
-  const text = readUtf8Text(destination);
+  const text = readUtf8Text(overridePath);
 
-  return text?.trim() === '' ? agents : { path: overridePath, read: { destination, text } };
+  return text?.trim() === '' ? agents : overridePath;
 };
 
 const isAccountFolderName = (entry: string, name: string): boolean => {
@@ -559,7 +533,7 @@ const listHarnesses = (paths: InstallPaths): Harness[] => {
       name: 'Pi',
       folder: join(paths.home, '.pi/agent'),
       skillsFolder: sharedSkillsFolder,
-      rules: { kind: 'block', file: { path: join(paths.home, '.pi/agent/AGENTS.md') } },
+      rules: { kind: 'block', file: join(paths.home, '.pi/agent/AGENTS.md') },
     },
   ];
 };
@@ -587,7 +561,7 @@ export const planInstall = (paths: InstallPaths): InstallPlan => {
     { actions: [], conflicts: harnessConflicts },
     ...linkFolders.folders.map(planLinkFolder),
     { actions: [], conflicts: linkFolders.conflicts },
-    ...planRuleBlocks(blockFiles, paths.source),
+    planRuleBlocks(blockFiles, paths.source),
     planCommandLink(paths.home, paths.source),
   ];
 
