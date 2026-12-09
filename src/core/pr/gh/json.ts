@@ -36,6 +36,10 @@ export const readNumber = (owner: JsonRecord, key: string): number => {
     throw unexpected(key, 'a number');
   }
 
+  if (!Number.isSafeInteger(value)) {
+    throw unexpected(key, 'a safe integer');
+  }
+
   return value;
 };
 
