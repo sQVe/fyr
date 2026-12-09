@@ -44,8 +44,8 @@ choice inside an approval, such as ready or draft, stays an option.
 
 ### Published exceptions
 
-A write may skip approval only when a skill names the exception and a command or a read-back checks
-each of its conditions. A new exception needs its own check that can fail.
+A write that needs approval may skip it only when a skill names the exception and a command or a
+read-back checks each of its conditions. A new exception needs its own check that can fail.
 
 ### Review rounds stop on their own
 
