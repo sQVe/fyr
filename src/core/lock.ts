@@ -56,24 +56,18 @@ const findHolder = (content: string): Effect.Effect<number | undefined> =>
     return namesProcess && !processHasExited(holder) ? holder : undefined;
   });
 
-// Makes the lock unless one exists, and says whether it did. A link either makes the whole lock or
-// fails, so no reader sees a lock without its process ID, and no process replaces the lock of
-// another.
+// Makes the lock, and fails when one exists. A link either makes the whole lock or fails, so no
+// reader sees a lock without its process ID, and no process replaces the lock of another.
 const makeLock = Effect.fn('makeLock')(function* (
   lockFile: string,
   lockProcess: LockProcess,
-): Effect.fn.Return<boolean, PlatformError.PlatformError> {
+): Effect.fn.Return<void, PlatformError.PlatformError> {
   const { files, processId } = lockProcess;
   const ownFile = `${lockFile}.${processId}`;
 
   yield* files.writeFileString(ownFile, String(processId));
 
-  const link = files.link(ownFile, lockFile).pipe(
-    Effect.as(true),
-    Effect.catchIf(isAlreadyExisting, () => Effect.succeed(false)),
-  );
-
-  const linked = yield* Effect.exit(link);
+  const linked = yield* Effect.exit(files.link(ownFile, lockFile));
 
   yield* files.remove(ownFile);
 
@@ -103,11 +97,16 @@ const removeStaleLock = Effect.fn('removeStaleLock')(function* (
   }
 });
 
+// A lock name that exists yet reads as no lock, such as a link to no file, fails every link. The
+// take then stops after this many, with the failure of the last link.
+const linkAttempts = 10;
+
 const takeFileLock: (
   lockFile: string,
   lockProcess: LockProcess,
+  attemptsLeft: number,
 ) => Effect.Effect<FileLockOutcome, PlatformError.PlatformError> = Effect.fn('takeFileLock')(
-  function* (lockFile: string, lockProcess: LockProcess) {
+  function* (lockFile: string, lockProcess: LockProcess, attemptsLeft: number) {
     const content = yield* readLock(lockFile, lockProcess);
     const holder = content === undefined ? undefined : yield* findHolder(content);
 
@@ -119,7 +118,7 @@ const takeFileLock: (
       // A competing taker can replace the stale file before recovery starts. Read it again while
       // holding the recovery lock, so another taker cannot replace it between the read and removal.
       const recoveryFile = `${lockFile}.recovery`;
-      const recovery = yield* takeFileLock(recoveryFile, lockProcess);
+      const recovery = yield* takeFileLock(recoveryFile, lockProcess, linkAttempts);
 
       if (recovery.outcome === 'held') {
         return recovery;
@@ -132,11 +131,13 @@ const takeFileLock: (
     }
 
     // Another process made the lock since the look above, so the next look finds its holder.
-    if (!(yield* makeLock(lockFile, lockProcess))) {
-      return yield* takeFileLock(lockFile, lockProcess);
-    }
+    const canLookAgain = (error: PlatformError.PlatformError) =>
+      isAlreadyExisting(error) && attemptsLeft > 1;
 
-    return { outcome: 'taken' } as const;
+    return yield* makeLock(lockFile, lockProcess).pipe(
+      Effect.as({ outcome: 'taken' } as const),
+      Effect.catchIf(canLookAgain, () => takeFileLock(lockFile, lockProcess, attemptsLeft - 1)),
+    );
   },
 );
 
@@ -161,7 +162,7 @@ const takeLock = Effect.fn('takeLock')(function* (
 
   yield* lockProcess.files.makeDirectory(folder, { recursive: true });
 
-  const outcome = yield* takeFileLock(lockFile, lockProcess);
+  const outcome = yield* takeFileLock(lockFile, lockProcess, linkAttempts);
 
   if (outcome.outcome === 'held') {
     return outcome;

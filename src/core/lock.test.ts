@@ -1,4 +1,12 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
@@ -37,6 +45,32 @@ const failRemoval: ChangeFiles = (files) => ({
   remove: (path, options) =>
     path.endsWith('.lock') ? Effect.fail(permissionDenied) : files.remove(path, options),
 });
+
+const tooManyLinks = PlatformError.systemError({
+  _tag: 'Unknown',
+  module: 'FileSystem',
+  method: 'link',
+  description: 'the take linked too many times',
+});
+
+// Fails each link past `limit`, so a take that would link forever ends.
+const stopLinksAfter =
+  (limit: number): ChangeFiles =>
+  (files) => {
+    const links = { count: 0 };
+
+    return {
+      ...files,
+      link: (existingPath, newPath) =>
+        Effect.suspend(() => {
+          links.count += 1;
+
+          return links.count > limit
+            ? Effect.fail(tooManyLinks)
+            : files.link(existingPath, newPath);
+        }),
+    };
+  };
 
 describe('findIdFile', () => {
   test('names a file in the folder for an ID that holds a slash', () => {
@@ -130,6 +164,20 @@ describe('Lock.take', () => {
       expect(Predicate.isTagged(failure.reason, 'BadResource')).toBe(true);
       expect(systemMessage).toMatch(/^EISDIR: /u);
       expect(readdirSync(folder)).toEqual([lockName]);
+    }),
+  );
+
+  it.effect('fails, and leaves the name, when the lock is a link to no file', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const missingFile = join(folder, 'missing');
+      symlinkSync(missingFile, join(folder, lockName));
+
+      const failure = yield* Effect.flip(takeLock(folder, pullRequestId, stopLinksAfter(100)));
+
+      expect(Predicate.isTagged(failure.reason, 'AlreadyExists')).toBe(true);
+      expect(readdirSync(folder)).toEqual([lockName]);
+      expect(readlinkSync(join(folder, lockName))).toBe(missingFile);
     }),
   );
 
