@@ -891,8 +891,9 @@ ADR 0003 decides why the records exist and what they hold.
   `git rev-parse --git-common-dir` prints, named as the report with `.json` for `.md`. The report's
   name is unique in the folder, so it is the record's ID. Every read decodes the record with its
   schema and checks that it holds the record of its own report. A JSON file there is a record only
-  beside the report of its name, so an input file kept in the folder is not read. Only fyr writes a
-  JSON file beside a report, so one that fails either check stops the command and names the file.
+  beside the report of its name, and only when that report is a regular file, so an input file kept
+  in the folder is not read. Only fyr writes a JSON file beside a report, so one that fails either
+  check stops the command and names the file.
 - **Record:** `report`, a Markdown file name with no slash; `base`, `head` and `from` as full commit
   IDs, where `from` is `base` for a whole-range round and the head of the previous round otherwise;
   `previous`, the report of the record whose `head` is `from`, or `null`; `status`, `complete` or
