@@ -740,6 +740,10 @@ same rules.
   what arrived while no watcher ran. The state holds the head of the base branch, so this includes a
   move of the base branch. A first watcher has no saved state. It starts from what it reads, so it
   reports problems, later changes and a pull request that is no longer open.
+- **Saved format:** a state file holds its format in `version`, which is 1. The command reads only
+  that version and refuses a key it does not know, so it never acts on a state whose meaning it
+  cannot tell. A file without a version, or with another one, exits 2 with a message that says to
+  delete the file and run the command again. fyr does not read the state files of earlier formats.
 - **Lock:** one watcher at a time may wait for a pull request, because two would both report each
   event, and two agents would act on it. The lock is a file beside the saved state that holds the
   process ID of its watcher. A lock whose process has ended, or that names no process, is free. The

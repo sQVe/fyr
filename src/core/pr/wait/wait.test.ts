@@ -1144,7 +1144,9 @@ describe('waitForPullRequest', () => {
         if (isFirstCall) {
           const reported = parseFacts(pendingWithComment);
 
-          writeFileSync(join(folder, stateName), JSON.stringify(takeSnapshot(reported)));
+          const saved = { version: 1, ...takeSnapshot(reported) };
+
+          writeFileSync(join(folder, stateName), JSON.stringify(saved));
         }
 
         return output;

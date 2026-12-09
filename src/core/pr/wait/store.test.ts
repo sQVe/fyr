@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
@@ -26,6 +26,9 @@ const snapshot: Snapshot = {
   botReviewIds: ['review-2', 'review-1'],
   activityIds: ['comment-1', 'review-1'],
 };
+
+// The snapshot as its file holds it.
+const savedSnapshot = { version: 1, ...snapshot };
 
 describe('saveSnapshot and loadSnapshot', () => {
   it.effect('loads nothing when no snapshot was saved', () =>
@@ -78,54 +81,65 @@ describe('saveSnapshot and loadSnapshot', () => {
   );
 
   it.effect.each([
-    { name: 'a value that is not an object', saved: [snapshot] },
+    { name: 'a value that is not an object', saved: [savedSnapshot] },
     { name: 'nothing', saved: null },
-    { name: 'a head that is not a string', saved: { ...snapshot, head: 42 } },
-    { name: 'a base head that is not a string', saved: { ...snapshot, baseHead: 42 } },
-    { name: 'a base head that is nothing', saved: { ...snapshot, baseHead: null } },
-    { name: 'a state it does not know', saved: { ...snapshot, state: 'draft' } },
+    { name: 'a head that is not a string', saved: { ...savedSnapshot, head: 42 } },
+    { name: 'a base head that is not a string', saved: { ...savedSnapshot, baseHead: 42 } },
+    { name: 'a base head that is nothing', saved: { ...savedSnapshot, baseHead: null } },
+    { name: 'a state it does not know', saved: { ...savedSnapshot, state: 'draft' } },
     {
       name: 'a state that is the name of an object method',
-      saved: { ...snapshot, state: 'toString' },
+      saved: { ...savedSnapshot, state: 'toString' },
     },
-    { name: 'a merge state that is not a string', saved: { ...snapshot, mergeState: null } },
-    { name: 'checks that are not a list', saved: { ...snapshot, checks: {} } },
-    { name: 'a check that is not an object', saved: { ...snapshot, checks: ['Check'] } },
-    { name: 'a check that is nothing', saved: { ...snapshot, checks: [null] } },
-    { name: 'a check that is a list', saved: { ...snapshot, checks: [[]] } },
+    { name: 'a merge state that is not a string', saved: { ...savedSnapshot, mergeState: null } },
+    { name: 'checks that are not a list', saved: { ...savedSnapshot, checks: {} } },
+    { name: 'a check that is not an object', saved: { ...savedSnapshot, checks: ['Check'] } },
+    { name: 'a check that is nothing', saved: { ...savedSnapshot, checks: [null] } },
+    { name: 'a check that is a list', saved: { ...savedSnapshot, checks: [[]] } },
     {
       name: 'a check without a name',
-      saved: { ...snapshot, checks: [{ state: 'passed' }] },
+      saved: { ...savedSnapshot, checks: [{ state: 'passed' }] },
     },
     {
       name: 'a check in a state it does not know',
-      saved: { ...snapshot, checks: [{ name: 'Check', state: 'green' }] },
+      saved: { ...savedSnapshot, checks: [{ name: 'Check', state: 'green' }] },
     },
     {
       name: 'a check whose app is not a number',
-      saved: { ...snapshot, checks: [{ name: 'Check', state: 'passed', appId: '15368' }] },
+      saved: { ...savedSnapshot, checks: [{ name: 'Check', state: 'passed', appId: '15368' }] },
     },
     {
       name: 'a check whose app is nothing',
-      saved: { ...snapshot, checks: [{ name: 'Check', state: 'passed', appId: null }] },
+      saved: { ...savedSnapshot, checks: [{ name: 'Check', state: 'passed', appId: null }] },
     },
     {
       name: 'a check whose state is not a string',
-      saved: { ...snapshot, checks: [{ name: 'Check', state: 1 }] },
+      saved: { ...savedSnapshot, checks: [{ name: 'Check', state: 1 }] },
     },
     {
       name: 'a check whose state is a list that names a state',
-      saved: { ...snapshot, checks: [{ name: 'Check', state: ['passed'] }] },
+      saved: { ...savedSnapshot, checks: [{ name: 'Check', state: ['passed'] }] },
     },
-    { name: 'a state that is a list that names a state', saved: { ...snapshot, state: ['open'] } },
-    { name: 'bot reviews that are not a list', saved: { ...snapshot, botReviewIds: 'review-1' } },
-    { name: 'a bot review that is not a string', saved: { ...snapshot, botReviewIds: [7] } },
+    {
+      name: 'a state that is a list that names a state',
+      saved: { ...savedSnapshot, state: ['open'] },
+    },
+    {
+      name: 'bot reviews that are not a list',
+      saved: { ...savedSnapshot, botReviewIds: 'review-1' },
+    },
+    { name: 'a bot review that is not a string', saved: { ...savedSnapshot, botReviewIds: [7] } },
     {
       name: 'the bots of an earlier format in place of their reviews',
-      saved: { ...snapshot, botReviewIds: undefined, botsOnHead: ['github-actions'] },
+      saved: { ...savedSnapshot, botReviewIds: undefined, botsOnHead: ['github-actions'] },
     },
-    { name: 'activity that is not a list', saved: { ...snapshot, activityIds: null } },
-    { name: 'activity that is not a string', saved: { ...snapshot, activityIds: [{}] } },
+    { name: 'activity that is not a list', saved: { ...savedSnapshot, activityIds: null } },
+    { name: 'activity that is not a string', saved: { ...savedSnapshot, activityIds: [{}] } },
+    { name: 'a key it does not know', saved: { ...savedSnapshot, reviewers: [] } },
+    {
+      name: 'a check with a key it does not know',
+      saved: { ...savedSnapshot, checks: [{ name: 'Check', state: 'passed', url: 'link' }] },
+    },
   ])('refuses a file that holds $name', ({ saved }) =>
     Effect.gen(function* () {
       const folder = makeTemporaryFolder('fyr-wait-');
@@ -138,6 +152,44 @@ describe('saveSnapshot and loadSnapshot', () => {
           message:
             `the saved state in ${join(folder, stateName)} is not a snapshot of a pull request; ` +
             'delete the file to start again',
+        }),
+      );
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('saves the snapshot with the version of its format', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+
+      yield* saveSnapshot(folder, pullRequestId, snapshot);
+
+      expect(JSON.parse(readFileSync(join(folder, stateName), 'utf8'))).toEqual(savedSnapshot);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect.each([
+    { name: 'no version', saved: snapshot, problem: 'has no version' },
+    {
+      name: 'a later version',
+      saved: { ...snapshot, version: 2 },
+      problem: 'has the version 2, and this fyr reads only version 1',
+    },
+    {
+      name: 'a version that is text',
+      saved: { ...snapshot, version: '1' },
+      problem: 'has the version "1", and this fyr reads only version 1',
+    },
+  ])('refuses a file with $name and says to run the watcher again', ({ saved, problem }) =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const stateFile = join(folder, stateName);
+      writeFileSync(stateFile, JSON.stringify(saved));
+
+      const failure = yield* Effect.flip(loadSnapshot(folder, pullRequestId));
+
+      expect(failure).toEqual(
+        new SavedStateError({
+          message: `the saved state in ${stateFile} ${problem}; delete the file and run fyr pr wait again`,
         }),
       );
     }).pipe(Effect.provide(NodeFileSystem.layer)),
