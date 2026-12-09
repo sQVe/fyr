@@ -15,7 +15,7 @@ jobs:
       # The reusable workflow refreshes the lockfile later, and only if sync changes a manifest.
       after-sync: |
         corepack enable pnpm
-        pnpm install --lockfile-only --no-frozen-lockfile
+        pnpm install --lockfile-only --no-frozen-lockfile --config.minimum-release-age-strict=true
         pnpm install --frozen-lockfile && pnpm run rules:sync
     secrets:
       app-id: ${{ secrets.STOMME_APP_ID }}
