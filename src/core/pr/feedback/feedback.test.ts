@@ -19,9 +19,13 @@ import {
 import { withGh } from '../../../../tests/ghService.ts';
 import {
   baseHead,
+  checkRun,
+  connection,
+  earlierHead,
   head,
   pullRequestId,
   pullRequestUrl,
+  thread as threadNode,
 } from '../../../../tests/pullRequestResponse.ts';
 import { readFeedback } from './feedback.ts';
 
@@ -64,6 +68,7 @@ describe('readFeedback', () => {
             headRepositoryUrl: 'https://github.com/sQVe/fyr',
             isCrossRepository: false,
             mergeable: 'MERGEABLE',
+            mergeState: 'CLEAN',
             body: 'Adds the read.',
           },
           threads: [
@@ -108,8 +113,89 @@ describe('readFeedback', () => {
             { id: 'comment-3', author: 'octocat', body: 'Body of comment-3', lastEditedAt: null },
           ],
           failingChecks: [{ kind: 'other', name: 'Scan', link: 'https://checks.example/Scan' }],
+          ready: true,
+          blockers: [],
         });
       }),
+  );
+
+  it.effect('names each blocker of a pull request that is not ready to merge', () =>
+    Effect.gen(function* () {
+      const document = yield* read({
+        pullRequest: {
+          mergeable: 'CONFLICTING',
+          mergeStateStatus: 'DIRTY',
+          statusCheckRollup: {
+            contexts: connection([
+              checkRun('Check', 'COMPLETED', 'FAILURE', { isRequired: true }),
+              checkRun('review / OCR review', 'COMPLETED', 'SUCCESS', { isRequired: true }),
+            ]),
+          },
+        },
+      });
+
+      expect(document.pullRequest.mergeState).toBe('DIRTY');
+      expect(document.ready).toBe(false);
+      expect(document.blockers).toEqual(['check failed: Check', 'merge state is DIRTY']);
+    }),
+  );
+
+  it.effect('keeps the document when the verdict read refuses a second page', () =>
+    Effect.gen(function* () {
+      const document = yield* read({
+        threads: [reviewThread('thread-1', page([reviewComment('comment-1', bot('copilot'))]))],
+        pullRequest: { reviewThreads: connection([threadNode(false)], true) },
+      });
+
+      expect(document.threads.map((feedbackThread) => feedbackThread.id)).toEqual(['thread-1']);
+      expect(document.ready).toBe(false);
+
+      expect(document.blockers).toEqual([
+        "verdict not read: gh returned more than 100 entries in 'reviewThreads', and fyr reads only the first 100",
+      ]);
+    }),
+  );
+
+  it.effect('gives the verdict of the head that the pull request reports', () =>
+    Effect.gen(function* () {
+      const document = yield* read({ details: { headRefOid: earlierHead } });
+
+      expect(document.pullRequest.headRefOid).toBe(earlierHead);
+      expect(document.ready).toBe(true);
+      expect(document.blockers).toEqual([]);
+    }),
+  );
+
+  it.effect('gives no verdict for a head that moved during the read', () =>
+    Effect.gen(function* () {
+      const document = yield* read({ pullRequest: { headRefOid: earlierHead } });
+
+      expect(document.pullRequest.headRefOid).toBe(head);
+      expect(document.ready).toBe(false);
+      expect(document.blockers).toEqual([`head moved during the read: ${earlierHead}`]);
+    }),
+  );
+
+  it.effect('names an unresolved thread of the verdict read as a blocker', () =>
+    Effect.gen(function* () {
+      const document = yield* read({
+        pullRequest: { reviewThreads: connection([threadNode(false), threadNode(true)]) },
+      });
+
+      expect(document.blockers).toEqual(['1 unresolved thread']);
+    }),
+  );
+
+  it.effect('gives no ready verdict for a pull request that merged', () =>
+    Effect.gen(function* () {
+      const document = yield* read({
+        details: { state: 'MERGED' },
+        pullRequest: { state: 'MERGED', baseRef: null },
+      });
+
+      expect(document.ready).toBe(false);
+      expect(document.blockers).toEqual(['pull request is merged']);
+    }),
   );
 
   it.effect('keeps only the submitted reviews that have a summary', () =>
