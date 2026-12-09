@@ -51,32 +51,6 @@ export const isAncestor = (ancestor: string, descendant: string, runGit: RunGit)
   }
 };
 
-// The commits that `head` holds and `base` lacks, the oldest first.
-export const listCommits = (base: string, head: string, runGit: RunGit): string[] =>
-  readGit(['rev-list', '--reverse', `${base}..${head}`], runGit)
-    .split('\n')
-    .filter((commit) => commit !== '');
-
-// Every path that a commit adds, changes or removes. Without rename detection a rename is one path
-// removed and one added, so both are listed. A merge commit is compared with each of its parents.
-export const listTouchedPaths = (commit: string, runGit: RunGit): string[] =>
-  readGit(
-    [
-      'diff-tree',
-      '-r',
-      '-m',
-      '--root',
-      '--no-renames',
-      '--no-commit-id',
-      '--name-only',
-      '-z',
-      commit,
-    ],
-    runGit,
-  )
-    .split('\0')
-    .filter((path) => path !== '');
-
 // The commit that a branch of a remote repository points at, read from the remote itself. git
 // matches a pattern against the end of each ref name, so only the line of the full name counts.
 export const readRemoteHead = (url: string, branch: string, runGit: RunGit): string | undefined => {

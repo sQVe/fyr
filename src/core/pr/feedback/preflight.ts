@@ -1,7 +1,6 @@
 import type { RunGit } from '../../git.ts';
 import type { RunGh } from '../gh/gh.ts';
 import type { BaselineThread } from './baseline.ts';
-import { findRefusals } from './gate.ts';
 import { isAncestor, isTagObject, resolveCommit } from './git.ts';
 import { readLive } from './live.ts';
 import type { LivePullRequest } from './live.ts';
@@ -22,7 +21,6 @@ import type {
   CheckedThread,
   CheckedWrite,
   Drift,
-  LiveThread,
   Problem,
   WriteState,
 } from './targets.ts';
@@ -132,17 +130,8 @@ const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
     return result;
   };
 
-  const answeredThreads: LiveThread[] = [];
-
   const replies = writes.replies.map(({ thread, body }): Checked => {
-    const { liveThread, state } = checkThread(thread);
-
-    if (liveThread !== undefined) {
-      const hasPlannedReply = 'isReplied' in state && state.isReplied;
-      const comments = hasPlannedReply ? liveThread.comments.slice(0, -1) : liveThread.comments;
-
-      answeredThreads.push({ ...liveThread, comments });
-    }
+    const { state } = checkThread(thread);
 
     return 'kind' in state
       ? state
@@ -159,7 +148,7 @@ const checkThreads = (writes: PlannedWrites, live: LivePullRequest) => {
     return [{ kind: 'resolve', state: findState(state.isResolved), thread }];
   });
 
-  return { replies, resolves, answeredThreads };
+  return { replies, resolves };
 };
 
 const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Checked[] => {
@@ -197,19 +186,6 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
     ...threads.resolves,
   );
 
-  const refusals =
-    writes.mode === 'validated' && holdsHead
-      ? findRefusals(
-          writes,
-          live.details,
-          {
-            isForcePush: pushCheck?.isForcePush ?? false,
-            answeredThreads: threads.answeredThreads,
-          },
-          effects,
-        )
-      : [];
-
   const problems: Problem[] = [];
   const ready: CheckedWrite[] = [];
 
@@ -220,8 +196,6 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
       ready.push(result);
     }
   }
-
-  problems.push(...refusals.map((text): Problem => ({ kind: 'refused', text })));
 
   if (problems.length > 0) {
     return { outcome: 'stopped', problems };

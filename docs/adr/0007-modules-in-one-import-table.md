@@ -31,14 +31,14 @@ parent of a branch's pull request, its stack, and the local branches and push re
 link depends on. `pr/feedback` builds the document that `fyr pr feedback` prints, with the ready
 verdict of `pr/status`, and it writes the full logs of failed jobs only through the functions its
 caller passes. It also checks a publish plan against that document and the live pull request, and it
-reads the commits of a push through `git`. Once an approved or validated plan passes preflight,
-`pr/feedback` sends its GitHub writes through the `pr/gh` write functions and pushes with
-`git push`. `pr/wait` runs the loop that reads, compares and waits, and its `store.ts` owns the
-saved state of a watcher. `lock` owns a lock file that one process at a time holds, which each
-command that must run alone on one target takes. The launcher imports only `node:` modules and loads
-`program` with a dynamic import, so it can report a checkout whose packages are missing. `program`
-imports `pr/gh`, `git` and `process` to hand the CLI the functions and services that run the real
-`gh` and `git`, sleep and write output, and it runs the CLI with Effect's Node runtime.
+reads the commits of a push through `git`. Once a plan passes preflight, `pr/feedback` sends its
+GitHub writes through the `pr/gh` write functions and pushes with `git push`. `pr/wait` runs the
+loop that reads, compares and waits, and its `store.ts` owns the saved state of a watcher. `lock`
+owns a lock file that one process at a time holds, which each command that must run alone on one
+target takes. The launcher imports only `node:` modules and loads `program` with a dynamic import,
+so it can report a checkout whose packages are missing. `program` imports `pr/gh`, `git` and
+`process` to hand the CLI the functions and services that run the real `gh` and `git`, sleep and
+write output, and it runs the CLI with Effect's Node runtime.
 
 `src/core/grant/` owns the grants of a clone: their store in the git folder that the worktrees
 share, the rules that `fyr grant` checks before it writes one, and the check that a write under a

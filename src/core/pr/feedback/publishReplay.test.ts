@@ -53,11 +53,10 @@ const threads = [
 
 const makeScenarios = ({ head, fix }: History): Scenario[] => {
   const pushed = { headRefOid: head };
-  const fixed = `Fixed in \`${fix.slice(0, 7)}\`.`;
 
   return [
     {
-      name: 'an approved plan with a push and every other write',
+      name: 'a plan with a push and every other write',
       gitHub: { details: pushed, threads, comments: [] },
       plan: {
         push: fix,
@@ -71,7 +70,7 @@ const makeScenarios = ({ head, fix }: History): Scenario[] => {
       },
     },
     {
-      name: 'an approved plan with a rerun',
+      name: 'a plan with a rerun',
       gitHub: {
         threads,
         checks: [actionsCheckRun('Check', 'FAILURE')],
@@ -83,19 +82,6 @@ const makeScenarios = ({ head, fix }: History): Scenario[] => {
         reruns: [{ runId, jobId }],
         replies: [{ threadId: 'thread-1', body: 'Done.' }],
         resolves: ['thread-1'],
-      },
-    },
-    {
-      name: 'a validated plan',
-      gitHub: { details: pushed, threads, permissions: { octocat: 'write' } },
-      plan: {
-        mode: 'validated',
-        push: fix,
-        replies: [
-          { threadId: 'thread-1', body: fixed },
-          { threadId: 'thread-2', body: fixed },
-        ],
-        resolves: ['thread-1', 'thread-2'],
       },
     },
   ];
@@ -123,7 +109,7 @@ const describeRuns = (fake: GitHubFake, results: PublishResult[]) => ({
 });
 
 describe('publishFeedback, after a failed write call', () => {
-  it.effect.each([0, 1, 2])(
+  it.effect.each([0, 1])(
     'applies each write once across a second publish, in scenario %i',
     (index) =>
       Effect.gen(function* () {

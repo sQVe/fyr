@@ -1,5 +1,5 @@
 import type { Baseline, BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
-import type { PublishMode, PublishPlan } from './plan.ts';
+import type { PublishPlan } from './plan.ts';
 
 // A push of one commit to the head branch of the pull request, in the head repository.
 export interface PlannedPush {
@@ -17,7 +17,6 @@ export interface SummarySources {
 
 // The writes of a plan, each with the target that the document holds for it.
 export interface PlannedWrites {
-  mode: PublishMode;
   pullRequest: Baseline['pullRequest'];
   push: PlannedPush | undefined;
   body: string | undefined;
@@ -107,7 +106,6 @@ export const planWrites = (plan: PublishPlan, baseline: Baseline): PlannedWrites
   const sources = { comments: baseline.comments, reviews: baseline.reviews };
 
   return {
-    mode: plan.mode,
     pullRequest: baseline.pullRequest,
     push: planPush(plan, baseline.pullRequest),
     body: plan.body,

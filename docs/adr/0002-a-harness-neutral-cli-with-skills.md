@@ -331,21 +331,19 @@ blockers[]: the reasons of `fyr pr status`'s `Ready: not ready:` line, in its or
 
 `fyr pr feedback publish <plan>` takes the writes that the `pr-feedback` skill decided on as one
 plan file, checks them against the live pull request and sends them. A skill that sends these writes
-by hand can push over a head that moved, answer a thread twice after a failure, or publish in
-`validated` mode what needs the owner. `--dry-run` prints the plan and runs the preflight.
-`--sha256` runs the preflight and then sends the writes.
+by hand can push over a head that moved or answer a thread twice after a failure. `--dry-run` prints
+the plan and runs the preflight. `--sha256` runs the preflight and then sends the writes.
 
 - **Plan:** a JSON file with the decisions of one publish. It holds no state of the pull request.
   That state comes from the read document that the plan names, so the plan and the judgment share
   one baseline. A key that the command does not know is refused, because a misspelled key would drop
   a write without a word. The three lists are required, so an empty list is written out. The plan
-  holds its format in `version`, which is 1. A plan without a version, or with another one, is bad
-  input, and its message says to write the plan again with version 1 and run the dry run again.
+  holds its format in `version`, which is 2. A plan without a version, or with another one, is bad
+  input, and its message says to write the plan again with version 2 and run the dry run again.
 
   ```text
-  version: 1
+  version: 2
   document: path <absolute>, sha256 <64 lowercase hex digits>
-  mode: validated | approved
   push: <full commit SHA, 40 lowercase hex digits>, optional
   body: <the new body of the pull request>, optional
   reruns[]: runId, jobId
@@ -407,49 +405,12 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   - A run is at the attempt of the document. It may be one attempt on when the job of the check ran
     in that attempt, which is the state after the rerun. More than one job with the check's name in
     the new attempt is drift, because job IDs can change between attempts. A plan can start a rerun
-    only at attempt 1, in either mode.
+    only at attempt 1.
   - The summary comment is in place when a top-level comment that the document does not hold has the
     planned body and is by the signed-in account. A new top-level comment with the planned body from
     another account is drift. New top-level comments with other text can stay.
   - The summary comment answers the top-level comments and review summaries of the document, so each
     one must still be there with its body and its edit time. A new one can stay.
-- **Validated mode:** a `validated` plan goes out without the owner's approval, so the command
-  refuses what the skill's exception does not cover. Each refusal has its own message:
-  - the author of the pull request is not the signed-in account;
-  - the plan edits the body or posts a summary comment;
-  - the push is no fast-forward of the head in the document;
-  - a pushed commit touches a guarded path;
-  - a reply is not "Fixed in `<sha>`." with 7 to 40 hex digits, or its commit is not on the head
-    that the pull request has after the plan;
-  - a commenter of an answered thread is not `bot`, `write` or `admin`, read from the live thread;
-  - the plan resolves a thread that it does not answer.
-- **Guarded paths:** a path is guarded when it can change what a check runs or what code a build
-  pulls in. The command reads the paths of each pushed commit by itself and without rename
-  detection, so a rename shows both of its paths, and a file that one commit changes and a later one
-  restores still counts. A merge commit counts the paths against each of its parents. The kinds are:
-  - a workflow: any file under a top folder named `.github`, `.circleci` or `.buildkite`, and a file
-    named `.drone.yml`, `.gitlab-ci.yml`, `.travis.yml`, `Jenkinsfile`, `action.yml`, `action.yaml`,
-    `appveyor.yml`, `azure-pipelines.yml`, `azure-pipelines.yaml`, `cloudbuild.yml` or
-    `cloudbuild.yaml` in any folder;
-  - a lockfile: `Package.resolved`, `go.sum`, `go.work.sum`, `gradle.lockfile`,
-    `npm-shrinkwrap.json`, `packages.lock.json`, and a name that ends in `.lock`, `.lockb`,
-    `-lock.json` or `-lock.yaml`;
-  - a dependency manifest: `.node-version`, `.npmrc`, `.python-version`, `.ruby-version`,
-    `.tool-versions`, `global.json`, `rust-toolchain`, `rust-toolchain.toml`, `nuget.config` in any
-    letter case, `Brewfile`, `Cargo.toml`, `Directory.Packages.props`, `Gemfile`, `Package.swift`,
-    `Pipfile`, `Podfile`, `build.gradle`, `build.gradle.kts`, `composer.json`, `deno.json`,
-    `deno.jsonc`, `go.mod`, `go.work`, `mise.toml`, `package.json`, `pnpm-workspace.yaml`,
-    `pom.xml`, `pyproject.toml`, `renovate.json`, `settings.gradle`, `settings.gradle.kts`,
-    `setup.cfg`, `setup.py`, `requirements*.txt`, `*.csproj`, `*.fsproj`, and
-    `gradle/libs.versions.toml` and `gradle/wrapper/gradle-wrapper.properties` in any project
-    folder;
-  - a check script or its config: any file in a folder named `scripts`, `.husky` or `.vite-hooks`,
-    and a file named `.flake8`, `.pre-commit-config.yaml`, `.prettierignore`, `.ruff.toml`,
-    `GNUmakefile`, `Makefile`, `clippy.toml`, `deny.toml`, `justfile`, `knip.json`, `makefile`,
-    `pytest.ini`, `ruff.toml`, `rustfmt.toml`, `stomme.toml`, `tox.ini`, `*.config.*` or
-    `tsconfig*.json`. A `biome`, `golangci` or `lefthook` config, with or without a leading dot and
-    as `json`, `jsonc`, `toml`, `yml` or `yaml`, also counts. So does a dot file whose name ends in
-    `rc` or `rc` followed by one extension.
 - **Writes:** after a preflight that passed, the command sends the writes in the order of the dry
   run. Before each write it reads that target again by the rules of the preflight. A write whose
   target holds the planned state is `already` and is not sent. Drift stops the run. After the
@@ -492,8 +453,6 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   stopped after its first write call. 2 for bad input, a digest that differs, a lock that another
   publish holds, and a failed `gh` or `git` call before the first write call.
 - **Limits:**
-  - The list of guarded paths is a list of names. A check script under another name, such as a
-    `tools/verify.sh` that a workflow calls, is not guarded.
   - The rule for a rerun that is in place was not tested against a live rerun on GitHub.
   - GitHub may take more than one second to show a pushed head on the pull request. The push is then
     `unknown`, and the run stops.

@@ -1,13 +1,11 @@
 import type { BaselineThread } from './baseline.ts';
 import { diffLines } from './diff.ts';
-import type { PublishMode } from './plan.ts';
 import type { SendResult, WriteReport } from './send.ts';
 import type { CheckedWrite, Problem } from './targets.ts';
 
 // A plan whose every target holds, with the digest that a later publish must be given.
 export interface Preview {
   url: string;
-  mode: PublishMode;
   writes: CheckedWrite[];
   digest: string;
 }
@@ -92,7 +90,6 @@ const escapeControls = (text: string): string =>
 export const describePreview = (preview: Preview): string => {
   const lines = [
     `Pull request: ${preview.url}`,
-    `Mode: ${preview.mode}`,
     ...preview.writes.flatMap(describeWrite),
     `Digest: ${preview.digest}`,
   ];
