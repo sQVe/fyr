@@ -12,14 +12,14 @@ prefers a native helper. They allow nothing more.
 
 `Sol`, `Astra` and `Luna` are the newest `gpt-*-sol`, `gpt-*-astra` and `gpt-*-luna`. `Fable`,
 `Opus`, `Sonnet` and `Haiku` are the newest `claude-fable-*`, `claude-opus-*`, `claude-sonnet-*` and
-`claude-haiku-*`. Compare version numbers, so `6.10` is newer than `6.2`. Search every place that
-can run the helper, past any short list. Pin the exact ID before you start the helper. `gpt-*`
-models are one family, and `claude-*` models are the other.
+`claude-haiku-*`. `Neon` is the newest `gemini-*-neon`. Compare version numbers, so `6.10` is newer
+than `6.2`. Search every place that can run the helper, past any short list. Pin the exact ID before
+you start the helper. `gpt-*`, `claude-*` and `gemini-*` models are three families.
 
 ## Table
 
-A role row wins over a size row. Fable and Astra run only in the huddle rows or when the user names
-them. Never pick either for implementation or review.
+A role row wins over a size row. Fable, Astra and Neon run only in the huddle rows or when the user
+names them. Never pick any of them for implementation or review.
 
 | Key                    | Model | Effort | Fallback                |
 | ---------------------- | ----- | ------ | ----------------------- |
@@ -27,6 +27,7 @@ them. Never pick either for implementation or review.
 | `review-checker`       | Haiku | high   | Sonnet, then Opus, high |
 | `huddle-member-claude` | Fable | high   | Opus, high              |
 | `huddle-member-openai` | Astra | high   | Sol, high               |
+| `huddle-member-gemini` | Neon  | high   | None: skip the member   |
 | size `L`               | Opus  | high   | Sol, high               |
 | size `M`               | Sol   | high   | Opus, high              |
 | size `S`               | Luna  | low    | Sonnet, low             |
@@ -36,11 +37,13 @@ them. Never pick either for implementation or review.
 1. Model: a model the user named for this request, then the role row, then the size row. Effort: an
    effort the user named, then the row's effort. A named model keeps the row's effort.
 2. In a review, a model the user named applies to the finder only.
-3. The review finder runs the family your own model is not. When you are a `gpt-*` model, the finder
-   runs Opus, with Sol as its fallback. A model the user named wins over this.
-4. The checker always runs the family the finder does not. When the finder runs a `claude-*` model,
-   the checker runs Sol, then the `review-checker` row's models in order. In rules 3 and 4, each
-   helper keeps its role row's effort, unless the user named one.
+3. A model the user named wins over this rule. Otherwise review helpers never run `gemini-*`, and a
+   `gemini-*` lead's finder runs the table's model. The review finder runs the family your own model
+   is not. When you are a `gpt-*` model, the finder runs Opus, with Sol as its fallback.
+4. The checker always runs the family the finder does not. When the finder runs a `gemini-*` model,
+   the checker runs the `review-checker` row. When the finder runs a `claude-*` model, the checker
+   runs Sol, then the `review-checker` row's models in order. In rules 3 and 4, each helper keeps
+   its role row's effort, unless the user named one.
 5. When the family you need cannot run, use the other family and say in the reply and the report
    that the review lost its independence.
 
@@ -58,8 +61,9 @@ mistake: fix it and start again. Any other failure is unusable output, which the
 covers.
 
 Try the chosen model. When it is unavailable, start the row's fallback and name it in the reply and
-the report. When the user named the model, stop instead and say which model could not run and why.
-Try each model on each place once.
+the report. When the row's fallback is "None", skip the helper and say so in the reply and the
+report. When the user named the model, stop that helper instead and say which model could not run
+and why. Try each model on each place once.
 
 ## Record
 

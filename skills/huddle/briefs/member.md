@@ -1,6 +1,6 @@
 # Huddle member brief
 
-`size: L, role: huddle-member-claude, huddle-member-openai`
+`size: L, role: huddle-member-claude, huddle-member-openai, huddle-member-gemini`
 
 Give the lead an independent answer to the question in this prompt. Use the supplied context and
 read the relevant sources. Work read-only. Never change files, push, publish, comment on a PR or
