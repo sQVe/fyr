@@ -68,7 +68,7 @@ const holdRecordLock = (folder: string, report: string) =>
     nameRecordLock(report),
     (holder) =>
       new ReviewLockError({
-        message: `process ${String(holder)} holds the lock of the review record of ${report}`,
+        message: `process ${String(holder)} holds the lock of the review record of ${quote(report)}`,
       }),
   );
 

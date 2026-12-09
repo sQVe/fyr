@@ -456,11 +456,37 @@ describe('fyr review, on a bad call', () => {
           stdout: '',
           stderr:
             `fyr: review verdicts stopped: process ${String(pid)} holds the lock of the review ` +
-            `record of ${firstName}\n`,
+            `record of "${firstName}"\n`,
         });
 
         expect(yield* readRecordFile(commonFolder, firstRecordName)).toMatchObject({
           verdicts: {},
+        });
+      }),
+    ),
+  );
+
+  it.effect('quotes a report name with a line feed while another process holds its lock', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const name = 'gone\nResult: recorded.md';
+        const report = yield* writeReport(commonFolder, name);
+        const otherProcess = yield* takeLock(findReviewFolder(commonFolder), nameRecordLock(name));
+
+        const verdicts = yield* writeJson(commonFolder, 'verdicts.json', {
+          '1': { verdict: 'incorrect' },
+        });
+
+        const result = yield* runReview(['verdicts', '--report', report, '--verdicts', verdicts]);
+
+        expect(otherProcess.outcome).toBe('taken');
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr:
+            `fyr: review verdicts stopped: process ${String(pid)} holds the lock of the review ` +
+            'record of "gone\\nResult: recorded.md"\n',
         });
       }),
     ),
