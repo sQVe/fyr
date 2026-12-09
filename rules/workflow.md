@@ -18,15 +18,16 @@ When no row matches, work without a skill.
 | File or update a ticket, including "file a bug"                                                             | `tickets`     |
 | Act on review findings about your own change                                                                | `triage`      |
 | An unclear request, a design question, "how should we build X"                                              | `brainstorm`  |
+| Hand a piece of agreed work to a helper agent, "delegate this"                                              | `delegate`    |
 | Fix a defect: broken behavior, a regression, a test that fails unexpectedly                                 | `fix-bug`     |
 | Any other code change that adds or changes behavior                                                         | `tdd`         |
 | Review a change or a teammate's pull request, "is this ready"                                               | `review`      |
 | Open, update or mark ready a pull request                                                                   | `pr`          |
 
 A change starts with `brainstorm`, with optional `huddle`, when the design is unclear. Then run
-`tdd` or `fix-bug`, then `pr`, which runs `structure` once, then `review` and `triage`, when no
-review covers the branch. A task may start at any step its request names. When the owner asks for a
-ticket plan, use `slice` after design agreement.
+`tdd` or `fix-bug`, or `delegate` for a piece a helper can build, then `pr`, which runs `structure`
+once, then `review` and `triage`, when no review covers the branch. A task may start at any step its
+request names. When the owner asks for a ticket plan, use `slice` after design agreement.
 
 Move to the next step without asking. After design agreement, start the first piece of work. Commit
 and rebase local branches, run local checks and the review rounds the budget allows, and start `pr`
