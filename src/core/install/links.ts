@@ -10,7 +10,7 @@ import {
   resolveRealPath,
 } from './paths.ts';
 import type { ExistingEntry } from './paths.ts';
-import { conflictAt, noChange } from './plan.ts';
+import { combinePlanParts, conflictAt, noChange } from './plan.ts';
 import type { InstallConflict, PlanPart } from './plan.ts';
 import { listRuleNames } from './rules.ts';
 
@@ -105,10 +105,7 @@ const planLinkFolder = (folder: LinkFolder): PlanPart => {
       : planUnwantedEntry(path, folder.sourceFolder);
   });
 
-  return {
-    actions: parts.flatMap((part) => part.actions),
-    conflicts: parts.flatMap((part) => part.conflicts),
-  };
+  return combinePlanParts(parts);
 };
 
 export const planCommandLink = (home: string, source: string): PlanPart => {
@@ -154,8 +151,5 @@ export const planHarnessLinks = (installed: Harness[], source: string): PlanPart
   const { folders, conflicts } = listLinkFolders(installed, source);
   const plans = folders.map(planLinkFolder);
 
-  return {
-    actions: plans.flatMap((plan) => plan.actions),
-    conflicts: [...plans.flatMap((plan) => plan.conflicts), ...conflicts],
-  };
+  return combinePlanParts([...plans, { actions: [], conflicts }]);
 };

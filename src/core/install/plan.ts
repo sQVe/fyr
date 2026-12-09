@@ -37,3 +37,8 @@ export const conflictAt = (path: string, reason: string): PlanPart => ({
   actions: [],
   conflicts: [{ path, reason }],
 });
+
+export const combinePlanParts = (parts: PlanPart[]): PlanPart => ({
+  actions: parts.flatMap((part) => part.actions),
+  conflicts: parts.flatMap((part) => part.conflicts),
+});
