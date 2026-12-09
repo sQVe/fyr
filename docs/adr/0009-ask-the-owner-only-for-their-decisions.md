@@ -2,7 +2,8 @@
 
 **Date**: 2026-12-05\
 **Status**: Accepted\
-**Related**: [ADR 0004 (Ask the owner in the thread)](./0004-ask-the-owner-in-the-thread.md)
+**Related**: [ADR 0004 (Ask the owner in the thread)](./0004-ask-the-owner-in-the-thread.md),
+[ADR 0011 (Write to Linear without approval)](./0011-write-to-linear-without-approval.md)
 
 ## Context
 
@@ -43,7 +44,8 @@ choice inside an approval, such as ready or draft, stays an option.
 ### Published exceptions
 
 A write may skip approval only when a skill names the exception and a command or a read-back checks
-each of its conditions. A new exception needs its own check that can fail.
+each of its conditions. A new exception needs its own check that can fail. Linear writes are outside
+this rule: ADR 0011 takes them out of approval entirely.
 
 ### Review rounds stop on their own
 

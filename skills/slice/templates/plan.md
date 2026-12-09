@@ -6,13 +6,13 @@ items section when empty.
 
 ```markdown
 - Design: <saved design path>
-- Parent: <issue ID or preview reference and title, when used>
+- Parent: <issue ID or plan reference and title, when used>
 
-| Slice                           | Ticket  | Outcome                             | Usable when                    | Acceptance          | Blocked by                                                    |
-| ------------------------------- | ------- | ----------------------------------- | ------------------------------ | ------------------- | ------------------------------------------------------------- |
-| <issue ID or preview reference> | <title> | <who benefits and what they can do> | <condition for use or rollout> | <observable result> | <issue ID or preview reference and what it provides, or None> |
+| Slice                        | Ticket  | Outcome                             | Usable when                    | Acceptance          | Blocked by                                                 |
+| ---------------------------- | ------- | ----------------------------------- | ------------------------------ | ------------------- | ---------------------------------------------------------- |
+| <issue ID or plan reference> | <title> | <who benefits and what they can do> | <condition for use or rollout> | <observable result> | <issue ID or plan reference and what it provides, or None> |
 
 ## Work items
 
-- <issue ID or preview reference> <title>, for <enabled slice or parent issue>. <What it delivers and what blocks it.>
+- <issue ID or plan reference> <title>, for <enabled slice or parent issue>. <What it delivers and what blocks it.>
 ```

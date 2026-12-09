@@ -32,7 +32,7 @@ If the preview is missing or ambiguous, ask which plan to use.
    separate owner, can be completed or deferred on its own, or another ticket must wait for it. If
    no work remains, report what already covers the design and stop.
 
-3. Use issue IDs for existing issues and stable preview references for every proposed create. Name
+3. Use issue IDs for existing issues and stable plan references for every proposed create. Name
    direct blockers and what each provides. Use a blocker only when work depends on another issue's
    output. Put conditions that only gate rollout in **Usable when**. Put blockers first in delivery
    order and leave independent work free to run in parallel. Redraw any cycle so work can proceed.
@@ -47,10 +47,9 @@ If the preview is missing or ambiguous, ask which plan to use.
    chooses it.
 
 5. For filing, follow [tickets](../tickets/SKILL.md) to settle routing and check for duplicates.
-   When reusing an issue, show its current parent in the plan unless the owner asks to move it.
-   Preview any requested move. Carry each slice's outcome, rollout conditions, and acceptance
-   criteria into its issue body. A parent body states the overall outcome, the first usable slice,
-   and what later slices add. Show the plan with the exact write preview. List creates in plan
-   order, with parents before children, then `blocks` relations from prerequisite to dependent.
-   Follow `tickets` for approval, writes and recovery. Report the resulting IDs and URLs with their
+   When reusing an issue, keep its current parent unless the owner asks to move it. Carry each
+   slice's outcome, rollout conditions, and acceptance criteria into its issue body. A parent body
+   states the overall outcome, the first usable slice, and what later slices add. Make creates in
+   plan order, with parents before children, then `blocks` relations from prerequisite to dependent.
+   Follow `tickets` for writes and recovery. Report the resulting IDs and URLs with their
    dependencies.
