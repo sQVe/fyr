@@ -11,7 +11,7 @@ import { removeLock, watchFiles, watchOnce, writeLock } from '../../tests/lockWa
 import type { Action, Moment } from '../../tests/lockWatchFiles.ts';
 import { pullRequestId } from '../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
-import { findPullRequestFile } from './lock.ts';
+import { findIdFile } from './lock.ts';
 import type { LockOutcome } from './lock.ts';
 
 const findRelease = (lock: LockOutcome): Action => {
@@ -38,9 +38,9 @@ const failRemoval: ChangeFiles = (files) => ({
     path.endsWith('.lock') ? Effect.fail(permissionDenied) : files.remove(path, options),
 });
 
-describe('findPullRequestFile', () => {
+describe('findIdFile', () => {
   test('names a file in the folder for an ID that holds a slash', () => {
-    expect(findPullRequestFile('/locks', 'MDExOlB1bGxSZXF1ZXN0Mjc/OTk=', '.json')).toBe(
+    expect(findIdFile('/locks', 'MDExOlB1bGxSZXF1ZXN0Mjc/OTk=', '.json')).toBe(
       '/locks/MDExOlB1bGxSZXF1ZXN0Mjc%2FOTk%3D.json',
     );
   });

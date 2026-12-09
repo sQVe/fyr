@@ -25,7 +25,7 @@ const processIdPattern = /^[1-9]\d*$/u;
 const largestProcessId = 2_147_483_647;
 
 // An ID can hold a slash, as a node ID of the older format does, and encoded it holds none.
-export const findPullRequestFile = (folder: string, id: string, extension: string): string =>
+export const findIdFile = (folder: string, id: string, extension: string): string =>
   join(folder, `${encodeURIComponent(id)}${extension}`);
 
 const isNotFound = (error: PlatformError.PlatformError): boolean =>
@@ -151,7 +151,7 @@ const takeLock = Effect.fn('takeLock')(function* (
   id: string,
   lockProcess: LockProcess,
 ): Effect.fn.Return<LockOutcome, PlatformError.PlatformError> {
-  const lockFile = findPullRequestFile(folder, id, '.lock');
+  const lockFile = findIdFile(folder, id, '.lock');
 
   yield* lockProcess.files.makeDirectory(folder, { recursive: true });
 
