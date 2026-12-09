@@ -10,7 +10,13 @@ permissions:
 
 jobs:
   sync:
-    uses: sQVe/stomme/.github/workflows/sync-update.yml@75dc4263487d0a8fb3b4698f7aa02d90a1a5806f # v0.6.0
+    uses: sQVe/stomme/.github/workflows/sync-update.yml@691de4d67892de9aa90ee1f8a49248a6996db687 # v0.7.0
+    with:
+      # The reusable workflow refreshes the lockfile later, and only if sync changes a manifest.
+      after-sync: |
+        corepack enable pnpm
+        pnpm install --lockfile-only --no-frozen-lockfile --config.minimum-release-age-strict=true
+        pnpm install --frozen-lockfile && pnpm run rules:sync
     secrets:
       app-id: ${{ secrets.STOMME_APP_ID }}
       app-private-key: ${{ secrets.STOMME_APP_PRIVATE_KEY }}

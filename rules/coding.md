@@ -18,13 +18,13 @@ defaults.
 - Fix a bug once at its root cause, in the function all callers share, not only the caller the
   report names.
 - Parse untrusted values once at the boundary and pass trusted types inward. Follow
-  [ADR 0005](https://github.com/sQVe/stomme/blob/v0.6.0/foundation/shared/adr/0005-results-and-parse-once.md) for results and parsing.
+  [ADR 0005](https://github.com/sQVe/stomme/blob/v0.7.0/foundation/shared/adr/0005-results-and-parse-once.md) for results and parsing.
 - Reject invalid states where they enter the system, and report the error there.
 - Check each reason to reject in its own guard, with its own error message.
 
 ## Drop backwards compatibility by default
 
-Follow [ADR 0008](https://github.com/sQVe/stomme/blob/v0.6.0/foundation/shared/adr/0008-backwards-compatibility.md) for compatibility and saved formats.
+Follow [ADR 0008](https://github.com/sQVe/stomme/blob/v0.7.0/foundation/shared/adr/0008-backwards-compatibility.md) for compatibility and saved formats.
 
 - On an interface change, update its callers in the repository and delete the old path.
 - Do not keep deprecated aliases, optional parameters for the old call shape, branches for old
@@ -35,7 +35,7 @@ Follow [ADR 0008](https://github.com/sQVe/stomme/blob/v0.6.0/foundation/shared/a
 
 ## Keep functions small
 
-Follow [ADR 0009](https://github.com/sQVe/stomme/blob/v0.6.0/foundation/shared/adr/0009-advisory-review-signals.md) for size review signals.
+Follow [ADR 0009](https://github.com/sQVe/stomme/blob/v0.7.0/foundation/shared/adr/0009-advisory-review-signals.md) for size review signals.
 
 - One function, one job. Split anything that does two.
 - Review functions over 60 lines, files over 500 lines, and functions with more than 4 parameters.
@@ -44,7 +44,7 @@ Follow [ADR 0009](https://github.com/sQVe/stomme/blob/v0.6.0/foundation/shared/a
 - Extract a phase or callback when its name and boundary make the caller clearer.
 - Declare a helper before the function that uses it. Do not define one in the middle of unrelated
   steps.
-- When a linter flags complexity, simplify the code. The [weakened-test ratchet](https://github.com/sQVe/stomme/blob/v0.6.0/foundation/shared/ratchet.md)
+- When a linter flags complexity, simplify the code. The [weakened-test ratchet](https://github.com/sQVe/stomme/blob/v0.7.0/foundation/shared/ratchet.md)
   rejects new lint and type-check suppressions.
 
 ## Separate logical steps
@@ -82,8 +82,8 @@ Follow [ADR 0009](https://github.com/sQVe/stomme/blob/v0.6.0/foundation/shared/a
 
 ## Write tests that can fail
 
-Follow [ADR 0007](https://github.com/sQVe/stomme/blob/v0.6.0/foundation/shared/adr/0007-test-placement-and-fakes.md) for test placement and fakes, and
-[ADR 0006](https://github.com/sQVe/stomme/blob/v0.6.0/foundation/shared/adr/0006-side-effect-records.md) for side effects.
+Follow [ADR 0007](https://github.com/sQVe/stomme/blob/v0.7.0/foundation/shared/adr/0007-test-placement-and-fakes.md) for test placement and fakes, and
+[ADR 0006](https://github.com/sQVe/stomme/blob/v0.7.0/foundation/shared/adr/0006-side-effect-records.md) for side effects.
 
 - Make each test defend one observable behavior: an output, a state change, or an error. If you
   cannot say what breaks for the caller, do not write it.
