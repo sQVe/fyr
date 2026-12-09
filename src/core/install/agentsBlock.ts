@@ -1,9 +1,13 @@
-export type BlockPlacement = { kind: 'placed'; text: string } | { kind: 'brokenMarkers' };
+type BlockPlacement =
+  | { kind: 'placed'; text: string; previousBlock: string | undefined }
+  | { kind: 'missingMarker' | 'repeatedMarker' | 'reversedMarkers' };
 
 const startMarker = '<!-- fyr:start -->';
 const endMarker = '<!-- fyr:end -->';
 
-const countOccurrences = (text: string, marker: string): number => text.split(marker).length - 1;
+export const holdsMarker = (text: string): boolean => {
+  return text.includes(startMarker) || text.includes(endMarker);
+};
 
 const endWithNewline = (text: string): string => (text.endsWith('\n') ? text : `${text}\n`);
 
@@ -13,25 +17,31 @@ export const renderBlock = (rules: string[]): string => {
 
 export const placeBlock = (fileText: string | undefined, block: string): BlockPlacement => {
   if (fileText === undefined) {
-    return { kind: 'placed', text: `${block}\n` };
-  }
-
-  const startCount = countOccurrences(fileText, startMarker);
-  const endCount = countOccurrences(fileText, endMarker);
-
-  if (startCount === 0 && endCount === 0) {
-    return { kind: 'placed', text: `${block}\n\n${fileText}` };
+    return { kind: 'placed', text: `${block}\n`, previousBlock: undefined };
   }
 
   const start = fileText.indexOf(startMarker);
   const end = fileText.indexOf(endMarker);
-  const hasOneBlock = startCount === 1 && endCount === 1;
 
-  if (!hasOneBlock || end < start) {
-    return { kind: 'brokenMarkers' };
+  if (start === -1 && end === -1) {
+    return { kind: 'placed', text: `${block}\n\n${fileText}`, previousBlock: undefined };
   }
 
-  const text = `${fileText.slice(0, start)}${block}${fileText.slice(end + endMarker.length)}`;
+  if (start === -1 || end === -1) {
+    return { kind: 'missingMarker' };
+  }
 
-  return { kind: 'placed', text };
+  if (fileText.lastIndexOf(startMarker) !== start || fileText.lastIndexOf(endMarker) !== end) {
+    return { kind: 'repeatedMarker' };
+  }
+
+  if (end < start) {
+    return { kind: 'reversedMarkers' };
+  }
+
+  const afterEnd = end + endMarker.length;
+  const previousBlock = fileText.slice(start, afterEnd);
+  const text = `${fileText.slice(0, start)}${block}${fileText.slice(afterEnd)}`;
+
+  return { kind: 'placed', text, previousBlock };
 };

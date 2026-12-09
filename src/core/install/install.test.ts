@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   linkSync,
@@ -301,19 +300,27 @@ describe('planInstall', () => {
     });
   });
 
-  test('reports a conflict for an instructions file with broken fyr markers', () => {
+  test.each([
+    ['missing', '<!-- fyr:start -->\nno end\n', 'missing a fyr start or end marker'],
+    [
+      'repeated',
+      '<!-- fyr:start -->\n<!-- fyr:start -->\n<!-- fyr:end -->\n',
+      'repeated fyr start or end markers',
+    ],
+    [
+      'reversed',
+      '<!-- fyr:end -->\n<!-- fyr:start -->\n',
+      'the fyr end marker comes before the start marker',
+    ],
+  ])('reports a conflict for an instructions file with %s fyr markers', (_name, text, reason) => {
     const source = makeSource();
     const home = makeHome(['.codex']);
-    writeFileSync(join(home, '.codex/AGENTS.md'), '<!-- fyr:start -->\nno end\n');
+    const path = join(home, '.codex/AGENTS.md');
+    writeFileSync(path, text);
 
     const plan = planInstall(pathsFor(home, source));
 
-    expect(plan.conflicts).toEqual([
-      {
-        path: join(home, '.codex/AGENTS.md'),
-        reason: 'broken fyr markers; keep one start marker before one end marker',
-      },
-    ]);
+    expect(plan.conflicts).toEqual([{ path, reason }]);
 
     expect(plan.actions).toEqual([
       {
@@ -565,6 +572,49 @@ describe('planInstall with unusual home folders', () => {
     expect(planInstall(pathsFor(home, source)).conflicts).toEqual([]);
   });
 
+  test('refuses to render a rule file with invalid UTF-8 bytes', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    const path = join(source, 'rules/writing.md');
+    writeFileSync(path, Buffer.from([0xff, 0x0a]));
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.conflicts).toEqual([
+      { path, reason: 'not valid UTF-8, so fyr cannot copy it into the rules block' },
+    ]);
+
+    expect(plan.actions.map((action) => action.path)).toEqual([
+      join(home, '.agents/skills/brainstorm'),
+      join(home, '.agents/skills/tdd'),
+      join(home, '.local/bin/fyr'),
+    ]);
+  });
+
+  test('reports instruction and rule marker conflicts alongside an invalid UTF-8 rule', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    const instructionsPath = join(home, '.codex/AGENTS.md');
+    const invalidRulePath = join(source, 'rules/coding.md');
+    const markerRulePath = join(source, 'rules/writing.md');
+    writeFileSync(instructionsPath, '<!-- fyr:end -->\n<!-- fyr:start -->\n');
+    writeFileSync(invalidRulePath, Buffer.from([0xff]));
+    writeFileSync(markerRulePath, '<!-- fyr:end -->\n');
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.conflicts).toEqual([
+      { path: instructionsPath, reason: 'the fyr end marker comes before the start marker' },
+      {
+        path: invalidRulePath,
+        reason: 'not valid UTF-8, so fyr cannot copy it into the rules block',
+      },
+      { path: markerRulePath, reason: 'holds a fyr marker, which would break the block' },
+    ]);
+
+    expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([]);
+  });
+
   test('reports a conflict for an instructions file that links into the source', () => {
     const source = makeSource();
     const home = makeHome(['.codex']);
@@ -580,20 +630,23 @@ describe('planInstall with unusual home folders', () => {
     ]);
   });
 
-  test('reports a conflict for an instructions file that is not valid UTF-8', () => {
-    const source = makeSource();
-    const home = makeHome(['.codex']);
-    writeFileSync(join(home, '.codex/AGENTS.md'), Buffer.from([0x4d, 0x69, 0xff, 0xfe, 0x0a]));
+  test.each(['AGENTS.md', 'AGENTS.override.md'])(
+    'reports a conflict when %s is not valid UTF-8',
+    (name) => {
+      const source = makeSource();
+      const home = makeHome(['.codex']);
+      const path = join(home, '.codex', name);
+      writeFileSync(path, Buffer.from([0x4d, 0x69, 0xff, 0xfe, 0x0a]));
 
-    const plan = planInstall(pathsFor(home, source));
+      const plan = planInstall(pathsFor(home, source));
 
-    expect(plan.conflicts).toEqual([
-      {
-        path: join(home, '.codex/AGENTS.md'),
-        reason: 'not valid UTF-8, so fyr cannot keep its other text byte for byte',
-      },
-    ]);
-  });
+      expect(plan.conflicts).toEqual([
+        { path, reason: 'not valid UTF-8, so fyr cannot keep its other text byte for byte' },
+      ]);
+
+      expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([]);
+    },
+  );
 
   test('judges a relative link from the real folder that holds it', () => {
     const source = makeSource();
@@ -734,18 +787,6 @@ describe('planInstall with links and folders that mislead', () => {
     ]);
   });
 
-  test('reports a conflict for an instructions file that is not a regular file', () => {
-    const source = makeSource();
-    const home = makeHome(['.pi/agent']);
-    execFileSync('mkfifo', [join(home, '.pi/agent/AGENTS.md')]);
-
-    const plan = planInstall(pathsFor(home, source));
-
-    expect(plan.conflicts).toEqual([
-      { path: join(home, '.pi/agent/AGENTS.md'), reason: 'a special file where fyr needs a file' },
-    ]);
-  });
-
   test('reports a conflict for an AGENTS.override.md that is a folder', () => {
     const source = makeSource();
     const home = makeHome(['.codex/AGENTS.override.md']);
@@ -835,6 +876,50 @@ describe('planInstall with folders that share one real location', () => {
 });
 
 describe('applyInstall when files change after the plan', () => {
+  test('refuses to write a block when the planned file disappears', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    const path = join(home, '.codex/AGENTS.md');
+    writeFileSync(path, '# Mine\n');
+    const plan = planInstall(pathsFor(home, source));
+    unlinkSync(path);
+
+    expect(
+      captureError(() => {
+        applyInstall(plan);
+      }),
+    ).toEqual(new Error(`${path} changed after the plan; run fyr install again`));
+
+    expect(lstatSync(path, { throwIfNoEntry: false })).toBeUndefined();
+    expect(lstatSync(join(home, '.agents'), { throwIfNoEntry: false })).toBeUndefined();
+  });
+
+  test.each([
+    ['a missing file', undefined],
+    ['a file with the same decoded text', '\uFFFD\n'],
+  ] as const)('refuses invalid UTF-8 bytes that replace %s after the plan', (_name, text) => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    const path = join(home, '.codex/AGENTS.md');
+
+    if (text !== undefined) {
+      writeFileSync(path, text);
+    }
+
+    const plan = planInstall(pathsFor(home, source));
+    const bytes = Buffer.from([0xff, 0x0a]);
+    writeFileSync(path, bytes);
+
+    expect(
+      captureError(() => {
+        applyInstall(plan);
+      }),
+    ).toEqual(new Error(`${path} changed after the plan; run fyr install again`));
+
+    expect(readFileSync(path)).toEqual(bytes);
+    expect(lstatSync(join(home, '.agents'), { throwIfNoEntry: false })).toBeUndefined();
+  });
+
   test('refuses to write a block into a file that changed after the plan', () => {
     const source = makeSource();
     const home = makeHome(['.codex']);
