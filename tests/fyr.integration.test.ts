@@ -338,10 +338,27 @@ describe('the fyr command', () => {
   );
 
   test('exits 2 with the message when the setup of a command fails', () => {
-    const folder = join(makeTemporaryFolder('fyr-cli-gone-'), 'gone');
-    const script = `mkdir '${folder}' && cd '${folder}' && rmdir '${folder}' && exec '${process.execPath}' '${entryPoint}' --help`;
+    const folder = join(makeTemporaryFolder('fyr-cli-gone-'), "gone ' & folder");
+    mkdirSync(folder);
 
-    const result = spawnSync('/bin/sh', ['-c', script], {
+    // Start a new Node runtime so it cannot reuse a path cached before the removal.
+    const removeWorkingDirectoryAndRun = [
+      "import { rmdirSync } from 'node:fs';",
+      'rmdirSync(process.cwd());',
+      'process.execve(process.execPath, [process.execPath, ...process.argv.slice(1)], process.env);',
+    ].join('\n');
+
+    const nodeArguments = [
+      '--input-type=module',
+      '--eval',
+      removeWorkingDirectoryAndRun,
+      '--',
+      entryPoint,
+      '--help',
+    ];
+
+    const result = spawnSync(process.execPath, nodeArguments, {
+      cwd: folder,
       encoding: 'utf8',
       env: { ...childEnv, CLAUDE_CONFIG_DIR: 'relative', NODE_NO_WARNINGS: '1' },
     });
