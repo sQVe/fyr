@@ -54,3 +54,19 @@ export const parseOptions = (
 
   return parsed;
 };
+
+// The message of the first required option that is missing or blank.
+export const findMissingOption = (
+  values: Map<string, string>,
+  required: Map<string, string>,
+): string | undefined => {
+  for (const [option, problem] of required) {
+    const value = values.get(option);
+
+    if (value === undefined || value.trim() === '') {
+      return problem;
+    }
+  }
+
+  return undefined;
+};

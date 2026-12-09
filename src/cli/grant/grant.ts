@@ -1,5 +1,5 @@
-import { Console, Effect, PlatformError } from 'effect';
-import type { FileSystem } from 'effect';
+import { Console, Effect } from 'effect';
+import type { FileSystem, PlatformError } from 'effect';
 import type { SecureRandom } from 'effect/crypto';
 
 import type { Git } from '../../core/git.ts';
@@ -29,8 +29,8 @@ import type {
 import type { Lock } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../digest.ts';
-import { parseOptions } from '../options.ts';
-import { describeError, findStopExitCode, reportArgumentProblem } from '../output.ts';
+import { findMissingOption, parseOptions } from '../options.ts';
+import { catchStops, describeError, reportArgumentProblem, reportStop } from '../output.ts';
 
 type StoreServices = Git | FileSystem.FileSystem;
 
@@ -55,21 +55,6 @@ const requiredStartOptions = new Map([
   ['--words', 'grant start needs --words <text>, the words of the owner'],
   ['--source', 'grant start needs --source <owner|schedule>'],
 ]);
-
-const findMissingOption = (
-  values: Map<string, string>,
-  required: Map<string, string>,
-): string | undefined => {
-  for (const [option, problem] of required) {
-    const value = values.get(option);
-
-    if (value === undefined || value.trim() === '') {
-      return problem;
-    }
-  }
-
-  return undefined;
-};
 
 const parseKind = (positionals: string[]): Parsed<GrantKind> => {
   const [kind, extraArgument] = positionals;
@@ -132,28 +117,6 @@ const parseStartArguments = (startArguments: string[]): Parsed<StartRequest> => 
 
   return { input, digest: digestChoice.digest };
 };
-
-// A platform failure reads as the system's message, as `pr wait` and `pr feedback publish` print it.
-const describeStop = (error: { readonly message: string }): string =>
-  PlatformError.isPlatformError(error) ? describeError(error) : error.message;
-
-const reportStop =
-  (command: string) =>
-  (error: { readonly message: string }): Effect.Effect<number> =>
-    Console.error(`fyr: grant ${command} stopped: ${describeStop(error)}`).pipe(
-      Effect.as(findStopExitCode(error)),
-    );
-
-// Each failure that reaches here leaves the call to fix or the command unable to run.
-const catchStops =
-  (command: string) =>
-  <Value, Services>(
-    effect: Effect.Effect<Value, { readonly message: string }, Services>,
-  ): Effect.Effect<Value | number, never, Services> =>
-    effect.pipe(
-      Effect.catch(reportStop(command)),
-      Effect.catchDefect((defect) => reportStop(command)({ message: describeError(defect) })),
-    );
 
 const reportRefusals = Effect.fn('reportRefusals')(function* (
   refusals: readonly { message: string }[],
@@ -312,7 +275,7 @@ const runStartCommand = (
       ? runDryRun(request.input)
       : runStart(request.input, request.digest);
 
-  return run.pipe(catchStops('start'));
+  return run.pipe(catchStops('grant start'));
 };
 
 // A caller of --json reads stdout, so the problem goes there too, as the one document.
@@ -323,7 +286,7 @@ const reportUnreadableJson = Effect.fn('reportUnreadableJson')(function* (
 
   yield* Console.log(JSON.stringify(document, undefined, 2));
 
-  return yield* reportStop('show')(error);
+  return yield* reportStop('grant show')(error);
 });
 
 const runShowCommand = (
@@ -348,7 +311,7 @@ const runShowCommand = (
   const show = runShow(branch, isJson);
   const shown = isJson ? show.pipe(Effect.catchTag('GrantFileError', reportUnreadableJson)) : show;
 
-  return shown.pipe(catchStops('show'));
+  return shown.pipe(catchStops('grant show'));
 };
 
 const requiredEndOptions = new Map([
@@ -382,7 +345,7 @@ const runEndCommand = (
   const branch = parsed.values.get('--branch') ?? '';
   const token = parsed.values.get('--token') ?? '';
 
-  return runEnd(branch, token).pipe(catchStops('end'));
+  return runEnd(branch, token).pipe(catchStops('grant end'));
 };
 
 export const runGrantCommand = (
