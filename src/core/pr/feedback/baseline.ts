@@ -131,25 +131,28 @@ const commentKeys = listKeys<FeedbackDocument['comments'][number]>({
   lastEditedAt: true,
 });
 
-const otherCheckKeys = listKeys<Extract<DocumentCheck, { kind: 'other' }>>({
-  kind: true,
-  name: true,
-  link: true,
-});
-
-const actionsCheckKeys = listKeys<ActionsCheck>({
-  kind: true,
-  name: true,
-  link: true,
-  workflowId: true,
-  runId: true,
-  jobId: true,
-  attempt: true,
-  headSha: true,
-  event: true,
-  log: true,
-  base: true,
-});
+const checkKeys = new Map(
+  Object.entries({
+    actions: listKeys<ActionsCheck>({
+      kind: true,
+      name: true,
+      link: true,
+      workflowId: true,
+      runId: true,
+      jobId: true,
+      attempt: true,
+      headSha: true,
+      event: true,
+      log: true,
+      base: true,
+    }),
+    other: listKeys<Extract<DocumentCheck, { kind: 'other' }>>({
+      kind: true,
+      name: true,
+      link: true,
+    }),
+  } satisfies Record<DocumentCheck['kind'], string[]>),
+);
 
 const logKeys = new Map(
   Object.entries({
@@ -195,33 +198,34 @@ const readNullable = <Value>(
   read: (value: unknown, name: string) => Value,
 ): Value | null => (value === null ? null : read(value, name));
 
-// Refuses a key that the variant named by `state` does not have.
+// Refuses a key that the variant named by `field`, such as `kind`, does not have.
 const rejectUnknownVariantKeys = (
   record: JsonRecord,
-  keysByState: Map<string, string[]>,
+  field: string,
+  keysByVariant: Map<string, string[]>,
   name: string,
 ): void => {
-  const state = readString(record.state, `${name}.state`);
-  const keys = keysByState.get(state);
+  const variant = readString(record[field], `${name}.${field}`);
+  const keys = keysByVariant.get(variant);
 
   if (keys === undefined) {
-    const states = [...keysByState.keys()];
-    const choices = `${states.slice(0, -1).join(', ')} or ${String(states.at(-1))}`;
+    const variants = [...keysByVariant.keys()];
+    const choices = `${variants.slice(0, -1).join(', ')} or ${String(variants.at(-1))}`;
 
-    throw new Error(`${name}.state is not ${choices}`);
+    throw new Error(`${name}.${field} is not ${choices}`);
   }
 
   rejectUnknownKeys(record, keys, name);
 };
 
 const rejectUnknownLogKeys = (value: unknown, name: string): void => {
-  rejectUnknownVariantKeys(readRecord(value, name), logKeys, name);
+  rejectUnknownVariantKeys(readRecord(value, name), 'state', logKeys, name);
 };
 
 const rejectUnknownBaseKeys = (value: unknown, name: string): void => {
   const base = readRecord(value, name);
 
-  rejectUnknownVariantKeys(base, baseKeys, name);
+  rejectUnknownVariantKeys(base, 'state', baseKeys, name);
 
   if (base.state === 'found') {
     readNullable(base.log, `${name}.log`, rejectUnknownLogKeys);
@@ -280,19 +284,13 @@ const parseThread = (value: unknown, name: string): BaselineThread => {
 // A check outside GitHub Actions has no job to rerun, so the baseline leaves it out.
 const parseCheck = (value: unknown, name: string): BaselineCheck[] => {
   const check = readRecord(value, name);
-  const kind = readString(check.kind, `${name}.kind`);
 
-  if (kind === 'other') {
-    rejectUnknownKeys(check, otherCheckKeys, name);
+  rejectUnknownVariantKeys(check, 'kind', checkKeys, name);
 
+  if (check.kind === 'other') {
     return [];
   }
 
-  if (kind !== 'actions') {
-    throw new Error(`${name}.kind is not actions or other`);
-  }
-
-  rejectUnknownKeys(check, actionsCheckKeys, name);
   rejectUnknownLogKeys(check.log, `${name}.log`);
   rejectUnknownBaseKeys(check.base, `${name}.base`);
 
