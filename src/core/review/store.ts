@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import { Effect, FileSystem, Predicate, Schema } from 'effect';
 import type { PlatformError } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 
 import { findStateFolder } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
@@ -96,20 +97,29 @@ export const walkChain = Effect.fn('walkChain')(function* (
   return { records, end: 'root' };
 });
 
+const partNameBytes = 16;
+
 // The caller holds the lock of the record. The rename replaces the record whole, so a reader never
-// sees a part of it.
+// sees a part of it. The part file takes a random name, so no link planted in the folder can name
+// it and send the write elsewhere.
 export const writeRecord = Effect.fn('writeRecord')(function* (
   folder: string,
   record: ReviewRecord,
-): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | SecureRandom.SecureRandom
+> {
   const fileSystem = yield* FileSystem.FileSystem;
+  const random = yield* SecureRandom.SecureRandom;
+  const partName = Buffer.from(yield* random.randomBytes(partNameBytes)).toString('hex');
   const file = findRecordFile(folder, record.report);
-  const partFile = `${file}.part`;
+  const partFile = `${file}.${partName}.part`;
   const text = `${JSON.stringify(record, undefined, 2)}\n`;
 
   yield* fileSystem.writeFileString(partFile, text).pipe(
     Effect.andThen(fileSystem.rename(partFile, file)),
-    Effect.onError(() => fileSystem.remove(partFile).pipe(Effect.ignore)),
+    Effect.onError(() => fileSystem.remove(partFile, { force: true }).pipe(Effect.ignore)),
   );
 });
 

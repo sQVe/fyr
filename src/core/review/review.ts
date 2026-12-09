@@ -1,5 +1,6 @@
 import { Effect, Schema } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
+import type { SecureRandom } from 'effect/crypto';
 
 import { isAncestor, isCheckoutAt, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
@@ -34,7 +35,7 @@ export type ReviewError =
   | ReviewRefusedError
   | PlatformError.PlatformError;
 
-export type ReviewServices = Git | FileSystem.FileSystem | Lock;
+export type ReviewServices = Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom;
 
 type CheckedVerdict = { recorded: RecordedVerdict } | { refusal: ReviewRefusal };
 

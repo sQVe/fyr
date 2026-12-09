@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { Effect, FileSystem, Layer } from 'effect';
 import type { PlatformError, Scope } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 
 import { Git, GitCommandError } from '../src/core/git.ts';
 import { Lock } from '../src/core/lock.ts';
@@ -18,7 +19,12 @@ export interface FakeHistory {
   changes: string;
 }
 
-export type ReviewServices = Git | FileSystem.FileSystem | Lock | Scope.Scope;
+export type ReviewServices =
+  | Git
+  | FileSystem.FileSystem
+  | Lock
+  | SecureRandom.SecureRandom
+  | Scope.Scope;
 
 export const commitAt = (position: number): string => String(position).repeat(40);
 
@@ -154,7 +160,14 @@ export const inReviewRepository = <Value, Failure>(
         run: (gitArguments) => answerGit(realFolder, history, gitArguments),
       }),
     );
-  }).pipe(Effect.provide(Layer.provideMerge(Lock.layer, NodeFileSystem.layer)));
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        Layer.provideMerge(Lock.layer, NodeFileSystem.layer),
+        SecureRandom.layerWebCrypto,
+      ),
+    ),
+  );
 
 export const wholeRangeName = `${commitAt(1)}..${commitAt(3)}.md`;
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
 import { Effect, Layer, Result } from 'effect';
-import type { FileSystem } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 import { describe, expect } from 'vitest';
 
 import { gitEnvironment, runGitIn } from '../../../tests/rebaseRepository.ts';
@@ -12,6 +12,7 @@ import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import { Git } from '../git.ts';
 import { Lock } from '../lock.ts';
 import { recordReview, recordVerdicts, ReviewRefusedError } from './review.ts';
+import type { ReviewServices } from './review.ts';
 
 interface Repository {
   main: string;
@@ -67,13 +68,18 @@ const writeReport = (repository: Repository, name: string): string => {
 // Runs `effect` with git in `folder`.
 const inFolder =
   (folder: string) =>
-  <Value, Failure>(effect: Effect.Effect<Value, Failure, Git | FileSystem.FileSystem | Lock>) =>
+  <Value, Failure>(effect: Effect.Effect<Value, Failure, ReviewServices>) =>
     effect.pipe(
       Effect.updateService(Git, (git) => ({
         run: (gitArguments, environment) =>
           git.run(['-C', folder, ...gitArguments], { ...environment, ...isolatedGit }),
       })),
-      Effect.provide(Layer.provideMerge(Lock.layer, Layer.merge(Git.layer, NodeFileSystem.layer))),
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.provideMerge(Lock.layer, Layer.merge(Git.layer, NodeFileSystem.layer)),
+          SecureRandom.layerWebCrypto,
+        ),
+      ),
     );
 
 describe('review records in a real repository', () => {

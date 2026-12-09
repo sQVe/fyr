@@ -186,6 +186,36 @@ describe('recordReview', () => {
     ),
   );
 
+  it.effect('writes the record through a part file that no planted link can name', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+        const target = join(commonFolder, 'target.txt');
+        const recordFile = join(findReviewFolder(commonFolder), wholeRecordName);
+
+        yield* fileSystem.writeFileString(target, 'planted\n');
+        yield* fileSystem.symlink(target, `${recordFile}.part`);
+
+        yield* recordReview({
+          report,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          status: 'complete',
+          findings: [],
+        });
+
+        expect(yield* fileSystem.readFileString(target)).toBe('planted\n');
+        expect(yield* fileSystem.readLink(`${recordFile}.part`)).toBe(target);
+
+        expect(yield* readRecordFile(commonFolder, wholeRecordName)).toMatchObject({
+          report: wholeRangeName,
+        });
+      }),
+    ),
+  );
+
   it.effect('removes the part file when the record cannot take its place', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
