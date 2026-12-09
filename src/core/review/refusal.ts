@@ -24,7 +24,12 @@ export type ReviewRefusal = typeof reviewRefusal.Type;
 export class ReviewRefusedError extends Schema.TaggedError<
   ReviewRefusedError,
   { readonly brand: unique symbol }
->()('ReviewRefusedError', { refusals: Schema.NonEmptyArray(reviewRefusal) }) {}
+>()('ReviewRefusedError', { refusals: Schema.NonEmptyArray(reviewRefusal) }) {
+  // A stop line that reaches the refusal as a defect, as after a lock release fails, says why.
+  override get message(): string {
+    return this.refusals[0].message;
+  }
+}
 
 export const refuse = (
   first: ReviewRefusal,

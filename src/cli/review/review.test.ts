@@ -7,7 +7,7 @@ import { TestConsole } from 'effect/testing';
 import { describe, expect } from 'vitest';
 
 import { usage } from '../../../tests/cliHarness.ts';
-import { takeLock } from '../../../tests/lockFiles.ts';
+import { failLockRemoval, takeLock, withLockFiles } from '../../../tests/lockFiles.ts';
 import {
   commitAt,
   inReviewRepository,
@@ -357,6 +357,25 @@ describe('fyr review, on a bad call', () => {
 
         expect(yield* readRecordFile(commonFolder, firstRecordName)).toMatchObject({
           verdicts: {},
+        });
+      }),
+    ),
+  );
+
+  it.effect('names the refusal when the lock of the record cannot be removed after it', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordFirstRound(commonFolder);
+        const findings = yield* writeJson(commonFolder, 'again.json', ['9']);
+
+        const result = yield* runReview(recordArguments(report, findings, firstRound)).pipe(
+          withLockFiles(failLockRemoval('disk gone')),
+        );
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: `fyr: review record stopped: the report ${firstName} already has a record\n`,
         });
       }),
     ),
