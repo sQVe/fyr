@@ -60,8 +60,8 @@ such as `keep` or `delete` for each item.
 - **Fallback:** each place that runs a model, such as a provider instance, is an account with its
   own usage. After a usage failure, the agent tries the same model on every other place that offers
   it, because a limit on one account says nothing about another. When a model cannot run anywhere,
-  the agent starts the row's fallback and names it. When the user named the model, the agent stops
-  instead. A switch is never silent.
+  the agent starts the row's fallback and names it, or skips the helper when the row has none. When
+  the user named the model, the agent stops instead. A switch is never silent.
 - **Independence:** a review uses the `gpt-*` and `claude-*` families. Its finder runs the family
   the lead does not, and its checker the other one, so the checker is not anchored on the finder's
   model. Other families, such as `gemini-*`, join only the huddle, which gets one member per family.
