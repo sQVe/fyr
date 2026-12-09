@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
-import { Effect, FileSystem, Result } from 'effect';
+import { Effect, FileSystem, Result, Schema } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { failFileCall } from '../../../tests/lockFiles.ts';
@@ -21,6 +21,7 @@ import {
   writeReport,
 } from '../../../tests/reviewRepository.ts';
 import { Git, GitCommandError } from '../git.ts';
+import { verdictsFile } from './record.ts';
 import { recordReview, recordVerdicts, ReviewRefusedError } from './review.ts';
 
 const unchangedBlob = 'a'.repeat(40);
@@ -212,6 +213,8 @@ describe('recordReview', () => {
   );
 });
 
+const decodeVerdicts = Schema.decodeUnknownSync(Schema.fromJsonString(verdictsFile));
+
 describe('recordVerdicts', () => {
   it.effect('adds verdicts to the record, with the full ID of each fixed commit', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
@@ -269,6 +272,35 @@ describe('recordVerdicts', () => {
           '1': { verdict: 'fixed', commit: commitAt(2) },
           '2': { verdict: 'not-worth-changing' },
         });
+      }),
+    ),
+  );
+
+  it.effect('stores the verdict of a finding whose ID is __proto__', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+
+        yield* recordReview({
+          report,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          status: 'complete',
+          findings: ['__proto__'],
+        });
+
+        // A literal `__proto__` key would set the prototype, so the verdicts come from JSON, as
+        // the verdicts file gives them.
+        const verdicts = decodeVerdicts('{ "__proto__": { "verdict": "incorrect" } }');
+        const record = yield* recordVerdicts({ report, verdicts });
+        const stored = yield* readRecordFile(commonFolder, wholeRecordName);
+
+        expect(Object.entries(record.verdicts)).toEqual([['__proto__', { verdict: 'incorrect' }]]);
+
+        expect(JSON.stringify(stored)).toContain(
+          '"verdicts":{"__proto__":{"verdict":"incorrect"}}',
+        );
       }),
     ),
   );

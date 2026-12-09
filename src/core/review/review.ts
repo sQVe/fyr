@@ -247,7 +247,7 @@ const checkVerdicts = Effect.fn('checkVerdicts')(function* (
 > {
   const known = yield* listChainFindings(folder, record);
   const refusals: ReviewRefusal[] = [];
-  const recorded: Record<string, RecordedVerdict> = {};
+  const recorded: [string, RecordedVerdict][] = [];
 
   for (const [id, verdict] of Object.entries(verdicts)) {
     if (!known.has(id)) {
@@ -261,13 +261,14 @@ const checkVerdicts = Effect.fn('checkVerdicts')(function* (
     if ('refusal' in checked) {
       refusals.push(checked.refusal);
     } else {
-      recorded[id] = checked.recorded;
+      recorded.push([id, checked.recorded]);
     }
   }
 
   yield* refuseAny(refusals);
 
-  return recorded;
+  // Assigning the finding ID `__proto__` would set the prototype, and an entry makes it a key.
+  return Object.fromEntries(recorded);
 });
 
 // A later verdict of a finding replaces its earlier one.
