@@ -6,10 +6,16 @@ import { CommandFailureError, isMissingCommand, runCommandResult } from './proce
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
-// Exit status 1 is an answer for some calls: `--verify --quiet` finds no object, and `merge-tree`
-// finds a conflict. Git exits with another status on an error.
-export const exitedWithStatusOne = (error: unknown): boolean =>
-  error instanceof CommandFailureError && error.exitStatus === 1;
+export const commitIdPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+
+// Exit status 1 is an answer for some calls: `--verify --quiet` finds no object, `merge-tree` finds
+// a conflict, `merge-base --is-ancestor` finds no ancestor, and `config --get` finds no value. Git
+// exits with another status on an error.
+export const exitedWithStatusOne = (error: unknown): boolean => {
+  const isGitFailure = error instanceof CommandFailureError || error instanceof GitCommandError;
+
+  return isGitFailure && error.exitStatus === 1;
+};
 
 const runGitResult = (gitArguments: readonly string[], environment?: NodeJS.ProcessEnv) =>
   runCommandResult('git', gitArguments, environment);
@@ -82,4 +88,56 @@ export const findStateFolder = Effect.fn('findStateFolder')(function* (
   const output = yield* git.run(['rev-parse', '--path-format=absolute', '--git-common-dir']);
 
   return joinStateFolder(output, name);
+});
+
+// The call answers no with `undefined`.
+export const catchStatusOne = <Value, Services>(
+  effect: Effect.Effect<Value, GitCommandError, Services>,
+): Effect.Effect<Value | undefined, GitCommandError, Services> =>
+  effect.pipe(Effect.catchIf(exitedWithStatusOne, () => Effect.undefined));
+
+// A name such as `^<commit>` verifies too, and git prints it with its `^`, so only a bare object ID
+// names a commit.
+export const resolveCommit = Effect.fn('resolveCommit')(function* (
+  name: string,
+): Effect.fn.Return<string | undefined, GitCommandError, Git> {
+  const git = yield* Git;
+  const revision = `${name}^{commit}`;
+
+  const output = yield* catchStatusOne(
+    git.run(['rev-parse', '--verify', '--quiet', '--end-of-options', revision]),
+  );
+
+  const commit = (output ?? '').trimEnd();
+
+  return commitIdPattern.test(commit) ? commit : undefined;
+});
+
+export const isAncestor = Effect.fn('isAncestor')(function* (
+  ancestor: string,
+  descendant: string,
+): Effect.fn.Return<boolean, GitCommandError, Git> {
+  const git = yield* Git;
+
+  const output = yield* catchStatusOne(
+    git.run(['merge-base', '--is-ancestor', ancestor, descendant]),
+  );
+
+  return output !== undefined;
+});
+
+// The checkout holds exactly `head`, with no change and no untracked file.
+export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
+  head: string,
+): Effect.fn.Return<boolean, GitCommandError, Git> {
+  const checkedOut = yield* resolveCommit('HEAD');
+
+  if (checkedOut !== head) {
+    return false;
+  }
+
+  const git = yield* Git;
+  const changes = yield* git.run(['status', '--porcelain', '--untracked-files=all']);
+
+  return changes === '';
 });

@@ -1,10 +1,10 @@
 import { Effect, Schema } from 'effect';
 import type { FileSystem, PlatformError, Scope } from 'effect';
 
+import { isAncestor, isCheckoutAt, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
 import { Lock } from '../lock.ts';
 import type { LockOutcome } from '../lock.ts';
-import { isAncestor, isCheckoutAt, resolveCommit } from './commits.ts';
 import { choosePrevious } from './record.ts';
 import type { RecordedVerdict, RequestedVerdicts, ReviewRecord, ReviewStatus } from './record.ts';
 import { refuse, refuseAny } from './refusal.ts';

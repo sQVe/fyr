@@ -1,6 +1,8 @@
 import { Order, Schema } from 'effect';
 
-const commitId = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u));
+import { commitIdPattern } from '../git.ts';
+
+const commitId = Schema.String.check(Schema.isPattern(commitIdPattern));
 
 const findingId = Schema.NonEmptyString;
 
