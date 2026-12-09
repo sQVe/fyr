@@ -11,48 +11,17 @@ import {
   inReviewRepository,
   linearHistory,
   listReviewFiles,
+  nextName,
+  nextRecordName,
   readRecordFile,
+  recordTwoRounds,
   shortCommitAt,
+  wholeRangeName,
+  wholeRecordName,
   writeReport,
 } from '../../../tests/reviewRepository.ts';
 import { Git, GitCommandError } from '../git.ts';
 import { recordReview, recordVerdicts, ReviewRefusedError } from './review.ts';
-
-const wholeRangeName = `${commitAt(1)}..${commitAt(3)}.md`;
-
-const wholeRecordName = `${commitAt(1)}..${commitAt(3)}.json`;
-
-const nextName = `${commitAt(1)}..${commitAt(5)}.md`;
-
-const nextRecordName = `${commitAt(1)}..${commitAt(5)}.json`;
-
-// Records a whole-range round of commits 1 to 3 with findings 1 and 2, and an incremental round to
-// commit 5 with finding 3, and returns the report of the second.
-const recordTwoRounds = (commonFolder: string) =>
-  Effect.gen(function* () {
-    const firstReport = yield* writeReport(commonFolder, wholeRangeName);
-    const nextReport = yield* writeReport(commonFolder, nextName);
-
-    yield* recordReview({
-      report: firstReport,
-      base: commitAt(1),
-      head: commitAt(3),
-      from: commitAt(1),
-      status: 'complete',
-      findings: ['1', '2'],
-    });
-
-    yield* recordReview({
-      report: nextReport,
-      base: commitAt(1),
-      head: commitAt(5),
-      from: commitAt(3),
-      status: 'complete',
-      findings: ['Unsure 1'],
-    });
-
-    return nextReport;
-  });
 
 describe('recordReview', () => {
   it.effect('writes a whole-range round beside its report, with full commit IDs', () =>

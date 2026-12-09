@@ -6,6 +6,8 @@ import type { PlatformError, Scope } from 'effect';
 
 import { Git, GitCommandError } from '../src/core/git.ts';
 import { Lock } from '../src/core/lock.ts';
+import { recordReview } from '../src/core/review/review.ts';
+import type { ReviewError } from '../src/core/review/review.ts';
 
 // A linear history, oldest first, and commits that no branch of it holds.
 export interface FakeHistory {
@@ -150,3 +152,41 @@ export const inReviewRepository = <Value, Failure>(
       }),
     );
   }).pipe(Effect.provide(Layer.provideMerge(Lock.layer, NodeFileSystem.layer)));
+
+export const wholeRangeName = `${commitAt(1)}..${commitAt(3)}.md`;
+
+export const wholeRecordName = `${commitAt(1)}..${commitAt(3)}.json`;
+
+export const nextName = `${commitAt(1)}..${commitAt(5)}.md`;
+
+export const nextRecordName = `${commitAt(1)}..${commitAt(5)}.json`;
+
+// Records a whole-range round of commits 1 to 3 with findings 1 and 2, and an incremental round to
+// commit 5 with finding Unsure 1, and returns the report of the second.
+export const recordTwoRounds = (
+  commonFolder: string,
+): Effect.Effect<string, ReviewError | PlatformError.PlatformError, ReviewServices> =>
+  Effect.gen(function* () {
+    const firstReport = yield* writeReport(commonFolder, wholeRangeName);
+    const nextReport = yield* writeReport(commonFolder, nextName);
+
+    yield* recordReview({
+      report: firstReport,
+      base: commitAt(1),
+      head: commitAt(3),
+      from: commitAt(1),
+      status: 'complete',
+      findings: ['1', '2'],
+    });
+
+    yield* recordReview({
+      report: nextReport,
+      base: commitAt(1),
+      head: commitAt(5),
+      from: commitAt(3),
+      status: 'complete',
+      findings: ['Unsure 1'],
+    });
+
+    return nextReport;
+  });

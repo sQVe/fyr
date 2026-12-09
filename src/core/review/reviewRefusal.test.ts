@@ -1,0 +1,316 @@
+import { join } from 'node:path';
+
+import { it } from '@effect/vitest';
+import { Effect, FileSystem, Result } from 'effect';
+import { describe, expect } from 'vitest';
+
+import {
+  commitAt,
+  findReviewFolder,
+  inReviewRepository,
+  linearHistory,
+  listReviewFiles,
+  nextName,
+  nextRecordName,
+  readRecordFile,
+  recordTwoRounds,
+  wholeRangeName,
+  wholeRecordName,
+  writeReport,
+} from '../../../tests/reviewRepository.ts';
+import type { ReviewRefusal } from './refusal.ts';
+import { recordReview, recordVerdicts, ReviewRefusedError } from './review.ts';
+
+const firstRound = { base: commitAt(1), head: commitAt(3), from: commitAt(1) };
+
+const recordRound = (
+  report: string,
+  commits: { base: string; head: string; from: string },
+  findings: readonly string[] = [],
+) => recordReview({ report, ...commits, status: 'complete', findings });
+
+const refusedWith = (tag: ReviewRefusal['tag'], message: string) =>
+  Result.fail(new ReviewRefusedError({ refusals: [{ tag, message }] }));
+
+describe('recordReview, on input to refuse', () => {
+  it.effect('refuses a report outside the review folder and writes nothing', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const outsideReport = join(commonFolder, wholeRangeName);
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        yield* writeReport(commonFolder, nextName);
+        yield* fileSystem.writeFileString(outsideReport, '# Review\n');
+
+        const recording = recordRound(outsideReport, firstRound);
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'report-outside-reviews',
+            `the report ${outsideReport} is not in ${findReviewFolder(commonFolder)}`,
+          ),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([nextName]);
+      }),
+    ),
+  );
+
+  it.effect('refuses a report that does not exist', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        yield* writeReport(commonFolder, nextName);
+
+        const report = join(findReviewFolder(commonFolder), wholeRangeName);
+        const recording = recordRound(report, firstRound);
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith('missing-report', `the report ${report} does not exist`),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([nextName]);
+      }),
+    ),
+  );
+
+  it.effect('refuses a report that is not a Markdown file', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, 'notes.txt');
+        const recording = recordRound(report, firstRound);
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'report-not-markdown',
+            `the report ${report} is not a Markdown file; its name must end in .md`,
+          ),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual(['notes.txt']);
+      }),
+    ),
+  );
+
+  it.effect.each([
+    {
+      option: '--base',
+      commits: { base: 'main~9', head: commitAt(3), from: '^1111111' },
+      name: 'main~9',
+    },
+    {
+      option: '--head',
+      commits: { base: commitAt(1), head: 'topic', from: commitAt(1) },
+      name: 'topic',
+    },
+    {
+      option: '--from',
+      commits: { base: commitAt(1), head: commitAt(3), from: '^1111111' },
+      name: '^1111111',
+    },
+  ])(
+    'refuses the first commit name that names no commit, in $option',
+    ({ option, commits, name }) =>
+      inReviewRepository(linearHistory, (commonFolder) =>
+        Effect.gen(function* () {
+          const report = yield* writeReport(commonFolder, wholeRangeName);
+          const recording = recordRound(report, commits);
+
+          expect(yield* Effect.result(recording)).toEqual(
+            refusedWith('unknown-commit', `${option} '${name}' names no commit`),
+          );
+
+          expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
+        }),
+      ),
+  );
+
+  it.effect('refuses a round whose report already has a record, and keeps that record', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+
+        yield* recordRound(report, firstRound, ['1', '2']);
+
+        const recordBefore = yield* readRecordFile(commonFolder, wholeRecordName);
+        const recording = recordRound(report, firstRound, ['9']);
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith('record-exists', `the report ${wholeRangeName} already has a record`),
+        );
+
+        expect(yield* readRecordFile(commonFolder, wholeRecordName)).toEqual(recordBefore);
+      }),
+    ),
+  );
+
+  it.effect('refuses an incremental round whose from is the head of no record', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const firstReport = yield* writeReport(commonFolder, wholeRangeName);
+
+        yield* recordRound(firstReport, firstRound, ['1', '2']);
+
+        const report = yield* writeReport(commonFolder, nextName);
+        const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(2) };
+        const recording = recordRound(report, commits, ['3']);
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'unknown-from',
+            `--from ${commitAt(2)} is not --base, and no review record has it as its head`,
+          ),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([
+          wholeRecordName,
+          wholeRangeName,
+          nextName,
+        ]);
+      }),
+    ),
+  );
+
+  it.effect('fails on an incremental round when another record cannot be read', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const otherRecord = join(findReviewFolder(commonFolder), 'other.json');
+        const report = yield* writeReport(commonFolder, nextName);
+
+        yield* fileSystem.writeFileString(otherRecord, '{');
+
+        const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
+        const result = yield* Effect.result(recordRound(report, commits));
+
+        expect(Result.isFailure(result) && result.failure.message).toMatch(
+          `the review record ${otherRecord} is unreadable: `,
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([nextName, 'other.json']);
+      }),
+    ),
+  );
+});
+
+describe('recordVerdicts, on input to refuse', () => {
+  it.effect('refuses a report outside the review folder', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const firstReport = yield* writeReport(commonFolder, wholeRangeName);
+
+        yield* recordRound(firstReport, firstRound, ['1', '2']);
+
+        const outsideReport = join(commonFolder, wholeRangeName);
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        yield* fileSystem.writeFileString(outsideReport, '# Review\n');
+
+        const recording = recordVerdicts({
+          report: outsideReport,
+          verdicts: { '1': { verdict: 'incorrect' } },
+        });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'report-outside-reviews',
+            `the report ${outsideReport} is not in ${findReviewFolder(commonFolder)}`,
+          ),
+        );
+
+        expect(yield* readRecordFile(commonFolder, wholeRecordName)).toMatchObject({
+          verdicts: {},
+        });
+      }),
+    ),
+  );
+
+  it.effect('refuses a report that has no record', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+
+        const recording = recordVerdicts({
+          report,
+          verdicts: { '1': { verdict: 'incorrect' } },
+        });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'no-record',
+            `the report ${wholeRangeName} has no review record; run fyr review record first`,
+          ),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
+      }),
+    ),
+  );
+
+  it.effect('refuses a finding that no record of the chain lists, and records no verdict', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordTwoRounds(commonFolder);
+
+        const recording = recordVerdicts({
+          report,
+          verdicts: { '2': { verdict: 'incorrect' }, '9': { verdict: 'blocked' } },
+        });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith('unknown-finding', `finding '9' is in no record of the chain of ${nextName}`),
+        );
+
+        expect(yield* readRecordFile(commonFolder, nextRecordName)).toMatchObject({
+          verdicts: {},
+        });
+      }),
+    ),
+  );
+
+  it.effect('refuses a fixed commit that names no commit', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordTwoRounds(commonFolder);
+
+        const recording = recordVerdicts({
+          report,
+          verdicts: { 'Unsure 1': { verdict: 'fixed', commit: 'no-such-commit' } },
+        });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'unknown-commit',
+            "the fixed commit 'no-such-commit' of finding 'Unsure 1' names no commit",
+          ),
+        );
+
+        expect(yield* readRecordFile(commonFolder, nextRecordName)).toMatchObject({
+          verdicts: {},
+        });
+      }),
+    ),
+  );
+
+  it.effect.each([
+    { case: 'is not a record', content: '{"report": "a.md"}' },
+    { case: 'is not JSON', content: '{' },
+  ])('fails when the record of the report $case, and keeps it', ({ content }) =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const recordFile = join(findReviewFolder(commonFolder), wholeRecordName);
+
+        yield* fileSystem.writeFileString(recordFile, content);
+
+        const result = yield* Effect.result(recordVerdicts({ report, verdicts: {} }));
+
+        expect(Result.isFailure(result) && result.failure.message).toMatch(
+          `the review record ${recordFile} is unreadable: `,
+        );
+
+        expect(yield* fileSystem.readFileString(recordFile)).toBe(content);
+      }),
+    ),
+  );
+});
