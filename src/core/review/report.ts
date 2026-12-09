@@ -16,7 +16,7 @@ const findRealPath = Effect.fn('findRealPath')(function* (
   return yield* fileSystem.realPath(path).pipe(Effect.catchIf(isNotFound, () => Effect.undefined));
 });
 
-// The name of `report`, which must be a Markdown file in `folder`. Real paths are compared, so a
+// The name of `report`, which must be a Markdown file in `folder`, not a folder of that name. Real paths are compared, so a
 // link to a file elsewhere is outside the folder.
 export const findReportName = Effect.fn('findReportName')(function* (
   folder: string,
@@ -51,6 +51,13 @@ export const findReportName = Effect.fn('findReportName')(function* (
       tag: 'report-not-markdown',
       message: `the report ${report} is not a Markdown file; its name must end in .md`,
     });
+  }
+
+  const fileSystem = yield* FileSystem.FileSystem;
+  const { type } = yield* fileSystem.stat(realReport);
+
+  if (type !== 'File') {
+    return yield* refuse({ tag: 'report-not-file', message: `the report ${report} is not a file` });
   }
 
   return name;

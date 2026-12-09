@@ -910,25 +910,25 @@ ADR 0003 decides why the records exist and what they hold.
   `["24", "Unsure 1"]`. The verdicts file is a JSON object from finding ID to a verdict as the
   record holds it, where a fixed commit is any name git resolves. A key that the schema does not
   name fails the call, so a typo shows in the round that made it.
-- **Refusals:** `record` refuses a report that does not exist, is not in `fyr/reviews/` or is not a
-  Markdown file; a commit name that names no commit; a `base` or `from` that is no ancestor of
-  `head`; a report that has a record; and a `from` that is not `base` and that no record of the same
-  `base` has as its head. `verdicts` refuses the same reports, a report without a record, a chain
-  from it through `previous` that reaches a record that does not exist or one it saw before, a
-  finding ID that no record of the chain lists, and a fixed commit outside `<base>..HEAD`. A fix
-  lands after the round that found it, so the range ends at the checkout, not at the round's head. A
-  later verdict of a finding replaces the earlier one.
+- **Refusals:** `record` refuses a report that does not exist, is not in `fyr/reviews/`, is not a
+  Markdown file or is not a regular file; a commit name that names no commit; a `base` or `from`
+  that is no ancestor of `head`; a report that has a record; and a `from` that is not `base` and
+  that no record of the same `base` has as its head. `verdicts` refuses the same reports, a report
+  without a record, a chain from it through `previous` that reaches a record that does not exist or
+  one it saw before, a finding ID that no record of the chain lists, and a fixed commit outside
+  `<base>..HEAD`. A fix lands after the round that found it, so the range ends at the checkout, not
+  at the round's head. A later verdict of a finding replaces the earlier one.
 - **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
   and checks and writes under it. It writes the record to a part file and renames it into place, so
   a reader never sees a part of it. The commands write local state that no owner approves, so they
   have no `--dry-run` and `--sha256` pair.
 - **Exit codes:** 0 with `Result: recorded`. Each refusal is a call to fix, so it exits 2 and prints
   one `Refused:` line per refusal and the tag of the first as `Result:`, one of `missing-report`,
-  `report-outside-reviews`, `report-not-markdown`, `unknown-commit`, `base-not-ancestor`,
-  `from-not-ancestor`, `record-exists`, `unknown-from`, `no-record`, `broken-chain`,
-  `unknown-finding` or `fixed-outside-range`. Bad arguments, an input file that cannot be read or
-  decoded, a record that cannot be read, a lock that another run holds and a failed `git` call also
-  exit 2, on stderr. It exits 4 when `git` is not installed.
+  `report-outside-reviews`, `report-not-markdown`, `report-not-file`, `unknown-commit`,
+  `base-not-ancestor`, `from-not-ancestor`, `record-exists`, `unknown-from`, `no-record`,
+  `broken-chain`, `unknown-finding` or `fixed-outside-range`. Bad arguments, an input file that
+  cannot be read or decoded, a record that cannot be read, a lock that another run holds and a
+  failed `git` call also exit 2, on stderr. It exits 4 when `git` is not installed.
 
 ### Coding defaults
 

@@ -91,6 +91,25 @@ describe('recordReview, on input to refuse', () => {
     ),
   );
 
+  it.effect('refuses a report that is a folder', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const report = join(findReviewFolder(commonFolder), wholeRangeName);
+
+        yield* fileSystem.makeDirectory(report, { recursive: true });
+
+        const recording = recordRound(report, firstRound);
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith('report-not-file', `the report ${report} is not a file`),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
+      }),
+    ),
+  );
+
   it.effect.each([
     {
       option: '--base',

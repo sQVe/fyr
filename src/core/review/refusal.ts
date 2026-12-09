@@ -4,6 +4,7 @@ const refusalTags = [
   'missing-report',
   'report-outside-reviews',
   'report-not-markdown',
+  'report-not-file',
   'unknown-commit',
   'base-not-ancestor',
   'from-not-ancestor',
