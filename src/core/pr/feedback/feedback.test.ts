@@ -19,6 +19,8 @@ import {
 import { withGh } from '../../../../tests/ghService.ts';
 import {
   baseHead,
+  checkRun,
+  connection,
   head,
   pullRequestId,
   pullRequestUrl,
@@ -64,6 +66,7 @@ describe('readFeedback', () => {
             headRepositoryUrl: 'https://github.com/sQVe/fyr',
             isCrossRepository: false,
             mergeable: 'MERGEABLE',
+            mergeState: 'CLEAN',
             body: 'Adds the read.',
           },
           threads: [
@@ -108,8 +111,31 @@ describe('readFeedback', () => {
             { id: 'comment-3', author: 'octocat', body: 'Body of comment-3', lastEditedAt: null },
           ],
           failingChecks: [{ kind: 'other', name: 'Scan', link: 'https://checks.example/Scan' }],
+          ready: true,
+          blockers: [],
         });
       }),
+  );
+
+  it.effect('names each blocker of a pull request that is not ready to merge', () =>
+    Effect.gen(function* () {
+      const document = yield* read({
+        pullRequest: {
+          mergeable: 'CONFLICTING',
+          mergeStateStatus: 'DIRTY',
+          statusCheckRollup: {
+            contexts: connection([
+              checkRun('Check', 'COMPLETED', 'FAILURE', { isRequired: true }),
+              checkRun('review / OCR review', 'COMPLETED', 'SUCCESS', { isRequired: true }),
+            ]),
+          },
+        },
+      });
+
+      expect(document.pullRequest.mergeState).toBe('DIRTY');
+      expect(document.ready).toBe(false);
+      expect(document.blockers).toEqual(['check failed: Check', 'merge state is DIRTY']);
+    }),
   );
 
   it.effect('keeps only the submitted reviews that have a summary', () =>

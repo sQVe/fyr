@@ -2,14 +2,16 @@ import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
-import { readPullRequestDetails } from '../gh/gh.ts';
+import { readPullRequestDetails, readWatchedPullRequest } from '../gh/gh.ts';
 import type {
   Gh,
   GhCommandError,
   GhResponseError,
   PullRequestDetails,
+  PullRequestFacts,
   PullRequestState,
 } from '../gh/gh.ts';
+import { listBlockers } from '../status.ts';
 import { makeAuthorKinds } from './authors.ts';
 import { readFeedbackChecks } from './checks.ts';
 import type { FeedbackCheck } from './checks.ts';
@@ -33,6 +35,7 @@ interface FeedbackPullRequest {
   headRepositoryUrl: string | null;
   isCrossRepository: boolean;
   mergeable: string;
+  mergeState: string;
   body: string;
 }
 
@@ -44,6 +47,9 @@ interface FeedbackDocument {
   reviews: FeedbackReview[];
   comments: FeedbackComment[];
   failingChecks: FeedbackCheck[];
+  // The verdict of `fyr pr status`: ready when no blocker is left.
+  ready: boolean;
+  blockers: string[];
 }
 
 export type { Problem as PublishProblem } from './targets.ts';
@@ -51,7 +57,10 @@ export { describePreview, describeProblems, describeReports } from './preview.ts
 export { previewPublish, publishFeedback } from './publish.ts';
 export type { PublishEffects, PublishResult } from './publish.ts';
 
-const describePullRequest = (details: PullRequestDetails): FeedbackPullRequest => ({
+const describePullRequest = (
+  details: PullRequestDetails,
+  facts: PullRequestFacts,
+): FeedbackPullRequest => ({
   number: details.number,
   id: details.id,
   url: details.url,
@@ -66,6 +75,7 @@ const describePullRequest = (details: PullRequestDetails): FeedbackPullRequest =
   headRepositoryUrl: details.headRepositoryUrl ?? null,
   isCrossRepository: details.isCrossRepository,
   mergeable: details.mergeable,
+  mergeState: facts.mergeState,
   body: details.body,
 });
 
@@ -88,12 +98,16 @@ export const readFeedback = Effect.fn('readFeedback')(function* (
   const reviews = yield* readFeedbackReviews(target, findKind);
   const comments = yield* readFeedbackComments(target);
   const failingChecks = yield* readFeedbackChecks({ ...target, baseRefName }, temporaryFolder);
+  const facts = yield* readWatchedPullRequest(repository, number);
+  const blockers = listBlockers(facts);
 
   return {
-    pullRequest: describePullRequest(details),
+    pullRequest: describePullRequest(details, facts),
     threads,
     reviews,
     comments,
     failingChecks,
+    ready: blockers.length === 0,
+    blockers,
   };
 });

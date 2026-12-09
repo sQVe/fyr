@@ -110,6 +110,10 @@ const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
   ];
 };
 
+// Each reason that keeps a pull request from being ready to merge. None means ready.
+export const listBlockers = (facts: PullRequestFacts): string[] =>
+  listReasons(facts, listCountedChecks(facts));
+
 export const describeStatus = (facts: PullRequestFacts): StatusReport => {
   const countsEveryCheck = listRequiredRows(facts).length === 0;
 

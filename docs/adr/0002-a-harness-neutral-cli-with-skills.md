@@ -303,7 +303,8 @@ GitHub does not have is `null`:
 
 ```text
 pullRequest: number, id, url, state <open|merged|closed>, isDraft, author, viewer, baseRefName,
-             baseHead, headRefName, headRefOid, headRepositoryUrl, isCrossRepository, mergeable, body
+             baseHead, headRefName, headRefOid, headRepositoryUrl, isCrossRepository, mergeable,
+             mergeState, body
 threads[]: id, path, line, isResolved, isOutdated, lastCommentAuthor,
            comments[]: id, author, authorKind <bot|admin|write|other|unknown>, body, createdAt, lastEditedAt
 reviews[]: id, author, authorKind, state, body, lastEditedAt
@@ -313,6 +314,8 @@ failingChecks[]: kind <actions|other>, name, link
   log: state available, tail, isCut, path | state unavailable, reason
   base: state no-run | state no-job, runId, attempt, headSha, link
         | state found, runId, jobId, attempt, headSha, link, conclusion, log <log|null>
+ready: true when blockers is empty
+blockers[]: the reasons of `fyr pr status`'s `Ready: not ready:` line, in its order
 ```
 
 ### PR feedback publish

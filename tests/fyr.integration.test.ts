@@ -446,6 +446,7 @@ describe('the fyr command', () => {
     const ghFolder = makeGhExecutable(
       [
         'case "$*" in',
+        `*mergeStateStatus*) ${answerWith(makePullRequestResponse())}`,
         `*reviewThreads*) ${answerWith(makeThreadsResponse(page([])))}`,
         `*reviews\\(*) ${answerWith(makeListResponse('reviews', page([])))}`,
         `*statusCheckRollup*) ${answerWith(makeChecksResponse(failingCheck))}`,
@@ -472,8 +473,10 @@ describe('the fyr command', () => {
     expect(readFileSync(logFile, 'utf8')).toBe('Check\tTest\tAssertionError\n');
 
     expect(JSON.parse(result.stdout)).toMatchObject({
-      pullRequest: { number: 30 },
+      pullRequest: { number: 30, mergeState: 'CLEAN' },
       failingChecks: [{ name: 'Check', log: { state: 'available', path: logFile } }],
+      ready: true,
+      blockers: [],
     });
   });
 
