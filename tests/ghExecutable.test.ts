@@ -1,17 +1,22 @@
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { makeGhExecutable } from './ghExecutable.ts';
+import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test('runs tools from the runner PATH when an entry holds shell syntax', () => {
-  vi.stubEnv('PATH', `/opt/a"b$HOME\`c':${process.env['PATH'] ?? ''}`);
-  const folder = makeGhExecutable("cat <<'TEXT'\nanswer\nTEXT");
+test('runs tools from a runner PATH folder whose name holds shell syntax', () => {
+  const toolFolder = join(makeTemporaryFolder('fyr-tools-'), 'a"b$HOME`c\'d');
+  mkdirSync(toolFolder);
+  writeFileSync(join(toolFolder, 'answer'), '#!/bin/sh\necho answer\n', { mode: 0o755 });
+  vi.stubEnv('PATH', toolFolder);
+  const folder = makeGhExecutable('answer');
 
   const result = spawnSync(join(folder, 'gh'), { encoding: 'utf8', env: { PATH: folder } });
 
