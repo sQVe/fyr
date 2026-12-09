@@ -332,9 +332,12 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
 - **Plan:** a JSON file with the decisions of one publish. It holds no state of the pull request.
   That state comes from the read document that the plan names, so the plan and the judgment share
   one baseline. A key that the command does not know is refused, because a misspelled key would drop
-  a write without a word. The three lists are required, so an empty list is written out.
+  a write without a word. The three lists are required, so an empty list is written out. The plan
+  holds its format in `version`, which is 1. A plan without a version, or with another one, is bad
+  input, and its message says to write the plan again with version 1 and run the dry run again.
 
   ```text
+  version: 1
   document: path <absolute>, sha256 <64 lowercase hex digits>
   mode: validated | approved
   push: <full commit SHA, 40 lowercase hex digits>, optional
@@ -350,7 +353,8 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   reply or summary comment may hold a NUL character, because gh gets each one as a process argument,
   which cannot carry it. None may hold a lone UTF-16 surrogate either, because the argument would
   carry U+FFFD in its place. A plan with `push` holds no rerun, because the push replaces the head
-  that the jobs ran for. `push` must differ from the head in the document.
+  that the jobs ran for. The command refuses such a plan before it reads the document. `push` must
+  differ from the head in the document.
 
 - **Targets:** each write names its target in the document: a rerun names a failing `actions` check
   by its run and its job, and a reply or a resolve names a thread. A plan that names a target the

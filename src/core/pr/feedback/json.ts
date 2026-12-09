@@ -85,6 +85,27 @@ export const rejectUnknownKeys = (record: JsonRecord, knownKeys: string[], name:
   }
 };
 
+// A file of another format can mean something else under the same keys, so a reader takes only the
+// version that this fyr writes. `fix` says how to make a file of that version.
+export const rejectOtherVersion = (
+  record: JsonRecord,
+  version: number,
+  name: string,
+  fix: string,
+): void => {
+  if (record.version === undefined) {
+    throw new Error(`${name} has no version; ${fix}`);
+  }
+
+  if (record.version !== version) {
+    const found = JSON.stringify(record.version);
+
+    throw new Error(
+      `${name} has the version ${found}, and this fyr reads only version ${version}; ${fix}`,
+    );
+  }
+};
+
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
 const decodeText = (bytes: Uint8Array, name: string): string => {

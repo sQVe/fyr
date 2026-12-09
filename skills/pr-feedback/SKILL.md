@@ -87,12 +87,12 @@ someone else's PR, and it does not wait for checks to finish.
      on the committed head you will push, with a clean working tree, even when nothing changed after
      a rebase. Record the head that passed.
 
-6. Write a plan file: `document` with the `path` and `sha256` of the saved read, `mode` `approved`,
-   `push` with the full SHA of the checked head when it is not `headRefOid`, `replies` of `threadId`
-   and `body`, `reruns` of `runId` and `jobId`, `resolves` of thread IDs, and `summaryComment` and
-   `body` when needed. Write every list, even empty. Add a rerun that step 4 planned only when the
-   plan pushes nothing. Edit the PR body as the `pr` skill says for an update. When the plan holds
-   no write, go to step 8. Write the plan by these rules:
+6. Write a plan file: `version` `1`, `document` with the `path` and `sha256` of the saved read,
+   `mode` `approved`, `push` with the full SHA of the checked head when it is not `headRefOid`,
+   `replies` of `threadId` and `body`, `reruns` of `runId` and `jobId`, `resolves` of thread IDs,
+   and `summaryComment` and `body` when needed. Write every list, even empty. Add a rerun that step
+   4 planned only when the plan pushes nothing. Edit the PR body as the `pr` skill says for an
+   update. When the plan holds no write, go to step 8. Write the plan by these rules:
    - A fixed thread: "Fixed in `<sha>`.", with a commit on the pushed head, plus a clause only for a
      side effect the reviewer would not expect.
    - Incorrect or not worth changing: the reason in one or two sentences, with the source that

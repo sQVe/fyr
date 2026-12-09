@@ -91,19 +91,6 @@ const planRerun = (
   return check;
 };
 
-// A rerun is for the head that was judged, and a push replaces that head.
-const planReruns = (plan: PublishPlan, baseline: Baseline): BaselineCheck[] => {
-  const pushesAndReruns = plan.push !== undefined && plan.reruns.length > 0;
-
-  if (pushesAndReruns) {
-    throw new Error(
-      'plan.reruns cannot go with plan.push, because the push replaces the head that the jobs ran for',
-    );
-  }
-
-  return plan.reruns.map((rerun, index) => planRerun(rerun, index, baseline));
-};
-
 const findThread = (id: string, baseline: Baseline, problem: string): BaselineThread => {
   const thread = baseline.threads.find((known) => known.id === id);
 
@@ -124,7 +111,7 @@ export const planWrites = (plan: PublishPlan, baseline: Baseline): PlannedWrites
     pullRequest: baseline.pullRequest,
     push: planPush(plan, baseline.pullRequest),
     body: plan.body,
-    reruns: planReruns(plan, baseline),
+    reruns: plan.reruns.map((rerun, index) => planRerun(rerun, index, baseline)),
     replies: plan.replies.map((reply, index) => ({
       thread: findThread(reply.threadId, baseline, `plan.replies[${index}] answers`),
       body: reply.body,

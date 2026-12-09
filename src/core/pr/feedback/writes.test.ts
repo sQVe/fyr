@@ -122,12 +122,6 @@ describe('planWrites', () => {
       `plan.push is ${head}, which is the head in the document already`,
     ],
     [
-      'reruns a job and pushes a new head',
-      { push: pushedHead, reruns: [{ runId: 47, jobId: 146 }] },
-      {},
-      'plan.reruns cannot go with plan.push, because the push replaces the head that the jobs ran for',
-    ],
-    [
       'reruns a job of another run',
       { reruns: [{ runId: 48, jobId: 146 }] },
       {},

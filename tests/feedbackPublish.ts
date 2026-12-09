@@ -118,6 +118,7 @@ export const writePlan = (planChanges: JsonRecord, gitHub: FeedbackGitHub): Plan
   const documentText = readDocumentText(gitHub);
 
   const plan = {
+    version: 1,
     document: { path: documentPath, sha256: digestOf(documentText) },
     mode: 'approved',
     reruns: [],
