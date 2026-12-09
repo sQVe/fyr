@@ -34,11 +34,17 @@ const isNotFound = (error: PlatformError.PlatformError): boolean =>
 const isAlreadyExisting = (error: PlatformError.PlatformError): boolean =>
   Predicate.isTagged(error.reason, 'AlreadyExists');
 
+// The decoder keeps a leading byte order mark, so a lock that starts with one names no process.
+const lockDecoder = new TextDecoder('utf-8', { ignoreBOM: true });
+
 const readLock = (
   lockFile: string,
   { files }: LockProcess,
 ): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
-  files.readFileString(lockFile).pipe(Effect.catchIf(isNotFound, () => Effect.undefined));
+  files.readFile(lockFile).pipe(
+    Effect.map((bytes) => lockDecoder.decode(bytes)),
+    Effect.catchIf(isNotFound, () => Effect.undefined),
+  );
 
 // The process that the content of a lock names, when it still runs. A lock whose process has ended,
 // or that names no process, has no holder.

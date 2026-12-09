@@ -80,18 +80,26 @@ describe('Lock.take', () => {
     }),
   );
 
-  it.effect.each(['', 'watcher', '0', '-1', '12 34', '1.5', '2147483648', '99999999999999999999'])(
-    "takes over a lock that holds '%s' in place of a process ID",
-    (content) =>
-      Effect.gen(function* () {
-        const folder = makeTemporaryFolder('fyr-wait-');
-        writeFileSync(join(folder, lockName), content);
+  it.effect.each([
+    '',
+    'watcher',
+    '0',
+    '-1',
+    '12 34',
+    '1.5',
+    '2147483648',
+    '99999999999999999999',
+    '\uFEFF1',
+  ])("takes over a lock that holds '%s' in place of a process ID", (content) =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      writeFileSync(join(folder, lockName), content);
 
-        const lock = yield* takeLock(folder, pullRequestId);
+      const lock = yield* takeLock(folder, pullRequestId);
 
-        expect(lock.outcome).toBe('taken');
-        expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
-      }),
+      expect(lock.outcome).toBe('taken');
+      expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+    }),
   );
 
   it.effect.each([
