@@ -1,0 +1,56 @@
+interface OptionNames {
+  values: readonly string[];
+  flags: readonly string[];
+}
+
+interface ParsedOptions {
+  positionals: string[];
+  values: Map<string, string>;
+  flags: Set<string>;
+}
+
+type ParseResult = ParsedOptions | { problem: string };
+
+export const parseOptions = (
+  commandArguments: readonly string[],
+  names: OptionNames,
+  command: string,
+): ParseResult => {
+  const parsed: ParsedOptions = { positionals: [], values: new Map(), flags: new Set() };
+  let index = 0;
+
+  while (index < commandArguments.length) {
+    const argument = commandArguments[index] ?? '';
+    const isGiven = parsed.values.has(argument) || parsed.flags.has(argument);
+
+    if (isGiven) {
+      return { problem: `${argument} was given twice` };
+    }
+
+    if (names.values.includes(argument)) {
+      const value = commandArguments[index + 1];
+
+      // A value that starts with `--` is the next option, so this option lacks its value.
+      if (value === undefined || value.startsWith('--')) {
+        return { problem: `${argument} needs a value` };
+      }
+
+      parsed.values.set(argument, value);
+      index += 2;
+
+      continue;
+    }
+
+    if (names.flags.includes(argument)) {
+      parsed.flags.add(argument);
+    } else if (argument.startsWith('-')) {
+      return { problem: `unknown option '${argument}' for ${command}` };
+    } else {
+      parsed.positionals.push(argument);
+    }
+
+    index += 1;
+  }
+
+  return parsed;
+};

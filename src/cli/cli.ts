@@ -1,6 +1,8 @@
 import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
+import type { SecureRandom } from 'effect/crypto';
 
+import type { Git } from '../core/git.ts';
 import {
   applyInstall,
   describePlan,
@@ -9,7 +11,8 @@ import {
 } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
 import type { Gh } from '../core/pr/gh/gh.ts';
-import { describeError } from './output.ts';
+import { runGrantCommand } from './grant/grant.ts';
+import { describeArgumentProblem, describeError } from './output.ts';
 import type { CliOutput } from './output.ts';
 import { runPrCommand } from './pr/pr.ts';
 import type { CliEffects } from './pr/pr.ts';
@@ -19,6 +22,10 @@ type InstallMode = 'write' | 'dryRun' | 'check';
 export const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check | --help]',
+  '       fyr grant start <full-stop|full-send> --branch <branch> --task <text> --words <text>',
+  '         --source <owner|schedule> (--dry-run | --sha256 <digest>)',
+  '       fyr grant show [--branch <branch>] [--json]',
+  '       fyr grant end --branch <branch> --token <token>',
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',
@@ -89,7 +96,7 @@ const runInstall = (mode: InstallMode, output: CliOutput, paths: InstallPaths): 
 };
 
 const rejectOption = (option: string, output: CliOutput): number => {
-  output.stderr(`fyr: unknown option '${option}' for install\n${usage}`);
+  output.stderr(describeArgumentProblem(`unknown option '${option}' for install`, usage));
 
   return 2;
 };
@@ -125,11 +132,15 @@ export const runCli = (
   output: CliOutput,
   paths: InstallPaths,
   effects: CliEffects,
-): Effect.Effect<number, never, Gh | FileSystem.FileSystem> => {
+): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom> => {
   const [command, ...options] = cliArguments;
 
   if (command === 'pr') {
     return runPrCommand(options, output, effects, usage);
+  }
+
+  if (command === 'grant') {
+    return runGrantCommand(options, effects.files, usage);
   }
 
   return Effect.sync(() => {
@@ -143,7 +154,7 @@ export const runCli = (
       return runInstallCommand(options, output, paths);
     }
 
-    output.stderr(`fyr: unknown command '${command}'\n${usage}`);
+    output.stderr(describeArgumentProblem(`unknown command '${command}'`, usage));
 
     return 2;
   });

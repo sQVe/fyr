@@ -48,6 +48,10 @@ const lacksFullDevice = process.platform !== 'linux';
 const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check | --help]',
+  '       fyr grant start <full-stop|full-send> --branch <branch> --task <text> --words <text>',
+  '         --source <owner|schedule> (--dry-run | --sha256 <digest>)',
+  '       fyr grant show [--branch <branch>] [--json]',
+  '       fyr grant end --branch <branch> --token <token>',
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',
@@ -82,6 +86,17 @@ const makeRepository = (): string => {
 
 // The body of a `case` branch in a `gh` script that prints `response`.
 const answerWith = (response: string): string => `/bin/cat <<'JSON'\n${response}\nJSON\n;;`;
+
+// Throws with the output, so a failed step shows its own reason and not the next step's.
+const findOutputLine = (stdout: string, pattern: RegExp): string => {
+  const value = pattern.exec(stdout)?.groups?.value;
+
+  if (value === undefined) {
+    throw new Error(`no match for ${String(pattern)} in:\n${stdout}`);
+  }
+
+  return value;
+};
 
 test('runs fyr through a link to the original executable path', () => {
   const binDirectory = makeTemporaryFolder('fyr-bin-');
@@ -657,6 +672,66 @@ describe('the fyr command', () => {
       status: 0,
       stdout: '',
       stderr: '',
+    });
+  });
+});
+
+describe('fyr grant', () => {
+  const grantRepositoryResponse = JSON.stringify({
+    data: { repository: { nameWithOwner: 'sQVe/fyr', defaultBranchRef: { name: 'main' } } },
+  });
+
+  test('starts, shows and ends a grant in a clone through the gh on PATH', () => {
+    const repository = makeRepository();
+    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${grantRepositoryResponse}\nJSON`);
+
+    const env = {
+      ...waitEnv,
+      PATH: `${ghFolder}:${waitEnv.PATH ?? ''}`,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      NODE_NO_WARNINGS: '1',
+    };
+
+    const runFyr = (fyrArguments: string[]) =>
+      spawnSync(process.execPath, [entryPoint, 'grant', ...fyrArguments], {
+        cwd: repository,
+        encoding: 'utf8',
+        env,
+      });
+
+    spawnSync('git', ['config', 'fyr.grant.max', 'full-stop'], { cwd: repository, env });
+
+    const startArguments = [
+      'start',
+      'full-stop',
+      '--branch',
+      'feat/grant',
+      '--task',
+      'Fix ME-2410',
+      '--words',
+      'Full stop: fix ME-2410',
+      '--source',
+      'owner',
+    ];
+
+    const dryRun = runFyr([...startArguments, '--dry-run']);
+    const digest = findOutputLine(dryRun.stdout, /^Digest: (?<value>[0-9a-f]{64})$/mu);
+    const start = runFyr([...startArguments, '--sha256', digest]);
+    const token = findOutputLine(start.stdout, /^Token: (?<value>[0-9a-f]{32})$/mu);
+    const show = runFyr(['show', '--json']);
+    const end = runFyr(['end', '--branch', 'feat/grant', '--token', token]);
+
+    expect({
+      dryRun: dryRun.status,
+      start: [start.status, start.stderr, token.length],
+      show: [show.status, show.stdout.includes('"branch": "feat/grant"')],
+      end: [end.status, end.stdout],
+    }).toEqual({
+      dryRun: 0,
+      start: [0, '', 32],
+      show: [0, true],
+      end: [0, 'Result: ended\n'],
     });
   });
 });

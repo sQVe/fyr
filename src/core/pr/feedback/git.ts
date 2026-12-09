@@ -1,7 +1,6 @@
 import { devNull } from 'node:os';
-import { join } from 'node:path';
 
-import { exitedWithStatusOne } from '../../git.ts';
+import { exitedWithStatusOne, joinStateFolder } from '../../git.ts';
 import type { RunGit } from '../../git.ts';
 
 // A push sends the original objects and history, so reads must ignore replacements and grafts.
@@ -12,10 +11,7 @@ const readGit = (gitArguments: string[], runGit: RunGit): string =>
 export const findLockFolder = (runGit: RunGit): string => {
   const output = readGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], runGit);
 
-  // git ends its answer with one line feed. Any other space at an end belongs to the name.
-  const gitFolder = output.replace(/\n$/u, '');
-
-  return join(gitFolder, 'fyr', 'pr-feedback');
+  return joinStateFolder(output, 'pr-feedback');
 };
 
 const resolveObject = (revision: string, runGit: RunGit): string | undefined => {

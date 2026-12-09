@@ -2,7 +2,6 @@ import {
   describePreview,
   describeProblems,
   describeReports,
-  findDigestProblem,
   previewPublish,
   publishFeedback,
 } from '../../../core/pr/feedback/feedback.ts';
@@ -11,6 +10,7 @@ import type {
   PublishProblem,
   PublishResult,
 } from '../../../core/pr/feedback/feedback.ts';
+import { parseDigestChoice } from '../../digest.ts';
 import { describeError } from '../../output.ts';
 import type { CliOutput } from '../../output.ts';
 import type { CliEffects, RejectPrArguments } from '../pr.ts';
@@ -48,12 +48,6 @@ const parseDigest = (publishArguments: string[]): ParsedDigest => {
     return { problem: '--sha256 needs the digest that --dry-run printed' };
   }
 
-  const problem = findDigestProblem(digest, `'${digest}'`);
-
-  if (problem !== undefined) {
-    return { problem };
-  }
-
   return { digest };
 };
 
@@ -88,15 +82,13 @@ const parsePublishArguments = (publishArguments: string[]): ParsedRequest => {
     return { problem: `unexpected argument '${extraArgument}' for pr feedback publish` };
   }
 
-  if (isDryRun && digest !== undefined) {
-    return { problem: 'pr feedback publish takes --dry-run or --sha256, not both' };
+  const digestChoice = parseDigestChoice('pr feedback publish', isDryRun, digest);
+
+  if ('problem' in digestChoice) {
+    return digestChoice;
   }
 
-  if (!isDryRun && digest === undefined) {
-    return { problem: 'pr feedback publish needs --dry-run or --sha256 <digest>' };
-  }
-
-  return { planPath, digest };
+  return { planPath, digest: digestChoice.digest };
 };
 
 const reportStop = (problems: PublishProblem[], output: CliOutput): number => {

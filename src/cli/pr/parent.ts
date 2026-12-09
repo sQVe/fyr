@@ -1,5 +1,5 @@
+import { findDigestProblem } from '../../core/digest.ts';
 import { readCurrentBranch } from '../../core/git.ts';
-import { findDigestProblem } from '../../core/pr/feedback/feedback.ts';
 import { checkParent, compareWithApproved } from '../../core/pr/parent/parent.ts';
 import type { BranchPullRequest, ParentReport } from '../../core/pr/parent/parent.ts';
 import { describeError } from '../output.ts';

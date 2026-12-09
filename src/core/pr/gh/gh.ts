@@ -10,6 +10,11 @@ import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhRead, GhResponseError } from './response.ts';
 
+export interface CurrentRepository {
+  nameWithOwner: string;
+  defaultBranch: string | undefined;
+}
+
 export type { Author } from './author.ts';
 export { listBaseChangesSync } from './baseChanges.ts';
 export type { BaseChanges } from './baseChanges.ts';
@@ -101,6 +106,40 @@ const parseWatcherFacts = (output: string) => parsePullRequest(output, 'watcher'
 
 export const readPullRequest = (number: number): GhRead<PullRequestFacts> =>
   runAndParse(askForPullRequest(repositoryOfGh, number), parseVerdictFacts);
+
+const currentRepositoryQuery = `query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    nameWithOwner
+    defaultBranchRef { name }
+  }
+}`;
+
+// A repository without commits has no default branch.
+const decodeCurrentRepository = decodeGhResponse(
+  Schema.Struct({
+    data: Schema.Struct({
+      repository: Schema.Struct({
+        nameWithOwner: Schema.String,
+        defaultBranchRef: Schema.NullOr(Schema.Struct({ name: Schema.String })),
+      }),
+    }),
+  }),
+);
+
+const parseCurrentRepository = (
+  output: string,
+): Result.Result<CurrentRepository, GhResponseError> =>
+  Result.map(decodeCurrentRepository(output), (response) => {
+    const { nameWithOwner, defaultBranchRef } = response.data.repository;
+
+    return { nameWithOwner, defaultBranch: defaultBranchRef?.name };
+  });
+
+// Reads the repository that gh uses, as `owner/name`, and its default branch.
+export const readCurrentRepository: GhRead<CurrentRepository> = runAndParse(
+  ['api', 'graphql', ...repositoryOfGh, '-f', `query=${currentRepositoryQuery}`],
+  parseCurrentRepository,
+);
 
 // Reads a pull request for a watcher, in the repository that the watcher names.
 export const readWatchedPullRequest = (

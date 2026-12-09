@@ -50,7 +50,7 @@ and their hand-written JSON readers. The list may only shrink: a new module foll
 its first commit, and a change that ports a module removes it from the list.
 
 `check/copy`, `check/git`, `check/snapshot`, `cli`, `cli/output`, `cli/pr`, `git`, `install`,
-`pr/feedback`, `pr/gh`, `pr/lock`, `pr/parent`, `pr/restack`, `pr/stack`, `pr/wait`, `process`
+`lock`, `pr/feedback`, `pr/gh`, `pr/parent`, `pr/restack`, `pr/stack`, `pr/wait`, `process`
 
 A listed module may already hold ported parts, such as the `pr status` command in `cli/pr`. The read
 of `pr feedback` is ported in `cli/pr` and `pr/feedback`, and `pr feedback publish` is not. In

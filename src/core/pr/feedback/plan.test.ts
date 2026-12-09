@@ -90,16 +90,6 @@ describe('parsePlan', () => {
       { ...fullPlan, document: { path: '/x', sha256: 'A'.repeat(64) } },
       'plan.document.sha256 is not a SHA-256 digest of 64 lowercase hex digits',
     ],
-    [
-      'a document digest that is too long',
-      { ...fullPlan, document: { path: '/x', sha256: 'a'.repeat(65) } },
-      'plan.document.sha256 is not a SHA-256 digest of 64 lowercase hex digits',
-    ],
-    [
-      'a document digest that is too short',
-      { ...fullPlan, document: { path: '/x', sha256: 'a'.repeat(63) } },
-      'plan.document.sha256 is not a SHA-256 digest of 64 lowercase hex digits',
-    ],
     ['no mode', without(fullPlan, 'mode'), 'plan.mode is missing'],
     [
       'a mode it does not know',

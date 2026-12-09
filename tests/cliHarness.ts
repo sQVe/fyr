@@ -1,10 +1,12 @@
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
 import type { FileSystem } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 import { TestConsole } from 'effect/testing';
 
 import { runCli } from '../src/cli/cli.ts';
 import type { CliEffects } from '../src/cli/pr/pr.ts';
+import { Git } from '../src/core/git.ts';
 import type { RunGit } from '../src/core/git.ts';
 import type { InstallPaths } from '../src/core/install/install.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';
@@ -91,7 +93,9 @@ export const runCliEffect = (
     };
   });
 
-  return run.pipe(withGh(cliEffects.runGh), Effect.provide(TestConsole.layer));
+  const layers = Layer.mergeAll(TestConsole.layer, Git.layer, SecureRandom.layerWebCrypto);
+
+  return run.pipe(withGh(cliEffects.runGh), Effect.provide(layers));
 };
 
 export const runCliWith = (
@@ -113,6 +117,10 @@ export const runCliTest = (
 export const usage = [
   'Usage: fyr [--help]',
   '       fyr install [--dry-run | --check | --help]',
+  '       fyr grant start <full-stop|full-send> --branch <branch> --task <text> --words <text>',
+  '         --source <owner|schedule> (--dry-run | --sha256 <digest>)',
+  '       fyr grant show [--branch <branch>] [--json]',
+  '       fyr grant end --branch <branch> --token <token>',
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',

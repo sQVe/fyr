@@ -1,6 +1,8 @@
+import { join } from 'node:path';
+
 import { Context, Effect, Layer, Schema } from 'effect';
 
-import { CommandFailureError, runCommand } from './process.ts';
+import { CommandFailureError, isMissingCommand, runCommand } from './process.ts';
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
@@ -11,6 +13,12 @@ export const exitedWithStatusOne = (error: unknown): boolean =>
 
 export const runGitProcess: RunGit = (gitArguments, environment) =>
   runCommand('git', gitArguments, environment);
+
+// `commonFolderAnswer` is what `git rev-parse --path-format=absolute --git-common-dir` prints. Every
+// worktree of a repository shares that folder, so state in it covers the repository in each of them.
+export const joinStateFolder = (commonFolderAnswer: string, name: string): string =>
+  // git ends its answer with one line feed. Any other space at an end belongs to the name.
+  join(commonFolderAnswer.replace(/\n$/u, ''), 'fyr', name);
 
 // A bare repository's HEAD names a branch that no checkout holds.
 export const readCurrentBranch = (runGit: RunGit): string | undefined => {
@@ -27,7 +35,11 @@ export const readCurrentBranch = (runGit: RunGit): string | undefined => {
 export class GitCommandError extends Schema.TaggedError<
   GitCommandError,
   { readonly brand: unique symbol }
->()('GitCommandError', { message: Schema.String, exitStatus: Schema.NullOr(Schema.Int) }) {}
+>()('GitCommandError', {
+  message: Schema.String,
+  exitStatus: Schema.NullOr(Schema.Int),
+  isToolMissing: Schema.Boolean,
+}) {}
 
 // A failure with no exit status ended before git did, as when git could not start or a signal ended
 // it.
@@ -35,7 +47,7 @@ const toGitCommandError = (error: unknown): GitCommandError => {
   const exitStatus = error instanceof CommandFailureError ? error.exitStatus : null;
   const message = error instanceof Error ? error.message : String(error);
 
-  return new GitCommandError({ message, exitStatus });
+  return new GitCommandError({ message, exitStatus, isToolMissing: isMissingCommand(error) });
 };
 
 export class Git extends Context.Service<
@@ -55,3 +67,12 @@ export class Git extends Context.Service<
       }),
   });
 }
+
+export const findStateFolder = Effect.fn('findStateFolder')(function* (
+  name: string,
+): Effect.fn.Return<string, GitCommandError, Git> {
+  const git = yield* Git;
+  const output = yield* git.run(['rev-parse', '--path-format=absolute', '--git-common-dir']);
+
+  return joinStateFolder(output, name);
+});

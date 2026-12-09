@@ -22,6 +22,16 @@ describe('runCli', () => {
     expect(result).toEqual({ exitCode: 0, stdout: usage, stderr: '' });
   });
 
+  test('runs fyr grant', () => {
+    const result = run(['grant']);
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: grant needs a command: start, show or end\n${usage}`,
+    });
+  });
+
   test('rejects an unknown command with its name and the usage on stderr', () => {
     const result = run(['deploy']);
 

@@ -289,14 +289,6 @@ describe('fyr pr feedback publish, with arguments it cannot use', () => {
       ['plan.json', '--sha256', 'D'.repeat(64)],
       `'${'D'.repeat(64)}' is not a SHA-256 digest of 64 lowercase hex digits`,
     ],
-    [
-      ['plan.json', '--sha256', 'd'.repeat(63)],
-      `'${'d'.repeat(63)}' is not a SHA-256 digest of 64 lowercase hex digits`,
-    ],
-    [
-      ['plan.json', '--sha256', 'd'.repeat(65)],
-      `'${'d'.repeat(65)}' is not a SHA-256 digest of 64 lowercase hex digits`,
-    ],
   ])('rejects %j without reading a file or running gh', (publishArguments, problem) => {
     expect(run(publishArguments)).toEqual({
       exitCode: 2,

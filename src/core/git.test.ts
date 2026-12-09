@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
-import { Git, GitCommandError, readCurrentBranch, runGitProcess } from './git.ts';
+import { Git, GitCommandError, findStateFolder, readCurrentBranch, runGitProcess } from './git.ts';
 
 describe('readCurrentBranch', () => {
   test('reads the branch that is checked out', () => {
@@ -76,7 +76,11 @@ describe('Git', () => {
       const failure = yield* Effect.flip(git.run(['config', '--file', '/dev/null', 'fyr.none']));
 
       expect(failure).toEqual(
-        new GitCommandError({ message: 'git exited with status 1', exitStatus: 1 }),
+        new GitCommandError({
+          message: 'git exited with status 1',
+          exitStatus: 1,
+          isToolMissing: false,
+        }),
       );
     }).pipe(Effect.provide(Git.layer)),
   );
@@ -89,7 +93,29 @@ describe('Git', () => {
       expect({
         saysItCouldNotStart: failure.message.startsWith('git could not start: '),
         exitStatus: failure.exitStatus,
-      }).toEqual({ saysItCouldNotStart: true, exitStatus: null });
+        isToolMissing: failure.isToolMissing,
+      }).toEqual({ saysItCouldNotStart: true, exitStatus: null, isToolMissing: true });
     }).pipe(Effect.provide(Git.layer)),
+  );
+});
+
+describe('findStateFolder', () => {
+  it.effect('names a folder under fyr in the git folder that all worktrees share', () =>
+    Effect.gen(function* () {
+      const calls: (readonly string[])[] = [];
+
+      const git = Git.of({
+        run: (gitArguments) => {
+          calls.push(gitArguments);
+
+          return Effect.succeed('/tmp/odd\nname/.git\n');
+        },
+      });
+
+      const folder = yield* findStateFolder('grants').pipe(Effect.provideService(Git, git));
+
+      expect(calls).toEqual([['rev-parse', '--path-format=absolute', '--git-common-dir']]);
+      expect(folder).toBe('/tmp/odd\nname/.git/fyr/grants');
+    }),
   );
 });

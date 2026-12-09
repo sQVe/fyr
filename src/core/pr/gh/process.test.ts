@@ -157,6 +157,7 @@ describe('runGhProcess', () => {
       new GhCommandError({
         message: 'gh could not start: spawnSync gh ENOENT',
         exitStatus: null,
+        isToolMissing: true,
       }),
     );
   });
@@ -186,7 +187,10 @@ describe('Gh', () => {
       const failure = yield* Effect.flip(gh.run(['api']));
 
       expect(failure).toEqual(
-        new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 }),
+        new GhCommandError({
+          message: 'gh: Not Found (HTTP 404)',
+          exitStatus: 1,
+        }),
       );
     }).pipe(Effect.provide(Gh.layer)),
   );
@@ -202,6 +206,7 @@ describe('Gh', () => {
         new GhCommandError({
           message: 'gh could not start: spawnSync gh ENOENT',
           exitStatus: null,
+          isToolMissing: true,
         }),
       );
     }).pipe(Effect.provide(Gh.layer)),

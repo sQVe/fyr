@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path';
 
+import { findDigestProblem } from '../../digest.ts';
 import { readList, readNumber, readRecord, readString, rejectUnknownKeys } from './json.ts';
 
 export type PublishMode = 'validated' | 'approved';
@@ -43,14 +44,7 @@ const modes = new Map<string, PublishMode>([
   ['approved', 'approved'],
 ]);
 
-const digestPattern = /^[0-9a-f]{64}$/u;
-
 const commitPattern = /^[0-9a-f]{40}$/u;
-
-export const findDigestProblem = (digest: string, name: string): string | undefined =>
-  digestPattern.test(digest)
-    ? undefined
-    : `${name} is not a SHA-256 digest of 64 lowercase hex digits`;
 
 const readOptionalString = (value: unknown, name: string): string | undefined =>
   value === undefined ? undefined : readString(value, name);

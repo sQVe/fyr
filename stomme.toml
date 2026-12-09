@@ -8,7 +8,15 @@ core = "src/core"
 
 [modules.cli]
 path = "src/cli"
-imports = ["cli/output", "cli/pr", "install", "pr/gh"]
+imports = ["cli/grant", "cli/output", "cli/pr", "git", "install", "pr/gh"]
+
+[modules."cli/digest"]
+path = "src/cli/digest.ts"
+imports = ["digest"]
+
+[modules."cli/grant"]
+path = "src/cli/grant"
+imports = ["cli/digest", "cli/output", "git", "grant", "lock", "pr/gh"]
 
 [modules."cli/output"]
 path = "src/cli/output.ts"
@@ -17,7 +25,9 @@ imports = []
 [modules."cli/pr"]
 path = "src/cli/pr"
 imports = [
+  "cli/digest",
   "cli/output",
+  "digest",
   "git",
   "pr/feedback",
   "pr/gh",
@@ -44,13 +54,25 @@ imports = []
 path = "src/core/check/snapshot.ts"
 imports = ["check/git"]
 
+[modules.digest]
+path = "src/core/digest.ts"
+imports = []
+
 [modules.git]
 path = "src/core/git.ts"
 imports = ["process"]
 
+[modules.grant]
+path = "src/core/grant"
+imports = ["git", "lock", "pr/gh"]
+
 [modules.install]
 path = "src/core/install"
 imports = []
+
+[modules.lock]
+path = "src/core/lock.ts"
+imports = ["process"]
 
 [modules.main]
 path = "src/main.ts"
@@ -62,15 +84,11 @@ imports = ["pr/gh", "pr/status"]
 
 [modules."pr/feedback"]
 path = "src/core/pr/feedback"
-imports = ["git", "pr/gh", "pr/lock"]
+imports = ["digest", "git", "lock", "pr/gh"]
 
 [modules."pr/gh"]
 path = "src/core/pr/gh"
 public = ["src/core/pr/gh/json.ts"]
-imports = []
-
-[modules."pr/lock"]
-path = "src/core/pr/lock.ts"
 imports = ["process"]
 
 [modules."pr/parent"]
@@ -92,7 +110,7 @@ imports = ["pr/gh"]
 
 [modules."pr/wait"]
 path = "src/core/pr/wait"
-imports = ["pr/events", "pr/gh", "pr/lock", "pr/status", "process"]
+imports = ["git", "lock", "pr/events", "pr/gh", "pr/status", "process"]
 
 [modules.program]
 path = "src/program.ts"
