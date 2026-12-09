@@ -190,7 +190,8 @@ const listChainFindings = Effect.fn('listChainFindings')(function* (
       tag: 'broken-chain',
       message:
         `the chain of ${record.report} needs the record of ${chain.previous}, which does not ` +
-        'exist; record a whole-range round',
+        'exist or ends at another commit than the round after it reads from; record a whole-range ' +
+        'round',
     });
   }
 

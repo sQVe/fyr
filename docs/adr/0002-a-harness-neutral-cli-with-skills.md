@@ -914,10 +914,11 @@ ADR 0003 decides why the records exist and what they hold.
   Markdown file or is not a regular file; a commit name that names no commit; a `base` or `from`
   that is no ancestor of `head`; a report that has a record; and a `from` that is not `base` and
   that no record of the same `base` has as its head. `verdicts` refuses the same reports, a report
-  without a record, a chain from it through `previous` that reaches a record that does not exist or
-  one it saw before, a finding ID that no record of the chain lists, and a fixed commit outside
-  `<base>..HEAD`. A fix lands after the round that found it, so the range ends at the checkout, not
-  at the round's head. A later verdict of a finding replaces the earlier one.
+  without a record, a chain from it through `previous` that reaches a record that does not exist,
+  one whose `head` is not the `from` of the record after it, or one it saw before, a finding ID that
+  no record of the chain lists, and a fixed commit outside `<base>..HEAD`. A fix lands after the
+  round that found it, so the range ends at the checkout, not at the round's head. A later verdict
+  of a finding replaces the earlier one.
 - **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
   and checks and writes under it. It writes the record to a part file and renames it into place, so
   a reader never sees a part of it. The commands write local state that no owner approves, so they

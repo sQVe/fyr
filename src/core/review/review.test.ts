@@ -399,7 +399,8 @@ describe('recordVerdicts', () => {
                   tag: 'broken-chain',
                   message:
                     `the chain of ${nextName} needs the record of ${wholeRangeName}, which does ` +
-                    'not exist; record a whole-range round',
+                    'not exist or ends at another commit than the round after it reads from; ' +
+                    'record a whole-range round',
                 },
               ],
             }),

@@ -9,8 +9,8 @@ import { findingsFile, reviewRecord, verdictsFile } from './record.ts';
 import type { RequestedVerdicts, ReviewRecord } from './record.ts';
 
 // `records` runs from the record the walk started at back along `previous`. A walk that ends in a
-// `gap` or a `loop` stops at `previous`, the name that the last record holds: no record has it, or
-// the walk saw it before.
+// `gap` or a `loop` stops at `previous`, the name that the last record holds: no record has it, its
+// record ends at another commit than the `from` of the last record, or the walk saw it before.
 export type Chain =
   | { records: readonly [ReviewRecord, ...ReviewRecord[]]; end: 'root' }
   | { records: readonly [ReviewRecord, ...ReviewRecord[]]; end: 'gap' | 'loop'; previous: string };
@@ -82,7 +82,9 @@ export const walkChain = Effect.fn('walkChain')(function* (
 
     const previous = yield* readRecord(folder, current.previous);
 
-    if (previous === undefined) {
+    // A round continues the round whose head it read from, so a record that ends elsewhere leaves
+    // the commits between unreviewed.
+    if (previous === undefined || previous.head !== current.from) {
       return { records, end: 'gap', previous: current.previous };
     }
 

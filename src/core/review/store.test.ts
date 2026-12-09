@@ -153,8 +153,20 @@ describe('readAllRecords', () => {
 
 describe('walkChain', () => {
   const first = makeRecord({ report: 'first.md' });
-  const second = makeRecord({ report: 'second.md', head: commitAt(4), previous: 'first.md' });
-  const third = makeRecord({ report: 'third.md', head: commitAt(5), previous: 'second.md' });
+
+  const second = makeRecord({
+    report: 'second.md',
+    head: commitAt(4),
+    from: commitAt(3),
+    previous: 'first.md',
+  });
+
+  const third = makeRecord({
+    report: 'third.md',
+    head: commitAt(5),
+    from: commitAt(4),
+    previous: 'second.md',
+  });
 
   it.effect('ends at a record with no previous record', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
@@ -182,6 +194,19 @@ describe('walkChain', () => {
   it.effect('ends with a gap at a previous record that does not exist', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
+        yield* writeRecordFile(commonFolder, 'second.json', second);
+
+        const chain = yield* walkChain(findReviewFolder(commonFolder), third);
+
+        expect(chain).toEqual({ records: [third, second], end: 'gap', previous: 'first.md' });
+      }),
+    ),
+  );
+
+  it.effect('ends with a gap at a previous record whose head is not the from of the next', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        yield* writeRecordFile(commonFolder, 'first.json', { ...first, head: commitAt(2) });
         yield* writeRecordFile(commonFolder, 'second.json', second);
 
         const chain = yield* walkChain(findReviewFolder(commonFolder), third);
