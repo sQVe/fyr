@@ -62,8 +62,8 @@ covers.
 
 Try the chosen model. When it is unavailable, start the row's fallback and name it in the reply and
 the report. When the row's fallback is "None", skip the helper and say so in the reply and the
-report. When the user named the model, stop instead and say which model could not run and why. Try
-each model on each place once.
+report. When the user named the model, stop that helper instead and say which model could not run
+and why. Try each model on each place once.
 
 ## Record
 
