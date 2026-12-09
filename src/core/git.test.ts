@@ -4,12 +4,17 @@ import { join } from 'node:path';
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { it } from '@effect/vitest';
 import { Effect, Exit, FileSystem, Result } from 'effect';
+import type { PlatformError, Scope } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import { Git, GitCommandError, findStateFolder, readCurrentBranch, runGitProcess } from './git.ts';
 
-const makeGitThatEndsBySignal = Effect.fn('makeGitThatEndsBySignal')(function* () {
+const makeGitThatEndsBySignal = Effect.fn('makeGitThatEndsBySignal')(function* (): Effect.fn.Return<
+  string,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Scope.Scope
+> {
   const fileSystem = yield* FileSystem.FileSystem;
   const folder = yield* fileSystem.makeTempDirectoryScoped();
   const executable = join(folder, 'git');
