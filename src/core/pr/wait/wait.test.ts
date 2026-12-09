@@ -1395,6 +1395,47 @@ describe('waitForPullRequest', () => {
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
+  it.effect('dies on a bug of gh under the lock and gives the lock back', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+      const lockFile = join(folder, lockName);
+      const remainingReads = [pending, pending];
+      const bug = new TypeError('the gh read broke');
+      let isLockedAtFailure = false;
+
+      // Answers the read for the address and the first read under the lock, and throws on the read
+      // after the first event.
+      const runGh: RunGh = (ghArguments) => {
+        if (isRepositoryLookup(ghArguments)) {
+          return makeRepositoryResponse();
+        }
+
+        if (ghArguments[0] === 'event') {
+          return 'event';
+        }
+
+        const answer = remainingReads.shift();
+
+        if (answer === undefined) {
+          isLockedAtFailure = existsSync(lockFile);
+
+          throw bug;
+        }
+
+        return answer;
+      };
+
+      const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+      const exit = yield* Effect.exit(waitWith(folder, wanted, makeRecorder(), runGh));
+
+      expect({
+        defect: Exit.findDefect(exit),
+        isLockedAtFailure,
+        isLockedAfter: existsSync(lockFile),
+      }).toEqual({ defect: Result.succeed(bug), isLockedAtFailure: true, isLockedAfter: false });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
   it.effect('reads on an interval once gh cannot listen, and says so once', () =>
     Effect.gen(function* () {
       const folder = makeStateFolder();
