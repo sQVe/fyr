@@ -61,20 +61,21 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
 6. Make the writes in that order, one `linear` command each, with `--no-input` so a missing value
    fails instead of prompting. Write a body to a file in a scratch folder: pass a ticket body with
    `--description-file` and a comment with `--body-file`. A relation or status change has no body.
-   The CLI treats an empty description file as no change, so it cannot clear a description. Report
-   that instead of sending an empty file. On an edit, change labels with `--add-label` and
-   `--remove-label`, because `--label` replaces them all. Record the ID each create returns. Use
-   that ID wherever a later write names the plan reference, including the `--parent` on a child
-   create.
+   The CLI treats an empty description file as no change. To clear a description, pass
+   `--description ""` and read the ticket back to see that it is empty. On an edit, change labels
+   with `--add-label` and `--remove-label`, because `--label` replaces them all. Record the ID each
+   create returns. Use that ID wherever a later write names the plan reference, including the
+   `--parent` on a child create.
 
 7. If a write fails or its result is lost, stop and report what was written and what was not. Before
    you retry, find out which writes landed. For a create, search by the title and body with
-   `--limit all`. Reuse an ID only when the evidence ties it to the attempted create. Matching text
-   alone is insufficient because an older ticket can match. Hold child creates, comments and
-   relations that use the plan reference until the ID is known. For a relation, list relations from
-   the first issue in the write. Check the other issue and the direction. For other writes, read the
-   ticket back as step 1 does and compare the raw fields. Retry only the writes that did not land.
-   If you cannot tell whether one landed, ask.
+   `--team <team> --limit all`. Reuse an ID only when the evidence ties it to the attempted create.
+   Matching text alone is insufficient because an older ticket can match. Hold child creates,
+   comments and relations that use the plan reference until the ID is known. For a relation, list
+   relations from the first issue in the write. Check the other issue and the direction. For other
+   writes, read the ticket back as step 1 does, with `--show-resolved-threads` for a comment, and
+   compare the raw fields. Ignore trailing whitespace, because the CLI strips it from a file. Retry
+   only the writes that did not land. If you cannot tell whether one landed, ask.
 
 8. Report every write: each created or changed ticket with its identifier, URL and title, each
    comment with its ticket's identifier, each relation with both endpoints and its direction, and
