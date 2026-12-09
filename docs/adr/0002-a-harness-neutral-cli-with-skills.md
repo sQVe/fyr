@@ -735,10 +735,12 @@ checks and bot reviews by the same rules.
   a date, a time in whole seconds and an offset, such as `2026-12-09T21:00:00Z` or
   `2026-12-09T22:00:00+01:00`, so it means the same on every machine. The command refuses a date or
   time that does not exist, such as February 30. It measures the time left to the instant on the
-  wall clock, which also counts the time that the machine slept, so a wait that spans a suspend
-  still ends at the instant. A timeout runs on the monotonic clock instead, so a change of the wall
-  clock does not move it. An instant that has passed still gets one read, and the command then exits
-  as for a timeout. `--timeout` and `--deadline` cannot be given together.
+  wall clock, which also counts the time that the machine slept, so a wait that spans a suspend ends
+  at the first read after the machine wakes. A listen or a sleep that the suspend interrupts still
+  runs out its time awake, so that read can come up to 60 seconds after the instant. A timeout runs
+  on the monotonic clock instead, so a change of the wall clock does not move it. An instant that
+  has passed still gets one read, and the command then exits as for a timeout. `--timeout` and
+  `--deadline` cannot be given together.
 - **Saved state:** the command keeps what each read found in `fyr/pr-wait/`, inside the folder that
   `git rev-parse --git-common-dir` prints, which all worktrees of a repository share. A file is
   named after the node ID of its pull request, which stays when the repository is renamed or moved.
