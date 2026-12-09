@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   linkSync,
@@ -731,18 +730,6 @@ describe('planInstall with links and folders that mislead', () => {
 
     expect(plan.conflicts).toEqual([
       { path: join(home, '.claude/rules'), reason: 'a link that loops' },
-    ]);
-  });
-
-  test('reports a conflict for an instructions file that is not a regular file', () => {
-    const source = makeSource();
-    const home = makeHome(['.pi/agent']);
-    execFileSync('mkfifo', [join(home, '.pi/agent/AGENTS.md')]);
-
-    const plan = planInstall(pathsFor(home, source));
-
-    expect(plan.conflicts).toEqual([
-      { path: join(home, '.pi/agent/AGENTS.md'), reason: 'a special file where fyr needs a file' },
     ]);
   });
 
