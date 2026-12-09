@@ -54,14 +54,14 @@ describe('fyr pr feedback', () => {
         exitCode: result.exitCode,
         stderr: result.stderr,
         files: result.files,
-        firstLines: lines.slice(0, 3),
+        firstLines: lines.slice(0, 4),
         lastLines: lines.slice(-2),
         readsNumber: calls[0]?.includes('number=30'),
       }).toEqual({
         exitCode: 0,
         stderr: '',
         files: [{ path: logPathIn(logFolders, jobId), text: 'Check\tTest\tAssertionError\n' }],
-        firstLines: ['{', '  "version": 1,', '  "pullRequest": {'],
+        firstLines: ['{', '  "version": 1,', '  "pullRequest": {', '    "number": 30,'],
         lastLines: ['}', ''],
         readsNumber: true,
       });
