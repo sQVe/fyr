@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
+import type { SpawnSyncReturns } from 'node:child_process';
 import { join } from 'node:path';
 import { env } from 'node:process';
 
 import { Context, Effect, Layer, Result, Schema } from 'effect';
 
-import { CommandFailureError, isMissingCommand } from './process.ts';
+import { CommandFailureError, hasErrorCode, isMissingCommand } from './process.ts';
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
@@ -15,12 +16,27 @@ export const exitedWithStatusOne = (error: unknown): boolean =>
 
 const maxOutputBytes = 1_073_741_824;
 
+const isPermissionDenied = (error: unknown): error is Error =>
+  hasErrorCode(error, 'ERR_ACCESS_DENIED');
+
 const runGitResult = (gitArguments: readonly string[], environment?: NodeJS.ProcessEnv) => {
-  const result = spawnSync('git', gitArguments, {
-    encoding: 'utf8',
-    env: { ...env, ...environment },
-    maxBuffer: maxOutputBytes,
-  });
+  const commandEnvironment = { ...env, ...environment };
+  const commandArguments = [...gitArguments];
+  let result: SpawnSyncReturns<string>;
+
+  try {
+    result = spawnSync('git', commandArguments, {
+      encoding: 'utf8',
+      env: commandEnvironment,
+      maxBuffer: maxOutputBytes,
+    });
+  } catch (error) {
+    if (isPermissionDenied(error)) {
+      return Result.fail(error);
+    }
+
+    throw error;
+  }
 
   if (result.error !== undefined) {
     return Result.fail(

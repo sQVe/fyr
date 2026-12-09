@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
 import * as NodeServices from '@effect/platform-node/NodeServices';
@@ -72,6 +73,37 @@ describe('runGitProcess', () => {
 });
 
 describe('Git', () => {
+  test('fails with GitCommandError when Node denies starting git', () => {
+    const reportFailure = [
+      "import { Effect } from 'effect';",
+      'const { Git } = await import(process.argv[1]);',
+      'const run = Effect.flatMap(Git, (git) => git.run(["--version"]));',
+      'const failure = await Effect.runPromise(Effect.flip(run).pipe(Effect.provide(Git.layer)));',
+      'process.stdout.write(failure._tag);',
+    ].join('\n');
+
+    const gitModule = import.meta.resolve('./git.ts');
+
+    const nodeArguments = [
+      '--permission',
+      '--allow-fs-read=*',
+      '--input-type=module',
+      '--eval',
+      reportFailure,
+      gitModule,
+    ];
+
+    const result = spawnSync(process.execPath, nodeArguments, {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_OPTIONS: '' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: 'GitCommandError',
+    });
+  });
+
   it.effect('runs git and returns its output', () =>
     Effect.gen(function* () {
       const git = yield* Git;
@@ -148,6 +180,16 @@ describe('Git', () => {
       const exit = yield* Effect.exit(git.run(['--version'], environment));
 
       expect(Exit.findDefect(exit)).toEqual(Result.succeed(bug));
+    }).pipe(Effect.provide(Git.layer)),
+  );
+
+  it.effect('keeps invalid spawn arguments in the defect channel', () =>
+    Effect.gen(function* () {
+      const git = yield* Git;
+      const exit = yield* Effect.exit(git.run(['invalid\u0000argument']));
+      const defect = Result.getOrThrow(Exit.findDefect(exit));
+
+      expect(defect).toMatchObject({ code: 'ERR_INVALID_ARG_VALUE' });
     }).pipe(Effect.provide(Git.layer)),
   );
 });
