@@ -19,7 +19,7 @@ import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
 import { account, page, reviewComment, reviewThread } from '../../../../tests/feedbackResponse.ts';
-import { failLockRemoval } from '../../../../tests/lockFiles.ts';
+import { failFileCall, failLockRemoval } from '../../../../tests/lockFiles.ts';
 import type { ChangeFiles } from '../../../../tests/lockFiles.ts';
 import { pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
 import type { RunGit } from '../../../core/git.ts';
@@ -72,6 +72,13 @@ const thread = reviewThread('thread-1', page([reviewComment('comment-1', account
 const gitHub: FeedbackGitHub = { threads: [thread], permissions: { octocat: 'write' } };
 const reply = { threadId: 'thread-1', body: 'Not worth changing.' };
 const digest = 'd'.repeat(64);
+
+// Files that cannot make a lock, as when the folder takes no new links.
+const unlinkable: ChangeFiles = (files) => ({
+  ...files,
+  link: (existingPath) =>
+    Effect.fail(failFileCall('link', existingPath, 'EACCES: permission denied')),
+});
 
 describe('fyr pr feedback publish --dry-run', () => {
   test('prints each write and the digest of the plan, sends nothing and exits 0', () => {
@@ -332,7 +339,34 @@ describe('fyr pr feedback publish --sha256', () => {
         stdout: '',
         stderr: `fyr: pr feedback publish stopped: EACCES: permission denied, unlink '${lockFile}'\n`,
       });
+
+      expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
     }),
+  );
+
+  it.effect(
+    'exits 2 with the message of the system and sends nothing when the lock cannot be made',
+    () =>
+      Effect.gen(function* () {
+        const { runGit } = makeHistory();
+        const { planPath, digest: previewed } = writePlan({ body: 'New body.' }, gitHub);
+        const fake = makeGitHubFake(gitHub, runGit);
+
+        const result = yield* runPublish(
+          [planPath, '--sha256', previewed],
+          fake.runGh,
+          fake.runGit,
+          unlinkable,
+        );
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: 'fyr: pr feedback publish stopped: EACCES: permission denied\n',
+        });
+
+        expect(fake.writeCalls).toBe(0);
+      }),
   );
 
   it.effect('prints what landed and why it stopped, and exits 1 when a write fails', () =>
