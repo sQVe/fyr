@@ -14,11 +14,14 @@ export const answerRepositoryLookup = [
 ].join('\n');
 
 // Returns a folder to use as `PATH`. Its `gh` runs `script` with `sh` in place of the real gh.
+// The script also searches the test runner's `PATH`, so it can run tools such as `cat` by name
+// on systems that keep them outside `/bin`.
 export const makeGhExecutable = (script: string): string => {
   const folder = makeTemporaryFolder('fyr-gh-');
   const executable = join(folder, 'gh');
+  const runnerPath = process.env['PATH'] ?? '';
 
-  writeFileSync(executable, `#!/bin/sh\n${script}\n`);
+  writeFileSync(executable, `#!/bin/sh\nPATH="$PATH:${runnerPath}"\n${script}\n`);
   chmodSync(executable, 0o755);
 
   return folder;
