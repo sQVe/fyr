@@ -1,66 +1,16 @@
-import { spawnSync } from 'node:child_process';
-import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
+import { watchFiles } from '../../tests/lockWatchFiles.ts';
 import { pullRequestId } from '../../tests/pullRequestResponse.ts';
 import { storeFiles } from '../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import { findPullRequestFile, takeLock } from './lock.ts';
-import type { LockFiles } from './lock.ts';
-
-type Moment = 'beforeFirstChange' | 'beforeLink' | 'beforeStaleRemoval';
-
-// Files on which another watcher acts while `takeLock` runs: once for each moment, right before
-// `takeLock` first changes a file, links its own lock, or removes a stale lock.
-const watchFiles = (): { files: LockFiles; actions: Map<Moment, () => void> } => {
-  const actions = new Map<Moment, () => void>();
-
-  const act = (moment: Moment): void => {
-    const action = actions.get(moment);
-
-    actions.delete(moment);
-    action?.();
-  };
-
-  const removeAfterWatcher: LockFiles['rmSync'] = (path, options) => {
-    if (String(path).endsWith('.lock')) {
-      act('beforeFirstChange');
-      act('beforeStaleRemoval');
-    }
-
-    rmSync(path, options);
-  };
-
-  const writeAfterWatcher: LockFiles['writeFileSync'] = (path, data, options) => {
-    act('beforeFirstChange');
-    writeFileSync(path, data, options);
-  };
-
-  const linkAfterWatcher: LockFiles['linkSync'] = (existingPath, newPath) => {
-    act('beforeLink');
-    linkSync(existingPath, newPath);
-  };
-
-  const files = {
-    ...storeFiles,
-    rmSync: removeAfterWatcher,
-    linkSync: linkAfterWatcher,
-    writeFileSync: writeAfterWatcher,
-  };
-
-  return { files, actions };
-};
 
 const otherId = 'PR_kwDOWDyK-M6otHer';
 const lockName = `${pullRequestId}.lock`;
-
-const findEndedProcess = (): number => {
-  const result = spawnSync(process.execPath, ['--version']);
-
-  return result.pid;
-};
 
 describe('findPullRequestFile', () => {
   test('names a file in the folder for an ID that holds a slash', () => {
@@ -98,16 +48,6 @@ describe('takeLock', () => {
     expect(takeLock(folder, pullRequestId, storeFiles)).toEqual({ outcome: 'held', pid: 1 });
   });
 
-  test('takes over the lock of a process that has ended', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    writeFileSync(join(folder, lockName), String(findEndedProcess()));
-
-    const lock = takeLock(folder, pullRequestId, storeFiles);
-
-    expect(lock.outcome).toBe('taken');
-    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
-  });
-
   test.each(['', 'watcher', '0', '-1', '12 34', '1.5', '2147483648', '99999999999999999999'])(
     "takes over a lock that holds '%s' in place of a process ID",
     (content) => {
@@ -137,86 +77,6 @@ describe('takeLock', () => {
     expect(lock).toEqual({ outcome: 'held', pid: 1 });
     expect(readdirSync(folder)).toEqual([lockName]);
     expect(readFileSync(join(folder, lockName), 'utf8')).toBe('1');
-  });
-
-  test('takes the lock that another watcher took first when that watcher has ended', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    const endedProcess = findEndedProcess();
-    const { files, actions } = watchFiles();
-
-    actions.set('beforeLink', () => {
-      writeFileSync(join(folder, lockName), String(endedProcess));
-    });
-
-    const lock = takeLock(folder, pullRequestId, files);
-
-    expect(lock.outcome).toBe('taken');
-    expect(readdirSync(folder)).toEqual([lockName]);
-    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
-  });
-
-  test.each([
-    { moment: 'beforeFirstChange', description: 'after the first taker reads it' },
-    { moment: 'beforeStaleRemoval', description: 'as the first taker removes it' },
-  ] as const)('gives a stale lock to only one taker $description', ({ moment }) => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    const lockPath = join(folder, lockName);
-
-    writeFileSync(lockPath, String(findEndedProcess()));
-
-    const { files, actions } = watchFiles();
-    const competingOutcomes: string[] = [];
-
-    actions.set(moment, () => {
-      competingOutcomes.push(takeLock(folder, pullRequestId, storeFiles).outcome);
-    });
-
-    const first = takeLock(folder, pullRequestId, files);
-
-    expect([first.outcome, ...competingOutcomes].toSorted()).toEqual(['held', 'taken']);
-    expect(readdirSync(folder)).toEqual([lockName]);
-    expect(readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
-  });
-
-  test('takes over the lock of an ended process that another watcher removes first', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    writeFileSync(join(folder, lockName), String(findEndedProcess()));
-
-    const { files, actions } = watchFiles();
-    const staleRemovals: string[] = [];
-
-    actions.set('beforeFirstChange', () => {
-      rmSync(join(folder, lockName));
-    });
-
-    actions.set('beforeStaleRemoval', () => {
-      staleRemovals.push(lockName);
-    });
-
-    const lock = takeLock(folder, pullRequestId, files);
-
-    expect(lock.outcome).toBe('taken');
-    expect(staleRemovals).toEqual([]);
-    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
-  });
-
-  test('takes over when the stale lock disappears during removal', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    const lockPath = join(folder, lockName);
-
-    writeFileSync(lockPath, String(findEndedProcess()));
-
-    const { files, actions } = watchFiles();
-
-    actions.set('beforeStaleRemoval', () => {
-      rmSync(lockPath);
-    });
-
-    const lock = takeLock(folder, pullRequestId, files);
-
-    expect(lock.outcome).toBe('taken');
-    expect(readdirSync(folder)).toEqual([lockName]);
-    expect(readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
   });
 
   test('passes on a failure to read the lock, and changes nothing', () => {
