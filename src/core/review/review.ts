@@ -10,7 +10,7 @@ import { choosePrevious } from './record.ts';
 import type { RecordedVerdict, RequestedVerdicts, ReviewRecord, ReviewStatus } from './record.ts';
 import { quote, refuse, refuseAny } from './refusal.ts';
 import type { ReviewRefusal, ReviewRefusedError } from './refusal.ts';
-import { findReportName } from './report.ts';
+import { findReportName, readReportRange } from './report.ts';
 import {
   nameRecordLock,
   readAllRecords,
@@ -98,6 +98,32 @@ const resolveRange = Effect.fn('resolveRange')(function* (
   return { base, head, from };
 });
 
+// A record vouches for the range it names, so the report must be the review of that range.
+const checkReportRange = (
+  report: string,
+  { base, head }: CommitRange,
+): Effect.Effect<void, ReviewRefusedError> => {
+  const named = readReportRange(report);
+
+  if (named === undefined) {
+    return refuse({
+      tag: 'report-not-range',
+      message: `the report ${quote(report)} is not named <base>..<head>.md with full commit IDs`,
+    });
+  }
+
+  if (named.base !== base || named.head !== head) {
+    return refuse({
+      tag: 'report-range-mismatch',
+      message:
+        `the report ${quote(report)} is named for ${named.base}..${named.head}, not for ` +
+        `--base ${base} and --head ${head}`,
+    });
+  }
+
+  return Effect.void;
+};
+
 const checkAncestry = Effect.fn('checkAncestry')(function* ({
   base,
   head,
@@ -158,6 +184,7 @@ export const recordReview: (
     const report = yield* findReportName(folder, request.report);
     const range = yield* resolveRange(request);
 
+    yield* checkReportRange(report, range);
     yield* checkAncestry(range);
     yield* holdRecordLock(folder, report);
 

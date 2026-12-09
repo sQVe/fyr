@@ -153,10 +153,34 @@ describe('recordReview', () => {
     ),
   );
 
+  it.effect.each([
+    { case: 'a repeat', suffix: '-2' },
+    { case: 'a round with uncommitted changes', suffix: '-dirty' },
+    { case: 'a repeat of a round with uncommitted changes', suffix: '-dirty-3' },
+  ])('records the report of $case of the range', ({ suffix }) =>
+    inReviewRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
+      Effect.gen(function* () {
+        const name = `${commitAt(1)}..${commitAt(3)}${suffix}.md`;
+        const report = yield* writeReport(commonFolder, name);
+
+        const record = yield* recordReview({
+          report,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          status: 'complete',
+          findings: [],
+        });
+
+        expect(record.report).toBe(name);
+      }),
+    ),
+  );
+
   it.effect('records a report whose name takes 243 bytes', () =>
     inReviewRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
       Effect.gen(function* () {
-        const longName = `${'å'.repeat(120)}.md`;
+        const longName = `${commitAt(1)}..${commitAt(3)}-${'1'.repeat(157)}.md`;
         const report = yield* writeReport(commonFolder, longName);
 
         const record = yield* recordReview({
@@ -171,7 +195,9 @@ describe('recordReview', () => {
         expect(Buffer.byteLength(longName)).toBe(243);
         expect(record.report).toBe(longName);
 
-        expect(yield* readRecordFile(commonFolder, `${'å'.repeat(120)}.json`)).toEqual(record);
+        expect(yield* readRecordFile(commonFolder, longName.replace(/\.md$/u, '.json'))).toEqual(
+          record,
+        );
       }),
     ),
   );

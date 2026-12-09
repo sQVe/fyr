@@ -14,6 +14,7 @@ import {
   nextRecordName,
   readRecordFile,
   recordTwoRounds,
+  shortCommitAt,
   wholeRangeName,
   wholeRecordName,
   writeReport,
@@ -141,6 +142,51 @@ describe('recordReview, on input to refuse', () => {
           expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
         }),
       ),
+  );
+
+  it.effect.each([
+    { case: 'has no range', name: 'notes.md' },
+    { case: 'names its range by short IDs', name: `${shortCommitAt(1)}..${shortCommitAt(3)}.md` },
+    { case: 'names a named-file review', name: `files-${commitAt(3)}.md` },
+    { case: 'has another suffix', name: `${commitAt(1)}..${commitAt(3)}-final.md` },
+  ])('refuses a report whose name $case, and writes nothing', ({ name }) =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, name);
+        const recording = recordRound(report, firstRound);
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'report-not-range',
+            `the report ${JSON.stringify(name)} is not named <base>..<head>.md with full commit IDs`,
+          ),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([name]);
+      }),
+    ),
+  );
+
+  it.effect.each([
+    { case: 'its head', commits: { ...firstRound, head: commitAt(5) } },
+    { case: 'its base', commits: { base: commitAt(2), head: commitAt(3), from: commitAt(2) } },
+  ])('refuses a report named for another range than $case, and writes nothing', ({ commits }) =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+        const recording = recordRound(report, commits);
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'report-range-mismatch',
+            `the report "${wholeRangeName}" is named for ${commitAt(1)}..${commitAt(3)}, not for ` +
+              `--base ${commits.base} and --head ${commits.head}`,
+          ),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
+      }),
+    ),
   );
 
   it.effect('refuses a round whose report already has a record, and keeps that record', () =>

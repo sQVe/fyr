@@ -142,7 +142,8 @@ describe('fyr review record', () => {
   it.effect('refuses a base and a from that are no ancestors of the head', () =>
     inRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
-        const report = yield* writeReport(commonFolder, firstName);
+        const reportName = `${commitAt(4)}..${commitAt(3)}.md`;
+        const report = yield* writeReport(commonFolder, reportName);
         const findings = yield* writeJson(commonFolder, 'findings.json', []);
         const commits = { base: commitAt(4), head: commitAt(3), from: outsideCommit };
         const result = yield* runReview(recordArguments(report, findings, commits));
@@ -156,7 +157,7 @@ describe('fyr review record', () => {
           stderr: '',
         });
 
-        expect(yield* listReviewFiles(commonFolder)).toEqual([firstName]);
+        expect(yield* listReviewFiles(commonFolder)).toEqual([reportName]);
       }),
     ),
   );
