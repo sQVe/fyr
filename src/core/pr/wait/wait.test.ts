@@ -31,10 +31,10 @@ import {
   threadComment,
   upToDateRule,
 } from '../../../../tests/pullRequestResponse.ts';
-import { storeFiles } from '../../../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import { makeStateFolder, withStateFolder, withTime } from '../../../../tests/waitServices.ts';
 import { Git } from '../../git.ts';
+import { Lock } from '../../lock.ts';
 import { takeSnapshot } from '../events.ts';
 import { GhCommandError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
@@ -270,13 +270,18 @@ const waitWith = (
     },
   };
 
-  return waitForPullRequest({ number: 30, ...wanted }, storeFiles).pipe(
+  return waitForPullRequest({ number: 30, ...wanted }).pipe(
     Effect.ensuring(recordLines(run)),
     Effect.map((outcome) => ({ outcome, ...run })),
     withGh(runGh),
     withTime(time),
     withStateFolder(folder),
-    Effect.provide(Layer.merge(NodeFileSystem.layer, Layer.fresh(TestConsole.layer))),
+    Effect.provide(
+      Layer.provideMerge(
+        Lock.layer,
+        Layer.merge(NodeFileSystem.layer, Layer.fresh(TestConsole.layer)),
+      ),
+    ),
   );
 };
 

@@ -1,14 +1,14 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import type { PathLike, RmOptions } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, FileSystem } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { runCliEffect, runCliTest as run, unusedPaths, usage } from '../../../tests/cliHarness.ts';
 import type { CliResult } from '../../../tests/cliHarness.ts';
+import { failLockRemoval } from '../../../tests/lockFiles.ts';
 import {
   comment,
   isRepositoryLookup,
@@ -18,7 +18,6 @@ import {
   pullRequestId,
   pullRequestUrl,
 } from '../../../tests/pullRequestResponse.ts';
-import { storeFiles } from '../../../tests/storeFiles.ts';
 import {
   makeStateFolder,
   refuseTime,
@@ -393,20 +392,12 @@ describe('fyr pr wait', () => {
         return answer;
       };
 
-      const files = {
-        ...storeFiles,
-        rmSync: (path: PathLike, options?: RmOptions) => {
-          if (path === lockFile) {
-            throw new Error(`EACCES: permission denied, unlink '${lockFile}'`);
-          }
+      const unreleasable = failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`);
 
-          rmSync(path, options);
-        },
-      };
-
-      const result = yield* runCliEffect(['pr', 'wait', '30'], unusedPaths, { runGh, files }).pipe(
+      const result = yield* runCliEffect(['pr', 'wait', '30'], unusedPaths, { runGh }).pipe(
         withTime(refuseTime),
         withStateFolder(folder),
+        Effect.updateService(FileSystem.FileSystem, unreleasable),
         Effect.provide(NodeFileSystem.layer),
       );
 

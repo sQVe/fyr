@@ -1,3 +1,6 @@
+import { Effect } from 'effect';
+
+import type { Lock } from '../../../core/lock.ts';
 import {
   describePreview,
   describeProblems,
@@ -14,6 +17,7 @@ import { parseDigestChoice } from '../../digest.ts';
 import { describeError } from '../../output.ts';
 import type { CliOutput } from '../../output.ts';
 import type { CliEffects, RejectPrArguments } from '../pr.ts';
+import { findLastDefect } from '../stop.ts';
 
 // `digest` names the plan file that a dry run printed. Without it the run is a dry run.
 interface PublishRequest {
@@ -114,40 +118,44 @@ const reportPublish = (result: PublishResult, output: CliOutput): number => {
   return 0;
 };
 
-const runPublishSteps = (
-  request: PublishRequest,
-  output: CliOutput,
-  effects: PublishEffects,
-): number => {
-  const { planPath, digest } = request;
+const stopPublish = (message: string, output: CliOutput): number => {
+  output.stderr(`fyr: pr feedback publish stopped: ${message}\n`);
 
-  if (digest !== undefined) {
-    return reportPublish(publishFeedback(planPath, digest, effects), output);
+  return 2;
+};
+
+const runDryRun = (planPath: string, output: CliOutput, effects: PublishEffects): number => {
+  try {
+    const preview = previewPublish(planPath, effects);
+
+    if (preview.outcome === 'stopped') {
+      return reportStop(preview.problems, output);
+    }
+
+    output.stdout(`Dry run: wrote nothing.\n${describePreview(preview)}`);
+
+    return 0;
+  } catch (error) {
+    return stopPublish(describeError(error), output);
   }
-
-  const preview = previewPublish(planPath, effects);
-
-  if (preview.outcome === 'stopped') {
-    return reportStop(preview.problems, output);
-  }
-
-  output.stdout(`Dry run: wrote nothing.\n${describePreview(preview)}`);
-
-  return 0;
 };
 
 const runPublish = (
-  request: PublishRequest,
+  planPath: string,
+  digest: string,
   output: CliOutput,
   effects: PublishEffects,
-): number => {
-  try {
-    return runPublishSteps(request, output, effects);
-  } catch (error) {
-    output.stderr(`fyr: pr feedback publish stopped: ${describeError(error)}\n`);
+): Effect.Effect<number, never, Lock> => {
+  const stop = (error: { message: string }) =>
+    Effect.sync(() => stopPublish(describeError(error), output));
 
-    return 2;
-  }
+  return publishFeedback(planPath, digest, effects).pipe(
+    Effect.flatMap((result) => Effect.sync(() => reportPublish(result, output))),
+    Effect.catchTags({ PlatformError: stop, PublishLockError: stop }),
+    Effect.catchCauseFilter(findLastDefect, (defect) =>
+      Effect.sync(() => stopPublish(describeError(defect), output)),
+    ),
+  );
 };
 
 export const runPrFeedbackPublishCommand = (
@@ -155,18 +163,18 @@ export const runPrFeedbackPublishCommand = (
   output: CliOutput,
   effects: CliEffects,
   rejectArguments: RejectPrArguments,
-): number => {
+): Effect.Effect<number, never, Lock> => {
   const request = parsePublishArguments(publishArguments);
 
   if ('problem' in request) {
-    return rejectArguments(request.problem);
+    return Effect.sync(() => rejectArguments(request.problem));
   }
 
-  return runPublish(request, output, {
-    runGh: effects.runGh,
-    runGit: effects.runGit,
-    readFile: (path) => effects.files.readFileSync(path),
-    files: effects.files,
-    sleep: effects.sleep,
-  });
+  const { planPath, digest } = request;
+  const { runGh, runGit, readFile, sleep } = effects;
+  const publishEffects = { runGh, runGit, readFile, sleep };
+
+  return digest === undefined
+    ? Effect.sync(() => runDryRun(planPath, output, publishEffects))
+    : runPublish(planPath, digest, output, publishEffects);
 };

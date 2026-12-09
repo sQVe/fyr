@@ -1,6 +1,8 @@
+import { Effect, Schema } from 'effect';
+import type { PlatformError } from 'effect';
+
 import type { RunGit } from '../../git.ts';
-import { takeLock } from '../../lock.ts';
-import type { LockFiles } from '../../lock.ts';
+import { Lock } from '../../lock.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { parseBaseline } from './baseline.ts';
 import { findLockFolder } from './git.ts';
@@ -20,7 +22,6 @@ export interface PublishEffects {
   runGh: RunGh;
   runGit: RunGit;
   readFile: ReadFile;
-  files: LockFiles;
   sleep: (milliseconds: number) => void;
 }
 
@@ -33,6 +34,11 @@ export type PreviewResult = ({ outcome: 'clear' } & Preview) | Stopped;
 
 // `stopped` sent nothing. A publish that sent a write reports every write of the plan.
 export type PublishResult = Stopped | SendResult;
+
+export class PublishLockError extends Schema.TaggedError<
+  PublishLockError,
+  { readonly brand: unique symbol }
+>()('PublishLockError', { message: Schema.String }) {}
 
 // The plan names the digest of the document it was judged from. A document that changed since is
 // another baseline, so the plan no longer says what was judged.
@@ -69,13 +75,12 @@ export const previewPublish = (planPath: string, effects: PublishEffects): Previ
   };
 };
 
-// Publishes the plan file that has `digest`, which is the one that was previewed. The lock allows
-// one publish per pull request among checkouts that share the same Git common folder.
-export const publishFeedback = (
+// The plan file must have `digest`, which is the plan file that was previewed.
+const loadPreviewedWrites = (
   planPath: string,
   digest: string,
   effects: PublishEffects,
-): PublishResult => {
+): PlannedWrites => {
   const file = readJsonFile(planPath, 'the plan', effects.readFile);
 
   if (file.digest !== digest) {
@@ -85,23 +90,40 @@ export const publishFeedback = (
     );
   }
 
-  const writes = loadWrites(parsePlan(file.parse()), effects.readFile);
-  const { id, url } = writes.pullRequest;
-  const lock = takeLock(findLockFolder(effects.runGit), id, effects.files);
-
-  if (lock.outcome === 'held') {
-    throw new Error(`process ${lock.pid} already publishes feedback on ${url}`);
-  }
-
-  try {
-    const preflight = checkPlan(writes, effects);
-
-    if (preflight.outcome === 'stopped') {
-      return preflight;
-    }
-
-    return sendWrites(preflight.writes, writes, preflight.live, effects);
-  } finally {
-    lock.release();
-  }
+  return loadWrites(parsePlan(file.parse()), effects.readFile);
 };
+
+const sendPlannedWrites = (writes: PlannedWrites, effects: PublishEffects): PublishResult => {
+  const preflight = checkPlan(writes, effects);
+
+  if (preflight.outcome === 'stopped') {
+    return preflight;
+  }
+
+  return sendWrites(preflight.writes, writes, preflight.live, effects);
+};
+
+// Publishes the plan file that has `digest`, which is the one that was previewed. The lock allows
+// one publish per pull request among checkouts that share the same Git common folder. The steps
+// around the lock throw, so their failures are defects.
+export const publishFeedback: (
+  planPath: string,
+  digest: string,
+  effects: PublishEffects,
+) => Effect.Effect<PublishResult, PlatformError.PlatformError | PublishLockError, Lock> = Effect.fn(
+  'publishFeedback',
+)(function* (planPath: string, digest: string, effects: PublishEffects) {
+  const writes = yield* Effect.sync(() => loadPreviewedWrites(planPath, digest, effects));
+  const { id, url } = writes.pullRequest;
+  const folder = yield* Effect.sync(() => findLockFolder(effects.runGit));
+  const lock = yield* Lock;
+  const outcome = yield* lock.take(folder, id);
+
+  if (outcome.outcome === 'held') {
+    const message = `process ${outcome.pid} already publishes feedback on ${url}`;
+
+    return yield* new PublishLockError({ message });
+  }
+
+  return yield* Effect.sync(() => sendPlannedWrites(writes, effects));
+}, Effect.scoped);

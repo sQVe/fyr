@@ -50,15 +50,16 @@ and their hand-written JSON readers. The list may only shrink: a new module foll
 its first commit, and a change that ports a module removes it from the list.
 
 `check/copy`, `check/git`, `check/snapshot`, `cli`, `cli/output`, `cli/pr`, `git`, `install`,
-`lock`, `pr/feedback`, `pr/gh`, `pr/parent`, `pr/restack`, `pr/stack`, `process`
+`pr/feedback`, `pr/gh`, `pr/parent`, `pr/restack`, `pr/stack`, `process`
 
 A listed module may already hold ported parts, such as the `pr status` and `pr wait` commands in
 `cli/pr`. The read of `pr feedback` is ported in `cli/pr` and `pr/feedback`, and
-`pr feedback publish` is not. In `pr/gh`, the `Gh` service and the readers of the repository, pull
-requests, checks, workflow runs, reviews, threads, permissions and base changes are ported. Its
-writes and the hand-written JSON readers in `json.ts`, which `pr/stack` and `pr/parent` use, are
-not. An unported command runs inside the Effect program as one synchronous step and keeps its output
-and exit codes, except for a failure it does not report, which the defects rule below covers.
+`pr feedback publish` takes its lock through the `Lock` service and runs its other steps unported.
+In `pr/gh`, the `Gh` service and the readers of the repository, pull requests, checks, workflow
+runs, reviews, threads, permissions and base changes are ported. Its writes and the hand-written
+JSON readers in `json.ts`, which `pr/stack` and `pr/parent` use, are not. An unported command runs
+inside the Effect program as one synchronous step and keeps its output and exit codes, except for a
+failure it does not report, which the defects rule below covers.
 
 - **Output:** a ported command writes only through Effect's `Console`, its argument problems
   included. The entry provides a `Console` that writes each line in full before it returns, as the

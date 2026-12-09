@@ -1,20 +1,23 @@
-import type { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pid } from 'node:process';
 
-import { hasErrorCode, processHasExited } from './process.ts';
+import { Context, Effect, FileSystem, Layer, Predicate, Ref } from 'effect';
+import type { PlatformError, Scope } from 'effect';
 
-// The calls of the file system that the lock makes, each as `node:fs` has it.
-export interface LockFiles {
-  linkSync: typeof linkSync;
-  mkdirSync: typeof mkdirSync;
-  readFileSync: typeof readFileSync;
-  rmSync: typeof rmSync;
-  writeFileSync: typeof writeFileSync;
-}
+import { processHasExited } from './process.ts';
 
-export type LockResult =
-  | { outcome: 'taken'; release: () => void }
+// `release` lets go of the lock before the scope closes, and fails when it cannot. The scope then
+// leaves the lock as `release` left it.
+export type LockOutcome =
+  | { outcome: 'taken'; release: Effect.Effect<void, PlatformError.PlatformError> }
   | { outcome: 'held'; pid: number };
+
+type FileLockOutcome = { outcome: 'taken' } | { outcome: 'held'; pid: number };
+
+interface LockProcess {
+  files: FileSystem.FileSystem;
+  processId: number;
+}
 
 const processIdPattern = /^[1-9]\d*$/u;
 
@@ -25,108 +28,169 @@ const largestProcessId = 2_147_483_647;
 export const findPullRequestFile = (folder: string, id: string, extension: string): string =>
   join(folder, `${encodeURIComponent(id)}${extension}`);
 
-const readLock = (lockFile: string, files: LockFiles): string | undefined => {
-  try {
-    return files.readFileSync(lockFile, 'utf8');
-  } catch (error) {
-    if (hasErrorCode(error, 'ENOENT')) {
-      return undefined;
-    }
+const isNotFound = (error: PlatformError.PlatformError): boolean =>
+  Predicate.isTagged(error.reason, 'NotFound');
 
-    throw error;
-  }
-};
+const isAlreadyExisting = (error: PlatformError.PlatformError): boolean =>
+  Predicate.isTagged(error.reason, 'AlreadyExists');
+
+const readLock = (
+  lockFile: string,
+  { files }: LockProcess,
+): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
+  files.readFileString(lockFile).pipe(Effect.catchIf(isNotFound, () => Effect.undefined));
 
 // The process that the content of a lock names, when it still runs. A lock whose process has ended,
 // or that names no process, has no holder.
-const findHolder = (content: string): number | undefined => {
-  const pid = Number(content);
-  const namesProcess = processIdPattern.test(content) && pid <= largestProcessId;
+const findHolder = (content: string): Effect.Effect<number | undefined> =>
+  Effect.sync(() => {
+    const holder = Number(content);
+    const namesProcess = processIdPattern.test(content) && holder <= largestProcessId;
 
-  return namesProcess && !processHasExited(pid) ? pid : undefined;
-};
+    return namesProcess && !processHasExited(holder) ? holder : undefined;
+  });
 
 // Makes the lock unless one exists, and says whether it did. A link either makes the whole lock or
 // fails, so no reader sees a lock without its process ID, and no process replaces the lock of
 // another.
-const makeLock = (lockFile: string, files: LockFiles): boolean => {
-  const ownFile = `${lockFile}.${process.pid}`;
+const makeLock = Effect.fn('makeLock')(function* (
+  lockFile: string,
+  lockProcess: LockProcess,
+): Effect.fn.Return<boolean, PlatformError.PlatformError> {
+  const { files, processId } = lockProcess;
+  const ownFile = `${lockFile}.${processId}`;
 
-  files.writeFileSync(ownFile, String(process.pid));
+  yield* files.writeFileString(ownFile, String(processId));
 
-  try {
-    files.linkSync(ownFile, lockFile);
+  const link = files.link(ownFile, lockFile).pipe(
+    Effect.as(true),
+    Effect.catchIf(isAlreadyExisting, () => Effect.succeed(false)),
+  );
 
-    return true;
-  } catch (error) {
-    if (hasErrorCode(error, 'EEXIST')) {
-      return false;
+  const linked = yield* Effect.exit(link);
+
+  yield* files.remove(ownFile);
+
+  return yield* linked;
+});
+
+const releaseLock = Effect.fn('releaseLock')(function* (
+  lockFile: string,
+  lockProcess: LockProcess,
+): Effect.fn.Return<void, PlatformError.PlatformError> {
+  const content = yield* readLock(lockFile, lockProcess);
+
+  if (content === String(lockProcess.processId)) {
+    yield* lockProcess.files.remove(lockFile, { force: true });
+  }
+});
+
+const removeStaleLock = Effect.fn('removeStaleLock')(function* (
+  lockFile: string,
+  lockProcess: LockProcess,
+): Effect.fn.Return<void, PlatformError.PlatformError> {
+  const content = yield* readLock(lockFile, lockProcess);
+  const holder = content === undefined ? undefined : yield* findHolder(content);
+
+  if (content !== undefined && holder === undefined) {
+    yield* lockProcess.files.remove(lockFile, { force: true });
+  }
+});
+
+const takeFileLock: (
+  lockFile: string,
+  lockProcess: LockProcess,
+) => Effect.Effect<FileLockOutcome, PlatformError.PlatformError> = Effect.fn('takeFileLock')(
+  function* (lockFile: string, lockProcess: LockProcess) {
+    const content = yield* readLock(lockFile, lockProcess);
+    const holder = content === undefined ? undefined : yield* findHolder(content);
+
+    if (holder !== undefined) {
+      return { outcome: 'held', pid: holder } as const;
     }
 
-    throw error;
-  } finally {
-    files.rmSync(ownFile);
-  }
-};
+    if (content !== undefined) {
+      // A competing taker can replace the stale file before recovery starts. Read it again while
+      // holding the recovery lock, so another taker cannot replace it between the read and removal.
+      const recoveryFile = `${lockFile}.recovery`;
+      const recovery = yield* takeFileLock(recoveryFile, lockProcess);
 
-const releaseLock = (lockFile: string, files: LockFiles): void => {
-  const isOwnLock = readLock(lockFile, files) === String(process.pid);
+      if (recovery.outcome === 'held') {
+        return recovery;
+      }
 
-  if (isOwnLock) {
-    files.rmSync(lockFile, { force: true });
-  }
-};
+      const removal = yield* Effect.exit(removeStaleLock(lockFile, lockProcess));
 
-const removeStaleLock = (lockFile: string, files: LockFiles): void => {
-  const content = readLock(lockFile, files);
-
-  if (content !== undefined && findHolder(content) === undefined) {
-    files.rmSync(lockFile, { force: true });
-  }
-};
-
-const takeFileLock = (lockFile: string, files: LockFiles): LockResult => {
-  const content = readLock(lockFile, files);
-  const holder = content === undefined ? undefined : findHolder(content);
-
-  if (holder !== undefined) {
-    return { outcome: 'held', pid: holder };
-  }
-
-  if (content !== undefined) {
-    // A competing taker can replace the stale file before recovery starts. Read it again while
-    // holding the recovery lock, so another taker cannot replace it between the read and removal.
-    const recovery = takeFileLock(`${lockFile}.recovery`, files);
-
-    if (recovery.outcome === 'held') {
-      return recovery;
+      yield* releaseLock(recoveryFile, lockProcess);
+      yield* removal;
     }
 
-    try {
-      removeStaleLock(lockFile, files);
-    } finally {
-      recovery.release();
+    // Another process made the lock since the look above, so the next look finds its holder.
+    if (!(yield* makeLock(lockFile, lockProcess))) {
+      return yield* takeFileLock(lockFile, lockProcess);
     }
-  }
 
-  // Another process made the lock since the look above, so the next look finds its holder.
-  if (!makeLock(lockFile, files)) {
-    return takeFileLock(lockFile, files);
-  }
+    return { outcome: 'taken' } as const;
+  },
+);
 
-  return {
-    outcome: 'taken',
-    release: () => {
-      releaseLock(lockFile, files);
-    },
-  };
-};
+// Releases the lock at most once, so a scope that closes after `release` failed leaves the lock.
+const releaseOnce = (
+  released: Ref.Ref<boolean>,
+  lockFile: string,
+  lockProcess: LockProcess,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Ref.getAndSet(released, true).pipe(
+    Effect.flatMap((wasReleased) =>
+      wasReleased ? Effect.void : releaseLock(lockFile, lockProcess),
+    ),
+  );
 
-// Takes the lock named `id` in `folder`. One process at a time holds it.
-export const takeLock = (folder: string, id: string, files: LockFiles): LockResult => {
+const takeLock = Effect.fn('takeLock')(function* (
+  folder: string,
+  id: string,
+  lockProcess: LockProcess,
+): Effect.fn.Return<LockOutcome, PlatformError.PlatformError> {
   const lockFile = findPullRequestFile(folder, id, '.lock');
 
-  files.mkdirSync(folder, { recursive: true });
+  yield* lockProcess.files.makeDirectory(folder, { recursive: true });
 
-  return takeFileLock(lockFile, files);
-};
+  const outcome = yield* takeFileLock(lockFile, lockProcess);
+
+  if (outcome.outcome === 'held') {
+    return outcome;
+  }
+
+  const released = yield* Ref.make(false);
+
+  return { outcome: 'taken', release: releaseOnce(released, lockFile, lockProcess) };
+});
+
+// A release that fails as the scope closes is a defect, because a finalizer has no error channel.
+const releaseOnClose = (outcome: LockOutcome): Effect.Effect<void> =>
+  outcome.outcome === 'taken' ? Effect.orDie(outcome.release) : Effect.void;
+
+// One process at a time holds a lock, named by its folder and ID. The holder is a running process,
+// so the lock of a process that has ended goes to the next taker.
+export class Lock extends Context.Service<
+  Lock,
+  {
+    // Takes the lock and holds it until the scope closes. Another running process may hold it.
+    readonly take: (
+      folder: string,
+      id: string,
+    ) => Effect.Effect<LockOutcome, PlatformError.PlatformError, Scope.Scope>;
+  }
+>()('fyr/core/lock/Lock') {
+  static readonly layer = Layer.effect(
+    Lock,
+    Effect.gen(function* () {
+      const lockProcess = { files: yield* FileSystem.FileSystem, processId: pid };
+
+      return Lock.of({
+        take: (folder, id) =>
+          Effect.acquireRelease(takeLock(folder, id, lockProcess), releaseOnClose),
+      });
+    }),
+  );
+}

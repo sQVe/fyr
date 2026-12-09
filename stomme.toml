@@ -11,7 +11,7 @@ core = "src/core"
 
 [modules.cli]
 path = "src/cli"
-imports = ["cli/grant", "cli/output", "cli/pr", "git", "install", "pr/gh"]
+imports = ["cli/grant", "cli/output", "cli/pr", "git", "install", "lock", "pr/gh"]
 
 [modules."cli/digest"]
 path = "src/cli/digest.ts"
@@ -114,7 +114,7 @@ imports = ["git", "lock", "pr/events", "pr/gh", "pr/status"]
 
 [modules.program]
 path = "src/program.ts"
-imports = ["cli", "git", "pr/gh", "process"]
+imports = ["cli", "git", "lock", "pr/gh", "process"]
 
 [modules.process]
 path = "src/core/process.ts"

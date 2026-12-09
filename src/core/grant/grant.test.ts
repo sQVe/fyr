@@ -12,9 +12,8 @@ import {
   inGrantRepository,
   readGrantFile,
 } from '../../../tests/grantRepository.ts';
-import { storeFiles } from '../../../tests/storeFiles.ts';
+import { failLockRemoval, withLockFiles } from '../../../tests/lockFiles.ts';
 import { Git } from '../git.ts';
-import type { LockFiles } from '../lock.ts';
 import {
   checkGrant,
   endGrant,
@@ -46,16 +45,7 @@ const digest = digestPlannedGrant(planned);
 const inRepository = inGrantRepository;
 
 // Files whose removal of a lock fails, as when the disk goes away after the write.
-const unreleasableFiles: LockFiles = {
-  ...storeFiles,
-  rmSync: (path, options) => {
-    if (String(path).endsWith('.lock')) {
-      throw new Error('disk gone');
-    }
-
-    storeFiles.rmSync(path, options);
-  },
-};
+const unreleasableFiles = withLockFiles(failLockRemoval('disk gone'));
 
 const grantFile = findGrantFile;
 
@@ -170,7 +160,7 @@ describe('startGrant', () => {
   it.effect('writes the record under the branch and returns the token and expiry', () =>
     inRepository('full-stop', (folder) =>
       Effect.gen(function* () {
-        const result = yield* startGrant(request, digest, storeFiles);
+        const result = yield* startGrant(request, digest);
 
         expect(result).toEqual({
           value: {
@@ -194,7 +184,7 @@ describe('startGrant', () => {
     inRepository('full-stop', (folder) =>
       Effect.gen(function* () {
         const otherDigest = digestPlannedGrant({ ...planned, words: 'Full stop: fix ME-2411' });
-        const failure = yield* Effect.flip(startGrant(request, otherDigest, storeFiles));
+        const failure = yield* Effect.flip(startGrant(request, otherDigest));
         const fileSystem = yield* FileSystem.FileSystem;
 
         expect(failure).toEqual(
@@ -216,7 +206,7 @@ describe('startGrant', () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const branchRequest = { ...request, branch: '-x' };
         const branchDigest = digestPlannedGrant({ ...planned, branch: '-x' });
-        const failure = yield* Effect.flip(startGrant(branchRequest, branchDigest, storeFiles));
+        const failure = yield* Effect.flip(startGrant(branchRequest, branchDigest));
 
         expect(failure).toEqual(
           new GrantBranchError({ message: "'-x' is not a valid branch name" }),
@@ -233,7 +223,7 @@ describe('startGrant', () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const sendRequest = { ...request, kind: 'full-send' } as const;
         const sendDigest = digestPlannedGrant({ ...planned, kind: 'full-send' });
-        const result = yield* startGrant(sendRequest, sendDigest, storeFiles);
+        const result = yield* startGrant(sendRequest, sendDigest);
 
         expect(result.value).toEqual({
           outcome: 'refused',
@@ -258,7 +248,7 @@ describe('startGrant', () => {
         const scheduledRequest = { ...request, kind: 'full-send', source: 'schedule' } as const;
         const scheduledPlan = { ...planned, kind: 'full-send', source: 'schedule' } as const;
         const scheduledDigest = digestPlannedGrant(scheduledPlan);
-        const result = yield* startGrant(scheduledRequest, scheduledDigest, storeFiles);
+        const result = yield* startGrant(scheduledRequest, scheduledDigest);
 
         expect(result.value).toEqual({
           outcome: 'refused',
@@ -276,7 +266,7 @@ describe('startGrant', () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const mainRequest = { ...request, branch: 'main' };
         const mainDigest = digestPlannedGrant({ ...planned, branch: 'main' });
-        const result = yield* startGrant(mainRequest, mainDigest, storeFiles);
+        const result = yield* startGrant(mainRequest, mainDigest);
 
         expect(result.value).toEqual({
           outcome: 'refused',
@@ -299,7 +289,7 @@ describe('startGrant', () => {
       (folder) =>
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem;
-          const result = yield* startGrant(request, digest, storeFiles);
+          const result = yield* startGrant(request, digest);
 
           expect(result.value).toEqual({
             outcome: 'refused',
@@ -318,12 +308,12 @@ describe('startGrant', () => {
   it.effect('refuses a second grant on a branch and keeps the first', () =>
     inRepository('full-send', (folder) =>
       Effect.gen(function* () {
-        yield* startGrant(request, digest, storeFiles);
+        yield* startGrant(request, digest);
         yield* TestClock.adjust('89 minutes');
 
         const sendPlanned = { ...planned, kind: 'full-send' } as const;
         const sendRequest = { ...request, kind: 'full-send' } as const;
-        const result = yield* startGrant(sendRequest, digestPlannedGrant(sendPlanned), storeFiles);
+        const result = yield* startGrant(sendRequest, digestPlannedGrant(sendPlanned));
 
         expect(result.value).toEqual({
           outcome: 'refused',
@@ -345,10 +335,10 @@ describe('startGrant', () => {
   it.effect('replaces a grant that expired', () =>
     inRepository('full-stop', (folder) =>
       Effect.gen(function* () {
-        yield* startGrant(request, digest, storeFiles);
+        yield* startGrant(request, digest);
         yield* TestClock.adjust('90 minutes');
 
-        const result = yield* startGrant(request, digest, storeFiles);
+        const result = yield* startGrant(request, digest);
 
         expect(result.value).toMatchObject({
           outcome: 'started',
@@ -372,7 +362,7 @@ describe('startGrant', () => {
         yield* fileSystem.makeDirectory(grants, { recursive: true });
         yield* fileSystem.writeFileString(join(grants, `${lockName}.lock`), String(process.pid));
 
-        const failure = yield* Effect.flip(startGrant(request, digest, storeFiles));
+        const failure = yield* Effect.flip(startGrant(request, digest));
 
         expect(failure).toEqual(
           new GrantLockError({
@@ -388,13 +378,13 @@ describe('startGrant', () => {
   it.effect('reads the repository and its default branch only under the lock', () => {
     const events: string[] = [];
 
-    const recordingFiles: LockFiles = {
-      ...storeFiles,
-      linkSync: (existingPath, newPath) => {
-        events.push('lock');
-        storeFiles.linkSync(existingPath, newPath);
-      },
-    };
+    const recordingFiles = withLockFiles((files) => ({
+      ...files,
+      link: (existingPath, newPath) =>
+        Effect.sync(() => events.push('lock')).pipe(
+          Effect.andThen(files.link(existingPath, newPath)),
+        ),
+    }));
 
     const answerRepository = () => {
       events.push('gh');
@@ -408,7 +398,7 @@ describe('startGrant', () => {
       'full-stop',
       () =>
         Effect.gen(function* () {
-          yield* startGrant(request, digest, recordingFiles);
+          yield* startGrant(request, digest).pipe(recordingFiles);
 
           expect(events).toEqual(['lock', 'gh']);
         }),
@@ -419,7 +409,7 @@ describe('startGrant', () => {
   it.effect('keeps the written grant and reports a lock it could not release', () =>
     inRepository('full-stop', (folder) =>
       Effect.gen(function* () {
-        const result = yield* startGrant(request, digest, unreleasableFiles);
+        const result = yield* startGrant(request, digest).pipe(unreleasableFiles);
 
         expect(result.value.outcome).toBe('started');
 
@@ -436,7 +426,9 @@ describe('startGrant', () => {
     inRepository('full-stop', () =>
       Effect.gen(function* () {
         const otherDigest = digestPlannedGrant({ ...planned, words: 'Full stop: fix ME-2411' });
-        const failure = yield* Effect.flip(startGrant(request, otherDigest, unreleasableFiles));
+
+        const start = startGrant(request, otherDigest).pipe(unreleasableFiles);
+        const failure = yield* Effect.flip(start);
 
         expect(failure).toBeInstanceOf(GrantDigestError);
       }),
@@ -449,7 +441,7 @@ describe('startGrant', () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const partModes: number[] = [];
 
-        yield* startGrant(request, digest, storeFiles).pipe(
+        yield* startGrant(request, digest).pipe(
           Effect.updateService(FileSystem.FileSystem, (files) => ({
             ...files,
             rename: (from: string, to: string) =>
@@ -481,7 +473,7 @@ describe('startGrant', () => {
           method: 'rename',
         });
 
-        const start = startGrant(request, digest, storeFiles).pipe(
+        const start = startGrant(request, digest).pipe(
           Effect.updateService(FileSystem.FileSystem, (files) => ({
             ...files,
             rename: () => Effect.fail(renameFailure),
@@ -507,7 +499,7 @@ describe('startGrant', () => {
         yield* fileSystem.makeDirectory(join(file, '..'), { recursive: true });
         yield* fileSystem.writeFileString(file, '{"kind": "full-stop"}');
 
-        const failure = yield* Effect.flip(startGrant(request, digest, storeFiles));
+        const failure = yield* Effect.flip(startGrant(request, digest));
 
         expect(failure).toBeInstanceOf(GrantFileError);
         expect(failure.message).toContain(file);
@@ -522,7 +514,6 @@ const startOn = (branch: string, kind: GrantKind = 'full-stop') => {
   return startGrant(
     branchRequest,
     digestPlannedGrant({ ...branchRequest, repository: 'sQVe/fyr' }),
-    storeFiles,
   );
 };
 
@@ -648,9 +639,9 @@ describe('endGrant', () => {
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
 
-        yield* startGrant(request, digest, storeFiles);
+        yield* startGrant(request, digest);
 
-        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({
+        expect(yield* endGrant('feat/grant', token)).toEqual({
           value: { outcome: 'ended' },
           releaseProblem: undefined,
         });
@@ -670,7 +661,7 @@ describe('endGrant', () => {
           startedAt: '2026-12-08T12:00:00.000Z',
         });
 
-        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({
+        expect(yield* endGrant('feat/grant', token)).toEqual({
           value: { outcome: 'ended' },
           releaseProblem: undefined,
         });
@@ -690,7 +681,7 @@ describe('endGrant', () => {
           startedAt: '2026-12-08T12:00:00.000Z',
         });
 
-        const result = yield* endGrant('feat/grant', 'cd'.repeat(16), storeFiles);
+        const result = yield* endGrant('feat/grant', 'cd'.repeat(16));
 
         expect(result.value).toEqual({
           outcome: 'refused',
@@ -708,10 +699,10 @@ describe('endGrant', () => {
   it.effect('removes an expired grant with its token', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
-        yield* startGrant(request, digest, storeFiles);
+        yield* startGrant(request, digest);
         yield* TestClock.adjust('2 hours');
 
-        expect(yield* endGrant('feat/grant', token, storeFiles)).toEqual({
+        expect(yield* endGrant('feat/grant', token)).toEqual({
           value: { outcome: 'ended' },
           releaseProblem: undefined,
         });
@@ -724,9 +715,9 @@ describe('endGrant', () => {
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
 
-        yield* startGrant(request, digest, storeFiles);
+        yield* startGrant(request, digest);
 
-        const result = yield* endGrant('feat/grant', 'cd'.repeat(16), storeFiles);
+        const result = yield* endGrant('feat/grant', 'cd'.repeat(16));
 
         expect(result.value).toEqual({
           outcome: 'refused',
@@ -746,9 +737,9 @@ describe('endGrant', () => {
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
 
-        yield* startGrant(request, digest, storeFiles);
+        yield* startGrant(request, digest);
 
-        expect(yield* endGrant('feat/grant', token, unreleasableFiles)).toEqual({
+        expect(yield* endGrant('feat/grant', token).pipe(unreleasableFiles)).toEqual({
           value: { outcome: 'ended' },
           releaseProblem:
             'the lock of the grant of feat/grant stays until this process ends: disk gone',
@@ -762,7 +753,7 @@ describe('endGrant', () => {
   it.effect('says when the branch has no grant', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
-        const result = yield* endGrant('feat/grant', token, storeFiles);
+        const result = yield* endGrant('feat/grant', token);
 
         expect(result.value).toEqual({
           outcome: 'refused',
@@ -779,7 +770,7 @@ describe('checkGrant', () => {
   it.effect('returns the active grant that covers the kind, branch, repository and token', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
-        yield* startGrant(request, digest, storeFiles);
+        yield* startGrant(request, digest);
 
         expect(yield* checkGrant(check)).toMatchObject({ branch: 'feat/grant', token });
       }),
@@ -789,7 +780,7 @@ describe('checkGrant', () => {
   it.effect('fails with the reason when the grant does not cover the write', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
-        yield* startGrant(request, digest, storeFiles);
+        yield* startGrant(request, digest);
 
         const failure = yield* Effect.flip(checkGrant({ ...check, kind: 'full-send' }));
 
@@ -806,7 +797,7 @@ describe('checkGrant', () => {
   it.effect('fails once the grant expired', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
-        yield* startGrant(request, digest, storeFiles);
+        yield* startGrant(request, digest);
         yield* TestClock.adjust('90 minutes');
 
         const failure = yield* Effect.flip(checkGrant(check));

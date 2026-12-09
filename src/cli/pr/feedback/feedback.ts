@@ -1,18 +1,14 @@
 import { Console, Effect } from 'effect';
 import type { FileSystem } from 'effect';
-import type { PlatformError } from 'effect/PlatformError';
 
+import type { Lock } from '../../../core/lock.ts';
 import { readFeedback } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
+import { describeError } from '../../output.ts';
 import type { CliOutput } from '../../output.ts';
 import type { CliEffects, ParsedNumber, PrArgumentHandling } from '../pr.ts';
 import { reportStop, stopOnGhFailure } from '../stop.ts';
 import { runPrFeedbackPublishCommand } from './publish.ts';
-
-// The platform's message names only the operation and the path. The message of the system's error
-// also says what went wrong, such as `ENOSPC: no space left on device`.
-const describePlatformError = (error: PlatformError): string =>
-  error.cause instanceof Error ? error.cause.message : error.message;
 
 const runPrFeedback: (
   number: number,
@@ -25,7 +21,7 @@ const runPrFeedback: (
 
     return 0;
   },
-  Effect.catchTag('PlatformError', (error) => reportStop('feedback', describePlatformError(error))),
+  Effect.catchTag('PlatformError', (error) => reportStop('feedback', describeError(error))),
   stopOnGhFailure('feedback'),
 );
 
@@ -63,14 +59,12 @@ export const runPrFeedbackCommand = (
   output: CliOutput,
   effects: CliEffects,
   argumentHandling: PrArgumentHandling,
-): Effect.Effect<number, never, Gh | FileSystem.FileSystem> => {
+): Effect.Effect<number, never, Gh | FileSystem.FileSystem | Lock> => {
   const { parsePullRequestNumber, rejectArguments, reportArgumentProblem } = argumentHandling;
   const [command, ...publishArguments] = feedbackArguments;
 
   if (command === 'publish') {
-    return Effect.sync(() =>
-      runPrFeedbackPublishCommand(publishArguments, output, effects, rejectArguments),
-    );
+    return runPrFeedbackPublishCommand(publishArguments, output, effects, rejectArguments);
   }
 
   const parsed = parseFeedbackArguments(feedbackArguments, parsePullRequestNumber);

@@ -26,7 +26,7 @@ import type {
   StartResult,
   StoreError,
 } from '../../core/grant/grant.ts';
-import type { LockFiles } from '../../core/lock.ts';
+import type { Lock } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../digest.ts';
 import { describeError, findStopExitCode, reportArgumentProblem } from '../output.ts';
@@ -34,7 +34,9 @@ import { parseOptions } from './options.ts';
 
 type StoreServices = Git | FileSystem.FileSystem;
 
-type GrantServices = Gh | StoreServices | SecureRandom.SecureRandom;
+type LockedServices = StoreServices | Lock;
+
+type GrantServices = Gh | LockedServices | SecureRandom.SecureRandom;
 
 // `digest` names the planned record that a dry run printed. Without it the run is a dry run.
 interface StartRequest {
@@ -204,13 +206,12 @@ const reportReleaseProblem = (command: string, problem: string | undefined): Eff
 const runStart = Effect.fn('runStart')(function* (
   input: StartInput,
   digest: string,
-  lockFiles: LockFiles,
 ): Effect.fn.Return<
   number,
   ReadError | GrantBranchError | GrantDigestError | GrantLockError,
   GrantServices
 > {
-  const { value, releaseProblem } = yield* startGrant(input, digest, lockFiles);
+  const { value, releaseProblem } = yield* startGrant(input, digest);
   const exitCode = yield* printStartResult(value);
 
   yield* reportReleaseProblem('start', releaseProblem);
@@ -274,9 +275,8 @@ const printEndResult = Effect.fn('printEndResult')(function* (
 const runEnd = Effect.fn('runEnd')(function* (
   branch: string,
   token: string,
-  lockFiles: LockFiles,
-): Effect.fn.Return<number, StoreError | GrantLockError, StoreServices> {
-  const { value, releaseProblem } = yield* endGrant(branch, token, lockFiles);
+): Effect.fn.Return<number, StoreError | GrantLockError, LockedServices> {
+  const { value, releaseProblem } = yield* endGrant(branch, token);
   const exitCode = yield* printEndResult(value);
 
   yield* reportReleaseProblem('end', releaseProblem);
@@ -286,7 +286,6 @@ const runEnd = Effect.fn('runEnd')(function* (
 
 const runStartCommand = (
   startArguments: string[],
-  lockFiles: LockFiles,
   usage: string,
 ): Effect.Effect<number, never, GrantServices> => {
   const request = parseStartArguments(startArguments);
@@ -298,7 +297,7 @@ const runStartCommand = (
   const run =
     request.digest === undefined
       ? runDryRun(request.input)
-      : runStart(request.input, request.digest, lockFiles);
+      : runStart(request.input, request.digest);
 
   return run.pipe(catchStops('start'));
 };
@@ -346,9 +345,8 @@ const requiredEndOptions = new Map([
 
 const runEndCommand = (
   endArguments: string[],
-  lockFiles: LockFiles,
   usage: string,
-): Effect.Effect<number, never, StoreServices> => {
+): Effect.Effect<number, never, LockedServices> => {
   const names = { values: ['--branch', '--token'], flags: [] };
   const parsed = parseOptions(endArguments, names, 'grant end');
 
@@ -371,12 +369,11 @@ const runEndCommand = (
   const branch = parsed.values.get('--branch') ?? '';
   const token = parsed.values.get('--token') ?? '';
 
-  return runEnd(branch, token, lockFiles).pipe(catchStops('end'));
+  return runEnd(branch, token).pipe(catchStops('end'));
 };
 
 export const runGrantCommand = (
   grantArguments: string[],
-  lockFiles: LockFiles,
   usage: string,
 ): Effect.Effect<number, never, GrantServices> => {
   const [command, ...commandArguments] = grantArguments;
@@ -386,7 +383,7 @@ export const runGrantCommand = (
   }
 
   if (command === 'start') {
-    return runStartCommand(commandArguments, lockFiles, usage);
+    return runStartCommand(commandArguments, usage);
   }
 
   if (command === 'show') {
@@ -394,7 +391,7 @@ export const runGrantCommand = (
   }
 
   if (command === 'end') {
-    return runEndCommand(commandArguments, lockFiles, usage);
+    return runEndCommand(commandArguments, usage);
   }
 
   return reportArgumentProblem(`unknown grant command '${command}'`, usage);

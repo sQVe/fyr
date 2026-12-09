@@ -1,4 +1,5 @@
-import { Console, Effect } from 'effect';
+import { Cause, Console, Effect } from 'effect';
+import type { Result } from 'effect';
 
 import { GhCommandError, GhResponseError } from '../../core/pr/gh/gh.ts';
 import { describeError } from '../output.ts';
@@ -22,3 +23,13 @@ export const stopOnGhFailure =
       Effect.catchIf(isGhFailure, (error) => reportStop(command, error.message)),
       Effect.catchDefect((defect) => reportStop(command, describeError(defect))),
     );
+
+// A lock release that fails dies after the failure that ended the command, and Effect then makes
+// that failure a defect too. The last defect says why the lock remains.
+export const findLastDefect = <Failure>(
+  cause: Cause.Cause<Failure>,
+): Result.Result<unknown, Cause.Cause<Failure>> => {
+  const latestFirst = Cause.fromReasons(cause.reasons.toReversed());
+
+  return Cause.findDefect(latestFirst);
+};

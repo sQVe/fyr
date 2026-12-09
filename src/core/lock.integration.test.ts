@@ -1,105 +1,112 @@
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, test } from 'vitest';
+import { it } from '@effect/vitest';
+import { Effect, Scope } from 'effect';
+import { describe, expect } from 'vitest';
 
 import { makeEndedProcessId } from '../../tests/endedProcess.ts';
-import { watchFiles } from '../../tests/lockWatchFiles.ts';
+import { takeLock } from '../../tests/lockFiles.ts';
+import { removeLock, watchFiles, watchOnce, writeLock } from '../../tests/lockWatchFiles.ts';
+import type { Action, Moment } from '../../tests/lockWatchFiles.ts';
 import { pullRequestId } from '../../tests/pullRequestResponse.ts';
-import { storeFiles } from '../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
-import { takeLock } from './lock.ts';
 
 const lockName = `${pullRequestId}.lock`;
 
-describe('takeLock', () => {
-  test('takes over the lock of a process that has ended', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    writeFileSync(join(folder, lockName), String(makeEndedProcessId()));
+describe('Lock.take', () => {
+  it.effect('takes over the lock of a process that has ended', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      writeFileSync(join(folder, lockName), String(makeEndedProcessId()));
 
-    const lock = takeLock(folder, pullRequestId, storeFiles);
+      const lock = yield* takeLock(folder, pullRequestId);
 
-    expect(lock.outcome).toBe('taken');
-    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
-  });
+      expect(lock.outcome).toBe('taken');
+      expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+    }),
+  );
 
-  test('takes the lock that another watcher took first when that watcher has ended', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    const endedProcess = makeEndedProcessId();
-    const { files, actions } = watchFiles();
+  it.effect('takes the lock that another watcher took first when that watcher has ended', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const endedProcess = String(makeEndedProcessId());
+      const watched = watchOnce('beforeLink', writeLock(join(folder, lockName), endedProcess));
 
-    actions.set('beforeLink', () => {
-      writeFileSync(join(folder, lockName), String(endedProcess));
-    });
+      const lock = yield* takeLock(folder, pullRequestId, watched);
 
-    const lock = takeLock(folder, pullRequestId, files);
+      expect(lock.outcome).toBe('taken');
+      expect(readdirSync(folder)).toEqual([lockName]);
+      expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+    }),
+  );
 
-    expect(lock.outcome).toBe('taken');
-    expect(readdirSync(folder)).toEqual([lockName]);
-    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
-  });
-
-  test.each([
+  it.effect.each([
     { moment: 'beforeFirstChange', description: 'after the first taker reads it' },
     { moment: 'beforeStaleRemoval', description: 'as the first taker removes it' },
-  ] as const)('gives a stale lock to only one taker $description', ({ moment }) => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    const lockPath = join(folder, lockName);
+  ] as const)('gives a stale lock to only one taker $description', ({ moment }) =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const lockPath = join(folder, lockName);
 
-    writeFileSync(lockPath, String(makeEndedProcessId()));
+      writeFileSync(lockPath, String(makeEndedProcessId()));
 
-    const { files, actions } = watchFiles();
-    const competingOutcomes: string[] = [];
+      // The competing lock stays taken until the test ends, as the lock of another process would.
+      const scope = yield* Effect.scope;
+      const competingOutcomes: string[] = [];
 
-    actions.set(moment, () => {
-      competingOutcomes.push(takeLock(folder, pullRequestId, storeFiles).outcome);
-    });
+      const competingTake = takeLock(folder, pullRequestId).pipe(
+        Effect.map((lock) => competingOutcomes.push(lock.outcome)),
+        Scope.provide(scope),
+      );
 
-    const first = takeLock(folder, pullRequestId, files);
+      const first = yield* takeLock(folder, pullRequestId, watchOnce(moment, competingTake));
 
-    expect([first.outcome, ...competingOutcomes].toSorted()).toEqual(['held', 'taken']);
-    expect(readdirSync(folder)).toEqual([lockName]);
-    expect(readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
-  });
+      expect([first.outcome, ...competingOutcomes].toSorted()).toEqual(['held', 'taken']);
+      expect(readdirSync(folder)).toEqual([lockName]);
+      expect(readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
+    }),
+  );
 
-  test('takes over the lock of an ended process that another watcher removes first', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    writeFileSync(join(folder, lockName), String(makeEndedProcessId()));
+  it.effect('takes over the lock of an ended process that another watcher removes first', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      writeFileSync(join(folder, lockName), String(makeEndedProcessId()));
 
-    const { files, actions } = watchFiles();
-    const staleRemovals: string[] = [];
+      const staleRemovals: string[] = [];
 
-    actions.set('beforeFirstChange', () => {
-      rmSync(join(folder, lockName));
-    });
+      const recordStaleRemoval = Effect.sync(() => {
+        staleRemovals.push(lockName);
+      });
 
-    actions.set('beforeStaleRemoval', () => {
-      staleRemovals.push(lockName);
-    });
+      const watched = watchFiles(
+        new Map<Moment, Action>([
+          ['beforeFirstChange', removeLock(join(folder, lockName))],
+          ['beforeStaleRemoval', recordStaleRemoval],
+        ]),
+      );
 
-    const lock = takeLock(folder, pullRequestId, files);
+      const lock = yield* takeLock(folder, pullRequestId, watched);
 
-    expect(lock.outcome).toBe('taken');
-    expect(staleRemovals).toEqual([]);
-    expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
-  });
+      expect(lock.outcome).toBe('taken');
+      expect(staleRemovals).toEqual([]);
+      expect(readFileSync(join(folder, lockName), 'utf8')).toBe(String(process.pid));
+    }),
+  );
 
-  test('takes over when the stale lock disappears during removal', () => {
-    const folder = makeTemporaryFolder('fyr-wait-');
-    const lockPath = join(folder, lockName);
+  it.effect('takes over when the stale lock disappears during removal', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const lockPath = join(folder, lockName);
 
-    writeFileSync(lockPath, String(makeEndedProcessId()));
+      writeFileSync(lockPath, String(makeEndedProcessId()));
 
-    const { files, actions } = watchFiles();
+      const watched = watchOnce('beforeStaleRemoval', removeLock(lockPath));
+      const lock = yield* takeLock(folder, pullRequestId, watched);
 
-    actions.set('beforeStaleRemoval', () => {
-      rmSync(lockPath);
-    });
-
-    const lock = takeLock(folder, pullRequestId, files);
-
-    expect(lock.outcome).toBe('taken');
-    expect(readdirSync(folder)).toEqual([lockName]);
-    expect(readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
-  });
+      expect(lock.outcome).toBe('taken');
+      expect(readdirSync(folder)).toEqual([lockName]);
+      expect(readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
+    }),
+  );
 });

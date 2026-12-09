@@ -1,4 +1,4 @@
-import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { readFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -11,6 +11,7 @@ import { SecureRandom } from 'effect/crypto';
 
 import { runCli } from './cli/cli.ts';
 import { Git, runGitProcess } from './core/git.ts';
+import { Lock } from './core/lock.ts';
 import { Gh, runGhProcess } from './core/pr/gh/gh.ts';
 import { makeWriteNowConsole, sleepProcess, writeNow } from './core/process.ts';
 
@@ -24,7 +25,11 @@ const writeEffects = { write: writeSync, sleep: sleepProcess };
 
 const runCommandLine = (
   source: string,
-): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom> => {
+): Effect.Effect<
+  number,
+  never,
+  Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
+> => {
   const home = homedir();
   const claudeHome = findHarnessHome(process.env.CLAUDE_CONFIG_DIR, join(home, '.claude'));
   const codexHome = findHarnessHome(process.env.CODEX_HOME, join(home, '.codex'));
@@ -46,7 +51,7 @@ const runCommandLine = (
       ghRepository: process.env.GH_REPO,
       temporaryFolder: tmpdir(),
       sleep: sleepProcess,
-      files: { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync },
+      readFile: (path) => readFileSync(path),
     },
   );
 };
@@ -114,11 +119,8 @@ export const runProgram = (source: string): void => {
     });
   });
 
-  const layers = Layer.mergeAll(
-    NodeServices.layer,
-    Gh.layer,
-    Git.layer,
-    SecureRandom.layerWebCrypto,
+  const layers = Layer.mergeAll(Gh.layer, Git.layer, Lock.layer, SecureRandom.layerWebCrypto).pipe(
+    Layer.provideMerge(NodeServices.layer),
   );
 
   const console = makeWriteNowConsole(writeEffects);

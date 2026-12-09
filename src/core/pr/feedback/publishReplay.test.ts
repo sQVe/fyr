@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 
-import { describe, expect, test } from 'vitest';
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
+import type { PlatformError } from 'effect';
+import { describe, expect } from 'vitest';
 
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import type { FailureKind, GitHubFake } from '../../../../tests/feedbackGitHub.ts';
-import { makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
+import { makeHistory, publishWithLock, writePlan } from '../../../../tests/feedbackPublish.ts';
 import {
   account,
   actionsCheckRun,
@@ -14,9 +17,7 @@ import {
   reviewComment,
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
-import { storeFiles } from '../../../../tests/storeFiles.ts';
-import { publishFeedback } from './publish.ts';
-import type { PublishResult } from './publish.ts';
+import type { PublishLockError, PublishResult } from './publish.ts';
 
 // Each write is known by its kind and its target: the head branch, the body, the job of a run, the
 // reply in a thread, the summary comment or the resolve of a thread. A write call may repeat only
@@ -102,12 +103,15 @@ const makeScenarios = ({ head, fix }: History): Scenario[] => {
 
 const failureKinds: FailureKind[] = ['refused', 'lost', 'lostAfter'];
 
-const publishOnce = (fake: GitHubFake, planPath: string, digest: string): PublishResult =>
-  publishFeedback(planPath, digest, {
+const publishOnce = (
+  fake: GitHubFake,
+  planPath: string,
+  digest: string,
+): Effect.Effect<PublishResult, PlatformError.PlatformError | PublishLockError> =>
+  publishWithLock(planPath, digest, {
     runGh: fake.runGh,
     runGit: fake.runGit,
     readFile: (path) => readFileSync(path),
-    files: storeFiles,
     sleep: () => undefined,
   });
 
@@ -119,55 +123,58 @@ const describeRuns = (fake: GitHubFake, results: PublishResult[]) => ({
 });
 
 describe('publishFeedback, after a failed write call', () => {
-  test.each([0, 1, 2])(
+  it.effect.each([0, 1, 2])(
     'applies each write once across a second publish, in scenario %i',
-    (index) => {
-      const history = makeHistory();
-      const scenario = makeScenarios(history)[index];
+    (index) =>
+      Effect.gen(function* () {
+        const history = makeHistory();
+        const scenario = makeScenarios(history)[index];
 
-      if (scenario === undefined) {
-        throw new Error(`no scenario ${index}`);
-      }
+        if (scenario === undefined) {
+          throw new Error(`no scenario ${index}`);
+        }
 
-      const { planPath, digest } = writePlan(scenario.plan, scenario.gitHub);
-      const clean = makeGitHubFake(scenario.gitHub, history.runGit);
-      const cleanRuns = describeRuns(clean, [publishOnce(clean, planPath, digest)]);
+        const { planPath, digest } = writePlan(scenario.plan, scenario.gitHub);
+        const clean = makeGitHubFake(scenario.gitHub, history.runGit);
+        const cleanRuns = describeRuns(clean, [yield* publishOnce(clean, planPath, digest)]);
 
-      const failures = cleanRuns.applied.flatMap((_write, at) =>
-        failureKinds.map((kind) => ({ at, kind })),
-      );
+        const failures = cleanRuns.applied.flatMap((_write, at) =>
+          failureKinds.map((kind) => ({ at, kind })),
+        );
 
-      const cases = failures.map((failure) => {
-        const fake = makeGitHubFake(scenario.gitHub, history.runGit);
+        const cases = yield* Effect.forEach(failures, (failure) =>
+          Effect.gen(function* () {
+            const fake = makeGitHubFake(scenario.gitHub, history.runGit);
 
-        fake.failure = failure;
+            fake.failure = failure;
 
-        const first = publishOnce(fake, planPath, digest);
+            const first = yield* publishOnce(fake, planPath, digest);
 
-        fake.failure = undefined;
+            fake.failure = undefined;
 
-        const second = publishOnce(fake, planPath, digest);
+            const second = yield* publishOnce(fake, planPath, digest);
 
-        return { failure, ...describeRuns(fake, [first, second]) };
-      });
+            return { failure, ...describeRuns(fake, [first, second]) };
+          }),
+        );
 
-      expect(cleanRuns.outcomes).toEqual(['published']);
-      expect(cleanRuns.applied.length).toBeGreaterThanOrEqual(4);
+        expect(cleanRuns.outcomes).toEqual(['published']);
+        expect(cleanRuns.applied.length).toBeGreaterThanOrEqual(4);
 
-      const lastAt = cleanRuns.applied.length - 1;
+        const lastAt = cleanRuns.applied.length - 1;
 
-      // A last write that landed despite its lost answer leaves nothing to send.
-      const findFirstOutcome = ({ at, kind }: Failure): PublishResult['outcome'] =>
-        at === lastAt && kind === 'lostAfter' ? 'published' : 'halted';
+        // A last write that landed despite its lost answer leaves nothing to send.
+        const findFirstOutcome = ({ at, kind }: Failure): PublishResult['outcome'] =>
+          at === lastAt && kind === 'lostAfter' ? 'published' : 'halted';
 
-      expect(cases).toEqual(
-        failures.map((failure) => ({
-          failure,
-          outcomes: [findFirstOutcome(failure), 'published'],
-          applied: cleanRuns.applied,
-          state: cleanRuns.state,
-        })),
-      );
-    },
+        expect(cases).toEqual(
+          failures.map((failure) => ({
+            failure,
+            outcomes: [findFirstOutcome(failure), 'published'],
+            applied: cleanRuns.applied,
+            state: cleanRuns.state,
+          })),
+        );
+      }),
   );
 });
