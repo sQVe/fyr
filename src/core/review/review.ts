@@ -176,7 +176,11 @@ export const recordReview: (
 const listChainFindings = Effect.fn('listChainFindings')(function* (
   folder: string,
   record: ReviewRecord,
-): Effect.fn.Return<Set<string>, ReviewFileError, FileSystem.FileSystem> {
+): Effect.fn.Return<
+  Set<string>,
+  ReviewFileError | PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
   const findings = new Set<string>();
   const walked = new Set<string>();
   let current: ReviewRecord | undefined = record;
@@ -232,7 +236,7 @@ const checkVerdicts = Effect.fn('checkVerdicts')(function* (
   verdicts: RequestedVerdicts,
 ): Effect.fn.Return<
   Record<string, RecordedVerdict>,
-  ReviewRefusedError | ReviewFileError | GitCommandError,
+  ReviewRefusedError | ReviewFileError | GitCommandError | PlatformError.PlatformError,
   Git | FileSystem.FileSystem
 > {
   const known = yield* listChainFindings(folder, record);

@@ -629,10 +629,10 @@ describe('fyr review, on a bad call', () => {
         const report = yield* writeReport(commonFolder, firstName);
         const findingsFile = join(commonFolder, 'findings.json');
         const result = yield* runReview(recordArguments(report, findingsFile, firstRound));
-        const stopLine = `fyr: review record stopped: the findings file ${findingsFile} is unreadable: ENOENT`;
+        const stopLine = `fyr: review record stopped: ENOENT: no such file or directory, open '${findingsFile}'\n`;
 
         expect(result.exitCode).toBe(2);
-        expect(result.stderr.startsWith(stopLine)).toBe(true);
+        expect(result.stderr).toBe(stopLine);
         expect(yield* listReviewFiles(commonFolder)).toEqual([firstName]);
       }),
     ),
@@ -644,10 +644,10 @@ describe('fyr review, on a bad call', () => {
         const report = yield* recordFirstRound(commonFolder);
         const verdicts = join(commonFolder, 'verdicts.json');
         const result = yield* runReview(['verdicts', '--report', report, '--verdicts', verdicts]);
-        const stopLine = `fyr: review verdicts stopped: the verdicts file ${verdicts} is unreadable: ENOENT`;
+        const stopLine = `fyr: review verdicts stopped: ENOENT: no such file or directory, open '${verdicts}'\n`;
 
         expect(result.exitCode).toBe(2);
-        expect(result.stderr.startsWith(stopLine)).toBe(true);
+        expect(result.stderr).toBe(stopLine);
       }),
     ),
   );
@@ -690,9 +690,7 @@ describe('fyr review, on a bad call', () => {
         expect(result).toEqual({
           exitCode: 2,
           stdout: '',
-          stderr:
-            `fyr: review verdicts stopped: the review record ${recordFile} is unreadable: ` +
-            `EISDIR: illegal operation on a directory, read\n`,
+          stderr: 'fyr: review verdicts stopped: EISDIR: illegal operation on a directory, read\n',
         });
       }),
     ),
