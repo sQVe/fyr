@@ -1,6 +1,7 @@
 import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { quoteForShell } from '../src/core/pr/parent/parent.ts';
 import { makeRepositoryResponse } from './pullRequestResponse.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
@@ -19,9 +20,9 @@ export const answerRepositoryLookup = [
 export const makeGhExecutable = (script: string): string => {
   const folder = makeTemporaryFolder('fyr-gh-');
   const executable = join(folder, 'gh');
-  const runnerPath = process.env['PATH'] ?? '';
+  const runnerPath = quoteForShell(process.env['PATH'] ?? '');
 
-  writeFileSync(executable, `#!/bin/sh\nPATH="$PATH:${runnerPath}"\n${script}\n`);
+  writeFileSync(executable, `#!/bin/sh\nPATH="$PATH":${runnerPath}\n${script}\n`);
   chmodSync(executable, 0o755);
 
   return folder;
