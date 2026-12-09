@@ -17,6 +17,7 @@ type FileLockOutcome = { outcome: 'taken' } | { outcome: 'held'; pid: number };
 interface LockProcess {
   files: FileSystem.FileSystem;
   processId: number;
+  ownFileCount: Ref.Ref<number>;
 }
 
 const processIdPattern = /^[1-9]\d*$/u;
@@ -57,13 +58,15 @@ const findHolder = (content: string): Effect.Effect<number | undefined> =>
   });
 
 // Makes the lock, and fails when one exists. A link either makes the whole lock or fails, so no
-// reader sees a lock without its process ID, and no process replaces the lock of another.
+// reader sees a lock without its process ID, and no process replaces the lock of another. The linked
+// file is the lock until its own name goes, so each take writes a file of its own name.
 const makeLock = Effect.fn('makeLock')(function* (
   lockFile: string,
   lockProcess: LockProcess,
 ): Effect.fn.Return<void, PlatformError.PlatformError> {
-  const { files, processId } = lockProcess;
-  const ownFile = `${lockFile}.${processId}`;
+  const { files, processId, ownFileCount } = lockProcess;
+  const ownFileNumber = yield* Ref.getAndUpdate(ownFileCount, (count) => count + 1);
+  const ownFile = `${lockFile}.${processId}.${ownFileNumber}`;
 
   yield* files.writeFileString(ownFile, String(processId));
 
@@ -193,7 +196,11 @@ export class Lock extends Context.Service<
   static readonly layer = Layer.effect(
     Lock,
     Effect.gen(function* () {
-      const lockProcess = { files: yield* FileSystem.FileSystem, processId: pid };
+      const lockProcess = {
+        files: yield* FileSystem.FileSystem,
+        processId: pid,
+        ownFileCount: yield* Ref.make(0),
+      };
 
       return Lock.of({
         take: (folder, id) =>

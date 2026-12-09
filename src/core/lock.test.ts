@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -9,18 +10,38 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
-import { Effect, Exit, PlatformError, Predicate } from 'effect';
+import { Deferred, Effect, Exit, Latch, PlatformError, Predicate, Scope } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { takeLock } from '../../tests/lockFiles.ts';
+import { takeLock, withLockFiles } from '../../tests/lockFiles.ts';
 import type { ChangeFiles } from '../../tests/lockFiles.ts';
 import { removeLock, watchFiles, watchOnce, writeLock } from '../../tests/lockWatchFiles.ts';
 import type { Action, Moment } from '../../tests/lockWatchFiles.ts';
 import { pullRequestId } from '../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
-import { findIdFile } from './lock.ts';
+import { findIdFile, Lock } from './lock.ts';
 import type { LockOutcome } from './lock.ts';
+
+// Files that write in two steps, as the system may: first they empty the file, then they fill it.
+// Between the steps they record what the lock holds, when it exists.
+const readLockMidWrite =
+  (lockPath: string, seen: string[]): ChangeFiles =>
+  (files) => ({
+    ...files,
+    writeFileString: (path, data, options) =>
+      files.writeFileString(path, '', options).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            if (existsSync(lockPath)) {
+              seen.push(readFileSync(lockPath, 'utf8'));
+            }
+          }),
+        ),
+        Effect.andThen(files.writeFileString(path, data, options)),
+      ),
+  });
 
 const findRelease = (lock: LockOutcome): Action => {
   if (lock.outcome !== 'taken') {
@@ -149,6 +170,63 @@ describe('Lock.take', () => {
       expect(lock).toEqual({ outcome: 'held', pid: 1 });
       expect(readdirSync(folder)).toEqual([lockName]);
       expect(readFileSync(join(folder, lockName), 'utf8')).toBe('1');
+    }),
+  );
+
+  it.effect('keeps the lock whole while another take of this process makes its own', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const lockPath = join(folder, lockName);
+      const lockDuringWrites: string[] = [];
+      const actions = new Map<Moment, Action>();
+      const firstLinked = yield* Latch.make();
+      const secondWritten = yield* Latch.make();
+      const firstExit = yield* Deferred.make<Exit.Exit<LockOutcome, PlatformError.PlatformError>>();
+      const openSecondWritten = Effect.asVoid(secondWritten.open);
+
+      // The first take links its own file after the second looked for a holder, and removes that
+      // file only after the second wrote its own.
+      const pauseFirst = Effect.gen(function* () {
+        actions.set('beforeLink', openSecondWritten);
+        yield* firstLinked.open;
+        yield* secondWritten.await;
+      });
+
+      const takeBoth = Effect.gen(function* () {
+        const lock = yield* Effect.service(Lock);
+        const scope = yield* Effect.scope;
+
+        const firstTake = lock.take(folder, pullRequestId).pipe(
+          Effect.exit,
+          Effect.flatMap((exit) => Deferred.succeed(firstExit, exit)),
+          Scope.provide(scope),
+        );
+
+        const startFirst = Effect.forkChild(firstTake).pipe(Effect.andThen(firstLinked.await));
+
+        actions.set('beforeFirstChange', startFirst);
+        actions.set('beforeOwnFileRemoval', pauseFirst);
+
+        const second = yield* Effect.exit(lock.take(folder, pullRequestId));
+        const first = yield* Deferred.await(firstExit);
+
+        return [first, second];
+      });
+
+      const writeInSteps = readLockMidWrite(lockPath, lockDuringWrites);
+      const changeFiles: ChangeFiles = (files) => watchFiles(actions)(writeInSteps(files));
+
+      const exits = yield* takeBoth.pipe(
+        withLockFiles(changeFiles),
+        Effect.provide(NodeFileSystem.layer),
+      );
+
+      const outcomes = exits.map((exit) => Exit.map(exit, (lock) => lock.outcome));
+
+      expect(lockDuringWrites).toEqual([String(process.pid)]);
+      expect(outcomes).toStrictEqual([Exit.succeed('taken'), Exit.succeed('held')]);
+      expect(readdirSync(folder)).toEqual([lockName]);
+      expect(readFileSync(lockPath, 'utf8')).toBe(String(process.pid));
     }),
   );
 

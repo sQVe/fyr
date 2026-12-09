@@ -5,7 +5,11 @@ import type { PlatformError } from 'effect';
 
 import type { ChangeFiles } from './lockFiles.ts';
 
-export type Moment = 'beforeFirstChange' | 'beforeLink' | 'beforeStaleRemoval';
+export type Moment =
+  | 'beforeFirstChange'
+  | 'beforeLink'
+  | 'beforeOwnFileRemoval'
+  | 'beforeStaleRemoval';
 
 export type Action = Effect.Effect<void, PlatformError.PlatformError>;
 
@@ -21,10 +25,11 @@ const act = (actions: Map<Moment, Action>, moment: Moment): Action =>
 const actBeforeRemoval = (actions: Map<Moment, Action>, path: string): Action =>
   path.endsWith('.lock')
     ? act(actions, 'beforeFirstChange').pipe(Effect.andThen(act(actions, 'beforeStaleRemoval')))
-    : Effect.void;
+    : act(actions, 'beforeOwnFileRemoval');
 
 // Files on which another watcher acts while the lock is taken: once for each moment, right before
-// the taker first changes a file, links its own lock, or removes a stale lock.
+// the taker first changes a file, links its own lock, removes its own file, or removes a stale
+// lock.
 export const watchFiles =
   (actions: Map<Moment, Action>): ChangeFiles =>
   (files) => ({
