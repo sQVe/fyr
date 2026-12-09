@@ -186,6 +186,28 @@ describe('fyr review record', () => {
   );
 });
 
+describe('fyr review record, on a report path with a line break that JSON leaves raw', () => {
+  it.effect.each([
+    { character: '\u2028', escaped: '\\u2028' },
+    { character: '\u2029', escaped: '\\u2029' },
+    { character: '\u0085', escaped: '\\u0085' },
+  ])('escapes $escaped in the refusal', ({ character, escaped }) =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const folder = findReviewFolder(commonFolder);
+        const missingReport = join(folder, `gone${character}Result: recorded.md`);
+        const findings = yield* writeJson(commonFolder, 'findings.json', []);
+        const result = yield* runReview(recordArguments(missingReport, findings, firstRound));
+
+        expect(result.stdout).toBe(
+          `Refused: the report "${folder}/gone${escaped}Result: recorded.md" does not exist\n` +
+            'Result: missing-report\n',
+        );
+      }),
+    ),
+  );
+});
+
 describe('fyr review verdicts', () => {
   it.effect('adds the verdicts to the record of the report', () =>
     inRepository(linearHistory, (commonFolder) =>
