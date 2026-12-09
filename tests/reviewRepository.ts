@@ -9,7 +9,8 @@ import { Lock } from '../src/core/lock.ts';
 import { recordReview } from '../src/core/review/review.ts';
 import type { ReviewError } from '../src/core/review/review.ts';
 
-// A linear history, oldest first, and commits that no branch of it holds.
+// A linear history, oldest first, and commits that no branch of it holds. `changes` holds the
+// change lines of `git status --porcelain=v2`.
 export interface FakeHistory {
   commits: readonly string[];
   outside: readonly string[];
@@ -73,8 +74,10 @@ const answerGit = (
     return Effect.succeed(`${commonFolder}\n`);
   }
 
-  if (call === 'status --porcelain --untracked-files=all') {
-    return Effect.succeed(history.changes);
+  if (call === 'status --porcelain=v2 --branch --untracked-files=all --ignore-submodules=none') {
+    const checkedOut = history.head ?? '(initial)';
+
+    return Effect.succeed(`# branch.oid ${checkedOut}\n# branch.head topic\n${history.changes}`);
   }
 
   const [command, option, , ...rest] = gitArguments;

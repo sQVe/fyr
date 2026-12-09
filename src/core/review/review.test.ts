@@ -23,6 +23,10 @@ import {
 import { Git, GitCommandError } from '../git.ts';
 import { recordReview, recordVerdicts, ReviewRefusedError } from './review.ts';
 
+const unchangedBlob = 'a'.repeat(40);
+
+const changedFile = `1 .M N... 100644 100644 100644 ${unchangedBlob} ${unchangedBlob} src/cli.ts\n`;
+
 describe('recordReview', () => {
   it.effect('writes a whole-range round beside its report, with full commit IDs', () =>
     inReviewRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
@@ -61,8 +65,8 @@ describe('recordReview', () => {
 
   it.effect.each([
     { case: 'the checkout is at another commit', head: commitAt(5), changes: '' },
-    { case: 'the tree has a change', head: commitAt(3), changes: ' M src/cli.ts\n' },
-    { case: 'the tree has an untracked file', head: commitAt(3), changes: '?? notes.md\n' },
+    { case: 'the tree has a change', head: commitAt(3), changes: changedFile },
+    { case: 'the tree has an untracked file', head: commitAt(3), changes: '? notes.md\n' },
   ])('records a round as not clean when $case', ({ head, changes }) =>
     inReviewRepository({ ...linearHistory, head, changes }, (commonFolder) =>
       Effect.gen(function* () {
@@ -76,6 +80,33 @@ describe('recordReview', () => {
           status: 'complete',
           findings: [],
         });
+
+        expect(record.clean).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect('records a round as not clean when the checkout moves while fyr reads it', () =>
+    inReviewRepository({ ...linearHistory, head: commitAt(5) }, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+
+        // The checkout held commit 3 when the first call read HEAD, and commit 5 by the next call.
+        const record = yield* recordReview({
+          report,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          status: 'complete',
+          findings: [],
+        }).pipe(
+          Effect.updateService(Git, (git) => ({
+            run: (gitArguments, environment) =>
+              gitArguments.at(-1) === 'HEAD^{commit}'
+                ? Effect.succeed(`${commitAt(3)}\n`)
+                : git.run(gitArguments, environment),
+          })),
+        );
 
         expect(record.clean).toBe(false);
       }),

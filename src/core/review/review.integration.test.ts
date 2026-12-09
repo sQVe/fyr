@@ -121,6 +121,50 @@ describe('review records in a real repository', () => {
     }),
   );
 
+  it.effect('records a round as not clean while a submodule that status ignores has a change', () =>
+    Effect.gen(function* () {
+      const repository = makeRepository();
+      const submodule = makeTemporaryFolder('fyr-review-submodule-');
+      const runGit = runGitIn(repository.worktree);
+
+      runGitIn(submodule)(['init', '--quiet', '--initial-branch=main']);
+      commitFile(submodule, 'part.txt', 'part');
+
+      const base = runGit(['rev-parse', 'HEAD']).trim();
+
+      runGit([
+        '-c',
+        'protocol.file.allow=always',
+        'submodule',
+        'add',
+        '--quiet',
+        submodule,
+        'part',
+      ]);
+
+      runGit(['config', '--file', '.gitmodules', 'submodule.part.ignore', 'all']);
+      runGit(['add', '.gitmodules']);
+      runGit(['commit', '--quiet', '-m', 'add part']);
+
+      const head = runGit(['rev-parse', 'HEAD']).trim();
+      const report = writeReport(repository, `${base}..${head}.md`);
+
+      writeFileSync(join(repository.worktree, 'part', 'part.txt'), 'changed\n');
+
+      const record = yield* recordReview({
+        report,
+        base,
+        head,
+        from: base,
+        status: 'complete',
+        findings: [],
+      }).pipe(inFolder(repository.worktree));
+
+      expect(runGit(['status', '--porcelain'])).toBe('');
+      expect(record.clean).toBe(false);
+    }),
+  );
+
   it.effect('refuses a revision that excludes a commit, though git verifies it', () =>
     Effect.gen(function* () {
       const repository = makeRepository();

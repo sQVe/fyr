@@ -126,18 +126,34 @@ export const isAncestor = Effect.fn('isAncestor')(function* (
   return output !== undefined;
 });
 
-// The checkout holds exactly `head`, with no change and no untracked file.
+const checkedOutHeader = '# branch.oid ';
+
+// `status` is what `git status --porcelain=v2 --branch` prints: header lines that start with `# `,
+// then one line per change.
+const isStatusAt = (status: string, head: string): boolean => {
+  const lines = status.split('\n').filter((line) => line !== '');
+  const checkedOutLine = lines.find((line) => line.startsWith(checkedOutHeader));
+  const checkedOut = checkedOutLine?.slice(checkedOutHeader.length);
+  const hasChange = lines.some((line) => !line.startsWith('# '));
+
+  return checkedOut === head && !hasChange;
+};
+
+// The checkout holds exactly `head`, with no change and no untracked file. One call reads both, so
+// a checkout between two reads cannot pass as clean. A submodule counts with every change, whatever
+// its `ignore` setting.
 export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
   head: string,
 ): Effect.fn.Return<boolean, GitCommandError, Git> {
-  const checkedOut = yield* resolveCommit('HEAD');
-
-  if (checkedOut !== head) {
-    return false;
-  }
-
   const git = yield* Git;
-  const changes = yield* git.run(['status', '--porcelain', '--untracked-files=all']);
 
-  return changes === '';
+  const status = yield* git.run([
+    'status',
+    '--porcelain=v2',
+    '--branch',
+    '--untracked-files=all',
+    '--ignore-submodules=none',
+  ]);
+
+  return isStatusAt(status, head);
 });
