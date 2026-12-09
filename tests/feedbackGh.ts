@@ -19,7 +19,8 @@ type JsonRecord = Record<string, unknown>;
 // has one page. A login without a permission can read, and a job without a log has none to serve.
 export interface FeedbackGitHub {
   details?: JsonRecord;
-  // Laid over a pull request that is ready, for the read of the facts that `pr status` judges.
+  // Laid over a pull request that is ready at the head of `details`, for the read of the facts that
+  // `pr status` judges.
   pullRequest?: JsonRecord;
   threads?: JsonRecord[];
   reviews?: JsonRecord[];
@@ -36,7 +37,10 @@ export interface FeedbackGitHub {
 
 const answerQuery = (query: string, gitHub: FeedbackGitHub): string => {
   if (query.includes('mergeStateStatus')) {
-    return makePullRequestResponse(gitHub.pullRequest);
+    const reportedHead = gitHub.details?.headRefOid;
+    const defaultHead = typeof reportedHead === 'string' ? { headRefOid: reportedHead } : {};
+
+    return makePullRequestResponse({ ...defaultHead, ...gitHub.pullRequest });
   }
 
   if (query.includes('reviewThreads(')) {

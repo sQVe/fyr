@@ -156,6 +156,16 @@ describe('readFeedback', () => {
     }),
   );
 
+  it.effect('gives the verdict of the head that the pull request reports', () =>
+    Effect.gen(function* () {
+      const document = yield* read({ details: { headRefOid: earlierHead } });
+
+      expect(document.pullRequest.headRefOid).toBe(earlierHead);
+      expect(document.ready).toBe(true);
+      expect(document.blockers).toEqual([]);
+    }),
+  );
+
   it.effect('gives no verdict for a head that moved during the read', () =>
     Effect.gen(function* () {
       const document = yield* read({ pullRequest: { headRefOid: earlierHead } });
