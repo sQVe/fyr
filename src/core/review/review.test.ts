@@ -384,6 +384,47 @@ describe('recordVerdicts', () => {
     ),
   );
 
+  it.effect('checks every fixed commit against the checkout of the first read of HEAD', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordTwoRounds(commonFolder);
+        let headReads = 0;
+
+        // The checkout held commit 5 when the first call read HEAD, and commit 3 by the next call.
+        const recording = recordVerdicts({
+          report,
+          verdicts: {
+            '1': { verdict: 'fixed', commit: commitAt(2) },
+            '2': { verdict: 'fixed', commit: commitAt(4) },
+          },
+        }).pipe(
+          Effect.updateService(Git, (git) => ({
+            run: (gitArguments, environment) => {
+              if (gitArguments.at(-1) !== 'HEAD^{commit}') {
+                return git.run(gitArguments, environment);
+              }
+
+              headReads += 1;
+
+              const checkedOut = headReads === 1 ? commitAt(5) : commitAt(3);
+
+              return Effect.succeed(`${checkedOut}\n`);
+            },
+          })),
+        );
+
+        expect(yield* Effect.result(recording)).toMatchObject(
+          Result.succeed({
+            verdicts: {
+              '1': { verdict: 'fixed', commit: commitAt(2) },
+              '2': { verdict: 'fixed', commit: commitAt(4) },
+            },
+          }),
+        );
+      }),
+    ),
+  );
+
   it.effect('refuses a fixed commit while the checkout has no commit', () =>
     inReviewRepository({ ...linearHistory, head: undefined }, (commonFolder) =>
       Effect.gen(function* () {

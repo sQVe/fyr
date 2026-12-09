@@ -243,12 +243,12 @@ const listChainFindings = Effect.fn('listChainFindings')(function* (
   return new Set(chain.records.flatMap((walked) => walked.findings));
 });
 
-// A fix lands after the round that found it, so its commit is in the range from the base to the
-// head of the current branch, not to the head of the round.
+// A fix lands after the round that found it, so its commit is in the range from the base to
+// `head`, the checkout, not to the head of the round.
 const checkVerdict = Effect.fn('checkVerdict')(function* (
   id: string,
   verdict: RequestedVerdicts[string],
-  base: string,
+  { base, head }: { base: string; head: string | undefined },
 ): Effect.fn.Return<CheckedVerdict, GitCommandError, Git> {
   if (verdict.verdict !== 'fixed') {
     return { recorded: verdict };
@@ -262,7 +262,6 @@ const checkVerdict = Effect.fn('checkVerdict')(function* (
     return { refusal: { tag: 'unknown-commit', message } };
   }
 
-  const head = yield* resolveCommit('HEAD');
   const isOnBranch = head !== undefined && (yield* isAncestor(commit, head));
   const isInRange = isOnBranch && !(yield* isAncestor(commit, base));
 
@@ -285,6 +284,9 @@ const checkVerdicts = Effect.fn('checkVerdicts')(function* (
   Git | FileSystem.FileSystem
 > {
   const known = yield* listChainFindings(folder, record);
+
+  // One read of the checkout serves every verdict, so a checkout during the call cannot mix two.
+  const head = yield* resolveCommit('HEAD');
   const refusals: ReviewRefusal[] = [];
   const recorded: [string, RecordedVerdict][] = [];
 
@@ -295,7 +297,7 @@ const checkVerdicts = Effect.fn('checkVerdicts')(function* (
       refusals.push({ tag: 'unknown-finding', message });
     }
 
-    const checked = yield* checkVerdict(id, verdict, record.base);
+    const checked = yield* checkVerdict(id, verdict, { base: record.base, head });
 
     if ('refusal' in checked) {
       refusals.push(checked.refusal);
