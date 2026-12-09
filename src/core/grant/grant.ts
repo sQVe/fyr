@@ -52,10 +52,10 @@ interface EndRefusal {
 
 export type EndResult = { outcome: 'ended' } | { outcome: 'refused'; refusal: EndRefusal };
 
-// `releaseProblem` says why the lock stays after the step is done.
+// `releaseProblem` is the failure that leaves the lock in place after the step is done.
 export interface Locked<Value> {
   value: Value;
-  releaseProblem: string | undefined;
+  releaseProblem: PlatformError.PlatformError | undefined;
 }
 
 export type StoreError = GitCommandError | GrantFileError | PlatformError.PlatformError;
@@ -103,12 +103,8 @@ const readActiveGrant = Effect.fn('readActiveGrant')(function* (
   return grant === undefined || isExpired(grant, now) ? undefined : grant;
 });
 
-const describeSystemError = (error: PlatformError.PlatformError): string =>
-  error.cause instanceof Error ? error.cause.message : error.message;
-
 // Each run that writes takes the lock of its branch, so two runs never both find the branch free.
-// The folder is made first, because the lock module would make it with the default mode. A file failure of
-// the lock reads as the system's message, as a failure that grant does not expect does.
+// The folder is made first, because the lock module would make it with the default mode.
 const holdBranchLock = Effect.fn('holdBranchLock')(function* (
   folder: string,
   branch: string,
@@ -121,9 +117,7 @@ const holdBranchLock = Effect.fn('holdBranchLock')(function* (
 
   const lock = yield* Lock;
 
-  const outcome = yield* lock
-    .take(folder, nameGrantFile(branch))
-    .pipe(Effect.mapError((error) => new GrantLockError({ message: describeSystemError(error) })));
+  const outcome = yield* lock.take(folder, nameGrantFile(branch));
 
   if (outcome.outcome === 'held') {
     const message = `process ${outcome.pid} holds the lock of the grant of ${branch}`;
@@ -134,29 +128,21 @@ const holdBranchLock = Effect.fn('holdBranchLock')(function* (
   return outcome;
 });
 
-const releaseBranchLock = (lock: TakenLock, branch: string): Effect.Effect<string | undefined> =>
-  lock.release.pipe(
-    Effect.as(undefined),
-    Effect.catch((error) => {
-      const problem = describeSystemError(error);
-
-      return Effect.succeed(
-        `the lock of the grant of ${branch} stays until this process ends: ${problem}`,
-      );
-    }),
-  );
+const releaseBranchLock = (
+  lock: TakenLock,
+): Effect.Effect<PlatformError.PlatformError | undefined> =>
+  lock.release.pipe(Effect.as(undefined), Effect.catch(Effect.succeed));
 
 // Runs `step` under the lock and then releases it. A failed release leaves the step's outcome as it
 // is, and a failed step keeps its own failure. The lock then names a process that has ended, and the
 // next run removes it.
 const runLocked = <Value, Failure, Services>(
   lock: TakenLock,
-  branch: string,
   step: Effect.Effect<Value, Failure, Services>,
 ): Effect.Effect<Locked<Value>, Failure, Services> =>
   Effect.zipWith(
     step.pipe(Effect.onError(() => Effect.ignore(lock.release))),
-    releaseBranchLock(lock, branch),
+    releaseBranchLock(lock),
     (value, releaseProblem) => ({ value, releaseProblem }),
   );
 
@@ -276,7 +262,7 @@ export const startGrant: (
 
   const lock = yield* holdBranchLock(folder, input.branch);
 
-  return yield* runLocked(lock, input.branch, start);
+  return yield* runLocked(lock, start);
 }, Effect.scoped);
 
 const byBranch = Order.mapInput(Order.String, (grant: Grant) => grant.branch);
@@ -333,7 +319,7 @@ export const endGrant: (
 
   const lock = yield* holdBranchLock(folder, branch);
 
-  return yield* runLocked(lock, branch, end);
+  return yield* runLocked(lock, end);
 }, Effect.scoped);
 
 // The check a write under a grant runs: an active grant of at least the kind, for the branch and

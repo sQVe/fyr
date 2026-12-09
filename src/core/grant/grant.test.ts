@@ -413,9 +413,7 @@ describe('startGrant', () => {
 
         expect(result.value.outcome).toBe('started');
 
-        expect(result.releaseProblem).toBe(
-          'the lock of the grant of feat/grant stays until this process ends: disk gone',
-        );
+        expect(result.releaseProblem?.cause).toMatchObject({ message: 'disk gone' });
 
         expect(yield* readGrantFile(folder, 'feat/grant')).toMatchObject({ token });
       }),
@@ -739,11 +737,11 @@ describe('endGrant', () => {
 
         yield* startGrant(request, digest);
 
-        expect(yield* endGrant('feat/grant', token).pipe(unreleasableFiles)).toEqual({
-          value: { outcome: 'ended' },
-          releaseProblem:
-            'the lock of the grant of feat/grant stays until this process ends: disk gone',
-        });
+        const result = yield* endGrant('feat/grant', token).pipe(unreleasableFiles);
+
+        expect(result.value).toEqual({ outcome: 'ended' });
+
+        expect(result.releaseProblem?.cause).toMatchObject({ message: 'disk gone' });
 
         expect(yield* fileSystem.exists(grantFile(folder, 'feat/grant'))).toBe(false);
       }),

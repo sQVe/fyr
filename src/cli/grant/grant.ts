@@ -1,4 +1,4 @@
-import { Console, Effect } from 'effect';
+import { Console, Effect, PlatformError } from 'effect';
 import type { FileSystem } from 'effect';
 import type { SecureRandom } from 'effect/crypto';
 
@@ -133,10 +133,14 @@ const parseStartArguments = (startArguments: string[]): Parsed<StartRequest> => 
   return { input, digest: digestChoice.digest };
 };
 
+// A platform failure reads as the system's message, as `pr wait` and `pr feedback publish` print it.
+const describeStop = (error: { readonly message: string }): string =>
+  PlatformError.isPlatformError(error) ? describeError(error) : error.message;
+
 const reportStop =
   (command: string) =>
-  (error: { message: string }): Effect.Effect<number> =>
-    Console.error(`fyr: grant ${command} stopped: ${error.message}`).pipe(
+  (error: { readonly message: string }): Effect.Effect<number> =>
+    Console.error(`fyr: grant ${command} stopped: ${describeStop(error)}`).pipe(
       Effect.as(findStopExitCode(error)),
     );
 
@@ -200,8 +204,17 @@ const printStartResult = Effect.fn('printStartResult')(function* (
 });
 
 // The step is done when the lock stays, so the problem goes to stderr and the exit code stands.
-const reportReleaseProblem = (command: string, problem: string | undefined): Effect.Effect<void> =>
-  problem === undefined ? Effect.void : Console.error(`fyr: grant ${command}: ${problem}`);
+const reportReleaseProblem = (
+  command: string,
+  branch: string,
+  problem: PlatformError.PlatformError | undefined,
+): Effect.Effect<void> =>
+  problem === undefined
+    ? Effect.void
+    : Console.error(
+        `fyr: grant ${command}: the lock of the grant of ${branch} stays until this process ends: ` +
+          describeError(problem),
+      );
 
 const runStart = Effect.fn('runStart')(function* (
   input: StartInput,
@@ -214,7 +227,7 @@ const runStart = Effect.fn('runStart')(function* (
   const { value, releaseProblem } = yield* startGrant(input, digest);
   const exitCode = yield* printStartResult(value);
 
-  yield* reportReleaseProblem('start', releaseProblem);
+  yield* reportReleaseProblem('start', input.branch, releaseProblem);
 
   return exitCode;
 });
@@ -279,7 +292,7 @@ const runEnd = Effect.fn('runEnd')(function* (
   const { value, releaseProblem } = yield* endGrant(branch, token);
   const exitCode = yield* printEndResult(value);
 
-  yield* reportReleaseProblem('end', releaseProblem);
+  yield* reportReleaseProblem('end', branch, releaseProblem);
 
   return exitCode;
 });

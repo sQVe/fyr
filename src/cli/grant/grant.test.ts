@@ -87,6 +87,13 @@ const failingFiles: ChangeFiles = (files) => ({
     Effect.fail(failFileCall('link', existingPath, 'EACCES: permission denied')),
 });
 
+// Files that cannot put a written grant in place, as when the disk is full.
+const unrenamableFiles: ChangeFiles = (files) => ({
+  ...files,
+  rename: (oldPath) =>
+    Effect.fail(failFileCall('rename', oldPath, 'ENOSPC: no space left on device')),
+});
+
 const releaseProblem =
   'the lock of the grant of feat/grant stays until this process ends: disk gone';
 
@@ -296,6 +303,26 @@ describe('fyr grant start', () => {
         expect({ exitCode, errorLines }).toEqual({
           exitCode: 2,
           errorLines: ['fyr: grant start stopped: EACCES: permission denied'],
+        });
+      }),
+    ),
+  );
+
+  it.effect('exits 2 with the message of the system when the grant cannot be written', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        const dryRun = yield* runGrant([...startArguments, '--dry-run']);
+
+        const exitCode = yield* runGrantCommand(
+          [...startArguments, '--sha256', findDigest(dryRun.stdout)],
+          usage,
+        ).pipe(withLockFiles(unrenamableFiles));
+
+        const errorLines = yield* TestConsole.errorLines;
+
+        expect({ exitCode, errorLines }).toEqual({
+          exitCode: 2,
+          errorLines: ['fyr: grant start stopped: ENOSPC: no space left on device'],
         });
       }),
     ),
