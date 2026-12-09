@@ -21,6 +21,7 @@ describe('writeNow', () => {
     const script = [
       "import { writeSync } from 'node:fs';",
       `import { sleepProcess, writeNow } from ${JSON.stringify(moduleUrl)};`,
+      // Reading `process.stdout` makes Node set the pipe to answer at once, as it is in the command.
       'process.stdout.isTTY;',
       `writeNow(1, 'x'.repeat(${length}), { write: writeSync, sleep: sleepProcess });`,
     ].join('\n');
@@ -33,6 +34,7 @@ describe('writeNow', () => {
 
     let received = 0;
 
+    // The pipe fills while nothing reads it.
     await delay(300);
 
     for await (const chunk of child.stdout) {
@@ -50,7 +52,7 @@ describe('runCommand', () => {
     );
   });
 
-  test('throws a plain error for a signal ended', () => {
+  test('throws a plain error for a command a signal ended', () => {
     let caught: unknown;
 
     try {
