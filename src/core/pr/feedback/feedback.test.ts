@@ -166,6 +166,28 @@ describe('readFeedback', () => {
     }),
   );
 
+  it.effect('names an unresolved thread of the verdict read as a blocker', () =>
+    Effect.gen(function* () {
+      const document = yield* read({
+        pullRequest: { reviewThreads: connection([threadNode(false), threadNode(true)]) },
+      });
+
+      expect(document.blockers).toEqual(['1 unresolved thread']);
+    }),
+  );
+
+  it.effect('gives no ready verdict for a pull request that merged', () =>
+    Effect.gen(function* () {
+      const document = yield* read({
+        details: { state: 'MERGED' },
+        pullRequest: { state: 'MERGED', baseRef: null },
+      });
+
+      expect(document.ready).toBe(false);
+      expect(document.blockers).toEqual(['pull request is merged']);
+    }),
+  );
+
   it.effect('keeps only the submitted reviews that have a summary', () =>
     Effect.gen(function* () {
       const document = yield* read({

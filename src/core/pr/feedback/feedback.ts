@@ -63,7 +63,13 @@ interface Verdict {
   blockers: string[];
 }
 
+// A pull request that ended may have lost its base branch, and with it the rules that `pr status`
+// judges, so it gets no verdict.
 const judgeFacts = (details: PullRequestDetails, facts: PullRequestFacts): Verdict => {
+  if (facts.state !== 'open') {
+    return { mergeState: facts.mergeState, blockers: [`pull request is ${facts.state}`] };
+  }
+
   if (facts.head !== details.headRefOid) {
     return { mergeState: null, blockers: [`head moved during the read: ${facts.head}`] };
   }
