@@ -18,7 +18,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 
-import { placeBlock, renderBlock } from './agentsBlock.ts';
+import { holdsMarker, placeBlock, renderBlock } from './agentsBlock.ts';
 
 export { listPackageProblems } from './packages.ts';
 
@@ -443,10 +443,6 @@ const listLinkFolders = (installed: Harness[], source: string): LinkFolderList =
   }
 
   return { folders: [...folders.values()], conflicts };
-};
-
-const holdsMarker = (text: string): boolean => {
-  return text.includes('<!-- fyr:start -->') || text.includes('<!-- fyr:end -->');
 };
 
 const findMarkerConflicts = (rules: RuleFile[]): InstallConflict[] => {

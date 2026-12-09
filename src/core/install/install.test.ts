@@ -584,7 +584,11 @@ describe('planInstall with unusual home folders', () => {
       { path, reason: 'not valid UTF-8, so fyr cannot copy it into the rules block' },
     ]);
 
-    expect(plan.actions.filter((action) => action.kind === 'writeBlock')).toEqual([]);
+    expect(plan.actions.map((action) => action.path)).toEqual([
+      join(home, '.agents/skills/brainstorm'),
+      join(home, '.agents/skills/tdd'),
+      join(home, '.local/bin/fyr'),
+    ]);
   });
 
   test('reports a conflict for an instructions file that links into the source', () => {
@@ -848,6 +852,24 @@ describe('planInstall with folders that share one real location', () => {
 });
 
 describe('applyInstall when files change after the plan', () => {
+  test('refuses to write a block when the planned file disappears', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    const path = join(home, '.codex/AGENTS.md');
+    writeFileSync(path, '# Mine\n');
+    const plan = planInstall(pathsFor(home, source));
+    unlinkSync(path);
+
+    expect(
+      captureError(() => {
+        applyInstall(plan);
+      }),
+    ).toEqual(new Error(`${path} changed after the plan; run fyr install again`));
+
+    expect(lstatSync(path, { throwIfNoEntry: false })).toBeUndefined();
+    expect(lstatSync(join(home, '.agents'), { throwIfNoEntry: false })).toBeUndefined();
+  });
+
   test.each([
     ['a missing file', undefined],
     ['a file with the same decoded text', '\uFFFD\n'],

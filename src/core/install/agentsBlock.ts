@@ -5,6 +5,10 @@ type BlockPlacement =
 const startMarker = '<!-- fyr:start -->';
 const endMarker = '<!-- fyr:end -->';
 
+export const holdsMarker = (text: string): boolean => {
+  return text.includes(startMarker) || text.includes(endMarker);
+};
+
 const endWithNewline = (text: string): string => (text.endsWith('\n') ? text : `${text}\n`);
 
 export const renderBlock = (rules: string[]): string => {
