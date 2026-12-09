@@ -52,10 +52,12 @@ const findVersionProblem = (value: unknown): string | undefined => {
   }
 
   if (value.version !== snapshotVersion) {
-    return (
-      `has the version ${JSON.stringify(value.version)}, ` +
-      `and this fyr reads only version ${snapshotVersion}`
-    );
+    const found =
+      typeof value.version === 'number'
+        ? `the version ${value.version}`
+        : 'a version that is not a number';
+
+    return `has ${found}, and this fyr reads only version ${snapshotVersion}`;
   }
 
   return undefined;

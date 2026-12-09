@@ -77,7 +77,13 @@ describe('parsePlan', () => {
     [
       'a version that is text',
       { ...fullPlan, version: '1' },
-      'plan has the version "1", and this fyr reads only version 1; ' +
+      'plan has a version that is not a number, and this fyr reads only version 1; ' +
+        'write the plan again with version 1, and run fyr pr feedback publish --dry-run again',
+    ],
+    [
+      'a version that is a list nested too deep to print',
+      { ...fullPlan, version: JSON.parse(`${'['.repeat(20_000)}${']'.repeat(20_000)}`) as unknown },
+      'plan has a version that is not a number, and this fyr reads only version 1; ' +
         'write the plan again with version 1, and run fyr pr feedback publish --dry-run again',
     ],
     [

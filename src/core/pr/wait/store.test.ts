@@ -177,7 +177,7 @@ describe('saveSnapshot and loadSnapshot', () => {
     {
       name: 'a version that is text',
       saved: { ...snapshot, version: '1' },
-      problem: 'has the version "1", and this fyr reads only version 1',
+      problem: 'has a version that is not a number, and this fyr reads only version 1',
     },
   ])('refuses a file with $name and says to run the watcher again', ({ saved, problem }) =>
     Effect.gen(function* () {
@@ -190,6 +190,26 @@ describe('saveSnapshot and loadSnapshot', () => {
       expect(failure).toEqual(
         new SavedStateError({
           message: `the saved state in ${stateFile} ${problem}; delete the file and run fyr pr wait again`,
+        }),
+      );
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('refuses a version nested too deep to print and still says to run again', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const stateFile = join(folder, stateName);
+      const version = `${'['.repeat(20_000)}${']'.repeat(20_000)}`;
+
+      writeFileSync(stateFile, `{"version":${version}}`);
+
+      const failure = yield* Effect.flip(loadSnapshot(folder, pullRequestId));
+
+      expect(failure).toEqual(
+        new SavedStateError({
+          message:
+            `the saved state in ${stateFile} has a version that is not a number, and this fyr reads only version 1; ` +
+            'delete the file and run fyr pr wait again',
         }),
       );
     }).pipe(Effect.provide(NodeFileSystem.layer)),

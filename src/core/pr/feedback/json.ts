@@ -85,6 +85,10 @@ export const rejectUnknownKeys = (record: JsonRecord, knownKeys: string[], name:
   }
 };
 
+// Prints only a number, because a version nested deep enough to stop JSON.stringify can still parse.
+const describeVersion = (version: unknown): string =>
+  typeof version === 'number' ? `the version ${version}` : 'a version that is not a number';
+
 // A file of another format can mean something else under the same keys, so a reader takes only the
 // version that this fyr writes. `fix` says how to make a file of that version.
 export const rejectOtherVersion = (
@@ -98,11 +102,9 @@ export const rejectOtherVersion = (
   }
 
   if (record.version !== version) {
-    const found = JSON.stringify(record.version);
+    const found = describeVersion(record.version);
 
-    throw new Error(
-      `${name} has the version ${found}, and this fyr reads only version ${version}; ${fix}`,
-    );
+    throw new Error(`${name} has ${found}, and this fyr reads only version ${version}; ${fix}`);
   }
 };
 
