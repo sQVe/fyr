@@ -20,6 +20,8 @@ const requiredRecordOptions = {
   '--findings': 'review record needs --findings <json-file>',
 };
 
+const commitOptions = ['--base', '--head', '--from'] as const;
+
 const requiredVerdictsOptions = {
   '--report': 'review verdicts needs --report <file>',
   '--verdicts': 'review verdicts needs --verdicts <json-file>',
@@ -50,6 +52,17 @@ const runRecordCommand = (
   }
 
   const { values } = parsed;
+
+  // git takes a commit name as an argument, which cannot hold a NUL.
+  const nulOption = commitOptions.find((option) => values[option].includes('\u0000'));
+
+  if (nulOption !== undefined) {
+    return reportArgumentProblem(
+      `${nulOption} holds a NUL character, which no commit name holds`,
+      usage,
+    );
+  }
+
   const status = values['--status'];
 
   if (!isReviewStatus(status)) {

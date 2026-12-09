@@ -16,6 +16,7 @@ import {
   listReviewFiles,
   outsideCommit,
   readRecordFile,
+  shortCommitAt,
   writeReport,
 } from '../../../tests/reviewRepository.ts';
 import type { FakeHistory, ReviewServices } from '../../../tests/reviewRepository.ts';
@@ -304,6 +305,31 @@ describe('fyr review, on a bad call', () => {
     ),
   );
 
+  it.effect.each(['--base', '--head', '--from'])(
+    'prints the problem and the usage for a NUL in %s, and writes nothing',
+    (option) =>
+      inRepository(linearHistory, (commonFolder) =>
+        Effect.gen(function* () {
+          const report = yield* writeReport(commonFolder, firstName);
+          const findings = yield* writeJson(commonFolder, 'findings.json', []);
+          const recordCall = recordArguments(report, findings, firstRound);
+          const optionIndex = recordCall.indexOf(option);
+
+          recordCall[optionIndex + 1] = `${commitAt(1)}\u0000`;
+
+          const result = yield* runReview(recordCall);
+
+          expect(result).toEqual({
+            exitCode: 2,
+            stdout: '',
+            stderr: `fyr: ${option} holds a NUL character, which no commit name holds\n${usage}`,
+          });
+
+          expect(yield* listReviewFiles(commonFolder)).toEqual([firstName]);
+        }),
+      ),
+  );
+
   it.effect.each([
     { case: 'is not JSON', findings: '[1, ' },
     { case: 'repeats a finding', findings: '["1", "1"]' },
@@ -337,6 +363,14 @@ describe('fyr review, on a bad call', () => {
     {
       case: 'gives another verdict a commit',
       verdict: { verdict: 'incorrect', commit: commitAt(4) },
+    },
+    {
+      case: 'gives a fixed commit with a NUL',
+      verdict: { verdict: 'fixed', commit: `${shortCommitAt(2)}\u0000` },
+    },
+    {
+      case: 'gives a fixed commit with a line feed',
+      verdict: { verdict: 'fixed', commit: `${shortCommitAt(2)}\nResult: recorded` },
     },
   ])('stops when the verdicts file $case, and records nothing', ({ verdict }) =>
     inRepository(linearHistory, (commonFolder) =>

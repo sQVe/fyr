@@ -7,9 +7,12 @@ const commitId = Schema.String.check(Schema.isPattern(commitIdPattern));
 // A report is a Markdown file in the review folder, so its name holds no slash.
 const reportName = Schema.String.check(Schema.isPattern(/^[^/]*\.md$/u));
 
-// A finding ID is printed in refusals and stop lines, so a control character, such as a line feed
-// that would start a false line, is refused.
-const findingId = Schema.NonEmptyString.check(Schema.isPattern(/^\P{Cc}+$/u));
+// A finding ID or a commit name of an input file is printed in refusals and stop lines, so a
+// control character, such as a line feed that would start a false line, is refused. A NUL would
+// also stop the git call that resolves a commit name.
+const printableText = Schema.NonEmptyString.check(Schema.isPattern(/^\P{Cc}+$/u));
+
+const findingId = printableText;
 
 const reviewStatus = Schema.Literals(['complete', 'incomplete']);
 
@@ -38,7 +41,7 @@ export const reviewRecord = Schema.Struct({
 export const verdictsFile = Schema.Record(
   findingId,
   Schema.Union([
-    Schema.Struct({ verdict: Schema.Literal('fixed'), commit: Schema.NonEmptyString }),
+    Schema.Struct({ verdict: Schema.Literal('fixed'), commit: printableText }),
     settledVerdict,
   ]),
 );
