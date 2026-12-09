@@ -234,7 +234,7 @@ describe('publishFeedback', () => {
       'has no version',
       { version: undefined },
       'plan has no version; write the plan again with version 1, ' +
-        'and run fyr pr feedback publish --dry-run again',
+        'and run fyr pr feedback publish <plan> --dry-run again',
     ],
     [
       'pushes and reruns',

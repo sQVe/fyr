@@ -226,7 +226,7 @@ export const parsePlan = (value: unknown): PublishPlan => {
     record,
     planVersion,
     'plan',
-    `write the plan again with version ${planVersion}, and run fyr pr feedback publish --dry-run again`,
+    `write the plan again with version ${planVersion}, and run fyr pr feedback publish <plan> --dry-run again`,
   );
 
   rejectUnknownKeys(record, planKeys, 'plan');
