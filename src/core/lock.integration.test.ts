@@ -57,6 +57,7 @@ describe('Lock.take', () => {
 
       const competingTake = takeLock(folder, pullRequestId).pipe(
         Effect.map((lock) => competingOutcomes.push(lock.outcome)),
+        Effect.asVoid,
         Scope.provide(scope),
       );
 
