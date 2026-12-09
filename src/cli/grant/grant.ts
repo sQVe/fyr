@@ -29,7 +29,7 @@ import type {
 import type { Lock } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../digest.ts';
-import { findMissingOption, parseOptions } from '../options.ts';
+import { findMissingOption, parseOptions, parseRequiredOptions } from '../options.ts';
 import { catchStops, describeError, reportArgumentProblem, reportStop } from '../output.ts';
 
 type StoreServices = Git | FileSystem.FileSystem;
@@ -314,36 +314,23 @@ const runShowCommand = (
   return shown.pipe(catchStops('grant show'));
 };
 
-const requiredEndOptions = new Map([
-  ['--branch', 'grant end needs --branch <branch>'],
-  ['--token', 'grant end needs --token <token>'],
-]);
+const requiredEndOptions = {
+  '--branch': 'grant end needs --branch <branch>',
+  '--token': 'grant end needs --token <token>',
+};
 
 const runEndCommand = (
   endArguments: string[],
   usage: string,
 ): Effect.Effect<number, never, LockedServices> => {
-  const names = { values: ['--branch', '--token'], flags: [] };
-  const parsed = parseOptions(endArguments, names, 'grant end');
+  const parsed = parseRequiredOptions(endArguments, requiredEndOptions, 'grant end');
 
   if ('problem' in parsed) {
     return reportArgumentProblem(parsed.problem, usage);
   }
 
-  const [extraArgument] = parsed.positionals;
-
-  if (extraArgument !== undefined) {
-    return reportArgumentProblem(`unexpected argument '${extraArgument}' for grant end`, usage);
-  }
-
-  const missingOption = findMissingOption(parsed.values, requiredEndOptions);
-
-  if (missingOption !== undefined) {
-    return reportArgumentProblem(missingOption, usage);
-  }
-
-  const branch = parsed.values.get('--branch') ?? '';
-  const token = parsed.values.get('--token') ?? '';
+  const branch = parsed.values['--branch'];
+  const token = parsed.values['--token'];
 
   return runEnd(branch, token).pipe(catchStops('grant end'));
 };

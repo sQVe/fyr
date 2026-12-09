@@ -8,46 +8,21 @@ import {
   recordVerdicts,
 } from '../../core/review/review.ts';
 import type { ReviewRefusedError, ReviewServices } from '../../core/review/review.ts';
-import { findMissingOption, parseOptions } from '../options.ts';
+import { parseRequiredOptions } from '../options.ts';
 import { catchStops, reportArgumentProblem } from '../output.ts';
 
-type ParsedValues = Map<string, string> | { problem: string };
+const requiredRecordOptions = {
+  '--report': 'review record needs --report <file>',
+  '--base': 'review record needs --base <commit>',
+  '--head': 'review record needs --head <commit>',
+  '--from': 'review record needs --from <commit>',
+  '--status': 'review record needs --status <complete|incomplete>',
+  '--findings': 'review record needs --findings <json-file>',
+};
 
-const requiredRecordOptions = new Map([
-  ['--report', 'review record needs --report <file>'],
-  ['--base', 'review record needs --base <commit>'],
-  ['--head', 'review record needs --head <commit>'],
-  ['--from', 'review record needs --from <commit>'],
-  ['--status', 'review record needs --status <complete|incomplete>'],
-  ['--findings', 'review record needs --findings <json-file>'],
-]);
-
-const requiredVerdictsOptions = new Map([
-  ['--report', 'review verdicts needs --report <file>'],
-  ['--verdicts', 'review verdicts needs --verdicts <json-file>'],
-]);
-
-const parseRequiredOptions = (
-  commandArguments: string[],
-  required: Map<string, string>,
-  command: string,
-): ParsedValues => {
-  const names = { values: [...required.keys()], flags: [] };
-  const parsed = parseOptions(commandArguments, names, command);
-
-  if ('problem' in parsed) {
-    return parsed;
-  }
-
-  const [extraArgument] = parsed.positionals;
-
-  if (extraArgument !== undefined) {
-    return { problem: `unexpected argument '${extraArgument}' for ${command}` };
-  }
-
-  const missingOption = findMissingOption(parsed.values, required);
-
-  return missingOption === undefined ? parsed.values : { problem: missingOption };
+const requiredVerdictsOptions = {
+  '--report': 'review verdicts needs --report <file>',
+  '--verdicts': 'review verdicts needs --verdicts <json-file>',
 };
 
 const reportRefusals = Effect.fn('reportRefusals')(function* (
@@ -68,13 +43,14 @@ const runRecordCommand = (
   recordArguments: string[],
   usage: string,
 ): Effect.Effect<number, never, ReviewServices> => {
-  const values = parseRequiredOptions(recordArguments, requiredRecordOptions, 'review record');
+  const parsed = parseRequiredOptions(recordArguments, requiredRecordOptions, 'review record');
 
-  if ('problem' in values) {
-    return reportArgumentProblem(values.problem, usage);
+  if ('problem' in parsed) {
+    return reportArgumentProblem(parsed.problem, usage);
   }
 
-  const status = values.get('--status') ?? '';
+  const { values } = parsed;
+  const status = values['--status'];
 
   if (!isReviewStatus(status)) {
     return reportArgumentProblem(
@@ -84,13 +60,13 @@ const runRecordCommand = (
   }
 
   const record = Effect.gen(function* () {
-    const findings = yield* readFindingsFile(values.get('--findings') ?? '');
+    const findings = yield* readFindingsFile(values['--findings']);
 
     yield* recordReview({
-      report: values.get('--report') ?? '',
-      base: values.get('--base') ?? '',
-      head: values.get('--head') ?? '',
-      from: values.get('--from') ?? '',
+      report: values['--report'],
+      base: values['--base'],
+      head: values['--head'],
+      from: values['--from'],
       status,
       findings,
     });
@@ -108,20 +84,22 @@ const runVerdictsCommand = (
   verdictsArguments: string[],
   usage: string,
 ): Effect.Effect<number, never, ReviewServices> => {
-  const values = parseRequiredOptions(
+  const parsed = parseRequiredOptions(
     verdictsArguments,
     requiredVerdictsOptions,
     'review verdicts',
   );
 
-  if ('problem' in values) {
-    return reportArgumentProblem(values.problem, usage);
+  if ('problem' in parsed) {
+    return reportArgumentProblem(parsed.problem, usage);
   }
 
-  const record = Effect.gen(function* () {
-    const verdicts = yield* readVerdictsFile(values.get('--verdicts') ?? '');
+  const { values } = parsed;
 
-    yield* recordVerdicts({ report: values.get('--report') ?? '', verdicts });
+  const record = Effect.gen(function* () {
+    const verdicts = yield* readVerdictsFile(values['--verdicts']);
+
+    yield* recordVerdicts({ report: values['--report'], verdicts });
 
     return yield* reportRecorded;
   });

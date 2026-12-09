@@ -1,3 +1,5 @@
+import { Record } from 'effect';
+
 interface OptionNames {
   values: readonly string[];
   flags: readonly string[];
@@ -58,7 +60,7 @@ export const parseOptions = (
 // The message of the first required option that is missing or blank.
 export const findMissingOption = (
   values: Map<string, string>,
-  required: Map<string, string>,
+  required: Iterable<readonly [string, string]>,
 ): string | undefined => {
   for (const [option, problem] of required) {
     const value = values.get(option);
@@ -69,4 +71,38 @@ export const findMissingOption = (
   }
 
   return undefined;
+};
+
+// `required` maps each option to the problem that names it missing, in the order to report them.
+export const parseRequiredOptions = <Option extends string>(
+  commandArguments: readonly string[],
+  required: Readonly<Record<Option, string>>,
+  command: string,
+): { values: Record<Option, string> } | { problem: string } => {
+  const names = { values: Object.keys(required), flags: [] };
+  const parsed = parseOptions(commandArguments, names, command);
+
+  if ('problem' in parsed) {
+    return parsed;
+  }
+
+  const [extraArgument] = parsed.positionals;
+
+  if (extraArgument !== undefined) {
+    return { problem: `unexpected argument '${extraArgument}' for ${command}` };
+  }
+
+  const missingOption = findMissingOption(parsed.values, Object.entries(required));
+
+  if (missingOption !== undefined) {
+    return { problem: missingOption };
+  }
+
+  // The check above found every option, so the fallback never applies.
+  const values = Record.map(
+    required,
+    (_problem: string, option: Option) => parsed.values.get(option) ?? '',
+  );
+
+  return { values };
 };
