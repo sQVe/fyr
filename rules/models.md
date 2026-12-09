@@ -37,12 +37,13 @@ names them. Never pick any of them for implementation or review.
 1. Model: a model the user named for this request, then the role row, then the size row. Effort: an
    effort the user named, then the row's effort. A named model keeps the row's effort.
 2. In a review, a model the user named applies to the finder only.
-3. Review helpers never run `gemini-*`, and a `gemini-*` lead's finder runs the table's model.
-   Otherwise the review finder runs the family your own model is not. When you are a `gpt-*` model,
-   the finder runs Opus, with Sol as its fallback. A model the user named wins over this.
-4. The checker always runs the family the finder does not. When the finder runs a `claude-*` model,
-   the checker runs Sol, then the `review-checker` row's models in order. In rules 3 and 4, each
-   helper keeps its role row's effort, unless the user named one.
+3. A model the user named wins over this rule. Otherwise review helpers never run `gemini-*`, and a
+   `gemini-*` lead's finder runs the table's model. The review finder runs the family your own model
+   is not. When you are a `gpt-*` model, the finder runs Opus, with Sol as its fallback.
+4. The checker always runs the family the finder does not. When the finder runs a `gemini-*` model,
+   the checker runs the `review-checker` row. When the finder runs a `claude-*` model, the checker
+   runs Sol, then the `review-checker` row's models in order. In rules 3 and 4, each helper keeps
+   its role row's effort, unless the user named one.
 5. When the family you need cannot run, use the other family and say in the reply and the report
    that the review lost its independence.
 
