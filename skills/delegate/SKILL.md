@@ -19,7 +19,7 @@ harness that can start helper agents. Without one, build the piece yourself with
   and a test that would reject a plausible wrong result. Otherwise build it yourself.
 - Build a piece of one behavior yourself. Briefing and checking it cost more than writing it.
 - Keep design choices, bug diagnosis and changes to interfaces other code uses. Hand over a defect
-  only with its root cause found.
+  only with its root cause found and a reproduction command that shows it.
 - Start each helper in its own checkout, so its work never mixes with yours.
 - Accept a helper's work only after you read its diff and the focused checks pass on your own tree.
 
@@ -29,7 +29,8 @@ harness that can start helper agents. Without one, build the piece yourself with
    stay out. Note that commit as the base.
 
 2. Write the acceptance items: each observable outcome and the test that would show it. For a
-   defect, give the root cause, and make the regression test the first item.
+   defect, give the root cause and the reproduction command, and make the regression test the first
+   item.
 
 3. Start one helper with the [implementer brief](briefs/implementer.md), in its own checkout at the
    base. Give it the goal, the acceptance items, the files it may change and the base commit.
