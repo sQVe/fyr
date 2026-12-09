@@ -21,9 +21,7 @@ interface GivenOption {
 
 type ParsedCondition = { condition: WaitCondition } | { problem: string };
 
-type ParsedTimeout = { timeoutMinutes: number | undefined } | { problem: string };
-
-type ParsedDeadline = { instant: number | undefined } | { problem: string };
+type GivenValue = { value: string | undefined } | { problem: string };
 
 type ParsedLimit = { limit: WaitLimit } | { problem: string };
 
@@ -66,19 +64,43 @@ const listOtherArguments = (waitArguments: string[]): string[] =>
     (word, index) => !waitOptionNames.has(word) && !isValueAt(waitArguments, index),
   );
 
-const parseCondition = (given: GivenOption[]): ParsedCondition => {
-  const [until, repeat] = given;
+// The value of an option that may be given once, or the problem with it. A missing value is
+// reported before a repeat.
+const findSingleValue = (
+  waitArguments: string[],
+  name: string,
+  missingProblem: string,
+): GivenValue => {
+  const [given, repeat] = findOption(waitArguments, name);
 
-  if (until === undefined) {
-    return { condition: 'ready' };
+  if (given === undefined) {
+    return { value: undefined };
   }
 
-  if (until.value === undefined) {
-    return { problem: '--until needs a condition: ready, green or any-change' };
+  if (given.value === undefined) {
+    return { problem: missingProblem };
   }
 
   if (repeat !== undefined) {
-    return { problem: '--until was given twice' };
+    return { problem: `${name} was given twice` };
+  }
+
+  return { value: given.value };
+};
+
+const parseCondition = (waitArguments: string[]): ParsedCondition => {
+  const until = findSingleValue(
+    waitArguments,
+    '--until',
+    '--until needs a condition: ready, green or any-change',
+  );
+
+  if ('problem' in until) {
+    return until;
+  }
+
+  if (until.value === undefined) {
+    return { condition: 'ready' };
   }
 
   const condition = waitConditions.get(until.value);
@@ -92,38 +114,24 @@ const parseCondition = (given: GivenOption[]): ParsedCondition => {
 
 const wholeNumberPattern = /^-?\d+$/u;
 
-const parseTimeout = (given: GivenOption[]): ParsedTimeout => {
-  const [timeout, repeat] = given;
-
-  if (timeout === undefined) {
-    return { timeoutMinutes: undefined };
+const parseTimeout = (timeout: string): ParsedLimit => {
+  if (!wholeNumberPattern.test(timeout)) {
+    return { problem: `'${timeout}' is not a whole number of minutes` };
   }
 
-  if (timeout.value === undefined) {
-    return { problem: '--timeout needs a number of minutes' };
+  const minutes = Number(timeout);
+
+  if (minutes < 1) {
+    return { problem: `'${timeout}' is below the smallest timeout, 1 minute` };
   }
 
-  if (repeat !== undefined) {
-    return { problem: '--timeout was given twice' };
+  if (!Number.isSafeInteger(minutes)) {
+    const largest = String(Number.MAX_SAFE_INTEGER);
+
+    return { problem: `'${timeout}' is above the largest timeout, ${largest} minutes` };
   }
 
-  if (!wholeNumberPattern.test(timeout.value)) {
-    return { problem: `'${timeout.value}' is not a whole number of minutes` };
-  }
-
-  const timeoutMinutes = Number(timeout.value);
-
-  if (timeoutMinutes < 1) {
-    return { problem: `'${timeout.value}' is below the smallest timeout, 1 minute` };
-  }
-
-  if (!Number.isSafeInteger(timeoutMinutes)) {
-    const limit = String(Number.MAX_SAFE_INTEGER);
-
-    return { problem: `'${timeout.value}' is above the largest timeout, ${limit} minutes` };
-  }
-
-  return { timeoutMinutes };
+  return { limit: { kind: 'timeout', minutes } };
 };
 
 // A date, a time in whole seconds and an offset, so the instant is the same on every machine.
@@ -147,60 +155,51 @@ const parseInstant = (text: string): number | undefined => {
 
 const instantExample = '2026-12-09T21:00:00Z';
 
-const parseDeadline = (given: GivenOption[]): ParsedDeadline => {
-  const [deadline, repeat] = given;
-
-  if (deadline === undefined) {
-    return { instant: undefined };
-  }
-
-  if (deadline.value === undefined) {
-    return { problem: `--deadline needs an instant, such as ${instantExample}` };
-  }
-
-  if (repeat !== undefined) {
-    return { problem: '--deadline was given twice' };
-  }
-
-  const instant = parseInstant(deadline.value);
+const parseDeadline = (deadline: string): ParsedLimit => {
+  const instant = parseInstant(deadline);
 
   if (instant === undefined) {
     return {
       problem:
-        `'${deadline.value}' is not an instant; give a date, a time in seconds and an offset, ` +
+        `'${deadline}' is not an instant; give a date, a time in seconds and an offset, ` +
         `such as ${instantExample}`,
     };
   }
 
-  return { instant };
+  return { limit: { kind: 'deadline', instant } };
 };
 
 const parseLimit = (waitArguments: string[]): ParsedLimit => {
-  const parsedTimeout = parseTimeout(findOption(waitArguments, '--timeout'));
+  const timeout = findSingleValue(
+    waitArguments,
+    '--timeout',
+    '--timeout needs a number of minutes',
+  );
 
-  if ('problem' in parsedTimeout) {
-    return parsedTimeout;
+  if ('problem' in timeout) {
+    return timeout;
   }
 
-  const parsedDeadline = parseDeadline(findOption(waitArguments, '--deadline'));
+  const deadline = findSingleValue(
+    waitArguments,
+    '--deadline',
+    `--deadline needs an instant, such as ${instantExample}`,
+  );
 
-  if ('problem' in parsedDeadline) {
-    return parsedDeadline;
+  if ('problem' in deadline) {
+    return deadline;
   }
 
-  const { timeoutMinutes } = parsedTimeout;
-  const { instant } = parsedDeadline;
-
-  if (timeoutMinutes !== undefined && instant !== undefined) {
+  if (timeout.value !== undefined && deadline.value !== undefined) {
     return { problem: 'give --timeout or --deadline, not both' };
   }
 
-  if (timeoutMinutes !== undefined) {
-    return { limit: { kind: 'timeout', minutes: timeoutMinutes } };
+  if (timeout.value !== undefined) {
+    return parseTimeout(timeout.value);
   }
 
-  if (instant !== undefined) {
-    return { limit: { kind: 'deadline', instant } };
+  if (deadline.value !== undefined) {
+    return parseDeadline(deadline.value);
   }
 
   return { limit: { kind: 'none' } };
@@ -210,8 +209,7 @@ const parseWaitArguments = (
   waitArguments: string[],
   parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
 ): WaitRequest | { problem: string } => {
-  const untilOptions = findOption(waitArguments, '--until');
-  const parsedCondition = parseCondition(untilOptions);
+  const parsedCondition = parseCondition(waitArguments);
 
   if ('problem' in parsedCondition) {
     return parsedCondition;
