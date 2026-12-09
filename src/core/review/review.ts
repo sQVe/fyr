@@ -1,10 +1,10 @@
 import { Effect, Schema } from 'effect';
-import type { FileSystem, PlatformError, Scope } from 'effect';
+import type { FileSystem, PlatformError } from 'effect';
 
 import { isAncestor, isCheckoutAt, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
-import { Lock } from '../lock.ts';
-import type { LockOutcome } from '../lock.ts';
+import { holdLock } from '../lock.ts';
+import type { Lock } from '../lock.ts';
 import { choosePrevious } from './record.ts';
 import type { RecordedVerdict, RequestedVerdicts, ReviewRecord, ReviewStatus } from './record.ts';
 import { refuse, refuseAny } from './refusal.ts';
@@ -53,23 +53,15 @@ export { isReviewStatus } from './record.ts';
 export { ReviewRefusedError } from './refusal.ts';
 export { readFindingsFile, readVerdictsFile } from './store.ts';
 
-const failWhenHeld = (outcome: LockOutcome, report: string): Effect.Effect<void, ReviewLockError> =>
-  outcome.outcome === 'held'
-    ? Effect.fail(
-        new ReviewLockError({
-          message: `process ${String(outcome.pid)} holds the lock of the review record of ${report}`,
-        }),
-      )
-    : Effect.void;
-
 // Holds the lock of the record until the scope closes.
-const holdRecordLock = (
-  folder: string,
-  report: string,
-): Effect.Effect<void, ReviewLockError | PlatformError.PlatformError, Lock | Scope.Scope> =>
-  Effect.service(Lock).pipe(
-    Effect.flatMap((lock) => lock.take(folder, report)),
-    Effect.flatMap((outcome) => failWhenHeld(outcome, report)),
+const holdRecordLock = (folder: string, report: string) =>
+  holdLock(
+    folder,
+    report,
+    (holder) =>
+      new ReviewLockError({
+        message: `process ${String(holder)} holds the lock of the review record of ${report}`,
+      }),
   );
 
 const requireCommit = Effect.fn('requireCommit')(function* (

@@ -13,6 +13,8 @@ export type LockOutcome =
   | { outcome: 'taken'; release: Effect.Effect<void, PlatformError.PlatformError> }
   | { outcome: 'held'; pid: number };
 
+export type TakenLock = Extract<LockOutcome, { outcome: 'taken' }>;
+
 type FileLockOutcome = { outcome: 'taken' } | { outcome: 'held'; pid: number };
 
 interface LockProcess {
@@ -225,3 +227,20 @@ export class Lock extends Context.Service<
     }),
   );
 }
+
+// Takes the lock until the scope closes, and fails with `onHeld` while another running process holds
+// it. The taken lock can be released before the scope closes.
+export const holdLock = Effect.fn('holdLock')(function* <Failure>(
+  folder: string,
+  id: string,
+  onHeld: (holder: number) => Failure,
+): Effect.fn.Return<TakenLock, Failure | PlatformError.PlatformError, Lock | Scope.Scope> {
+  const lock = yield* Lock;
+  const outcome = yield* lock.take(folder, id);
+
+  if (outcome.outcome === 'held') {
+    return yield* Effect.fail(onHeld(outcome.pid));
+  }
+
+  return outcome;
+});
