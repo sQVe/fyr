@@ -19,7 +19,11 @@ imports = ["digest"]
 
 [modules."cli/grant"]
 path = "src/cli/grant"
-imports = ["cli/digest", "cli/output", "git", "grant", "lock", "pr/gh"]
+imports = ["cli/digest", "cli/options", "cli/output", "git", "grant", "lock", "pr/gh"]
+
+[modules."cli/options"]
+path = "src/cli/options.ts"
+imports = []
 
 [modules."cli/output"]
 path = "src/cli/output.ts"

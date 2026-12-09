@@ -29,8 +29,8 @@ import type {
 import type { Lock } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../digest.ts';
+import { parseOptions } from '../options.ts';
 import { describeError, findStopExitCode, reportArgumentProblem } from '../output.ts';
-import { parseOptions } from './options.ts';
 
 type StoreServices = Git | FileSystem.FileSystem;
 
