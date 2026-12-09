@@ -75,13 +75,14 @@ describe('runGitProcess', () => {
 describe('Git', () => {
   test('fails with GitCommandError when Node denies starting git', () => {
     const reportFailure = [
-      "import { Effect } from 'effect';",
-      'const { Git } = await import(process.argv[1]);',
+      'const { Effect } = await import(process.argv[1]);',
+      'const { Git } = await import(process.argv[2]);',
       'const run = Effect.flatMap(Git, (git) => git.run(["--version"]));',
       'const failure = await Effect.runPromise(Effect.flip(run).pipe(Effect.provide(Git.layer)));',
       'process.stdout.write(failure._tag);',
     ].join('\n');
 
+    const effectModule = import.meta.resolve('effect');
     const gitModule = import.meta.resolve('./git.ts');
 
     const nodeArguments = [
@@ -90,6 +91,7 @@ describe('Git', () => {
       '--input-type=module',
       '--eval',
       reportFailure,
+      effectModule,
       gitModule,
     ];
 
