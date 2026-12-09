@@ -85,7 +85,7 @@ preview what you removed, or why nothing could go.
 - Each input the skill accepts, such as a PR number or a branch, supplies every value later steps
   use.
 - Missing, ambiguous and nothing-to-do cases each end in a step: ask, stop or report.
-- Every write that others see either waits for approval of the exact write or meets a published
-  exception's conditions. Check every path, retries included.
+- Every write others see, except a Linear write, either waits for approval of the exact write or
+  meets a published exception's conditions. Check every path, retries included.
 - Each command, flag and JSON field matches the installed CLI's `--help`.
 - Each paragraph helps the agent decide or act.

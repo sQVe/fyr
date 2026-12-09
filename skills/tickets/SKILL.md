@@ -15,8 +15,8 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
 
 ## Hard rules
 
-- Every Linear write waits for the owner to approve a preview of that exact write. A change after
-  the approval needs a new preview. An approval to publish a PR never covers a Linear write.
+- Make Linear writes without asking the owner for approval. The report in step 8 is how the owner
+  sees them.
 - Change a ticket's status only when the owner asks. Linear moves a ticket to Done when the PR that
   says `Fixes <id>` merges.
 - Never guess a team, project, parent or label. For a new ticket, take each one from the owner's
@@ -28,51 +28,57 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
 
 ## Procedure
 
-1. Collect the writes. Read each existing ticket a write touches with `linear issue view <id>`, so
-   an edit keeps what the owner or others wrote since. For each new ticket, settle its team,
-   project, parent and labels as the hard rules say. A sub-ticket takes its team and project from
-   its parent unless the owner says otherwise.
+1. Collect the writes. Read each existing ticket a write touches with
+   `linear issue view <id> --json`, so an edit keeps the exact text the owner or others wrote since.
+   For each new ticket, settle its team, project, parent and labels as the hard rules say. A
+   sub-ticket takes its team and project from its parent unless the owner says otherwise.
 
 2. Search for duplicates with `linear issue query --search "<keywords>" --team <team>`, using two or
-   three distinct words from the title. For each ticket, note any open ticket that already covers
-   it. Read any issue chosen for reuse and update the proposed writes with its ID.
+   three distinct words from the title. Read each likely match as step 1 does. When an open ticket
+   in the settled project already covers a new ticket, skip the create and use that ticket's ID
+   wherever the writes name it. Change that ticket only when the owner asked for the change. Note
+   each near match you still create a ticket next to.
 
 3. Check relations after settling reuse. Read existing links with `linear issue relation list <id>`
    and leave out relations already present. Before proposing `A blocks B`, check whether `B` already
    reaches `A` through `blocks` links. Account for earlier proposed relation changes and follow
-   existing links beyond the plan. If a cycle exists, show the chain and settle the plan with the
-   owner before asking for write approval. If any needed links cannot be read, report the gap and
-   stop.
+   existing links beyond the plan. If a cycle exists, show the chain and ask the owner how to break
+   it. If any needed links cannot be read, report the gap and stop.
 
 4. Draft each ticket.
    - Title: an imperative in sentence case, about 70 characters at most, with no prefix. A bug title
      starts with `Fix`, followed by the symptom.
    - Body: the [ticket template](templates/ticket.md), or the [bug template](templates/bug.md) for a
      defect. Leave out an optional section with nothing to say.
+   - Edit: start from the title and `description` that step 1 read, and change only what the owner
+     asked. Leave the description out of the command when it does not change.
 
-5. If there are no writes to make, report what already exists and stop. Otherwise show the preview
-   and ask for approval. Show every write in the order you will make it: the type of write, the
-   title, the team, the project, the parent, the labels and the body, plus each relation or status
-   change. Name the identifier of every existing ticket a write changes. Name each parent and both
-   endpoints of each relation by ID or by a unique preview reference on an earlier create in the
-   same batch. Give each relation's direction. Name each duplicate candidate and say why you still
-   create the ticket, or offer to update the existing one instead. If the owner changes a reuse
-   choice, check relations again with the revised IDs and show a new preview. For a list of several
-   tickets, one approval covers the whole list as shown.
+5. If there are no writes to make, report what already exists as step 8 does, and stop. Otherwise
+   order the writes: creates with parents before children, then edits, then comments and relations.
+   Name each parent and both endpoints of each relation by ID or by a unique plan reference on an
+   earlier create in the same batch.
 
-6. Make the approved writes in the shown order, one `linear` command each, with `--no-input` so a
-   missing value fails instead of prompting. Write a body to a file in a scratch folder: pass a
-   ticket body with `--description-file` and a comment with `--body-file`. A relation or status
-   change has no body. Record the ID each approved create returns. Use that ID wherever a later
-   write names the preview reference, including the `--parent` on a child create.
+6. Make the writes in that order, one `linear` command each, with `--no-input` so a missing value
+   fails instead of prompting. Write a body to a file in a scratch folder: pass a ticket body with
+   `--description-file` and a comment with `--body-file`. A relation or status change has no body.
+   The CLI treats an empty description file as no change. To clear a description, pass
+   `--description ""` and read the ticket back to see that it is empty. On an edit, change labels
+   with `--add-label` and `--remove-label`, because `--label` replaces them all. Record the ID each
+   create returns. Use that ID wherever a later write names the plan reference, including the
+   `--parent` on a child create.
 
 7. If a write fails or its result is lost, stop and report what was written and what was not. Before
-   you retry, find out which writes landed. For a create, search by the approved title and body.
-   Reuse an ID only when the evidence ties it to the attempted create. Matching text alone is
-   insufficient because an older ticket can match. Hold child creates and relations that use the
-   preview reference until the ID is known. For a relation, list relations from the first issue in
-   the approved write. Check the other issue and the approved direction. For other writes, read the
-   ticket back with `linear issue view <id>`. Retry only the writes that did not land. If you cannot
+   you retry, find out which writes landed. For a create, search by the title and body with
+   `--team <team> --limit all`. Reuse an ID only when the evidence ties it to the attempted create.
+   Matching text alone is insufficient because an older ticket can match. Hold child creates,
+   comments and relations that use the plan reference until the ID is known. For a relation, list
+   relations from the first issue in the write. Check the other issue and the direction. For other
+   writes, read the ticket back as step 1 does and compare the raw fields with the intended text,
+   after you trim the trailing whitespace the CLI strips from a file. Count a comment only when it
+   was created after the attempt started. Retry only the writes that did not land. If you cannot
    tell whether one landed, ask.
 
-8. Report each ticket with its identifier and URL.
+8. Report every write: each created or changed ticket with its identifier, URL and title, each
+   comment with its ticket's identifier, each relation with both endpoints and its direction, and
+   each status change with the old and new status. Name each ticket step 2 used in place of a
+   create, with its parent, and each near match and why you still created the ticket.

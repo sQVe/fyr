@@ -2,13 +2,14 @@
 
 **Date**: 2026-12-02\
 **Status**: Accepted\
-**Related**: [ADR 0009 (Ask the owner only for their decisions)](./0009-ask-the-owner-only-for-their-decisions.md)
+**Related**: [ADR 0009 (Ask the owner only for their decisions)](./0009-ask-the-owner-only-for-their-decisions.md),
+[ADR 0011 (Write to Linear without approval)](./0011-write-to-linear-without-approval.md)
 
 ## Context
 
 Agents need the owner for two kinds of answer. A choice is a decision between options, such as a
 design direction. An approval is consent to a write that others see or that is hard to undo, such as
-publishing a PR or creating Linear tickets.
+publishing a PR. Linear writes need no approval, as ADR 0009's tiers say.
 
 Tau asked both in a dialog that locked the agent's terminal pane until the owner came to it, and
 dialogs often waited for hours. The owner now runs agents in T3 Code, which shows every thread that
@@ -61,9 +62,9 @@ stages:
   those rules are strong.
 
 The owner grants it in the chat, in their own words, at the start of a task. fyr records the words
-and the scope. A grant never comes from a brief, delegates never inherit it, and it never covers
-Linear writes. It applies only while PR read-back shows a passing check on the head and nothing
-unverified, and a complete review report covers the head. Any miss falls back to asking.
+and the scope. A grant never comes from a brief, and delegates never inherit it. It applies only
+while PR read-back shows a passing check on the head and nothing unverified, and a complete review
+report covers the head. Any miss falls back to asking.
 
 ## Consequences
 
@@ -100,5 +101,5 @@ judgement.
 
 ### No approvals
 
-Let agents publish and write tickets on their own. Rejected because these writes are seen by others
-and are hard to undo. Repositories that want this can still opt in to publishing as ready.
+Let agents publish PRs on their own. Rejected because PR writes are seen by others and are hard to
+undo. Repositories that want this can still opt in to publishing as ready.

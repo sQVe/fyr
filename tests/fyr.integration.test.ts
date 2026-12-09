@@ -85,7 +85,7 @@ const makeRepository = (): string => {
 };
 
 // The body of a `case` branch in a `gh` script that prints `response`.
-const answerWith = (response: string): string => `/bin/cat <<'JSON'\n${response}\nJSON\n;;`;
+const answerWith = (response: string): string => `cat <<'JSON'\n${response}\nJSON\n;;`;
 
 // Throws with the output, so a failed step shows its own reason and not the next step's.
 const findOutputLine = (stdout: string, pattern: RegExp): string => {
@@ -233,7 +233,7 @@ describe('the fyr command', () => {
       mergeable: 'CONFLICTING',
     });
 
-    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${response}\nJSON`);
+    const ghFolder = makeGhExecutable(`cat <<'JSON'\n${response}\nJSON`);
 
     const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status', '30'], {
       encoding: 'utf8',
@@ -264,8 +264,8 @@ describe('the fyr command', () => {
     const ghFolder = makeGhExecutable(
       [
         'case "$*" in',
-        `  *branch=*) /bin/cat <<'JSON'\n${makeBranchResponse([30])}\nJSON\n;;`,
-        `  *number=30*) /bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON\n;;`,
+        `  *branch=*) cat <<'JSON'\n${makeBranchResponse([30])}\nJSON\n;;`,
+        `  *number=30*) cat <<'JSON'\n${makePullRequestResponse()}\nJSON\n;;`,
         '  *) exit 1 ;;',
         'esac',
       ].join('\n'),
@@ -299,7 +299,7 @@ describe('the fyr command', () => {
   test.skipIf(lacksFullDevice)(
     'exits 2 with the failure on stderr when stdout cannot take the report',
     () => {
-      const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`);
+      const ghFolder = makeGhExecutable(`cat <<'JSON'\n${makePullRequestResponse()}\nJSON`);
       const fullDevice = openSync('/dev/full', 'w');
 
       onTestFinished(() => {
@@ -379,7 +379,7 @@ describe('the fyr command', () => {
   });
 
   test('exits 2 with the problem when the current branch has no open pull request', () => {
-    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${makeBranchResponse([])}\nJSON`);
+    const ghFolder = makeGhExecutable(`cat <<'JSON'\n${makeBranchResponse([])}\nJSON`);
 
     const result = spawnSync(process.execPath, [entryPoint, 'pr', 'status'], {
       encoding: 'utf8',
@@ -425,7 +425,7 @@ describe('the fyr command', () => {
 
   test('reads the named pull requests through the gh on PATH for pr stack --only', () => {
     const response = makeSummaryResponse(pullRequestNode(89, { headRefName: 'tutor' }));
-    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${response}\nJSON`);
+    const ghFolder = makeGhExecutable(`cat <<'JSON'\n${response}\nJSON`);
 
     const result = spawnSync(process.execPath, [entryPoint, 'pr', 'stack', '--only', '89'], {
       encoding: 'utf8',
@@ -625,7 +625,7 @@ describe('the fyr command', () => {
 
   test('exits 2 with the message of git when pr wait runs outside a repository', () => {
     const folder = makeTemporaryFolder('fyr-cli-no-repository-');
-    const readPullRequest = `/bin/cat <<'JSON'\n${makePullRequestResponse()}\nJSON`;
+    const readPullRequest = `cat <<'JSON'\n${makePullRequestResponse()}\nJSON`;
     const ghFolder = makeGhExecutable(`${answerRepositoryLookup}\n${readPullRequest}`);
 
     const result = spawnSync(process.execPath, [entryPoint, 'pr', 'wait', '30'], {
@@ -711,7 +711,7 @@ describe('fyr grant', () => {
 
   test('starts, shows and ends a grant in a clone through the gh on PATH', () => {
     const repository = makeRepository();
-    const ghFolder = makeGhExecutable(`/bin/cat <<'JSON'\n${grantRepositoryResponse}\nJSON`);
+    const ghFolder = makeGhExecutable(`cat <<'JSON'\n${grantRepositoryResponse}\nJSON`);
 
     const env = {
       ...waitEnv,

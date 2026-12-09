@@ -114,10 +114,7 @@ describe('runGhProcess', () => {
   });
 
   test('returns output larger than the default buffer of a child process', () => {
-    vi.stubEnv(
-      'PATH',
-      makeGhExecutable('/usr/bin/head -c 2000000 /dev/zero | /usr/bin/tr "\\0" "x"'),
-    );
+    vi.stubEnv('PATH', makeGhExecutable('head -c 2000000 /dev/zero | tr "\\0" "x"'));
 
     expect(runGhProcess([])).toHaveLength(2_000_000);
   });
