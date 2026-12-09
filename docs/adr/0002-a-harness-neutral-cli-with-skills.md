@@ -933,13 +933,14 @@ ADR 0003 decides why the records exist and what they hold.
   `--sha256` pair.
 - **Exit codes:** 0 with `Result: recorded`. Each refusal is a call to fix, so it exits 2 and prints
   one `Refused:` line per refusal and the tag of the first as `Result:`. A refusal prints each path,
-  report name, commit name and finding ID in JSON quotes, so a control character in it cannot start
-  a false line. The tag is one of `missing-report`, `report-outside-reviews`, `report-not-markdown`,
-  `report-not-file`, `report-not-range`, `report-range-mismatch`, `unknown-commit`,
-  `base-not-ancestor`, `from-not-ancestor`, `record-exists`, `unknown-from`, `no-record`,
-  `broken-chain`, `unknown-finding` or `fixed-outside-range`. Bad arguments, an input file that
-  cannot be read or decoded, a record that cannot be read, a lock that another run holds and a
-  failed `git` call also exit 2, on stderr. It exits 4 when `git` is not installed.
+  report name, commit name and finding ID in JSON quotes, with U+0085, U+2028 and U+2029 escaped
+  too, so a control character or line break in it cannot start a false line. The tag is one of
+  `missing-report`, `report-outside-reviews`, `report-not-markdown`, `report-not-file`,
+  `report-not-range`, `report-range-mismatch`, `unknown-commit`, `base-not-ancestor`,
+  `from-not-ancestor`, `record-exists`, `unknown-from`, `no-record`, `broken-chain`,
+  `unknown-finding` or `fixed-outside-range`. Bad arguments, an input file that cannot be read or
+  decoded, a record that cannot be read, a lock that another run holds and a failed `git` call also
+  exit 2, on stderr. It exits 4 when `git` is not installed.
 
 ### Coding defaults
 
