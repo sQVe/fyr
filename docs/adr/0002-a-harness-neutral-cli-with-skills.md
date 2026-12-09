@@ -899,22 +899,25 @@ ADR 0003 decides why the records exist and what they hold.
   `{ "verdict": "fixed", "commit": <full ID> }` or
   `{ "verdict": "not-worth-changing" | "incorrect" | "blocked" }`.
 - **Clean:** fyr sets it when the round is recorded: `HEAD` is `head` and `git status` shows no
-  change, untracked files included. The merge check ignores a record that is not clean.
-- **Previous:** when several records have `from` as their head, a clean, complete one wins over the
-  others, and among equals the first report name in code point order, so the choice never depends on
-  the order the folder lists its files in.
+  change, untracked files and every submodule change included. One
+  `git status --porcelain=v2 --branch` call reads both, so a checkout between two reads cannot pass
+  as clean. The merge check ignores a record that is not clean.
+- **Previous:** a round continues only a record of its own `base` whose head is `from`. When several
+  records match, a clean, complete one wins over the others, then the latest round at that head, by
+  the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the first report
+  name in code point order, so the choice never depends on the order the folder lists its files in.
 - **Input files:** the findings file is a JSON array of distinct, non-empty IDs, such as
   `["24", "Unsure 1"]`. The verdicts file is a JSON object from finding ID to a verdict as the
   record holds it, where a fixed commit is any name git resolves. A key that the schema does not
   name fails the call, so a typo shows in the round that made it.
 - **Refusals:** `record` refuses a report that does not exist, is not in `fyr/reviews/` or is not a
   Markdown file; a commit name that names no commit; a `base` or `from` that is no ancestor of
-  `head`; a report that has a record; and a `from` that is not `base` and that no record has as its
-  head. `verdicts` refuses the same reports, a report without a record, a chain from it through
-  `previous` that reaches a record that does not exist or one it saw before, a finding ID that no
-  record of the chain lists, and a fixed commit outside `<base>..HEAD`. A fix lands after the round
-  that found it, so the range ends at the checkout, not at the round's head. A later verdict of a
-  finding replaces the earlier one.
+  `head`; a report that has a record; and a `from` that is not `base` and that no record of the same
+  `base` has as its head. `verdicts` refuses the same reports, a report without a record, a chain
+  from it through `previous` that reaches a record that does not exist or one it saw before, a
+  finding ID that no record of the chain lists, and a fixed commit outside `<base>..HEAD`. A fix
+  lands after the round that found it, so the range ends at the checkout, not at the round's head. A
+  later verdict of a finding replaces the earlier one.
 - **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
   and checks and writes under it. It writes the record to a part file and renames it into place, so
   a reader never sees a part of it. The commands write local state that no owner approves, so they
