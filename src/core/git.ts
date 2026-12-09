@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 
-import { Context, Effect, Layer, Schema } from 'effect';
+import { Context, Effect, Layer, Result, Schema } from 'effect';
 
-import { CommandFailureError, isMissingCommand, runCommand } from './process.ts';
+import { CommandFailureError, isMissingCommand, runCommandResult } from './process.ts';
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
@@ -11,8 +11,11 @@ export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) =
 export const exitedWithStatusOne = (error: unknown): boolean =>
   error instanceof CommandFailureError && error.exitStatus === 1;
 
+const runGitResult = (gitArguments: readonly string[], environment?: NodeJS.ProcessEnv) =>
+  runCommandResult('git', gitArguments, environment);
+
 export const runGitProcess: RunGit = (gitArguments, environment) =>
-  runCommand('git', gitArguments, environment);
+  Result.getOrThrow(runGitResult(gitArguments, environment));
 
 // `commonFolderAnswer` is what `git rev-parse --path-format=absolute --git-common-dir` prints. Every
 // worktree of a repository shares that folder, so state in it covers the repository in each of them.
@@ -43,11 +46,14 @@ export class GitCommandError extends Schema.TaggedError<
 
 // A failure with no exit status ended before git did, as when git could not start or a signal ended
 // it.
-const toGitCommandError = (error: unknown): GitCommandError => {
+const toGitCommandError = (error: Error): GitCommandError => {
   const exitStatus = error instanceof CommandFailureError ? error.exitStatus : null;
-  const message = error instanceof Error ? error.message : String(error);
 
-  return new GitCommandError({ message, exitStatus, isToolMissing: isMissingCommand(error) });
+  return new GitCommandError({
+    message: error.message,
+    exitStatus,
+    isToolMissing: isMissingCommand(error),
+  });
 };
 
 export class Git extends Context.Service<
@@ -61,9 +67,10 @@ export class Git extends Context.Service<
 >()('fyr/core/git/Git') {
   static readonly layer = Layer.succeed(Git, {
     run: (gitArguments, environment) =>
-      Effect.try({
-        try: () => runGitProcess([...gitArguments], environment),
-        catch: toGitCommandError,
+      Effect.suspend(() => {
+        const result = runGitResult(gitArguments, environment);
+
+        return Effect.fromResult(Result.mapError(result, toGitCommandError));
       }),
   });
 }
