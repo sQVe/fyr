@@ -100,22 +100,21 @@ someone else's PR, and it does not wait for checks to finish.
      nothing: move each refused write to step 7, and run both commands again on a plan of the rest,
      when any remain. On drift, return to step 1.
 
-7. Preview the remaining writes and ask for approval. Dismissals, answers to questions, the summary
-   comment, PR body edits, force-pushes and writes that miss step 6 all need approval. Save a new
-   read when step 6 published, and judge again each thread, review summary and top-level comment
-   that changed since step 1 for a reason other than step 6's writes. Write an `approved` plan from
-   the newest read. Drop a planned rerun when the head or the run's attempt changed since step 4, or
-   the plan pushes. When no writes remain, go to step 9. Lead with the effects others will see, such
-   as a rewritten history or a reply that tells a reviewer they are wrong. Then show each remaining
-   finding with its verdict, what you did and a link to its thread, and the `--dry-run` output in
-   full. Show PR body changes as the `pr` skill says for an update. Write the plan by these rules:
+7. Preview the remaining writes and ask for approval. After step 6 publishes, save a fresh read and
+   judge feedback changed outside that publish. Use the newest read for the `approved` plan. Drop
+   reruns when the head or run attempt changes or the plan pushes. If no writes remain, go to
+   step 9. Lead with the visible effects, including dismissals and any rewritten history. Show each
+   finding's verdict, action and thread link, then the full `--dry-run` output. Preview PR body
+   edits as the `pr` skill says for an update. Write the plan by these rules:
    - A fixed thread: "Fixed in `<sha>`.", with a commit on the pushed head, plus a clause only for a
      side effect the reviewer would not expect.
    - Incorrect or not worth changing: the reason in one or two sentences, with the source that
      settles it.
    - Blocked: "Tracked in `<id>`.", or without a ticket, what blocks it.
-   - Resolve a thread only when every point in it is fixed, incorrect, not worth changing or
-     tracked. Leave a question, or a thread that waits on the reviewer or the owner, open.
+   - Resolve a thread when every point is fixed, incorrect, not worth changing, tracked, or
+     explicitly deferred outside this PR. For an untracked deferral, put the final scope reply and
+     resolution in the same approval preview. Leave questions and threads awaiting the reviewer or
+     owner open.
    - Points from review summaries and top-level comments: one `summaryComment` that covers them.
      None for a bot's summary.
    - Never restate the reviewer's point, thank, praise or sign off. Never name skills, review
