@@ -12,12 +12,10 @@ jobs:
   sync:
     uses: sQVe/stomme/.github/workflows/sync-update.yml@691de4d67892de9aa90ee1f8a49248a6996db687 # v0.7.0
     with:
-      # The reusable workflow sets up pnpm and refreshes the lockfile after this command.
+      # The reusable workflow refreshes the lockfile later, and only if sync changes a manifest.
       after-sync: |
         corepack enable pnpm
-        if ! git diff --quiet -- package.json; then
-          pnpm install --lockfile-only --no-frozen-lockfile
-        fi
+        pnpm install --lockfile-only --no-frozen-lockfile
         pnpm install --frozen-lockfile && pnpm run rules:sync
     secrets:
       app-id: ${{ secrets.STOMME_APP_ID }}

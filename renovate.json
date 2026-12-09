@@ -1,4 +1,12 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "github>sQVe/stomme//renovate/stomme"]
+  "extends": ["config:recommended", "github>sQVe/stomme//renovate/stomme"],
+  "packageRules": [
+    {
+      "description": "Match pnpm's release-age policy before starting a stomme update.",
+      "matchPackageNames": ["@sqve/stomme", "sQVe/stomme"],
+      "minimumReleaseAge": "1 day",
+      "internalChecksFilter": "strict"
+    }
+  ]
 }
