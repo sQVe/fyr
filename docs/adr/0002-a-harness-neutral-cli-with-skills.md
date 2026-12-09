@@ -856,7 +856,7 @@ approval checks it, so a skill cannot skip a preview on its own say.
   for the branch and the repository, with the token. Each other case is its own refusal: no grant,
   expired, another repository, a wrong token or a lower kind.
 - **Scope:** a grant covers the writes to the pull request of its branch in its repository. It never
-  covers Linear, closing a pull request or another branch.
+  covers closing a pull request or another branch. Linear writes need no grant, as ADR 0011 decides.
 - **Trust:** the record stops honest mistakes, not forgery. Any agent can run `fyr grant start` or
   edit the file. The ceiling, the expiry and the token keep an agent from acting on a grant that it
   did not start.

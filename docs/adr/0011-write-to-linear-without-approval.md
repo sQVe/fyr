@@ -21,8 +21,8 @@ in their inbox.
 
 Agents write to Linear without asking the owner for approval. The `tickets` skill still reads the
 tickets it touches, searches for duplicates and checks relations for cycles before it writes. The
-report after the writes lists every ticket and relation with its identifier and URL, so the owner
-sees what changed.
+report after the writes names every write, with each ticket's identifier and URL, so the owner sees
+what changed.
 
 The owner still decides what to file. `slice` shows its plan and asks before filing unless the owner
 asked for tickets, and `triage` still offers a ticket instead of filing one. Agents still ask for a
