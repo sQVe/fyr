@@ -1,21 +1,29 @@
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { botReview, readyFacts } from '../../../tests/pullRequestFacts.ts';
 import { baseHead, earlierHead, head } from '../../../tests/pullRequestResponse.ts';
 import {
-  findComparedBaseMove,
   listEvents,
   reportRead,
   takeNextSnapshot,
   takeSnapshot,
   takeStartSnapshot,
 } from './events.ts';
-import type { ReadReport } from './events.ts';
-import type { Activity, BotReview, PullRequestFacts } from './gh/gh.ts';
+import type { BaseMove, ReadReport } from './events.ts';
+import type { Activity, BaseChanges, BotReview, PullRequestFacts } from './gh/gh.ts';
 
 type Changes = Partial<PullRequestFacts>;
 
 const earlierBaseHead = '8d5d440d6b7802a899220ed134f646d3dbbda777';
+
+// Answers every move of the base branch with `baseChanges`.
+const answerChanges = (baseChanges: BaseChanges) => () => Effect.succeed(baseChanges);
+
+const listChanges = (files: string[]) => answerChanges({ outcome: 'listed', files });
+
+// For a read that must not ask for the files of a move of the base branch.
+const refuseComparison = () => Effect.die(new Error('this read must not compare the base branch'));
 
 // The events of a read that finds `after`, when the read before it found `before`. Both are laid
 // over the facts of a pull request that is ready. The base branch changed `baseChanges` between
@@ -23,10 +31,8 @@ const earlierBaseHead = '8d5d440d6b7802a899220ed134f646d3dbbda777';
 const eventsBetween = (before: Changes, after: Changes, baseChanges: string[] = []): string[] => {
   const previous = takeSnapshot({ ...readyFacts, ...before });
 
-  return listEvents(
-    previous,
-    { ...readyFacts, ...after },
-    { outcome: 'listed', files: baseChanges },
+  return Effect.runSync(
+    listEvents(previous, { ...readyFacts, ...after }, listChanges(baseChanges)),
   );
 };
 
@@ -98,7 +104,7 @@ describe('takeNextSnapshot', () => {
     const cleared = withBots(botReview(bot, 'this-head', ['review-1', 'review-2']));
     const snapshot = takeNextSnapshot(takeSnapshot(asked), askedAfterReview);
 
-    const events = listEvents(snapshot, cleared, undefined);
+    const events = Effect.runSync(listEvents(snapshot, cleared, refuseComparison));
 
     expect({ ids: snapshot.botReviewIds, events }).toEqual({
       ids: ['review-1'],
@@ -486,7 +492,7 @@ describe('listEvents', () => {
     const previous = takeSnapshot({ ...readyFacts, ...movedBase });
     const facts = { ...readyFacts, changedFiles: undefined };
 
-    expect(listEvents(previous, facts, undefined)).toEqual(['Base: moved']);
+    expect(Effect.runSync(listEvents(previous, facts, refuseComparison))).toEqual(['Base: moved']);
   });
 
   test('reports no move of the base branch that touches no file of the pull request', () => {
@@ -500,7 +506,9 @@ describe('listEvents', () => {
   ])('reports no move of the base branch when $name', ({ before, after }) => {
     const previous = takeSnapshot({ ...readyFacts, ...before });
 
-    expect(listEvents(previous, { ...readyFacts, ...after }, undefined)).toEqual([]);
+    const events = listEvents(previous, { ...readyFacts, ...after }, refuseComparison);
+
+    expect(Effect.runSync(events)).toEqual([]);
   });
 
   test.each(['merged', 'closed'] as const)(
@@ -508,7 +516,9 @@ describe('listEvents', () => {
     (state) => {
       const previous = takeSnapshot({ ...readyFacts, ...movedBase });
 
-      const events = listEvents(previous, { ...readyFacts, state }, undefined);
+      const events = Effect.runSync(
+        listEvents(previous, { ...readyFacts, state }, refuseComparison),
+      );
 
       expect(events).toEqual([`State: ${state}`]);
     },
@@ -518,7 +528,9 @@ describe('listEvents', () => {
     const previous = takeSnapshot({ ...readyFacts, ...movedBase });
     const facts = { ...readyFacts, changedFiles: [], requiresUpToDateBranch: true };
 
-    const events = listEvents(previous, facts, { outcome: 'unknown' });
+    const events = Effect.runSync(
+      listEvents(previous, facts, answerChanges({ outcome: 'unknown' })),
+    );
 
     expect(events).toEqual(['Base: moved']);
   });
@@ -552,14 +564,20 @@ describe('listEvents', () => {
   });
 });
 
-describe('findComparedBaseMove', () => {
-  test('names the move between the base head of the read before and the one of this read', () => {
+describe('listEvents for a move of the base branch', () => {
+  test('asks for the files between the base head of the read before and the one of this read', () => {
     const previous = takeSnapshot({ ...readyFacts, ...movedBase });
+    const moves: BaseMove[] = [];
 
-    expect(findComparedBaseMove(previous, readyFacts)).toEqual({
-      earlierHead: earlierBaseHead,
-      head: baseHead,
+    const listing = listEvents(previous, readyFacts, (move) => {
+      moves.push(move);
+
+      return Effect.succeed({ outcome: 'listed', files: [] });
     });
+
+    Effect.runSync(listing);
+
+    expect(moves).toEqual([{ earlierHead: earlierBaseHead, head: baseHead }]);
   });
 
   test.each([
@@ -574,11 +592,12 @@ describe('findComparedBaseMove', () => {
     { name: 'the pull request merged', before: movedBase, after: { state: 'merged' } },
     { name: 'the pull request closed', before: movedBase, after: { state: 'closed' } },
   ] satisfies { name: string; before: Changes; after: Changes }[])(
-    'names no move to compare when $name',
+    'asks for no files when $name',
     ({ before, after }) => {
       const previous = takeSnapshot({ ...readyFacts, ...before });
+      const listing = listEvents(previous, { ...readyFacts, ...after }, refuseComparison);
 
-      expect(findComparedBaseMove(previous, { ...readyFacts, ...after })).toBeUndefined();
+      expect(() => Effect.runSync(listing)).not.toThrow();
     },
   );
 });
@@ -588,10 +607,8 @@ describe('findComparedBaseMove', () => {
 const reportBetween = (before: Changes, after: Changes, baseChanges: string[] = []): ReadReport => {
   const previous = takeSnapshot({ ...readyFacts, ...before });
 
-  return reportRead(
-    previous,
-    { ...readyFacts, ...after },
-    { outcome: 'listed', files: baseChanges },
+  return Effect.runSync(
+    reportRead(previous, { ...readyFacts, ...after }, listChanges(baseChanges)),
   );
 };
 
@@ -599,7 +616,7 @@ const reportBetween = (before: Changes, after: Changes, baseChanges: string[] = 
 const reportFirstRead = (changes: Changes): ReadReport => {
   const facts = { ...readyFacts, ...changes };
 
-  return reportRead(takeStartSnapshot(facts), facts, undefined);
+  return Effect.runSync(reportRead(takeStartSnapshot(facts), facts, refuseComparison));
 };
 
 // The lines of such a first read, which holds no event of a pull request that is open.

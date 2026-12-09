@@ -6,12 +6,7 @@ import { findStateFolder as findGitStateFolder } from '../../git.ts';
 import type { Git, GitCommandError } from '../../git.ts';
 import { takeLock } from '../../lock.ts';
 import type { LockFiles } from '../../lock.ts';
-import {
-  findComparedBaseMove,
-  reportRead,
-  takeNextSnapshot,
-  takeStartSnapshot,
-} from '../events.ts';
+import { reportRead, takeNextSnapshot, takeStartSnapshot } from '../events.ts';
 import type { ReadReport, Snapshot } from '../events.ts';
 import {
   findBranchPullRequestOf,
@@ -224,22 +219,14 @@ const readWatched = Effect.fn('readWatched')(function* (
   return facts;
 });
 
-// Asks gh for the files of a move of the base branch before the report, because the report only
-// reads them.
-const reportWatchedRead = Effect.fn('reportWatchedRead')(function* (
+const reportWatchedRead = (
   watch: Watch,
   snapshot: Snapshot,
   facts: PullRequestFacts,
-): Effect.fn.Return<ReadReport, GhCommandError, Gh> {
-  const move = findComparedBaseMove(snapshot, facts);
-
-  const baseChanges =
-    move === undefined
-      ? undefined
-      : yield* listBaseChanges(watch.repository, move.earlierHead, move.head);
-
-  return reportRead(snapshot, facts, baseChanges);
-});
+): Effect.Effect<ReadReport, GhCommandError, Gh> =>
+  reportRead(snapshot, facts, (move) =>
+    listBaseChanges(watch.repository, move.earlierHead, move.head),
+  );
 
 const watchPullRequest = Effect.fn('watchPullRequest')(function* (
   watch: Watch,
