@@ -2,11 +2,15 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { Effect, FileSystem } from 'effect';
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
+import { Effect, FileSystem, Layer } from 'effect';
+import type { PlatformError } from 'effect';
 
 import type { RunGit } from '../src/core/git.ts';
-import { readFeedback } from '../src/core/pr/feedback/feedback.ts';
-import type { PublishEffects } from '../src/core/pr/feedback/feedback.ts';
+import { Lock } from '../src/core/lock.ts';
+import { publishFeedback, readFeedback } from '../src/core/pr/feedback/feedback.ts';
+import type { PublishEffects, PublishResult } from '../src/core/pr/feedback/feedback.ts';
+import type { PublishLockError } from '../src/core/pr/feedback/publish.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';
 import { refuseGit } from './cliHarness.ts';
 import { makeFeedbackGh } from './feedbackGh.ts';
@@ -14,7 +18,6 @@ import type { FeedbackGitHub } from './feedbackGh.ts';
 import { account, page, reviewComment, reviewThread } from './feedbackResponse.ts';
 import { withGh } from './ghService.ts';
 import { makeRebase } from './rebaseRepository.ts';
-import { storeFiles } from './storeFiles.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 type JsonRecord = Record<string, unknown>;
@@ -42,9 +45,29 @@ export const effectsWith = (runGh: RunGh, runGit: RunGit = refuseGit): PublishEf
   runGh,
   runGit,
   readFile,
-  files: storeFiles,
   sleep: () => undefined,
 });
+
+// Publishes with the lock on the real files.
+export const publishWithLock = (
+  planPath: string,
+  digest: string,
+  effects: PublishEffects,
+): Effect.Effect<PublishResult, PlatformError.PlatformError | PublishLockError> =>
+  publishFeedback(planPath, digest, effects).pipe(
+    Effect.provide(Lock.layer.pipe(Layer.provide(NodeFileSystem.layer))),
+  );
+
+// What a publish died with, as a step that is not ported threw it. A publish that ends gives its
+// result instead.
+export const findPublishDefect = (
+  planPath: string,
+  digest: string,
+  effects: PublishEffects,
+): Effect.Effect<unknown, PlatformError.PlatformError | PublishLockError> =>
+  publishWithLock(planPath, digest, effects).pipe(
+    Effect.catchDefect((defect) => Effect.succeed(defect)),
+  );
 
 const threadComment = reviewComment('comment-1', account('mallory'));
 const thread = reviewThread('thread-1', page([threadComment]));

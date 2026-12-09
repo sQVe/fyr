@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { Effect, Layer } from 'effect';
 import type { FileSystem } from 'effect';
@@ -9,9 +11,9 @@ import type { CliEffects } from '../src/cli/pr/pr.ts';
 import { Git } from '../src/core/git.ts';
 import type { RunGit } from '../src/core/git.ts';
 import type { InstallPaths } from '../src/core/install/install.ts';
+import { Lock } from '../src/core/lock.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';
 import { withGh } from './ghService.ts';
-import { storeFiles } from './storeFiles.ts';
 
 export interface CliResult {
   exitCode: number;
@@ -50,11 +52,14 @@ export const withRefusingGit = <Value, Failure, Services>(
 ): Effect.Effect<Value, Failure, Exclude<Services, Git>> =>
   Effect.provideService(effect, Git, refuseGitService);
 
-// Runs `effect` with real files and a git service that refuses every call.
+// Runs `effect` with real files, a lock on them and a git service that refuses every call.
 export const withCliServices = <Value, Failure, Services>(
   effect: Effect.Effect<Value, Failure, Services>,
-): Effect.Effect<Value, Failure, Exclude<Exclude<Services, Git>, FileSystem.FileSystem>> =>
-  effect.pipe(withRefusingGit, Effect.provide(NodeFileSystem.layer));
+): Effect.Effect<Value, Failure, Exclude<Exclude<Services, Git>, FileSystem.FileSystem | Lock>> =>
+  effect.pipe(
+    withRefusingGit,
+    Effect.provide(Layer.provideMerge(Lock.layer, NodeFileSystem.layer)),
+  );
 
 // Effects that each refuse to run, for a command that must not reach them.
 export const refusingEffects: CliEffects = {
@@ -63,13 +68,14 @@ export const refusingEffects: CliEffects = {
   ghRepository: undefined,
   temporaryFolder: missingTemporaryFolder,
   sleep: refuseSleep,
-  files: storeFiles,
+  readFile: (path) => readFileSync(path),
 };
 
 const joinLines = (lines: readonly unknown[]): string =>
   lines.map((line) => `${String(line)}\n`).join('');
 
-// Runs fyr as `runCliWith` does, with the git and the files that the caller provides.
+// Runs fyr as `runCliWith` does, with the git and the files that the caller provides. The lock is
+// made here, so that it takes the files of the caller.
 export const runCliEffect = (
   cliArguments: string[],
   paths: InstallPaths,
@@ -101,7 +107,11 @@ export const runCliEffect = (
     };
   });
 
-  const layers = Layer.mergeAll(TestConsole.layer, SecureRandom.layerWebCrypto);
+  const layers = Layer.mergeAll(
+    TestConsole.layer,
+    SecureRandom.layerWebCrypto,
+    Layer.fresh(Lock.layer),
+  );
 
   return run.pipe(withGh(cliEffects.runGh), Effect.provide(layers));
 };

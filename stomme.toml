@@ -11,7 +11,7 @@ core = "src/core"
 
 [modules.cli]
 path = "src/cli"
-imports = ["cli/grant", "cli/output", "cli/pr", "git", "install", "pr/gh"]
+imports = ["cli/grant", "cli/output", "cli/pr", "git", "install", "lock", "pr/gh"]
 
 [modules."cli/digest"]
 path = "src/cli/digest.ts"
@@ -23,7 +23,7 @@ imports = ["cli/digest", "cli/output", "git", "grant", "lock", "pr/gh"]
 
 [modules."cli/output"]
 path = "src/cli/output.ts"
-imports = []
+imports = ["platformError"]
 
 [modules."cli/pr"]
 path = "src/cli/pr"
@@ -68,7 +68,7 @@ imports = ["process"]
 
 [modules.grant]
 path = "src/core/grant"
-imports = ["git", "lock", "pr/gh"]
+imports = ["git", "lock", "platformError", "pr/gh"]
 
 [modules.install]
 path = "src/core/install"
@@ -77,6 +77,10 @@ imports = []
 [modules.lock]
 path = "src/core/lock.ts"
 imports = ["process"]
+
+[modules.platformError]
+path = "src/core/platformError.ts"
+imports = []
 
 [modules."pr/events"]
 path = "src/core/pr/events.ts"
@@ -114,7 +118,7 @@ imports = ["git", "lock", "pr/events", "pr/gh", "pr/status"]
 
 [modules.program]
 path = "src/program.ts"
-imports = ["cli", "git", "pr/gh", "process"]
+imports = ["cli", "git", "lock", "pr/gh", "process"]
 
 [modules.process]
 path = "src/core/process.ts"

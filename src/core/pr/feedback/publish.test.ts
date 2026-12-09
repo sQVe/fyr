@@ -2,15 +2,19 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { refuseGh } from '../../../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import {
   effectsWith,
+  findPublishDefect,
   isReadCall,
   makeHistory,
   publishThreadFixture,
+  publishWithLock,
   writePlan,
 } from '../../../../tests/feedbackPublish.ts';
 import { actionsCheckRun } from '../../../../tests/feedbackResponse.ts';
@@ -21,7 +25,7 @@ import {
   pullRequestUrl,
 } from '../../../../tests/pullRequestResponse.ts';
 import type { RunGh } from '../gh/gh.ts';
-import { previewPublish, publishFeedback } from './publish.ts';
+import { previewPublish, PublishLockError } from './publish.ts';
 
 interface SavedPlan {
   document: { path: string; sha256: string };
@@ -159,131 +163,162 @@ describe('previewPublish', () => {
 describe('publishFeedback', () => {
   const { gitHub } = publishThreadFixture;
 
-  test('refuses a plan whose digest is not the given one, before it reads anything else', () => {
-    const { planPath, documentPath, digest } = writePlan({ replies: [reply] }, gitHub);
-    const edited = readFileSync(planPath, 'utf8').replace('Not worth changing.', 'Wrong.');
+  it.effect('refuses a plan whose digest is not the given one, before it reads anything else', () =>
+    Effect.gen(function* () {
+      const { planPath, documentPath, digest } = writePlan({ replies: [reply] }, gitHub);
+      const edited = readFileSync(planPath, 'utf8').replace('Not worth changing.', 'Wrong.');
 
-    writeFileSync(planPath, edited);
-    writeFileSync(documentPath, '{}');
+      writeFileSync(planPath, edited);
+      writeFileSync(documentPath, '{}');
 
-    expect(() => publishFeedback(planPath, digest, effectsWith(refuseGh))).toThrow(
-      /^the plan .*plan\.json has the digest [0-9a-f]{64}, and the given digest is [0-9a-f]{64}; preview the plan again$/u,
-    );
-  });
+      const defect = yield* findPublishDefect(planPath, digest, effectsWith(refuseGh));
+      const message = defect instanceof Error ? defect.message : defect;
 
-  test('reports the digest mismatch when the edited plan is invalid JSON', () => {
-    const { planPath, digest } = writePlan({}, {});
-    const broken = '{"mode":';
-    const editedDigest = createHash('sha256').update(broken).digest('hex');
+      expect(message).toMatch(
+        /^the plan .*plan\.json has the digest [0-9a-f]{64}, and the given digest is [0-9a-f]{64}; preview the plan again$/u,
+      );
+    }),
+  );
 
-    writeFileSync(planPath, broken);
+  it.effect('reports the digest mismatch when the edited plan is invalid JSON', () =>
+    Effect.gen(function* () {
+      const { planPath, digest } = writePlan({}, {});
+      const broken = '{"mode":';
+      const editedDigest = createHash('sha256').update(broken).digest('hex');
 
-    expect(() => publishFeedback(planPath, digest, effectsWith(refuseGh))).toThrow(
-      new Error(
-        `the plan ${planPath} has the digest ${editedDigest}, and the given digest is ${digest}; ` +
-          'preview the plan again',
-      ),
-    );
-  });
+      writeFileSync(planPath, broken);
 
-  test('refuses a plan with the given digest whose document changed', () => {
-    const { planPath, documentPath, digest } = writePlan({ replies: [reply] }, gitHub);
+      expect(yield* findPublishDefect(planPath, digest, effectsWith(refuseGh))).toEqual(
+        new Error(
+          `the plan ${planPath} has the digest ${editedDigest}, and the given digest is ${digest}; ` +
+            'preview the plan again',
+        ),
+      );
+    }),
+  );
 
-    writeFileSync(documentPath, '{}');
+  it.effect('refuses a plan with the given digest whose document changed', () =>
+    Effect.gen(function* () {
+      const { planPath, documentPath, digest } = writePlan({ replies: [reply] }, gitHub);
 
-    expect(() => publishFeedback(planPath, digest, effectsWith(refuseGh))).toThrow(
-      /^the document .*feedback\.json has the digest /u,
-    );
-  });
+      writeFileSync(documentPath, '{}');
 
-  test.each([
+      const defect = yield* findPublishDefect(planPath, digest, effectsWith(refuseGh));
+      const message = defect instanceof Error ? defect.message : defect;
+
+      expect(message).toMatch(/^the document .*feedback\.json has the digest /u);
+    }),
+  );
+
+  it.effect.each([
     ['truncated JSON', Buffer.from('{"pullRequest":')],
     ['invalid UTF-8', Buffer.from([0x7b, 0xff, 0x7d])],
-  ])('reports document digest drift before parsing %s', (_name, broken) => {
-    const { planPath, documentPath, digest } = writePlan({}, gitHub);
-    const named = readPlan(planPath).document.sha256;
-    const editedDigest = createHash('sha256').update(broken).digest('hex');
+  ] as const)('reports document digest drift before parsing %s', ([_name, broken]) =>
+    Effect.gen(function* () {
+      const { planPath, documentPath, digest } = writePlan({}, gitHub);
+      const named = readPlan(planPath).document.sha256;
+      const editedDigest = createHash('sha256').update(broken).digest('hex');
 
-    writeFileSync(documentPath, broken);
+      writeFileSync(documentPath, broken);
 
-    expect(() => publishFeedback(planPath, digest, effectsWith(refuseGh))).toThrow(
-      new Error(
-        `the document ${documentPath} has the digest ${editedDigest}, and the plan names ${named}`,
-      ),
-    );
-  });
+      expect(yield* findPublishDefect(planPath, digest, effectsWith(refuseGh))).toEqual(
+        new Error(
+          `the document ${documentPath} has the digest ${editedDigest}, and the plan names ${named}`,
+        ),
+      );
+    }),
+  );
 
-  test('stops with the drift, sends nothing and gives the lock back', () => {
-    const { repository, runGit } = makeHistory();
-    const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
-    const calls: string[][] = [];
-    const runGh = makeFeedbackGh({ threads: [] }, calls);
+  it.effect('stops with the drift, sends nothing and gives the lock back', () =>
+    Effect.gen(function* () {
+      const { repository, runGit } = makeHistory();
+      const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
+      const calls: string[][] = [];
+      const runGh = makeFeedbackGh({ threads: [] }, calls);
 
-    const result = publishFeedback(planPath, digest, effectsWith(runGh, runGit));
+      const result = yield* publishWithLock(planPath, digest, effectsWith(runGh, runGit));
 
-    expect(result).toEqual({
-      outcome: 'stopped',
-      problems: [{ kind: 'drift', text: 'the thread thread-1 is gone' }],
-    });
+      expect(result).toEqual({
+        outcome: 'stopped',
+        problems: [{ kind: 'drift', text: 'the thread thread-1 is gone' }],
+      });
 
-    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
-    expect(readdirSync(findLockFolder(repository.folder))).toEqual([]);
-  });
+      expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+      expect(readdirSync(findLockFolder(repository.folder))).toEqual([]);
+    }),
+  );
 
-  test('refuses another rerun in approved mode without sending writes', () => {
-    const { repository, runGit } = makeHistory();
-    const failedRun = { checks: [actionsCheckRun('Check', 'FAILURE')] };
-    const reruns = [{ runId: 47_669_376_169, jobId: 146_144_666_842 }];
-    const { planPath, digest } = writePlan({ mode: 'approved', reruns }, failedRun);
-    const calls: string[][] = [];
-    const runGh = makeFeedbackGh(failedRun, calls);
+  it.effect('refuses another rerun in approved mode without sending writes', () =>
+    Effect.gen(function* () {
+      const { repository, runGit } = makeHistory();
+      const failedRun = { checks: [actionsCheckRun('Check', 'FAILURE')] };
+      const reruns = [{ runId: 47_669_376_169, jobId: 146_144_666_842 }];
+      const { planPath, digest } = writePlan({ mode: 'approved', reruns }, failedRun);
+      const calls: string[][] = [];
+      const runGh = makeFeedbackGh(failedRun, calls);
 
-    const effects = effectsWith(runGh, runGit);
+      const effects = effectsWith(runGh, runGit);
 
-    const refusal = {
-      outcome: 'stopped',
-      problems: [
-        { kind: 'refused', text: 'the run 47669376169 is at attempt 2 and can only be rerun once' },
-      ],
-    };
+      const refusal = {
+        outcome: 'stopped',
+        problems: [
+          {
+            kind: 'refused',
+            text: 'the run 47669376169 is at attempt 2 and can only be rerun once',
+          },
+        ],
+      };
 
-    expect(previewPublish(planPath, effects)).toEqual(refusal);
-    expect(publishFeedback(planPath, digest, effects)).toEqual(refusal);
-    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
-    expect(readdirSync(findLockFolder(repository.folder))).toEqual([]);
-  });
+      expect(previewPublish(planPath, effects)).toEqual(refusal);
+      expect(yield* publishWithLock(planPath, digest, effects)).toEqual(refusal);
+      expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+      expect(readdirSync(findLockFolder(repository.folder))).toEqual([]);
+    }),
+  );
 
-  test('holds the lock of the pull request while it checks the plan', () => {
-    const { repository, runGit } = makeHistory();
-    const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
-    const answers = makeFeedbackGh({ threads: [] });
-    const locksDuringReads: string[][] = [];
+  it.effect('holds the lock of the pull request while it checks the plan', () =>
+    Effect.gen(function* () {
+      const { repository, runGit } = makeHistory();
+      const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
+      const answers = makeFeedbackGh({ threads: [] });
+      const locksDuringReads: string[][] = [];
 
-    const runGh: RunGh = (ghArguments) => {
-      locksDuringReads.push(readdirSync(findLockFolder(repository.folder)));
+      const runGh: RunGh = (ghArguments) => {
+        locksDuringReads.push(readdirSync(findLockFolder(repository.folder)));
 
-      return answers(ghArguments);
-    };
+        return answers(ghArguments);
+      };
 
-    publishFeedback(planPath, digest, effectsWith(runGh, runGit));
+      yield* publishWithLock(planPath, digest, effectsWith(runGh, runGit));
 
-    expect(locksDuringReads.length).toBeGreaterThan(0);
-    expect(new Set(locksDuringReads.flat())).toEqual(new Set([lockName]));
-    expect(locksDuringReads).toEqual(locksDuringReads.map(() => [lockName]));
-  });
+      expect(locksDuringReads.length).toBeGreaterThan(0);
+      expect(new Set(locksDuringReads.flat())).toEqual(new Set([lockName]));
+      expect(locksDuringReads).toEqual(locksDuringReads.map(() => [lockName]));
+    }),
+  );
 
-  test('refuses while another process publishes on the pull request, and reads nothing of it', () => {
-    const { repository, runGit } = makeHistory();
-    const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
-    const lockFolder = findLockFolder(repository.folder);
+  it.effect(
+    'refuses while another process publishes on the pull request, and reads nothing of it',
+    () =>
+      Effect.gen(function* () {
+        const { repository, runGit } = makeHistory();
+        const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
+        const lockFolder = findLockFolder(repository.folder);
 
-    mkdirSync(lockFolder, { recursive: true });
-    writeFileSync(join(lockFolder, lockName), '1');
+        mkdirSync(lockFolder, { recursive: true });
+        writeFileSync(join(lockFolder, lockName), '1');
 
-    expect(() => publishFeedback(planPath, digest, effectsWith(refuseGh, runGit))).toThrow(
-      new Error(`process 1 already publishes feedback on ${pullRequestUrl}`),
-    );
+        const failure = yield* Effect.flip(
+          publishWithLock(planPath, digest, effectsWith(refuseGh, runGit)),
+        );
 
-    expect(readFileSync(join(lockFolder, lockName), 'utf8')).toBe('1');
-  });
+        expect(failure).toEqual(
+          new PublishLockError({
+            message: `process 1 already publishes feedback on ${pullRequestUrl}`,
+          }),
+        );
+
+        expect(readFileSync(join(lockFolder, lockName), 'utf8')).toBe('1');
+      }),
+  );
 });

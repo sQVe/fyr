@@ -10,6 +10,7 @@ import { TestClock } from 'effect/testing';
 
 import { Git } from '../src/core/git.ts';
 import type { GitCommandError } from '../src/core/git.ts';
+import { Lock } from '../src/core/lock.ts';
 import type { Gh, RunGh } from '../src/core/pr/gh/gh.ts';
 import { withGh } from './ghService.ts';
 
@@ -17,6 +18,7 @@ export type GrantServices =
   | Git
   | Gh
   | FileSystem.FileSystem
+  | Lock
   | SecureRandom.SecureRandom
   | Scope.Scope;
 
@@ -86,7 +88,7 @@ export const inGrantRepository = <Value, Failure>(
       SecureRandom.SecureRandom,
       SecureRandom.make((size) => new Uint8Array(size).fill(0xab)),
     ),
-    Effect.provide(Layer.merge(Git.layer, NodeFileSystem.layer)),
+    Effect.provide(Layer.provideMerge(Lock.layer, Layer.merge(Git.layer, NodeFileSystem.layer))),
   );
 
 export const readGrantFile = (

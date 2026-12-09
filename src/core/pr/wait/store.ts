@@ -1,7 +1,7 @@
 import { Effect, FileSystem, Result, Schema } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
-import { findPullRequestFile } from '../../lock.ts';
+import { findIdFile } from '../../lock.ts';
 import type { Snapshot } from '../events.ts';
 
 // The saved state of a watcher cannot be read. A watcher starts again only once the file is gone.
@@ -28,8 +28,7 @@ const savedSnapshot = Schema.Struct({
 
 const decodeSnapshot = Schema.decodeUnknownResult(savedSnapshot);
 
-const findStateFile = (folder: string, id: string): string =>
-  findPullRequestFile(folder, id, '.json');
+const findStateFile = (folder: string, id: string): string => findIdFile(folder, id, '.json');
 
 const parseJson = (text: string, stateFile: string): Result.Result<unknown, SavedStateError> =>
   Result.try({

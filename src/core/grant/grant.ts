@@ -1,11 +1,11 @@
-import { Clock, Effect, Order, Ref, Schema } from 'effect';
-import type { FileSystem, PlatformError } from 'effect';
+import { Clock, Effect, Order, Schema } from 'effect';
+import type { FileSystem, PlatformError, Scope } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 
 import { Git } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
-import { takeLock } from '../lock.ts';
-import type { LockFiles, LockResult } from '../lock.ts';
+import { Lock } from '../lock.ts';
+import type { LockOutcome } from '../lock.ts';
 import { readCurrentRepository } from '../pr/gh/gh.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../pr/gh/gh.ts';
 import {
@@ -52,11 +52,10 @@ interface EndRefusal {
 
 export type EndResult = { outcome: 'ended' } | { outcome: 'refused'; refusal: EndRefusal };
 
-// The lock is released after the step is done, so a failed release leaves the step's outcome as it
-// is. The lock then names a process that has ended, and the next run removes it.
+// `releaseProblem` is the failure that leaves the lock in place after the step is done.
 export interface Locked<Value> {
   value: Value;
-  releaseProblem: string | undefined;
+  releaseProblem: PlatformError.PlatformError | undefined;
 }
 
 export type StoreError = GitCommandError | GrantFileError | PlatformError.PlatformError;
@@ -66,6 +65,8 @@ export type ReadError = StoreError | GhCommandError | GhResponseError | GrantCon
 export { GrantConfigError, GrantFileError } from './store.ts';
 export type { Grant, GrantKind, StartRefusal } from './record.ts';
 export { describeExpiry, isGrantKind, isGrantSource } from './record.ts';
+
+type TakenLock = Extract<LockOutcome, { outcome: 'taken' }>;
 
 export class GrantDigestError extends Schema.TaggedError<
   GrantDigestError,
@@ -102,59 +103,48 @@ const readActiveGrant = Effect.fn('readActiveGrant')(function* (
   return grant === undefined || isExpired(grant, now) ? undefined : grant;
 });
 
-const takeBranchLock = (folder: string, branch: string, lockFiles: LockFiles) =>
-  Effect.suspend(() => {
-    const lock = takeLock(folder, nameGrantFile(branch), lockFiles);
-
-    if (lock.outcome === 'held') {
-      const message = `process ${lock.pid} holds the lock of the grant of ${branch}`;
-
-      return Effect.fail(new GrantLockError({ message }));
-    }
-
-    return Effect.succeed(lock);
-  });
-
-const releaseBranchLock = (
-  lock: Extract<LockResult, { outcome: 'taken' }>,
-  branch: string,
-): string | undefined => {
-  try {
-    lock.release();
-
-    return undefined;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    return `the lock of the grant of ${branch} stays until this process ends: ${message}`;
-  }
-};
-
 // Each run that writes takes the lock of its branch, so two runs never both find the branch free.
 // The folder is made first, because the lock module would make it with the default mode.
-const withBranchLock = <Value, Failure, Services>(
+const holdBranchLock = Effect.fn('holdBranchLock')(function* (
   folder: string,
   branch: string,
-  lockFiles: LockFiles,
-  effect: Effect.Effect<Value, Failure, Services>,
-): Effect.Effect<
-  Locked<Value>,
-  Failure | GrantLockError | PlatformError.PlatformError,
-  Services | FileSystem.FileSystem
-> =>
-  Effect.gen(function* () {
-    const releaseProblem = yield* Ref.make<string | undefined>(undefined);
+): Effect.fn.Return<
+  TakenLock,
+  GrantLockError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Lock | Scope.Scope
+> {
+  yield* makeGrantFolder(folder);
 
-    yield* makeGrantFolder(folder);
+  const lock = yield* Lock;
 
-    const value = yield* Effect.acquireUseRelease(
-      takeBranchLock(folder, branch, lockFiles),
-      () => effect,
-      (lock) => Effect.suspend(() => Ref.set(releaseProblem, releaseBranchLock(lock, branch))),
-    );
+  const outcome = yield* lock.take(folder, nameGrantFile(branch));
 
-    return { value, releaseProblem: yield* Ref.get(releaseProblem) };
-  });
+  if (outcome.outcome === 'held') {
+    const message = `process ${outcome.pid} holds the lock of the grant of ${branch}`;
+
+    return yield* new GrantLockError({ message });
+  }
+
+  return outcome;
+});
+
+const releaseBranchLock = (
+  lock: TakenLock,
+): Effect.Effect<PlatformError.PlatformError | undefined> =>
+  lock.release.pipe(Effect.as(undefined), Effect.catch(Effect.succeed));
+
+// Runs `step` under the lock and then releases it. A failed release leaves the step's outcome as it
+// is, and a failed step keeps its own failure. The lock then names a process that has ended, and the
+// next run removes it.
+const runLocked = <Value, Failure, Services>(
+  lock: TakenLock,
+  step: Effect.Effect<Value, Failure, Services>,
+): Effect.Effect<Locked<Value>, Failure, Services> =>
+  Effect.zipWith(
+    step.pipe(Effect.onError(() => Effect.ignore(lock.release))),
+    releaseBranchLock(lock),
+    (value, releaseProblem) => ({ value, releaseProblem }),
+  );
 
 const refusedNameExitStatus = 128;
 
@@ -236,15 +226,14 @@ const writeNewGrant = Effect.fn('writeNewGrant')(function* (
 });
 
 // Writes the grant whose planned record has `digest`, which is the one a dry run printed.
-export const startGrant = Effect.fn('startGrant')(function* (
+export const startGrant: (
   input: StartInput,
   digest: string,
-  lockFiles: LockFiles,
-): Effect.fn.Return<
+) => Effect.Effect<
   Locked<StartResult>,
   ReadError | GrantBranchError | GrantDigestError | GrantLockError,
-  Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom
-> {
+  Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom | Lock
+> = Effect.fn('startGrant')(function* (input: StartInput, digest: string) {
   yield* checkBranchName(input.branch);
 
   const folder = yield* grantFolder;
@@ -271,8 +260,10 @@ export const startGrant = Effect.fn('startGrant')(function* (
     return yield* writeNewGrant(folder, planned);
   });
 
-  return yield* withBranchLock(folder, input.branch, lockFiles, start);
-});
+  const lock = yield* holdBranchLock(folder, input.branch);
+
+  return yield* runLocked(lock, start);
+}, Effect.scoped);
 
 const byBranch = Order.mapInput(Order.String, (grant: Grant) => grant.branch);
 
@@ -296,11 +287,14 @@ export const listActiveGrants = Effect.fn('listActiveGrants')(function* (
 
 // Removes the grant of `branch` when `token` is its token, also after it expired or when it starts
 // in the future.
-export const endGrant = Effect.fn('endGrant')(function* (
+export const endGrant: (
   branch: string,
   token: string,
-  lockFiles: LockFiles,
-): Effect.fn.Return<Locked<EndResult>, StoreError | GrantLockError, Git | FileSystem.FileSystem> {
+) => Effect.Effect<
+  Locked<EndResult>,
+  StoreError | GrantLockError,
+  Git | FileSystem.FileSystem | Lock
+> = Effect.fn('endGrant')(function* (branch: string, token: string) {
   const folder = yield* grantFolder;
 
   const end = Effect.gen(function* () {
@@ -323,8 +317,10 @@ export const endGrant = Effect.fn('endGrant')(function* (
     return { outcome: 'ended' } as const;
   });
 
-  return yield* withBranchLock(folder, branch, lockFiles, end);
-});
+  const lock = yield* holdBranchLock(folder, branch);
+
+  return yield* runLocked(lock, end);
+}, Effect.scoped);
 
 // The check a write under a grant runs: an active grant of at least the kind, for the branch and
 // the repository, with the token.

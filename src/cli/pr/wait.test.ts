@@ -1,14 +1,15 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import type { PathLike, RmOptions } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, FileSystem } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { runCliEffect, runCliTest as run, unusedPaths, usage } from '../../../tests/cliHarness.ts';
 import type { CliResult } from '../../../tests/cliHarness.ts';
+import { failFileCall, failLockRemoval } from '../../../tests/lockFiles.ts';
+import type { ChangeFiles } from '../../../tests/lockFiles.ts';
 import {
   comment,
   isRepositoryLookup,
@@ -18,7 +19,6 @@ import {
   pullRequestId,
   pullRequestUrl,
 } from '../../../tests/pullRequestResponse.ts';
-import { storeFiles } from '../../../tests/storeFiles.ts';
 import {
   makeStateFolder,
   refuseTime,
@@ -89,6 +89,13 @@ const refuseReads: RunGh = (ghArguments) => {
 
   throw new GhCommandError({ message: 'gh: Bad credentials (HTTP 401)', exitStatus: 1 });
 };
+
+// Files that refuse every link, as a folder without write permission does.
+const refuseLinks: ChangeFiles = (files) => ({
+  ...files,
+  link: (_existingPath, newPath) =>
+    Effect.fail(failFileCall('link', newPath, `EACCES: permission denied, link '${newPath}'`)),
+});
 
 describe('fyr pr wait', () => {
   it.effect('waits until the pull request is ready, prints nothing new and exits 0', () =>
@@ -357,6 +364,39 @@ describe('fyr pr wait', () => {
     }),
   );
 
+  it.effect('exits 2 with the message of the system, and does not watch, when the lock fails', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+      const ghCalls: string[][] = [];
+
+      const runGh: RunGh = (ghArguments) => {
+        ghCalls.push(ghArguments);
+
+        return isRepositoryLookup(ghArguments)
+          ? makeRepositoryResponse()
+          : makePullRequestResponse();
+      };
+
+      const result = yield* runCliEffect(['pr', 'wait', '30'], unusedPaths, { runGh }).pipe(
+        withTime(refuseTime),
+        withStateFolder(folder),
+        Effect.updateService(FileSystem.FileSystem, refuseLinks),
+        Effect.provide(NodeFileSystem.layer),
+      );
+
+      const lockFile = join(folder, `${pullRequestId}.lock`);
+      const pullRequestReads = ghCalls.filter((ghArguments) => !isRepositoryLookup(ghArguments));
+
+      expect(result).toEqual({
+        exitCode: 2,
+        stdout: '',
+        stderr: `fyr: pr wait stopped: EACCES: permission denied, link '${lockFile}'\n`,
+      });
+
+      expect(pullRequestReads).toHaveLength(1);
+    }),
+  );
+
   it.effect('exits 2 with the message of gh when a read of gh fails', () =>
     Effect.gen(function* () {
       const folder = makeStateFolder();
@@ -393,20 +433,12 @@ describe('fyr pr wait', () => {
         return answer;
       };
 
-      const files = {
-        ...storeFiles,
-        rmSync: (path: PathLike, options?: RmOptions) => {
-          if (path === lockFile) {
-            throw new Error(`EACCES: permission denied, unlink '${lockFile}'`);
-          }
+      const unreleasable = failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`);
 
-          rmSync(path, options);
-        },
-      };
-
-      const result = yield* runCliEffect(['pr', 'wait', '30'], unusedPaths, { runGh, files }).pipe(
+      const result = yield* runCliEffect(['pr', 'wait', '30'], unusedPaths, { runGh }).pipe(
         withTime(refuseTime),
         withStateFolder(folder),
+        Effect.updateService(FileSystem.FileSystem, unreleasable),
         Effect.provide(NodeFileSystem.layer),
       );
 

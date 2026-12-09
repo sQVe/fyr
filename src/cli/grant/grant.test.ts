@@ -9,10 +9,10 @@ import { afterEach, describe, expect, vi } from 'vitest';
 import { usage } from '../../../tests/cliHarness.ts';
 import { findGrantFile, grantToken, inGrantRepository } from '../../../tests/grantRepository.ts';
 import type { GrantServices } from '../../../tests/grantRepository.ts';
-import { storeFiles } from '../../../tests/storeFiles.ts';
+import { failFileCall, failLockRemoval, withLockFiles } from '../../../tests/lockFiles.ts';
+import type { ChangeFiles } from '../../../tests/lockFiles.ts';
 import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import { Git } from '../../core/git.ts';
-import type { LockFiles } from '../../core/lock.ts';
 import { runGhProcess } from '../../core/pr/gh/gh.ts';
 import type { RunGh } from '../../core/pr/gh/gh.ts';
 import { runGrantCommand } from './grant.ts';
@@ -46,11 +46,11 @@ const joinLines = (lines: readonly unknown[]): string =>
 
 // Runs one `fyr grant` command and returns what it printed. Earlier commands of the same test
 // printed to the same console, so only the lines of this one count.
-const runGrant = (grantArguments: string[], lockFiles: LockFiles = storeFiles) =>
+const runGrant = (grantArguments: string[], changeFiles: ChangeFiles = (files) => files) =>
   Effect.gen(function* () {
     const logsBefore = (yield* TestConsole.logLines).length;
     const errorsBefore = (yield* TestConsole.errorLines).length;
-    const exitCode = yield* runGrantCommand(grantArguments, lockFiles, usage);
+    const exitCode = yield* runGrantCommand(grantArguments, usage).pipe(withLockFiles(changeFiles));
     const logLines = yield* TestConsole.logLines;
     const errorLines = yield* TestConsole.errorLines;
 
@@ -78,16 +78,21 @@ const startForReal = Effect.gen(function* () {
 });
 
 // Files whose removal of a lock fails, as when the disk goes away after the write.
-const unreleasableFiles: LockFiles = {
-  ...storeFiles,
-  rmSync: (path, options) => {
-    if (String(path).endsWith('.lock')) {
-      throw new Error('disk gone');
-    }
+const unreleasableFiles = failLockRemoval('disk gone');
 
-    storeFiles.rmSync(path, options);
-  },
-};
+// Files that cannot make a lock, as when the folder takes no new links.
+const failingFiles: ChangeFiles = (files) => ({
+  ...files,
+  link: (existingPath) =>
+    Effect.fail(failFileCall('link', existingPath, 'EACCES: permission denied')),
+});
+
+// Files that cannot put a written grant in place, as when the disk is full.
+const unrenamableFiles: ChangeFiles = (files) => ({
+  ...files,
+  rename: (oldPath) =>
+    Effect.fail(failFileCall('rename', oldPath, 'ENOSPC: no space left on device')),
+});
 
 const releaseProblem =
   'the lock of the grant of feat/grant stays until this process ends: disk gone';
@@ -267,26 +272,57 @@ describe('fyr grant start', () => {
   it.effect('exits 2 with the message of a failure it does not expect', () =>
     inRepository('full-stop', () =>
       Effect.gen(function* () {
-        const dryRun = yield* runGrant([...startArguments, '--dry-run']);
+        const brokenGit = { run: () => Effect.die(new Error('git broke')) };
 
-        const failingFiles = {
-          ...storeFiles,
-          mkdirSync: () => {
-            throw new Error('EACCES: permission denied');
-          },
-        };
-
-        const exitCode = yield* runGrantCommand(
-          [...startArguments, '--sha256', findDigest(dryRun.stdout)],
-          failingFiles,
-          usage,
+        const exitCode = yield* runGrantCommand(['show'], usage).pipe(
+          Effect.provideService(Git, brokenGit),
         );
 
         const errorLines = yield* TestConsole.errorLines;
 
         expect({ exitCode, errorLines }).toEqual({
           exitCode: 2,
+          errorLines: ['fyr: grant show stopped: git broke'],
+        });
+      }),
+    ),
+  );
+
+  it.effect('exits 2 with the message of the system when the lock cannot be made', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        const dryRun = yield* runGrant([...startArguments, '--dry-run']);
+
+        const exitCode = yield* runGrantCommand(
+          [...startArguments, '--sha256', findDigest(dryRun.stdout)],
+          usage,
+        ).pipe(withLockFiles(failingFiles));
+
+        const errorLines = yield* TestConsole.errorLines;
+
+        expect({ exitCode, errorLines }).toEqual({
+          exitCode: 2,
           errorLines: ['fyr: grant start stopped: EACCES: permission denied'],
+        });
+      }),
+    ),
+  );
+
+  it.effect('exits 2 with the message of the system when the grant cannot be written', () =>
+    inRepository('full-stop', () =>
+      Effect.gen(function* () {
+        const dryRun = yield* runGrant([...startArguments, '--dry-run']);
+
+        const exitCode = yield* runGrantCommand(
+          [...startArguments, '--sha256', findDigest(dryRun.stdout)],
+          usage,
+        ).pipe(withLockFiles(unrenamableFiles));
+
+        const errorLines = yield* TestConsole.errorLines;
+
+        expect({ exitCode, errorLines }).toEqual({
+          exitCode: 2,
+          errorLines: ['fyr: grant start stopped: ENOSPC: no space left on device'],
         });
       }),
     ),
@@ -585,6 +621,45 @@ describe('fyr grant show', () => {
         expect(result.exitCode).toBe(2);
         expect(problem).toContain(`the grant folder ${grants} is unreadable: `);
         expect(JSON.parse(result.stdout)).toEqual({ problem, result: 'unreadable' });
+      }),
+    ),
+  );
+
+  it.effect("names the system's problem when a directory stands at the record", () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const file = findGrantFile(folder, 'feat/grant');
+
+        yield* fileSystem.makeDirectory(file, { recursive: true });
+
+        const result = yield* runGrant(['show']);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: `fyr: grant show stopped: the grant ${file} is unreadable: EISDIR: illegal operation on a directory, read\n`,
+        });
+      }),
+    ),
+  );
+
+  it.effect("names the system's problem when a file stands at the grant folder", () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const grants = join(folder, '.git', 'fyr', 'grants');
+
+        yield* fileSystem.makeDirectory(join(grants, '..'), { recursive: true });
+        yield* fileSystem.writeFileString(grants, '');
+
+        const result = yield* runGrant(['show']);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: `fyr: grant show stopped: the grant folder ${grants} is unreadable: ENOTDIR: not a directory, scandir '${grants}'\n`,
+        });
       }),
     ),
   );

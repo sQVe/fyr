@@ -1,46 +1,58 @@
-import { linkSync, rmSync, writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 
-import type { LockFiles } from '../src/core/lock.ts';
-import { storeFiles } from './storeFiles.ts';
+import { Effect } from 'effect';
+import type { PlatformError } from 'effect';
 
-type Moment = 'beforeFirstChange' | 'beforeLink' | 'beforeStaleRemoval';
+import type { ChangeFiles } from './lockFiles.ts';
 
-// Let another watcher act before this one changes, links, or removes a lock file.
-export const watchFiles = (): { files: LockFiles; actions: Map<Moment, () => void> } => {
-  const actions = new Map<Moment, () => void>();
+export type Moment =
+  | 'beforeFirstChange'
+  | 'beforeLink'
+  | 'beforeOwnFileRemoval'
+  | 'beforeStaleRemoval';
 
-  const act = (moment: Moment): void => {
+export type Action = Effect.Effect<void, PlatformError.PlatformError>;
+
+const act = (actions: Map<Moment, Action>, moment: Moment): Action =>
+  Effect.suspend(() => {
     const action = actions.get(moment);
 
     actions.delete(moment);
-    action?.();
-  };
 
-  const removeAfterWatcher: LockFiles['rmSync'] = (path, options) => {
-    if (String(path).endsWith('.lock')) {
-      act('beforeFirstChange');
-      act('beforeStaleRemoval');
-    }
+    return action ?? Effect.void;
+  });
 
-    rmSync(path, options);
-  };
+const actBeforeRemoval = (actions: Map<Moment, Action>, path: string): Action =>
+  path.endsWith('.lock')
+    ? act(actions, 'beforeFirstChange').pipe(Effect.andThen(act(actions, 'beforeStaleRemoval')))
+    : act(actions, 'beforeOwnFileRemoval');
 
-  const writeAfterWatcher: LockFiles['writeFileSync'] = (path, data, options) => {
-    act('beforeFirstChange');
-    writeFileSync(path, data, options);
-  };
+// Files on which another watcher acts while the lock is taken: once for each moment, right before
+// the taker first changes a file, links its own lock, removes its own file, or removes a stale
+// lock.
+export const watchFiles =
+  (actions: Map<Moment, Action>): ChangeFiles =>
+  (files) => ({
+    ...files,
+    remove: (path, options) =>
+      actBeforeRemoval(actions, path).pipe(Effect.andThen(files.remove(path, options))),
+    writeFileString: (path, data, options) =>
+      act(actions, 'beforeFirstChange').pipe(
+        Effect.andThen(files.writeFileString(path, data, options)),
+      ),
+    link: (existingPath, newPath) =>
+      act(actions, 'beforeLink').pipe(Effect.andThen(files.link(existingPath, newPath))),
+  });
 
-  const linkAfterWatcher: LockFiles['linkSync'] = (existingPath, newPath) => {
-    act('beforeLink');
-    linkSync(existingPath, newPath);
-  };
+export const watchOnce = (moment: Moment, action: Action): ChangeFiles =>
+  watchFiles(new Map([[moment, action]]));
 
-  const files = {
-    ...storeFiles,
-    rmSync: removeAfterWatcher,
-    linkSync: linkAfterWatcher,
-    writeFileSync: writeAfterWatcher,
-  };
+export const writeLock = (lockPath: string, content: string): Action =>
+  Effect.sync(() => {
+    writeFileSync(lockPath, content);
+  });
 
-  return { files, actions };
-};
+export const removeLock = (lockPath: string): Action =>
+  Effect.sync(() => {
+    rmSync(lockPath);
+  });

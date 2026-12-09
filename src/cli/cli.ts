@@ -10,6 +10,7 @@ import {
   planInstall,
 } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
+import type { Lock } from '../core/lock.ts';
 import type { Gh } from '../core/pr/gh/gh.ts';
 import { runGrantCommand } from './grant/grant.ts';
 import { describeArgumentProblem, describeError } from './output.ts';
@@ -132,7 +133,11 @@ export const runCli = (
   output: CliOutput,
   paths: InstallPaths,
   effects: CliEffects,
-): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem | SecureRandom.SecureRandom> => {
+): Effect.Effect<
+  number,
+  never,
+  Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
+> => {
   const [command, ...options] = cliArguments;
 
   if (command === 'pr') {
@@ -140,7 +145,7 @@ export const runCli = (
   }
 
   if (command === 'grant') {
-    return runGrantCommand(options, effects.files, usage);
+    return runGrantCommand(options, usage);
   }
 
   return Effect.sync(() => {

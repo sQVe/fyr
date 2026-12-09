@@ -6,6 +6,7 @@ import type { PlatformError } from 'effect';
 
 import { Git, findStateFolder } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
+import { describePlatformError } from '../platformError.ts';
 import { findFutureStart, grantRecord, isGrantKind } from './record.ts';
 import type { Grant, GrantKind } from './record.ts';
 
@@ -76,7 +77,7 @@ const readGrantRecord = Effect.fn('readGrantRecord')(function* (
 
   const text = yield* fileSystem.readFileString(file).pipe(
     Effect.catchIf(isNotFound, () => Effect.undefined),
-    Effect.mapError((error) => describeUnreadable(file, error.message)),
+    Effect.mapError((error) => describeUnreadable(file, describePlatformError(error))),
   );
 
   if (text === undefined) {
@@ -139,7 +140,7 @@ export const readAllGrants = Effect.fn('readAllGrants')(function* (
     Effect.mapError(
       (error) =>
         new GrantFileError({
-          message: `the grant folder ${folder} is unreadable: ${error.message}`,
+          message: `the grant folder ${folder} is unreadable: ${describePlatformError(error)}`,
         }),
     ),
   );
