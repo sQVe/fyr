@@ -611,7 +611,7 @@ describe('publishFeedback', () => {
       const fake = makeGitHubFake(live, runGit);
       const pauses: number[] = [];
 
-      // The pull request shows the pushed commit only after the second pause that follows the push.
+      // The pull request shows the pushed commit only at the last read that follows the push.
       const pushShownLate: RunGit = (gitArguments, environment) => {
         const output = fake.runGit(gitArguments, environment);
 
@@ -625,7 +625,7 @@ describe('publishFeedback', () => {
       const sleep = (milliseconds: number): void => {
         pauses.push(milliseconds);
 
-        if (pauses.length === 2) {
+        if (pauses.length === 4) {
           changeDetails(fake, { headRefOid: fix });
         }
       };
@@ -644,7 +644,7 @@ describe('publishFeedback', () => {
         'resolve thread-1',
       ]);
 
-      expect(pauses).toEqual([1000, 2000, 1000]);
+      expect(pauses).toEqual([1000, 2000, 4000, 8000, 1000]);
     }),
   );
 
