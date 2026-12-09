@@ -53,26 +53,28 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
    - Edit: start from the title and `description` that step 1 read, and change only what the owner
      asked. Leave the description out of the command when it does not change.
 
-5. If there are no writes to make, report what already exists and stop. Otherwise order the writes:
-   creates with parents before children, then edits, then relations. Name each parent and both
-   endpoints of each relation by ID or by a unique plan reference on an earlier create in the same
-   batch.
+5. If there are no writes to make, report what already exists as step 8 does, and stop. Otherwise
+   order the writes: creates with parents before children, then edits, then comments and relations.
+   Name each parent and both endpoints of each relation by ID or by a unique plan reference on an
+   earlier create in the same batch.
 
 6. Make the writes in that order, one `linear` command each, with `--no-input` so a missing value
    fails instead of prompting. Write a body to a file in a scratch folder: pass a ticket body with
    `--description-file` and a comment with `--body-file`. A relation or status change has no body.
-   On an edit, change labels with `--add-label` and `--remove-label`, because `--label` replaces
-   them all. Record the ID each create returns. Use that ID wherever a later write names the plan
-   reference, including the `--parent` on a child create.
+   The CLI treats an empty description file as no change, so it cannot clear a description. Report
+   that instead of sending an empty file. On an edit, change labels with `--add-label` and
+   `--remove-label`, because `--label` replaces them all. Record the ID each create returns. Use
+   that ID wherever a later write names the plan reference, including the `--parent` on a child
+   create.
 
 7. If a write fails or its result is lost, stop and report what was written and what was not. Before
-   you retry, find out which writes landed. For a create, search by the title and body. Reuse an ID
-   only when the evidence ties it to the attempted create. Matching text alone is insufficient
-   because an older ticket can match. Hold child creates and relations that use the plan reference
-   until the ID is known. For a relation, list relations from the first issue in the write. Check
-   the other issue and the direction. For other writes, read the ticket back with
-   `linear issue view <id>`. Retry only the writes that did not land. If you cannot tell whether one
-   landed, ask.
+   you retry, find out which writes landed. For a create, search by the title and body with
+   `--limit all`. Reuse an ID only when the evidence ties it to the attempted create. Matching text
+   alone is insufficient because an older ticket can match. Hold child creates, comments and
+   relations that use the plan reference until the ID is known. For a relation, list relations from
+   the first issue in the write. Check the other issue and the direction. For other writes, read the
+   ticket back as step 1 does and compare the raw fields. Retry only the writes that did not land.
+   If you cannot tell whether one landed, ask.
 
 8. Report every write: each created or changed ticket with its identifier, URL and title, each
    comment with its ticket's identifier, each relation with both endpoints and its direction, and
