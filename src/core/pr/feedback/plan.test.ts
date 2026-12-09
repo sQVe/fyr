@@ -10,9 +10,8 @@ const documentDigest = 'a'.repeat(64);
 const pushedHead = '1'.repeat(40);
 
 const fullPlan: JsonRecord = {
-  version: 1,
+  version: 2,
   document: { path: '/tmp/feedback.json', sha256: documentDigest },
-  mode: 'approved',
   push: pushedHead,
   body: 'Adds the read and the publish.',
   reruns: [],
@@ -22,9 +21,8 @@ const fullPlan: JsonRecord = {
 };
 
 const smallestPlan: JsonRecord = {
-  version: 1,
+  version: 2,
   document: { path: '/tmp/feedback.json', sha256: documentDigest },
-  mode: 'validated',
   reruns: [],
   replies: [],
   resolves: [],
@@ -41,9 +39,9 @@ describe('parsePlan', () => {
     expect(parsePlan(fullPlan)).toEqual(without(fullPlan, 'version'));
   });
 
-  test('reads the frozen plan of version 1', () => {
+  test('reads the frozen plan of version 2', () => {
     const frozen: unknown = JSON.parse(
-      readFileSync(new URL('fixtures/plan-1.json', import.meta.url), 'utf8'),
+      readFileSync(new URL('fixtures/plan-2.json', import.meta.url), 'utf8'),
     );
 
     expect(parsePlan(frozen)).toEqual(without(fullPlan, 'version'));
@@ -75,26 +73,32 @@ describe('parsePlan', () => {
     [
       'no version',
       without(fullPlan, 'version'),
-      'plan has no version; write the plan again with version 1, ' +
+      'plan has no version; write the plan again with version 2, ' +
         'and run fyr pr feedback publish <plan> --dry-run again',
     ],
     [
       'a later version',
-      { ...fullPlan, version: 2, summary: 'x' },
-      'plan has the version 2, and this fyr reads only version 1; ' +
-        'write the plan again with version 1, and run fyr pr feedback publish <plan> --dry-run again',
+      { ...fullPlan, version: 3, summary: 'x' },
+      'plan has the version 3, and this fyr reads only version 2; ' +
+        'write the plan again with version 2, and run fyr pr feedback publish <plan> --dry-run again',
+    ],
+    [
+      'the plan of version 1, which named a mode',
+      JSON.parse(readFileSync(new URL('fixtures/plan-1.json', import.meta.url), 'utf8')) as unknown,
+      'plan has the version 1, and this fyr reads only version 2; ' +
+        'write the plan again with version 2, and run fyr pr feedback publish <plan> --dry-run again',
     ],
     [
       'a version that is text',
-      { ...fullPlan, version: '1' },
-      'plan has a version that is not a number, and this fyr reads only version 1; ' +
-        'write the plan again with version 1, and run fyr pr feedback publish <plan> --dry-run again',
+      { ...fullPlan, version: '2' },
+      'plan has a version that is not a number, and this fyr reads only version 2; ' +
+        'write the plan again with version 2, and run fyr pr feedback publish <plan> --dry-run again',
     ],
     [
       'a version that is a list nested too deep to print',
       { ...fullPlan, version: JSON.parse(`${'['.repeat(20_000)}${']'.repeat(20_000)}`) as unknown },
-      'plan has a version that is not a number, and this fyr reads only version 1; ' +
-        'write the plan again with version 1, and run fyr pr feedback publish <plan> --dry-run again',
+      'plan has a version that is not a number, and this fyr reads only version 2; ' +
+        'write the plan again with version 2, and run fyr pr feedback publish <plan> --dry-run again',
     ],
     [
       'a push and a rerun',
@@ -137,17 +141,7 @@ describe('parsePlan', () => {
       { ...fullPlan, document: { path: '/x', sha256: 'A'.repeat(64) } },
       'plan.document.sha256 is not a SHA-256 digest of 64 lowercase hex digits',
     ],
-    ['no mode', without(fullPlan, 'mode'), 'plan.mode is missing'],
-    [
-      'a mode it does not know',
-      { ...fullPlan, mode: 'forced' },
-      'plan.mode is not validated or approved',
-    ],
-    [
-      'a mode of an object key',
-      { ...fullPlan, mode: 'toString' },
-      'plan.mode is not validated or approved',
-    ],
+    ['a mode', { ...fullPlan, mode: 'approved' }, 'plan has the unknown key mode'],
     [
       'a short commit to push',
       { ...fullPlan, push: '1111111' },

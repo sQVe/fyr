@@ -24,7 +24,6 @@ type JsonRecord = Record<string, unknown>;
 
 const emptyPlan: PublishPlan = {
   document: { path: '/tmp/feedback.json', sha256: 'a'.repeat(64) },
-  mode: 'approved',
   push: undefined,
   body: undefined,
   reruns: [],

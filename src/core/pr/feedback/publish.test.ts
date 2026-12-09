@@ -50,7 +50,6 @@ describe('previewPublish', () => {
     expect(preview).toMatchObject({
       outcome: 'clear',
       url: pullRequestUrl,
-      mode: 'approved',
       digest,
       writes: [
         { kind: 'body', state: 'planned', from: 'Adds the read.', to: 'New body.' },
@@ -78,27 +77,6 @@ describe('previewPublish', () => {
       outcome: 'stopped',
       problems: [
         { kind: 'drift', text: `the head is ${earlierHead}, and the document has ${head}` },
-      ],
-    });
-  });
-
-  test('stops a validated plan that answers a commenter without write access', () => {
-    const gitHub = { threads: [thread] };
-    const { runGit, head: pullRequestHead } = makeHistory();
-    const fixed = { threadId: 'thread-1', body: `Fixed in \`${pullRequestHead}\`.` };
-    const details = { headRefOid: pullRequestHead };
-
-    const { planPath } = writePlan({ mode: 'validated', replies: [fixed] }, { ...gitHub, details });
-
-    expect(
-      previewPublish(planPath, effectsWith(makeFeedbackGh({ ...gitHub, details }), runGit)),
-    ).toEqual({
-      outcome: 'stopped',
-      problems: [
-        {
-          kind: 'refused',
-          text: 'the thread thread-1 holds a comment by mallory, whose kind is other',
-        },
       ],
     });
   });
@@ -233,7 +211,7 @@ describe('publishFeedback', () => {
     [
       'has no version',
       { version: undefined },
-      'plan has no version; write the plan again with version 1, ' +
+      'plan has no version; write the plan again with version 2, ' +
         'and run fyr pr feedback publish <plan> --dry-run again',
     ],
     [
@@ -305,12 +283,12 @@ describe('publishFeedback', () => {
     }),
   );
 
-  it.effect('refuses another rerun in approved mode without sending writes', () =>
+  it.effect('refuses another rerun without sending writes', () =>
     Effect.gen(function* () {
       const { repository, runGit } = makeHistory();
       const failedRun = { checks: [actionsCheckRun('Check', 'FAILURE')] };
       const reruns = [{ runId: 47_669_376_169, jobId: 146_144_666_842 }];
-      const { planPath, digest } = writePlan({ mode: 'approved', reruns }, failedRun);
+      const { planPath, digest } = writePlan({ reruns }, failedRun);
       const calls: string[][] = [];
       const runGh = makeFeedbackGh(failedRun, calls);
 

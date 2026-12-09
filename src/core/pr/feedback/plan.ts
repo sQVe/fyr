@@ -11,8 +11,6 @@ import {
   rejectUnknownKeys,
 } from './json.ts';
 
-export type PublishMode = 'validated' | 'approved';
-
 interface PlannedRerun {
   runId: number;
   jobId: number;
@@ -27,7 +25,6 @@ interface PlannedReply {
 // of the pull request itself.
 export interface PublishPlan {
   document: { path: string; sha256: string };
-  mode: PublishMode;
   push: string | undefined;
   body: string | undefined;
   reruns: PlannedRerun[];
@@ -36,12 +33,11 @@ export interface PublishPlan {
   resolves: string[];
 }
 
-const planVersion = 1;
+const planVersion = 2;
 
 const planKeys = listKeys<PublishPlan & { version: typeof planVersion }>({
   version: true,
   document: true,
-  mode: true,
   push: true,
   body: true,
   reruns: true,
@@ -49,11 +45,6 @@ const planKeys = listKeys<PublishPlan & { version: typeof planVersion }>({
   summaryComment: true,
   resolves: true,
 });
-
-const modes = new Map<string, PublishMode>([
-  ['validated', 'validated'],
-  ['approved', 'approved'],
-]);
 
 const commitPattern = /^[0-9a-f]{40}$/u;
 
@@ -96,16 +87,6 @@ const parseDocument = (value: unknown): PublishPlan['document'] => {
   }
 
   return { path, sha256 };
-};
-
-const parseMode = (value: unknown): PublishMode => {
-  const mode = modes.get(readString(value, 'plan.mode'));
-
-  if (mode === undefined) {
-    throw new Error('plan.mode is not validated or approved');
-  }
-
-  return mode;
 };
 
 // A short SHA can name another commit once the repository grows, so the plan names the whole one.
@@ -241,7 +222,6 @@ export const parsePlan = (value: unknown): PublishPlan => {
 
   const plan = {
     document: parseDocument(record.document),
-    mode: parseMode(record.mode),
     push: parsePush(record.push),
     body,
     reruns: parseReruns(record.reruns),

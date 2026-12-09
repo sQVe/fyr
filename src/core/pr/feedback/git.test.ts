@@ -6,14 +6,7 @@ import { describe, expect, test } from 'vitest';
 import { makeRebase } from '../../../../tests/rebaseRepository.ts';
 import { runGitProcess } from '../../git.ts';
 import type { RunGit } from '../../git.ts';
-import {
-  findLockFolder,
-  isAncestor,
-  listCommits,
-  listTouchedPaths,
-  readRemoteHead,
-  resolveCommit,
-} from './git.ts';
+import { findLockFolder, isAncestor, readRemoteHead, resolveCommit } from './git.ts';
 
 describe('findLockFolder', () => {
   test('names a folder in the git folder that all worktrees share', () => {
@@ -77,7 +70,7 @@ describe('resolveCommit', () => {
 
 describe('isAncestor', () => {
   test('reads the original history when the repository has a graft', () => {
-    const { repository, oldBase, oldHead, newBase } = makeRebase();
+    const { repository, oldHead, newBase } = makeRebase();
     const { folder } = repository;
     const gitFolder = join(folder, '.git');
 
@@ -87,11 +80,7 @@ describe('isAncestor', () => {
     mkdirSync(join(folder, '.git/info'), { recursive: true });
     writeFileSync(join(folder, '.git/info/grafts'), `${newBase} ${oldHead}\n`);
 
-    expect({
-      ancestor: isAncestor(oldHead, newBase, runGit),
-      commits: listCommits(oldBase, newBase, runGit),
-      paths: listTouchedPaths(newBase, runGit),
-    }).toEqual({ ancestor: false, commits: [newBase], paths: ['main.txt'] });
+    expect(isAncestor(oldHead, newBase, runGit)).toBe(false);
   });
 
   test('says yes for a commit that the other one holds, and for the same commit', () => {
@@ -118,65 +107,6 @@ describe('isAncestor', () => {
     expect(() => isAncestor('1'.repeat(40), oldHead, repository.runGit)).toThrow(
       /Not a valid commit name/u,
     );
-  });
-});
-
-describe('listCommits', () => {
-  test('lists the commits that a head holds and a base lacks, the oldest first', () => {
-    const { repository, oldBase, oldHead } = makeRebase();
-    const first = repository.runGit(['rev-parse', `${oldHead}^`]).trim();
-
-    expect(listCommits(oldBase, oldHead, repository.runGit)).toEqual([first, oldHead]);
-  });
-
-  test('lists nothing when the head holds no commit of its own', () => {
-    const { repository, oldHead } = makeRebase();
-
-    expect(listCommits(oldHead, oldHead, repository.runGit)).toEqual([]);
-  });
-});
-
-describe('listTouchedPaths', () => {
-  test('lists both paths of a rename', () => {
-    const { repository } = makeRebase();
-
-    repository.runGit(['mv', 'two.txt', 'renamed two.txt']);
-    repository.runGit(['commit', '--quiet', '-m', 'rename two']);
-
-    expect(listTouchedPaths(repository.head(), repository.runGit)).toEqual([
-      'renamed two.txt',
-      'two.txt',
-    ]);
-  });
-
-  test('lists the files of a commit without a parent', () => {
-    const { repository, oldBase } = makeRebase();
-
-    expect(listTouchedPaths(oldBase, repository.runGit)).toEqual(['base.txt']);
-  });
-
-  test('lists what a merge commit changes against each of its parents', () => {
-    const { repository, oldHead } = makeRebase();
-
-    repository.runGit(['switch', '--quiet', 'main']);
-    repository.runGit(['merge', '--quiet', '--no-ff', '-m', 'merge layer', oldHead]);
-
-    expect(listTouchedPaths(repository.head(), repository.runGit)).toEqual([
-      'one.txt',
-      'two.txt',
-      'main.txt',
-    ]);
-  });
-
-  test('lists a file in a folder by its whole path', () => {
-    const { repository } = makeRebase();
-
-    mkdirSync(join(repository.folder, 'docs/guides'), { recursive: true });
-    repository.commit('docs/guides/publish.md', 'guide\n', 'add a guide');
-
-    expect(listTouchedPaths(repository.head(), repository.runGit)).toEqual([
-      'docs/guides/publish.md',
-    ]);
   });
 });
 

@@ -96,7 +96,6 @@ describe('fyr pr feedback publish --dry-run', () => {
       stdout: [
         'Dry run: wrote nothing.',
         `Pull request: ${pullRequestUrl}`,
-        'Mode: approved',
         'Reply: planned thread-1 src/cli.ts:12',
         '  Not worth changing.',
         'Resolve: planned thread-1 src/cli.ts:12',
@@ -121,25 +120,13 @@ describe('fyr pr feedback publish --dry-run', () => {
     });
   });
 
-  test('prints what a validated plan may not send and exits 1', () => {
-    const { planPath } = writePlan({ mode: 'validated', body: 'New body.' }, gitHub);
-
-    const result = run([planPath, '--dry-run'], makeFeedbackGh(gitHub));
-
-    expect(result).toEqual({
-      exitCode: 1,
-      stdout: 'Refused: a validated plan cannot edit the body of the pull request\n',
-      stderr: 'fyr: pr feedback publish wrote nothing\n',
-    });
-  });
-
   test('names what is wrong with a plan and exits 2', () => {
-    const { planPath } = writePlan({ mode: 'forced' }, gitHub);
+    const { planPath } = writePlan({ mode: 'approved' }, gitHub);
 
     expect(run([planPath, '--dry-run'])).toEqual({
       exitCode: 2,
       stdout: '',
-      stderr: 'fyr: pr feedback publish stopped: plan.mode is not validated or approved\n',
+      stderr: 'fyr: pr feedback publish stopped: plan has the unknown key mode\n',
     });
   });
 });
@@ -219,47 +206,12 @@ describe('fyr pr feedback publish --sha256', () => {
     }),
   );
 
-  it.effect(
-    'refuses a validated reply to a commenter without write access and sends no writes',
-    () =>
-      Effect.gen(function* () {
-        const { runGit, head } = makeHistory();
-
-        const live = { ...gitHub, details: { headRefOid: head }, permissions: { octocat: 'read' } };
-        const fixed = { threadId: 'thread-1', body: `Fixed in \`${head}\`.` };
-
-        const { planPath, digest: previewed } = writePlan(
-          { mode: 'validated', replies: [fixed] },
-          live,
-        );
-
-        const gitWrites: string[][] = [];
-        const ghCalls: string[][] = [];
-        const readGit = recordGitWrites(runGit, gitWrites);
-
-        const result = yield* runPublish(
-          [planPath, '--sha256', previewed],
-          makeFeedbackGh(live, ghCalls),
-          readGit,
-        );
-
-        expect(result).toEqual({
-          exitCode: 1,
-          stdout: 'Refused: the thread thread-1 holds a comment by octocat, whose kind is other\n',
-          stderr: 'fyr: pr feedback publish wrote nothing\n',
-        });
-
-        expect(gitWrites).toEqual([]);
-        expect(ghCalls.filter((call) => !isReadCall(call))).toEqual([]);
-      }),
-  );
-
-  it.effect('reports head drift and exits 1 when a validated push names a missing commit', () =>
+  it.effect('reports head drift and exits 1 when a push names a missing commit', () =>
     Effect.gen(function* () {
       const { repository, runGit, head, rebasedHead } = makeHistory();
 
       const { planPath, digest: previewed } = writePlan(
-        { mode: 'validated', push: 'a'.repeat(40) },
+        { push: 'a'.repeat(40) },
         { details: { headRefOid: head } },
       );
 

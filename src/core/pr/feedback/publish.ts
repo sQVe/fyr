@@ -69,7 +69,6 @@ export const previewPublish = (planPath: string, effects: PublishEffects): Previ
   return {
     outcome: 'clear',
     url: writes.pullRequest.url,
-    mode: writes.mode,
     writes: preflight.writes,
     digest: file.digest,
   };

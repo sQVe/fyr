@@ -32,7 +32,6 @@ export {
   isRefusedByGitHub,
   runGhProcess,
   runGhWith,
-  runOnRunGh,
 } from './process.ts';
 
 export type { RunGh } from './process.ts';

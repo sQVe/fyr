@@ -35,7 +35,7 @@ export type Problem = Drift | { kind: 'refused'; text: string };
 
 export type Checked = CheckedWrite | Problem;
 
-export type LiveThread = LivePullRequest['threads'][number];
+type LiveThread = LivePullRequest['threads'][number];
 
 // A comment of a thread, a top-level comment or a review summary, as the pull request holds it now.
 interface LiveComment {
@@ -58,7 +58,6 @@ interface ThreadState {
 
 export interface CheckedThread {
   target: ThreadTarget;
-  liveThread: LiveThread | undefined;
   state: ThreadState | Drift;
 }
 
@@ -255,7 +254,7 @@ export const readThread = (
   const liveThread = live.threads.find((candidate) => candidate.id === thread.id);
   const state = readThreadState(target, liveThread, live.details.viewer);
 
-  return { target, liveThread, state };
+  return { target, state };
 };
 
 // Checks the thread of one write again, right before it is sent. A resolve needs the planned reply

@@ -86,10 +86,9 @@ const makeScenarios = ({ head, fix }: History): Scenario[] => {
       },
     },
     {
-      name: 'a validated plan',
+      name: 'a plan that pushes a fix and resolves its threads',
       gitHub: { details: pushed, threads, permissions: { octocat: 'write' } },
       plan: {
-        mode: 'validated',
         push: fix,
         replies: [
           { threadId: 'thread-1', body: fixed },

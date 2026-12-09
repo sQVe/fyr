@@ -42,7 +42,6 @@ const baseline: Baseline = {
 
 const emptyPlan: PublishPlan = {
   document: { path: '/tmp/feedback.json', sha256: 'a'.repeat(64) },
-  mode: 'approved',
   push: undefined,
   body: undefined,
   reruns: [],
@@ -56,7 +55,6 @@ describe('planWrites', () => {
     const writes = planWrites(
       {
         ...emptyPlan,
-        mode: 'validated',
         push: pushedHead,
         body: 'Adds the read and the publish.',
         replies: [{ threadId: 'thread-2', body: 'Fixed in `1111111`.' }],
@@ -67,7 +65,6 @@ describe('planWrites', () => {
     );
 
     expect(writes).toEqual({
-      mode: 'validated',
       pullRequest: baseline.pullRequest,
       push: {
         sha: pushedHead,
@@ -97,7 +94,6 @@ describe('planWrites', () => {
     const writes = planWrites({ ...emptyPlan, reruns: [{ runId: 48, jobId: 147 }] }, baseline);
 
     expect(writes).toEqual({
-      mode: 'approved',
       pullRequest: baseline.pullRequest,
       push: undefined,
       body: undefined,

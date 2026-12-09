@@ -18,7 +18,6 @@ describe('describePreview', () => {
   test('prints each write in full, in its order, and the digest of the plan last', () => {
     const text = describePreview({
       url: pullRequestUrl,
-      mode: 'approved',
       digest,
       writes: [
         {
@@ -68,7 +67,6 @@ describe('describePreview', () => {
     expect(text).toBe(
       [
         `Pull request: ${pullRequestUrl}`,
-        'Mode: approved',
         'Push: planned force-push',
         '  git push --no-follow-tags --no-recurse-submodules https://github.com/sQVe/fyr a:b',
         'Body: planned',
@@ -93,7 +91,6 @@ describe('describePreview', () => {
   test('shows control characters in body diffs, replies and summaries', () => {
     const text = describePreview({
       url: pullRequestUrl,
-      mode: 'approved',
       digest,
       writes: [
         {
@@ -115,7 +112,6 @@ describe('describePreview', () => {
     expect(text).toBe(
       [
         `Pull request: ${pullRequestUrl}`,
-        'Mode: approved',
         'Body: planned',
         '  -Before\\u000d',
         '  +After\\u001b text',
@@ -134,7 +130,6 @@ describe('describePreview', () => {
   test('names a push that only adds commits, and a thread on a file without a line', () => {
     const text = describePreview({
       url: pullRequestUrl,
-      mode: 'validated',
       digest,
       writes: [
         {
@@ -147,10 +142,9 @@ describe('describePreview', () => {
       ],
     });
 
-    const lines = text.split('\n').slice(1, 5);
+    const lines = text.split('\n').slice(1, 4);
 
     expect(lines).toEqual([
-      'Mode: validated',
       'Push: already fast-forward',
       '  git push a:b',
       'Resolve: already thread-1 src/cli.ts',
@@ -162,7 +156,6 @@ describe('describePreview', () => {
 
     const text = describePreview({
       url: pullRequestUrl,
-      mode: 'validated',
       digest,
       writes: [
         { kind: 'resolve', state: 'planned', thread: forgedThread },
@@ -180,7 +173,7 @@ describe('describePreview', () => {
       ],
     });
 
-    const lines = text.split('\n').slice(2, 4);
+    const lines = text.split('\n').slice(1, 3);
 
     expect(lines).toEqual([
       'Resolve: planned thread-1\\u0009X x\\u000aPush: planned force-push:12',
@@ -189,9 +182,9 @@ describe('describePreview', () => {
   });
 
   test('prints a plan without a write with its digest', () => {
-    const text = describePreview({ url: pullRequestUrl, mode: 'approved', digest, writes: [] });
+    const text = describePreview({ url: pullRequestUrl, digest, writes: [] });
 
-    expect(text).toBe(`Pull request: ${pullRequestUrl}\nMode: approved\nDigest: ${digest}\n`);
+    expect(text).toBe(`Pull request: ${pullRequestUrl}\nDigest: ${digest}\n`);
   });
 });
 
