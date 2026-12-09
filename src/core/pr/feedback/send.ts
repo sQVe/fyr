@@ -228,25 +228,36 @@ const halt = (
   };
 };
 
+// GitHub moves the head of the pull request a moment after a push, and at times only seconds later.
+// The pauses before each read of that head add up to 15 seconds.
+const pushConfirmReads = 4;
+
+const pushConfirmPausesMilliseconds = Array.from(
+  { length: pushConfirmReads },
+  (_, index) => writePauseMilliseconds * 2 ** index,
+);
+
 // git reports on the branch that it pushed to, so a push counts as landed only once the pull request
-// shows its commit. GitHub moves that head a moment after the push, so the read waits for the pause.
-// It returns the reason that the push is unknown, if any.
+// shows its commit. It returns the reason that the push is unknown, if any.
 const confirmPush = (push: PlannedPush, context: SendContext): string | undefined => {
   const { writes, effects } = context;
+  let headRefOid = '';
 
-  effects.sleep(writePauseMilliseconds);
+  for (const pause of pushConfirmPausesMilliseconds) {
+    effects.sleep(pause);
 
-  try {
-    const { headRefOid } = readLiveDetails(writes, effects.runGh);
+    try {
+      ({ headRefOid } = readLiveDetails(writes, effects.runGh));
+    } catch (error) {
+      return describeError(error);
+    }
 
     if (headRefOid === push.sha) {
       return undefined;
     }
-
-    return `the head of the pull request is ${headRefOid} after the push of ${push.sha}`;
-  } catch (error) {
-    return describeError(error);
   }
+
+  return `the head of the pull request is ${headRefOid} after the push of ${push.sha}`;
 };
 
 // After a write call that failed but landed, the run sends nothing more. Each later write that is

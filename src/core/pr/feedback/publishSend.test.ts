@@ -602,6 +602,52 @@ describe('publishFeedback', () => {
     }),
   );
 
+  it.effect('waits for the pull request to show a push that GitHub shows late', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const plan = { push: fix, replies: [reply], resolves: ['thread-1'] };
+      const { planPath, digest } = writePlan(plan, live);
+      const fake = makeGitHubFake(live, runGit);
+      const pauses: number[] = [];
+
+      // The pull request shows the pushed commit only after the second pause that follows the push.
+      const pushShownLate: RunGit = (gitArguments, environment) => {
+        const output = fake.runGit(gitArguments, environment);
+
+        if (gitArguments[0] === 'push') {
+          changeDetails(fake, { headRefOid: pullRequestHead });
+        }
+
+        return output;
+      };
+
+      const sleep = (milliseconds: number): void => {
+        pauses.push(milliseconds);
+
+        if (pauses.length === 2) {
+          changeDetails(fake, { headRefOid: fix });
+        }
+      };
+
+      const effects = { ...effectsWith(fake.runGh, pushShownLate), sleep };
+      const result = yield* publishWithLock(planPath, digest, effects);
+
+      expect(summarize(result)).toEqual({
+        outcome: 'published',
+        reports: ['push landed', 'reply landed', 'resolve landed'],
+      });
+
+      expect(fake.applied).toEqual([
+        `push ${fix}`,
+        'reply thread-1 Not worth changing.',
+        'resolve thread-1',
+      ]);
+
+      expect(pauses).toEqual([1000, 2000, 1000]);
+    }),
+  );
+
   it.effect('reports a push as unknown when the pull request does not show its commit', () =>
     Effect.gen(function* () {
       const { runGit, head: pullRequestHead, fix } = makeHistory();
