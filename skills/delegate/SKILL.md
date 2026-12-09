@@ -42,7 +42,7 @@ harness that can start helper agents. Without one, build the piece yourself with
 
 5. When the helper reports, check its report against its commits:
    - the base and head commits exist, and the range starts at the base;
-   - `git diff --stat <base>..<head>` lists only the files it may change;
+   - `git log --name-only --format= <base>..<head>` lists only the files it may change;
    - each acceptance item has a test in the diff;
    - no test was weakened, skipped or deleted.
 
