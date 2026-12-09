@@ -43,7 +43,7 @@ harness that can start helper agents. Without one, build the piece yourself with
 5. When the helper reports, check its report against its commits:
    - the base and head commits exist, and the range starts at the base;
    - `git log --name-only --format= <base>..<head>` lists only the files it may change;
-   - each acceptance item has a test in the diff;
+   - each acceptance item has a test in the diff from the first base of the piece;
    - no test was weakened, skipped or deleted.
 
 6. Apply the range to your branch with `git cherry-pick <base>..<head>`. Resolve conflicts, then run
