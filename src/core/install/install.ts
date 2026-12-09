@@ -59,7 +59,12 @@ export interface InstallPaths {
   codexHome: string;
 }
 
-type RulesDelivery = { kind: 'links'; folder: string } | { kind: 'block'; file: string };
+interface BlockFile {
+  path: string;
+  read?: { destination: string; text: string | undefined };
+}
+
+type RulesDelivery = { kind: 'links'; folder: string } | { kind: 'block'; file: BlockFile };
 
 interface Harness {
   name: string;
@@ -314,10 +319,10 @@ const planCommandLink = (home: string, source: string): PlanPart => {
 
 const countLines = (text: string): number => text.split('\n').length;
 
-const findBlockLineCount = (fileText: string | undefined): number | undefined => {
-  const block = /<!-- fyr:start -->[\s\S]*?<!-- fyr:end -->/.exec(fileText ?? '')?.[0];
-
-  return block === undefined ? undefined : countLines(block);
+const markerProblems = {
+  missingMarker: 'missing a fyr start or end marker',
+  repeatedMarker: 'repeated fyr start or end markers',
+  reversedMarkers: 'the fyr end marker comes before the start marker',
 };
 
 const planBlockText = (
@@ -328,15 +333,16 @@ const planBlockText = (
 ): PlanPart => {
   const placement = placeBlock(fileText, block);
 
-  if (placement.kind === 'brokenMarkers') {
-    const reason = 'broken fyr markers; keep one start marker before one end marker';
-
-    return conflictAt(path, reason);
+  if (placement.kind !== 'placed') {
+    return conflictAt(path, markerProblems[placement.kind]);
   }
 
   if (placement.text === fileText) {
     return noChange;
   }
+
+  const previousLineCount =
+    placement.previousBlock === undefined ? undefined : countLines(placement.previousBlock);
 
   const action: InstallAction = {
     kind: 'writeBlock',
@@ -344,7 +350,7 @@ const planBlockText = (
     destination,
     text: placement.text,
     previousText: fileText,
-    previousLineCount: findBlockLineCount(fileText),
+    previousLineCount,
     lineCount: countLines(block),
   };
 
@@ -370,7 +376,8 @@ const readUtf8Text = (path: string): string | undefined => {
   return Buffer.from(text, 'utf8').equals(bytes) ? text : undefined;
 };
 
-const planBlock = (path: string, block: string, source: string): PlanPart => {
+const planBlock = (file: BlockFile, block: string, source: string): PlanPart => {
+  const { path, read } = file;
   const problem = findPathKindProblem(path, 'file');
 
   if (problem !== undefined) {
@@ -387,7 +394,7 @@ const planBlock = (path: string, block: string, source: string): PlanPart => {
     return planBlockText(path, destination, undefined, block);
   }
 
-  const fileText = readUtf8Text(destination);
+  const fileText = read?.destination === destination ? read.text : readUtf8Text(destination);
 
   if (fileText === undefined) {
     return conflictAt(path, 'not valid UTF-8, so fyr cannot keep its other text byte for byte');
@@ -396,14 +403,14 @@ const planBlock = (path: string, block: string, source: string): PlanPart => {
   return planBlockText(path, destination, fileText, block);
 };
 
-const dedupeByRealPath = (paths: string[]): string[] => {
-  const byRealPath = new Map<string, string>();
+const dedupeByRealPath = (files: BlockFile[]): BlockFile[] => {
+  const byRealPath = new Map<string, BlockFile>();
 
-  for (const path of paths) {
-    const realPath = resolveRealPath(path);
+  for (const file of files) {
+    const realPath = resolveRealPath(file.path);
 
     if (!byRealPath.has(realPath)) {
-      byRealPath.set(realPath, path);
+      byRealPath.set(realPath, file);
     }
   }
 
@@ -438,14 +445,6 @@ const listLinkFolders = (installed: Harness[], source: string): LinkFolderList =
   return { folders: [...folders.values()], conflicts };
 };
 
-const readRuleFiles = (source: string): RuleFile[] => {
-  return listRuleNames(source).map((name) => {
-    const path = join(source, 'rules', name);
-
-    return { path, text: readFileSync(path, 'utf8') };
-  });
-};
-
 const holdsMarker = (text: string): boolean => {
   return text.includes('<!-- fyr:start -->') || text.includes('<!-- fyr:end -->');
 };
@@ -459,24 +458,64 @@ const findMarkerConflicts = (rules: RuleFile[]): InstallConflict[] => {
     }));
 };
 
-const isBlankFile = (path: string): boolean => {
-  const stats = followPath(path);
-  const isFile = typeof stats !== 'string' && stats.isFile();
+const planRuleBlocks = (files: BlockFile[], source: string): PlanPart[] => {
+  if (files.length === 0) {
+    return [];
+  }
 
-  return isFile && readFileSync(path, 'utf8').trim() === '';
+  const rules: RuleFile[] = [];
+  const conflicts: InstallConflict[] = [];
+
+  for (const name of listRuleNames(source)) {
+    const path = join(source, 'rules', name);
+    const text = readUtf8Text(path);
+
+    if (text === undefined) {
+      conflicts.push({
+        path,
+        reason: 'not valid UTF-8, so fyr cannot copy it into the rules block',
+      });
+
+      continue;
+    }
+
+    rules.push({ path, text });
+  }
+
+  if (conflicts.length > 0) {
+    return [{ actions: [], conflicts }];
+  }
+
+  const block = renderBlock(rules.map((rule) => rule.text));
+
+  return [
+    ...files.map((file) => planBlock(file, block, source)),
+    { actions: [], conflicts: findMarkerConflicts(rules) },
+  ];
 };
 
-const findCodexInstructions = (codexHome: string): string => {
-  const agentsPath = join(codexHome, 'AGENTS.md');
+const findCodexInstructions = (codexHome: string): BlockFile => {
+  const agents = { path: join(codexHome, 'AGENTS.md') };
   const overridePath = join(codexHome, 'AGENTS.override.md');
 
   if (!isFolder(codexHome)) {
-    return agentsPath;
+    return agents;
   }
 
-  const hasOverride = lstatSync(overridePath, { throwIfNoEntry: false }) !== undefined;
+  if (lstatSync(overridePath, { throwIfNoEntry: false }) === undefined) {
+    return agents;
+  }
 
-  return hasOverride && !isBlankFile(overridePath) ? overridePath : agentsPath;
+  const stats = followPath(overridePath);
+
+  if (typeof stats === 'string' || !stats.isFile()) {
+    return { path: overridePath };
+  }
+
+  const destination = resolveRealPath(overridePath);
+  const text = readUtf8Text(destination);
+
+  return text?.trim() === '' ? agents : { path: overridePath, read: { destination, text } };
 };
 
 const isAccountFolderName = (entry: string, name: string): boolean => {
@@ -524,7 +563,7 @@ const listHarnesses = (paths: InstallPaths): Harness[] => {
       name: 'Pi',
       folder: join(paths.home, '.pi/agent'),
       skillsFolder: sharedSkillsFolder,
-      rules: { kind: 'block', file: join(paths.home, '.pi/agent/AGENTS.md') },
+      rules: { kind: 'block', file: { path: join(paths.home, '.pi/agent/AGENTS.md') } },
     },
   ];
 };
@@ -542,14 +581,9 @@ export const planInstall = (paths: InstallPaths): InstallPlan => {
     .filter((harness) => !installed.includes(harness))
     .map((harness) => ({ path: harness.folder, reason: 'a file where fyr needs a folder' }));
 
-  const rules = readRuleFiles(paths.source);
-  const block = renderBlock(rules.map((rule) => rule.text));
-
   const blockFiles = dedupeByRealPath(
     installed.flatMap((harness) => (harness.rules.kind === 'block' ? [harness.rules.file] : [])),
   );
-
-  const markerConflicts = blockFiles.length > 0 ? findMarkerConflicts(rules) : [];
 
   const linkFolders = listLinkFolders(installed, paths.source);
 
@@ -557,8 +591,7 @@ export const planInstall = (paths: InstallPaths): InstallPlan => {
     { actions: [], conflicts: harnessConflicts },
     ...linkFolders.folders.map(planLinkFolder),
     { actions: [], conflicts: linkFolders.conflicts },
-    ...blockFiles.map((file) => planBlock(file, block, paths.source)),
-    { actions: [], conflicts: markerConflicts },
+    ...planRuleBlocks(blockFiles, paths.source),
     planCommandLink(paths.home, paths.source),
   ];
 
@@ -601,10 +634,14 @@ const readLinkText = (path: string): string | undefined => {
   return isLink ? readlinkSync(path) : undefined;
 };
 
-const readCurrentText = (path: string): string | undefined => {
-  const exists = lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+const hasPreviousText = (path: string, previousText: string | undefined): boolean => {
+  const stats = lstatSync(path, { throwIfNoEntry: false });
 
-  return exists ? readFileSync(path, 'utf8') : undefined;
+  if (previousText === undefined) {
+    return stats === undefined;
+  }
+
+  return stats?.isFile() === true && readUtf8Text(path) === previousText;
 };
 
 const isUnchangedSincePlan = (action: InstallAction): boolean => {
@@ -618,7 +655,7 @@ const isUnchangedSincePlan = (action: InstallAction): boolean => {
 
   const sameDestination = resolveRealPath(action.path) === action.destination;
 
-  return sameDestination && readCurrentText(action.destination) === action.previousText;
+  return sameDestination && hasPreviousText(action.destination, action.previousText);
 };
 
 const applyAction = (action: InstallAction): void => {

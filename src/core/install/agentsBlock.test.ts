@@ -1,3 +1,5 @@
+import { prop } from '@effect/vitest';
+import { Schema } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { placeBlock, renderBlock } from './agentsBlock.ts';
@@ -22,40 +24,71 @@ describe('placeBlock', () => {
   const block = '<!-- fyr:start -->\nnew\n<!-- fyr:end -->';
 
   test('makes a file that holds only the block when no file exists', () => {
-    expect(placeBlock(undefined, block)).toEqual({ kind: 'placed', text: `${block}\n` });
+    expect(placeBlock(undefined, block)).toEqual({
+      kind: 'placed',
+      text: `${block}\n`,
+      previousBlock: undefined,
+    });
   });
 
   test('puts the block at the top of a file without markers and keeps its text', () => {
     expect(placeBlock('# Mine\n\nKeep me.\n', block)).toEqual({
       kind: 'placed',
       text: `${block}\n\n# Mine\n\nKeep me.\n`,
+      previousBlock: undefined,
     });
   });
 
-  test('leaves its own output unchanged when placed again', () => {
-    const placed = `# Mine\n\n${block}\nTail\n`;
+  prop(
+    'leaves its own output unchanged when placed again',
+    [Schema.String, Schema.String],
+    ([prefix, suffix]) => {
+      const before = prefix.replaceAll('<', '');
+      const after = suffix.replaceAll('<', '');
+      const placed = `${before}${block}${after}`;
 
-    expect(placeBlock(placed, block)).toEqual({ kind: 'placed', text: placed });
-  });
+      const placement = placeBlock(placed, block);
+
+      return (
+        placement.kind === 'placed' &&
+        placement.text === placed &&
+        placement.previousBlock === block
+      );
+    },
+  );
 
   test('replaces the old block in place and keeps the text around it byte for byte', () => {
     const before = 'Intro  \r\n\n';
     const after = '\n\nOutro\twith tabs\n';
-    const file = `${before}<!-- fyr:start -->\nold\nlines\n<!-- fyr:end -->${after}`;
+    const previousBlock = '<!-- fyr:start -->\nold\nlines\n<!-- fyr:end -->';
+    const file = `${before}${previousBlock}${after}`;
 
-    expect(placeBlock(file, block)).toEqual({ kind: 'placed', text: `${before}${block}${after}` });
+    expect(placeBlock(file, block)).toEqual({
+      kind: 'placed',
+      text: `${before}${block}${after}`,
+      previousBlock,
+    });
   });
 
   test.each([
-    ['a start marker without an end marker', '<!-- fyr:start -->\nold\n'],
-    ['an end marker without a start marker', 'old\n<!-- fyr:end -->\n'],
-    ['an end marker before the start marker', '<!-- fyr:end -->\n<!-- fyr:start -->\n'],
-    ['two end markers', '<!-- fyr:start -->\na\n<!-- fyr:end -->\nb\n<!-- fyr:end -->\n'],
+    ['a start marker without an end marker', '<!-- fyr:start -->\nold\n', 'missingMarker'],
+    ['an end marker without a start marker', 'old\n<!-- fyr:end -->\n', 'missingMarker'],
+    [
+      'an end marker before the start marker',
+      '<!-- fyr:end -->\n<!-- fyr:start -->\n',
+      'reversedMarkers',
+    ],
+    [
+      'two end markers',
+      '<!-- fyr:start -->\na\n<!-- fyr:end -->\nb\n<!-- fyr:end -->\n',
+      'repeatedMarker',
+    ],
     [
       'two blocks',
       '<!-- fyr:start -->\na\n<!-- fyr:end -->\n<!-- fyr:start -->\nb\n<!-- fyr:end -->\n',
+      'repeatedMarker',
     ],
-  ])('refuses a file with %s', (_description, file) => {
-    expect(placeBlock(file, block)).toEqual({ kind: 'brokenMarkers' });
+  ])('refuses a file with %s', (_description, file, kind) => {
+    expect(placeBlock(file, block)).toEqual({ kind });
   });
 });
