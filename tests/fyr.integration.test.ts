@@ -338,31 +338,42 @@ describe('the fyr command', () => {
   );
 
   test('exits 2 with the message when the setup of a command fails', () => {
-    const folder = join(makeTemporaryFolder('fyr-cli-gone-'), "gone ' & folder");
+    const parentFolder = makeTemporaryFolder('fyr-cli-gone-');
+    const folder = join(parentFolder, "gone ' & folder");
+    const preloadFolder = join(parentFolder, 'preload');
     mkdirSync(folder);
+    mkdirSync(preloadFolder);
+
+    const preload = 'data:text/javascript,process.chdir("preload");';
 
     // Start a new Node runtime so it cannot reuse a path cached before the removal.
     const removeWorkingDirectoryAndRun = [
       "import { rmdirSync } from 'node:fs';",
-      'rmdirSync(process.cwd());',
-      'process.execve(process.execPath, [process.execPath, ...process.argv.slice(1)], process.env);',
+      'const [folderToRemove, ...fyrArguments] = process.argv.slice(1);',
+      'process.chdir(folderToRemove);',
+      'rmdirSync(folderToRemove);',
+      'process.execve(process.execPath, [process.execPath, ...fyrArguments], process.env);',
     ].join('\n');
 
     const nodeArguments = [
+      '--import',
+      preload,
       '--input-type=module',
       '--eval',
       removeWorkingDirectoryAndRun,
       '--',
+      folder,
       entryPoint,
       '--help',
     ];
 
     const result = spawnSync(process.execPath, nodeArguments, {
-      cwd: folder,
+      cwd: parentFolder,
       encoding: 'utf8',
-      env: { ...childEnv, CLAUDE_CONFIG_DIR: 'relative', NODE_NO_WARNINGS: '1' },
+      env: { ...childEnv, CLAUDE_CONFIG_DIR: 'relative', NODE_NO_WARNINGS: '1', NODE_OPTIONS: '' },
     });
 
+    expect(readdirSync(parentFolder)).toEqual(['preload']);
     expect({ status: result.status, stdout: result.stdout }).toEqual({ status: 2, stdout: '' });
     expect(result.stderr).toMatch(/^fyr: ENOENT: [^\n]*uv_cwd\n$/u);
   });
