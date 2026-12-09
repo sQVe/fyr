@@ -238,26 +238,29 @@ const pushConfirmPausesMilliseconds = Array.from(
 );
 
 // git reports on the branch that it pushed to, so a push counts as landed only once the pull request
-// shows its commit. It returns the reason that the push is unknown, if any.
+// shows its commit. A failed read is read again after the next pause. It returns the reason that the
+// push is unknown, if any.
 const confirmPush = (push: PlannedPush, context: SendContext): string | undefined => {
   const { writes, effects } = context;
-  let headRefOid = '';
+  let reason = '';
 
   for (const pause of pushConfirmPausesMilliseconds) {
     effects.sleep(pause);
 
     try {
-      ({ headRefOid } = readLiveDetails(writes, effects.runGh));
-    } catch (error) {
-      return describeError(error);
-    }
+      const { headRefOid } = readLiveDetails(writes, effects.runGh);
 
-    if (headRefOid === push.sha) {
-      return undefined;
+      if (headRefOid === push.sha) {
+        return undefined;
+      }
+
+      reason = `the head of the pull request is ${headRefOid} after the push of ${push.sha}`;
+    } catch (error) {
+      reason = describeError(error);
     }
   }
 
-  return `the head of the pull request is ${headRefOid} after the push of ${push.sha}`;
+  return reason;
 };
 
 // After a write call that failed but landed, the run sends nothing more. Each later write that is

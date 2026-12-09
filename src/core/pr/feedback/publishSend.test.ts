@@ -648,6 +648,48 @@ describe('publishFeedback', () => {
     }),
   );
 
+  it.effect('reads the pull request again after a failed read that follows a push', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const plan = { push: fix, replies: [reply], resolves: ['thread-1'] };
+      const { planPath, digest } = writePlan(plan, live);
+      const fake = makeGitHubFake(live, runGit);
+      let failsLeft = 0;
+
+      const failFirstReadAfterPush: RunGit = (gitArguments, environment) => {
+        if (gitArguments[0] === 'push') {
+          failsLeft = 1;
+        }
+
+        return fake.runGit(gitArguments, environment);
+      };
+
+      const runGh: RunGh = (ghArguments) => {
+        const isDetailsRead = ghArguments.some((argument) => argument.includes('viewer { login }'));
+
+        if (isDetailsRead && failsLeft > 0) {
+          failsLeft -= 1;
+
+          throw new GhCommandError({ message: 'gh: HTTP 502: Bad Gateway', exitStatus: 1 });
+        }
+
+        return fake.runGh(ghArguments);
+      };
+
+      const result = yield* publishWithLock(
+        planPath,
+        digest,
+        effectsWith(runGh, failFirstReadAfterPush),
+      );
+
+      expect(summarize(result)).toEqual({
+        outcome: 'published',
+        reports: ['push landed', 'reply landed', 'resolve landed'],
+      });
+    }),
+  );
+
   it.effect('reports a push as unknown when the pull request does not show its commit', () =>
     Effect.gen(function* () {
       const { runGit, head: pullRequestHead, fix } = makeHistory();
