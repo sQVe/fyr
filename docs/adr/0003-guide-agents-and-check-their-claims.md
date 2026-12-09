@@ -48,6 +48,15 @@ found that a nudge is what made agents run their reviews.
 - **Where:** in a `fyr` folder inside the repository's shared git directory, so every worktree of a
   clone sees the same records and none are committed. A PR carries a short receipt copied from them,
   but the receipt is never the store, because anyone can edit a PR body.
+- **Review records:** each review round of a range leaves a JSON record beside its Markdown report,
+  which fyr writes and checks with `fyr review record`. `triage` adds its verdicts with
+  `fyr review verdicts`. A record holds only what the merge check of `fyr pr merge` reads: the range
+  the round read, the round before it, whether the report is complete, whether the checkout held
+  exactly the round's head, the IDs of its findings and their latest verdicts. It holds no ratings,
+  because the merge check reads none. A merge with nobody watching needs a check that reads facts,
+  and real reports drift from their template, so parsing the Markdown would fail. fyr checks a
+  record when it is written, so a mistake shows in the round that made it. The coverage rules and
+  the round budget stay prose in the `pr` and `review` skills.
 
 Workers still finish and report freely, failures included. fyr tells the receiver which claims the
 evidence supports.
@@ -66,6 +75,8 @@ evidence supports.
 - The receiving agent must remember to rerun the checks. Skills, rules and nudges carry that step,
   but nothing forces it or records whether it ran.
 - Reruns and records catch honest mistakes, not forgery. CI stays the hard gate.
+- Nothing forces an agent to make the review record calls. A skipped call makes the merge check
+  refuse, so an unattended run stops safely but blocked.
 
 ## Alternatives considered
 
@@ -91,14 +102,20 @@ and test caches of a large repository.
 Accept a delegate's report as it is. Rejected because about one in twenty recent worker sessions
 reported without a passing check for its tree.
 
-### Review records in code
+### Review coverage in code
 
-Add fyr commands that record the tree each review saw, count its rounds and decide coverage, so the
-skills stop judging it from report names. Rejected because no observed failure needed it: the known
-gaps were rated low harm, report names hold full commit IDs, and the review helpers change no code.
-The commands would add a record format, rewrites of four skills and calls that agents must remember
-each round. Revisit when a PR publishes on a review that no longer matched its code, or a wrong
-coverage call lets unreviewed code into a PR.
+Add fyr commands that count review rounds and decide coverage, so the skills stop judging it from
+report names. Rejected because no observed failure needed it: the known gaps were rated low harm,
+report names hold full commit IDs, and the review helpers change no code. The commands would add
+rewrites of four skills and more calls that agents must remember each round. Revisit when a PR
+publishes on a review that no longer matched its code, or a wrong coverage call lets unreviewed code
+into a PR.
+
+### Parse the Markdown report
+
+Let the merge check read the range, findings and verdicts from the report itself, with no record.
+Rejected because real reports drift from the template, such as a Triage table in place of a list, so
+a parser would fail on them, and fyr would find a bad report only at merge time.
 
 ### Record each test run
 

@@ -37,6 +37,8 @@ Code holds only what text cannot guarantee:
 - PR wait, which reports what changes on a pull request;
 - the grant of the owner for one task on one branch, which a write without a per-write approval
   checks;
+- review records: the range each review round read and the triage verdicts of its findings, for the
+  merge check;
 - resumable Linear slice writes.
 
 Everything else is a skill, a rule, or a short brief per role. The brief names its model size and,
@@ -877,6 +879,51 @@ Result: <dry-run|started|active|none|ended|above-ceiling|scheduled-full-send|def
 `startedAt` and `expiresAt`, and `result`. On a record or grant folder that cannot be read, it
 prints `problem` and `result` `unreadable` instead, and exits 2. A refused dry run or start ends
 with the tag of its first refusal, in the order ceiling, schedule, default branch, active grant.
+
+### Review records
+
+`fyr review record --report <file> --base <commit> --head <commit> --from <commit> --status <complete|incomplete> --findings <json-file>`
+records one review round of a range, and
+`fyr review verdicts --report <file> --verdicts <json-file>` adds the triage verdicts of a report.
+ADR 0003 decides why the records exist and what they hold.
+
+- **Store:** one JSON file per report, beside it in `fyr/reviews/` inside the folder that
+  `git rev-parse --git-common-dir` prints, named as the report with `.json` for `.md`. The report's
+  name is unique in the folder, so it is the record's ID. Every read decodes the record with its
+  schema.
+- **Record:** `report`; `base`, `head` and `from` as full commit IDs, where `from` is `base` for a
+  whole-range round and the head of the previous round otherwise; `previous`, the report of the
+  record whose `head` is `from`, or `null`; `status`, `complete` or `incomplete`; `clean`;
+  `findings`, the IDs the report numbers; and `verdicts`, by finding ID,
+  `{ "verdict": "fixed", "commit": <full ID> }` or
+  `{ "verdict": "not-worth-changing" | "incorrect" | "blocked" }`.
+- **Clean:** fyr sets it when the round is recorded: `HEAD` is `head` and `git status` shows no
+  change, untracked files included. The merge check ignores a record that is not clean.
+- **Previous:** when several records have `from` as their head, a clean, complete one wins over the
+  others, and among equals the first report name in code point order, so the choice never depends on
+  the order the folder lists its files in.
+- **Input files:** the findings file is a JSON array of distinct, non-empty IDs, such as
+  `["24", "Unsure 1"]`. The verdicts file is a JSON object from finding ID to a verdict as the
+  record holds it, where a fixed commit is any name git resolves. A key that the schema does not
+  name fails the call, so a typo shows in the round that made it.
+- **Refusals:** `record` refuses a report that does not exist, is not in `fyr/reviews/` or is not a
+  Markdown file; a commit name that names no commit; a `base` or `from` that is no ancestor of
+  `head`; a report that has a record; and a `from` that is not `base` and that no record has as its
+  head. `verdicts` refuses the same reports, a report without a record, a finding ID that no record
+  of the chain from it through `previous` lists, and a fixed commit outside `<base>..HEAD`. A fix
+  lands after the round that found it, so the range ends at the checkout, not at the round's head. A
+  later verdict of a finding replaces the earlier one.
+- **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
+  and checks and writes under it. It writes the record to a part file and renames it into place, so
+  a reader never sees a part of it. The commands write local state that no owner approves, so they
+  have no `--dry-run` and `--sha256` pair.
+- **Exit codes:** 0 with `Result: recorded`. Each refusal is a call to fix, so it exits 2 and prints
+  one `Refused:` line per refusal and the tag of the first as `Result:`, one of `missing-report`,
+  `report-outside-reviews`, `report-not-markdown`, `unknown-commit`, `base-not-ancestor`,
+  `from-not-ancestor`, `record-exists`, `unknown-from`, `no-record`, `unknown-finding` or
+  `fixed-outside-range`. Bad arguments, an input file that cannot be read or decoded, a record that
+  cannot be read, a lock that another run holds and a failed `git` call also exit 2, on stderr. It
+  exits 4 when `git` is not installed.
 
 ### Coding defaults
 
