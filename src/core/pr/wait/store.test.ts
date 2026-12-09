@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
@@ -154,6 +154,16 @@ describe('saveSnapshot and loadSnapshot', () => {
             'delete the file to start again',
         }),
       );
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('loads the frozen snapshot of version 1', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+
+      copyFileSync(new URL('fixtures/snapshot-1.json', import.meta.url), join(folder, stateName));
+
+      expect(yield* loadSnapshot(folder, pullRequestId)).toEqual(snapshot);
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 

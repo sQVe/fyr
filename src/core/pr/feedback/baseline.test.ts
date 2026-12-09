@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, test } from 'vitest';
 
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
@@ -150,6 +152,16 @@ describe('parseBaseline', () => {
       expect(parseBaseline(document).checks).toHaveLength(1);
     },
   );
+
+  test('reads the frozen document of version 1, with every kind of check, log and base', () => {
+    const frozen: unknown = JSON.parse(
+      readFileSync(new URL('fixtures/document-1.json', import.meta.url), 'utf8'),
+    );
+
+    const checks = parseBaseline(frozen).checks.map((check) => check.name);
+
+    expect(checks).toEqual(['Check', 'Lint', 'Build', 'Docs']);
+  });
 
   test('reads a document whose head repository is gone', () => {
     const document = change(['pullRequest', 'headRepositoryUrl'], null);

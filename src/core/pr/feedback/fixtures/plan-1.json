@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "document": {
+    "path": "/tmp/feedback.json",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "mode": "approved",
+  "push": "1111111111111111111111111111111111111111",
+  "body": "Adds the read and the publish.",
+  "reruns": [],
+  "replies": [{ "threadId": "thread-1", "body": "Fixed in `1111111`." }],
+  "summaryComment": "Both points are fixed.",
+  "resolves": ["thread-1"]
+}

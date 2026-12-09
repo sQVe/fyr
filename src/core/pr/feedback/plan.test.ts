@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, test } from 'vitest';
 
 import { parsePlan } from './plan.ts';
@@ -37,6 +39,14 @@ const without = (plan: JsonRecord, key: string): JsonRecord => {
 describe('parsePlan', () => {
   test('reads every key of a plan', () => {
     expect(parsePlan(fullPlan)).toEqual(without(fullPlan, 'version'));
+  });
+
+  test('reads the frozen plan of version 1', () => {
+    const frozen: unknown = JSON.parse(
+      readFileSync(new URL('fixtures/plan-1.json', import.meta.url), 'utf8'),
+    );
+
+    expect(parsePlan(frozen)).toEqual(without(fullPlan, 'version'));
   });
 
   test('reads the reruns of a plan that pushes nothing', () => {
