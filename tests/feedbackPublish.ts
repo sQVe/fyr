@@ -110,7 +110,7 @@ export const makeHistory = (): History => {
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
 
 // Writes the document that the read prints for `gitHub` and a plan that names it, both into a new
-// folder. `planChanges` are laid over an approved plan without a write.
+// folder. `planChanges` are laid over a plan without a write.
 export const writePlan = (planChanges: JsonRecord, gitHub: FeedbackGitHub): PlanFiles => {
   const folder = makeTemporaryFolder('fyr-publish-');
   const documentPath = join(folder, 'feedback.json');
