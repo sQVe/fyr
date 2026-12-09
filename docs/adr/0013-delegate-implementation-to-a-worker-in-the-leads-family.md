@@ -1,4 +1,4 @@
-# ADR 0013: Delegate implementation to a Claude worker
+# ADR 0013: Delegate implementation to a worker in the lead's family
 
 **Date**: 2026-12-09\
 **Status**: Accepted\
@@ -16,8 +16,10 @@ implementer on Sol would put the review in the hands of the family that wrote th
 
 ## Decision
 
-A `delegate` skill hands a bounded piece of agreed work to an implementer that runs the
-`implementer` role, Sonnet at high effort, in its own checkout.
+A `delegate` skill hands a bounded piece of agreed work to an implementer in its own checkout. The
+implementer runs the lead's model family: Sonnet at high effort under a Claude lead, and Sol under a
+GPT lead. The review finder runs the family the lead is not, so it never reviews code its own family
+wrote.
 
 Delegating is the lead's decision about who builds a piece, and TDD is how the piece gets built, so
 the handoff is its own skill and the implementer follows `tdd` or `fix-bug`. The lead hands over a
@@ -36,7 +38,7 @@ and after that the lead fixes it.
 
 - Every handoff carries the same brief, report shape and checks.
 - The worker and the lead share a family, so the review finder stays on the other family.
-- Sonnet costs less than the lead for work that a clear brief bounds.
+- Under a Claude lead, Sonnet costs less than the lead for work that a clear brief bounds.
 
 ### Negative
 

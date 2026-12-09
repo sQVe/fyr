@@ -47,6 +47,8 @@ names them. Never pick any of them for implementation or review.
    its role row's effort, unless the user named one.
 5. When the family you need cannot run, use the other family and say in the reply and the report
    that the review lost its independence.
+6. The implementer runs your own family, so the review finder runs the other one. When you are a
+   `gpt-*` model, the implementer runs Sol, with Opus as its fallback, at the row's effort.
 
 ## When a model cannot run
 
