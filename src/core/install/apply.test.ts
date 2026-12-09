@@ -208,10 +208,12 @@ describe('applyInstall when files change after the plan', () => {
     const entries = readdirSync(join(home, '.codex')).toSorted();
 
     expect({
+      text: readFileSync(path, 'utf8'),
       victim: readFileSync(join(other, 'victim.md'), 'utf8'),
       planted: readlinkSync(planted),
       entries,
     }).toEqual({
+      text: `${expectedBlock}\n\n# Mine\n`,
       victim: 'Keep me.\n',
       planted: join(other, 'victim.md'),
       entries: ['AGENTS.md', `AGENTS.md.fyr-install-${String(process.pid)}`],

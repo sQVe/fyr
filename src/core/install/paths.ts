@@ -12,6 +12,7 @@ export const listEntryNames = (folder: string): string[] => {
   return existsSync(folder) ? readdirSync(folder) : [];
 };
 
+// For ownership checks, pass normalized paths and a non-root folder with no trailing separator.
 export const isInside = (path: string, folder: string): boolean =>
   path.startsWith(`${folder}${sep}`);
 
