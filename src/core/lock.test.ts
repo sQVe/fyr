@@ -12,7 +12,7 @@ import { join } from 'node:path';
 
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
-import { Deferred, Effect, Exit, Latch, PlatformError, Predicate, Scope } from 'effect';
+import { Deferred, Effect, Exit, Fiber, Latch, PlatformError, Predicate, Scope } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { takeLock, withLockFiles } from '../../tests/lockFiles.ts';
@@ -302,6 +302,35 @@ describe('the release of a taken lock', () => {
       actions.set('beforeFirstChange', removeLock(join(folder, lockName)));
 
       yield* findRelease(lock);
+
+      expect(readdirSync(folder)).toEqual([]);
+    }),
+  );
+
+  it.effect('gives the lock back when its release is interrupted', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const actions = new Map<Moment, Action>();
+      const removing = yield* Latch.make();
+      const removal = yield* Latch.make();
+
+      const interruptRelease = Effect.gen(function* () {
+        const lock = yield* takeLock(folder, pullRequestId, watchFiles(actions));
+
+        actions.set('beforeFirstChange', Effect.andThen(removing.open, removal.await));
+
+        const release = yield* Effect.forkChild(findRelease(lock));
+
+        yield* removing.await;
+
+        const interrupt = Fiber.interrupt(release);
+
+        yield* Effect.forkChild(interrupt, { startImmediately: true });
+        yield* removal.open;
+        yield* Fiber.await(release);
+      });
+
+      yield* Effect.scoped(interruptRelease);
 
       expect(readdirSync(folder)).toEqual([]);
     }),

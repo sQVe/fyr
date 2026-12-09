@@ -144,7 +144,8 @@ const takeFileLock: (
   },
 );
 
-// Releases the lock at most once, so a scope that closes after `release` failed leaves the lock.
+// Releases the lock at most once, so a scope that closes after `release` failed leaves the lock. An
+// interrupt waits for the release, because the scope skips a lock that a release has started.
 const releaseOnce = (
   released: Ref.Ref<boolean>,
   lockFile: string,
@@ -154,6 +155,7 @@ const releaseOnce = (
     Effect.flatMap((wasReleased) =>
       wasReleased ? Effect.void : releaseLock(lockFile, lockProcess),
     ),
+    Effect.uninterruptible,
   );
 
 const takeLock = Effect.fn('takeLock')(function* (
