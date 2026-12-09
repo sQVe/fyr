@@ -133,6 +133,23 @@ describe('readAllRecords', () => {
     ),
   );
 
+  it.effect('skips a JSON file beside a folder of the report name', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+
+        yield* writeRecordFile(commonFolder, recordName, makeRecord());
+        yield* writeReport(commonFolder, reportName);
+        yield* fileSystem.makeDirectory(join(findReviewFolder(commonFolder), 'notes.md'));
+        yield* fileSystem.writeFileString(join(findReviewFolder(commonFolder), 'notes.json'), '{');
+
+        const reading = readAllRecords(findReviewFolder(commonFolder));
+
+        expect(yield* Effect.result(reading)).toEqual(Result.succeed([makeRecord()]));
+      }),
+    ),
+  );
+
   it.effect('fails and names a JSON file that does not decode', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {

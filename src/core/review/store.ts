@@ -129,9 +129,21 @@ export const writeRecord = Effect.fn('writeRecord')(function* (
   );
 });
 
-// A JSON file is a record only beside the report of its name, so an input file kept in the folder
-// is not read. Only fyr writes a JSON file beside a report, so one that is no record of its report
-// stops the read.
+const isFile = Effect.fn('isFile')(function* (
+  path: string,
+): Effect.fn.Return<boolean, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  const info = yield* fileSystem
+    .stat(path)
+    .pipe(Effect.catchIf(isNotFound, () => Effect.undefined));
+
+  return info?.type === 'File';
+});
+
+// A JSON file is a record only beside the report of its name, which is a file, so an input file
+// kept in the folder is not read. Only fyr writes a JSON file beside a report, so one that is no
+// record of its report stops the read.
 export const readAllRecords = Effect.fn('readAllRecords')(function* (
   folder: string,
 ): Effect.fn.Return<
@@ -147,7 +159,8 @@ export const readAllRecords = Effect.fn('readAllRecords')(function* (
     .map((name) => `${name.slice(0, -recordExtension.length)}${reportExtension}`)
     .filter((report) => names.has(report));
 
-  const records = yield* Effect.forEach(reports, (report) => readRecord(folder, report));
+  const fileReports = yield* Effect.filter(reports, (report) => isFile(join(folder, report)));
+  const records = yield* Effect.forEach(fileReports, (report) => readRecord(folder, report));
 
   return records.filter(Predicate.isNotUndefined);
 });
