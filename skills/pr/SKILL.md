@@ -15,8 +15,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 - Push, create, edit or stack a PR, and change its draft status, without asking the owner. The
   report in step 8 names each write.
-- Force-push only with `--force-with-lease`. Stop and ask before a force-push that drops a commit
-  someone else wrote.
+- Force-push only this branch. Before it, fetch and run `git cherry <new head> <remote head>`. Stop
+  and ask when a `+` commit has another author. Push with
+  `--force-with-lease=<branch>:<remote head>`, with the remote head you read.
 - Never commit, stash or discard changes that are not part of the task. List them in the report.
 - On an update, keep title and body text you did not write in this session. Change only wrong or
   missing facts, and text the PR writing rules leave out, and list each change in the report.
@@ -80,7 +81,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Note the head commit and each result. After any later commit that changes the tree, run the
      checks again.
 
-5. Pick a status: draft while anything below is open, else ready.
+5. Pick the status: the one the owner named, else ready for a PR that is ready now, else draft while
+   anything below is open, else ready. When it differs from the status step 4 settled, go back to
+   step 4 with it.
    - A check from step 4 failed, could not run, or did not run on the head. A check the repository
      forbids does not count here.
    - Commits no review covers.
@@ -93,7 +96,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    item under "Not verified", check it when you can. Save images and videos in a scratch folder,
    never in the branch. Put each in the body as `![<what it shows>](<local path>)`.
 
-7. Publish with the status from step 4.
+7. Publish with the status from step 5.
+   - Before the push, check that the head is the one step 4 checked, and that the PR's title and
+     body still match step 1's read. On a change, go back to step 1.
    - Right before the push, and again right before the link, run step 1's `fyr pr parent` again with
      `--sha256` and step 1's `digest`, which reports a changed parent, stack or remote. Before the
      push, go back to step 1 on a stop or on a change that this step did not write. Note the

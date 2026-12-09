@@ -47,6 +47,6 @@ summary. Check what a helper reports before you repeat it as a fact.
 ## Habits
 
 - Group commits by logical change.
-- Force-push with `--force-with-lease`. Ask before a force-push that drops a commit someone else
-  wrote.
+- Force-push only the task's own branch, with `--force-with-lease`. Ask before a force-push that
+  drops a commit someone else wrote.
 - Show the measurement before you claim a change is faster, smaller or cheaper.

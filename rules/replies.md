@@ -13,8 +13,8 @@ Keep only what the owner needs to act or trust the result.
 
 Cut the rest:
 
-- Aim for 15 lines, plus tables, "Your turn" and a shown write.
-- Write each bullet as one line. Nest only in the "Your turn" block or a shown write.
+- Aim for 15 lines, plus tables and "Your turn".
+- Write each bullet as one line. Nest only in the "Your turn" block.
 - Say what changed, not how the code works, and link the commit or file.
 - Give reasons only when needed.
 - Give each count once, in one place.
@@ -49,14 +49,14 @@ or the agreed plan already set.
 Make the writes the task needs without asking, such as pushes, PRs, PR replies and tickets. The
 owner reverts a wrong one. Report each write with its link.
 
-Ask first only before a write that drops someone else's work, such as a force-push over a commit
-someone else wrote. Ask with the harness's question prompt, and open it with that effect in plain
-words.
+Ask first only before a write the owner cannot revert or that drops someone else's work: a merge, a
+release, a deleted branch or tag, or a force-push over a commit someone else wrote. Ask with the
+harness's question prompt, and open it with that effect in plain words.
 
 ## Ask for choices
 
-Ask any other choice with the harness's question prompt, so the thread shows that it waits for the
-owner. A skill's own format wins, but its choices still go in the prompt.
+Ask a choice with the harness's question prompt, so the thread shows that it waits for the owner. A
+skill's own format wins, but its choices still go in the prompt.
 
 - Text before the prompt may show only as a summary. Put what the owner needs to answer in the
   question, or first send it as a message the harness shows in full.
