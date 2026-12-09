@@ -625,6 +625,45 @@ describe('fyr grant show', () => {
     ),
   );
 
+  it.effect("names the system's problem when a directory stands at the record", () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const file = findGrantFile(folder, 'feat/grant');
+
+        yield* fileSystem.makeDirectory(file, { recursive: true });
+
+        const result = yield* runGrant(['show']);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: `fyr: grant show stopped: the grant ${file} is unreadable: EISDIR: illegal operation on a directory, read\n`,
+        });
+      }),
+    ),
+  );
+
+  it.effect("names the system's problem when a file stands at the grant folder", () =>
+    inRepository('full-stop', (folder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const grants = join(folder, '.git', 'fyr', 'grants');
+
+        yield* fileSystem.makeDirectory(join(grants, '..'), { recursive: true });
+        yield* fileSystem.writeFileString(grants, '');
+
+        const result = yield* runGrant(['show']);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: `fyr: grant show stopped: the grant folder ${grants} is unreadable: ENOTDIR: not a directory, scandir '${grants}'\n`,
+        });
+      }),
+    ),
+  );
+
   it.effect('exits 2 on a start time that names no real instant', () =>
     inRepository('full-stop', (folder) =>
       Effect.gen(function* () {

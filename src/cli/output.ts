@@ -1,16 +1,16 @@
 import { Cause, Console, Effect, PlatformError, Predicate } from 'effect';
 import type { Result } from 'effect';
 
+import { describePlatformError } from '../core/platformError.ts';
+
 export interface CliOutput {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
 }
 
-// The platform's message names only the operation and the path. The message of the system's error
-// also says what went wrong, such as `ENOSPC: no space left on device`.
 export const describeError = (error: unknown): string => {
-  if (PlatformError.isPlatformError(error) && error.cause instanceof Error) {
-    return error.cause.message;
+  if (PlatformError.isPlatformError(error)) {
+    return describePlatformError(error);
   }
 
   return error instanceof Error ? error.message : String(error);
