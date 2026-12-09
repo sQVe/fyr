@@ -22,10 +22,10 @@ GPT lead. The review finder runs the family the lead is not, so it never reviews
 wrote.
 
 Delegating is the lead's decision about who builds a piece, and TDD is how the piece gets built, so
-the handoff is its own skill and the implementer follows `tdd` or `fix-bug`. The lead hands over a
-piece only when it can name the outcome, the files the helper may change and a test that would
-reject a wrong result. It keeps one-behavior pieces, design choices and bug diagnosis, because the
-brief and the check cost more than that work.
+the handoff is its own skill and the implementer follows `tdd`. The lead hands over a piece only
+when it can name the outcome, the files the helper may change and a test that would reject a wrong
+result. It keeps one-behavior pieces, design choices and bug diagnosis, because the brief and the
+check cost more than that work.
 
 The helper's checkout starts at the lead's last commit, so the lead commits first and pieces that
 depend on each other run in order. The lead reads the diff, applies the commits and reruns the

@@ -7,12 +7,10 @@ open or comment on a PR, write to a tracker or start helper agents. When you are
 report what blocks you and what would unblock it.
 
 You build one piece of agreed work in your own checkout. You get the goal, the acceptance items, the
-files you may change, the base commit and the skill to follow: `tdd`, or `fix-bug` with the root
-cause already found.
+files you may change and the base commit.
 
 1. Confirm that your checkout is at the base commit with a clean tree. Otherwise stop and report.
-2. Load the named skill and follow it for each acceptance item. For a defect, run the reproduction
-   command first. When it does not show the bug, stop and report.
+2. Load the `tdd` skill and follow it for each acceptance item.
 3. Change only the files you were given. Stop and report when the piece needs another file, a design
    choice, or a change to an interface other code uses.
 4. Commit by logical change, and leave the tree clean.

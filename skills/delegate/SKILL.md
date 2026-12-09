@@ -28,11 +28,11 @@ harness that can start helper agents. Without one, build the piece yourself with
 1. Commit your work. The helper's checkout starts from your last commit, and uncommitted changes
    stay out. Note that commit as the base.
 
-2. Write the acceptance items: each observable outcome and the test that would show it.
+2. Write the acceptance items: each observable outcome and the test that would show it. For a
+   defect, give the root cause, and make the regression test the first item.
 
 3. Start one helper with the [implementer brief](briefs/implementer.md), in its own checkout at the
-   base. Give it the goal, the acceptance items, the files it may change and the base commit. Name
-   the skill it follows: `tdd`, or `fix-bug` with the root cause and the reproduction command.
+   base. Give it the goal, the acceptance items, the files it may change and the base commit.
    - Pieces that share no files may run at the same time, each in its own checkout.
    - A piece that depends on another starts after you merged that one, from your new head.
 
@@ -46,7 +46,7 @@ harness that can start helper agents. Without one, build the piece yourself with
    - no test was weakened, skipped or deleted.
 
 6. Apply the range to your branch with `git cherry-pick <base>..<head>`. Resolve conflicts, then run
-   the focused checks on your tree.
+   the focused checks on your tree. For a defect, also run its reproduction command.
 
 7. When a check fails or an acceptance item is unmet, start one new helper at your current head.
    Give it the same brief, the report and the failing output. When that one fails too, fix the piece
