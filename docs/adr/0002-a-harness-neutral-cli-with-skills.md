@@ -62,8 +62,9 @@ such as `keep` or `delete` for each item.
   it, because a limit on one account says nothing about another. When a model cannot run anywhere,
   the agent starts the row's fallback and names it. When the user named the model, the agent stops
   instead. A switch is never silent.
-- **Independence:** a review's finder runs the model family the lead does not, and its checker the
-  other family, so the checker is not anchored on the finder's model.
+- **Independence:** a review uses the `gpt-*` and `claude-*` families. Its finder runs the family
+  the lead does not, and its checker the other one, so the checker is not anchored on the finder's
+  model. Other families, such as `gemini-*`, join only the huddle, which gets one member per family.
 - **Orchestrator:** the T3 Code text is its own rule, `rules/t3.md`, which applies only when T3's
   tools exist. It starts every helper through T3 with an exact model and effort, because a native
   helper or an empty model leaves the choice to the harness.
