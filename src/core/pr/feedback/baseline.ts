@@ -5,6 +5,7 @@ import {
   readNumber,
   readRecord,
   readString,
+  listKeys,
   rejectOtherVersion,
   rejectUnknownKeys,
 } from './json.ts';
@@ -62,9 +63,6 @@ type DocumentLog = ActionsCheck['log'];
 type BaseRun = ActionsCheck['base'];
 
 export const documentVersion = 1;
-
-// Takes every key of `Value`, so the compiler names a key that the writer adds and the reader lacks.
-const listKeys = <Value>(keys: Record<keyof Value, true>): string[] => Object.keys(keys);
 
 const documentKeys = listKeys<FeedbackDocument>({
   version: true,

@@ -77,6 +77,9 @@ export const readBoolean = (value: unknown, name: string): boolean => {
   return value;
 };
 
+// Takes every key of `Value`, so the compiler names a key that the writer adds and the reader lacks.
+export const listKeys = <Value>(keys: Record<keyof Value, true>): string[] => Object.keys(keys);
+
 export const rejectUnknownKeys = (record: JsonRecord, knownKeys: string[], name: string): void => {
   const unknownKey = Object.keys(record).find((key) => !knownKeys.includes(key));
 

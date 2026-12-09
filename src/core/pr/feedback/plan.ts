@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path';
 
 import { findDigestProblem } from '../../digest.ts';
 import {
+  listKeys,
   readList,
   readNumber,
   readRecord,
@@ -37,17 +38,17 @@ export interface PublishPlan {
 
 const planVersion = 1;
 
-const planKeys = [
-  'version',
-  'document',
-  'mode',
-  'push',
-  'body',
-  'reruns',
-  'replies',
-  'summaryComment',
-  'resolves',
-];
+const planKeys = listKeys<PublishPlan & { version: typeof planVersion }>({
+  version: true,
+  document: true,
+  mode: true,
+  push: true,
+  body: true,
+  reruns: true,
+  replies: true,
+  summaryComment: true,
+  resolves: true,
+});
 
 const modes = new Map<string, PublishMode>([
   ['validated', 'validated'],
