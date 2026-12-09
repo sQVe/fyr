@@ -336,6 +336,74 @@ describe('fyr pr wait', () => {
   );
 
   it.effect.each([
+    '2026-12-09T20:01:30Z',
+    '2026-12-09T21:01:30+01:00',
+    '2026-12-09T16:31:30-03:30',
+    '2026-12-10T20:00:30+23:59',
+    '2026-12-08T20:02:30-23:59',
+  ])('listens no longer than the time left until the instant of --deadline %s', (instant) =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+      const listens: string[][] = [];
+      let elapsed = 5_000_000;
+
+      const runGh: RunGh = (ghArguments) => {
+        if (isRepositoryLookup(ghArguments)) {
+          return makeRepositoryResponse();
+        }
+
+        if (ghArguments[0] === 'event') {
+          listens.push(ghArguments);
+          elapsed += 60_000;
+
+          throw new GhCommandError({ message: 'Timed out waiting for events.', exitStatus: 8 });
+        }
+
+        return pendingPullRequest;
+      };
+
+      const result = yield* runWith(['30', '--deadline', instant], folder, runGh, {
+        ...refuseTime,
+        now: () => elapsed,
+        wall: Date.parse('2026-12-09T20:00:00Z'),
+      });
+
+      expect(result).toEqual({ exitCode: 3, stdout: 'Timed out\n', stderr: '' });
+
+      expect(listens).toEqual([
+        expect.arrayContaining(['--timeout', '60s']),
+        expect.arrayContaining(['--timeout', '30s']),
+      ]);
+    }),
+  );
+
+  it.effect('reads once and exits 3 when the instant of --deadline has passed', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+      const ghCalls: string[][] = [];
+
+      const runGh: RunGh = (ghArguments) => {
+        if (isRepositoryLookup(ghArguments)) {
+          return makeRepositoryResponse();
+        }
+
+        ghCalls.push(ghArguments);
+
+        return pendingPullRequest;
+      };
+
+      const result = yield* runWith(['30', '--deadline', '2026-12-09T19:59:59Z'], folder, runGh, {
+        ...refuseTime,
+        now: () => 0,
+        wall: Date.parse('2026-12-09T20:00:00Z'),
+      });
+
+      expect(result).toEqual({ exitCode: 3, stdout: 'Timed out\n', stderr: '' });
+      expect(ghCalls.filter((ghArguments) => ghArguments[0] === 'event')).toEqual([]);
+    }),
+  );
+
+  it.effect.each([
     { waitArguments: ['--timeout', '1', '--until', 'green', '30'] },
     { waitArguments: ['30', '--until', 'green', '--timeout', '007'] },
   ])('accepts --timeout beside --until, as in $waitArguments', ({ waitArguments }) =>
@@ -558,6 +626,43 @@ describe('fyr pr wait', () => {
       waitArguments: ['abc', '--timeout', '0'],
       problem: "'0' is below the smallest timeout, 1 minute",
     },
+    {
+      waitArguments: ['30', '--deadline'],
+      problem: '--deadline needs an instant, such as 2026-12-09T21:00:00Z',
+    },
+    {
+      waitArguments: ['--deadline', '--until', 'green', '30'],
+      problem: '--deadline needs an instant, such as 2026-12-09T21:00:00Z',
+    },
+    {
+      waitArguments: ['--deadline', '2026-12-09T21:00:00Z', '--deadline', '2026-12-09T22:00:00Z'],
+      problem: '--deadline was given twice',
+    },
+    {
+      waitArguments: ['--timeout', '5', '--deadline', '2026-12-09T21:00:00Z'],
+      problem: 'give --timeout or --deadline, not both',
+    },
+    ...[
+      'tomorrow',
+      '',
+      '2026-12-09',
+      '2026-12-09T21:00:00',
+      '2026-12-09T21:00Z',
+      '2026-12-09T21:00:00.5Z',
+      '2026-12-09 21:00:00Z',
+      '2026-02-30T10:00:00Z',
+      '2026-12-09T24:00:00Z',
+      '2026-12-09T21:60:00Z',
+      '2026-12-09T21:00:60Z',
+      '2026-12-09T21:00:00+24:00',
+      '2026-12-09T21:00:00+01:60',
+      '+275760-09-13T00:00:00Z',
+    ].map((instant) => ({
+      waitArguments: ['30', '--deadline', instant],
+      problem:
+        `'${instant}' is not an instant; give a date, a time in seconds and an offset, ` +
+        'such as 2026-12-09T21:00:00Z',
+    })),
     { waitArguments: ['30', '--watch'], problem: "unknown option '--watch' for pr wait" },
     { waitArguments: ['--help'], problem: "unknown option '--help' for pr wait" },
   ])('rejects $waitArguments without running gh', ({ waitArguments, problem }) => {

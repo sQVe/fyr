@@ -6,10 +6,12 @@ import { Clock, Duration, Effect } from 'effect';
 import { Git } from '../src/core/git.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
-// The time of a test, in milliseconds that only the test moves.
+// The time of a test, in milliseconds that only the test moves. The wall clock stands at `wall`, or
+// at the Unix epoch without it.
 export interface TestTime {
   now: () => number;
   sleep: (milliseconds: number) => void;
+  wall?: number;
 }
 
 const nanosecondsPerMillisecond = 1_000_000n;
@@ -23,16 +25,18 @@ export const refuseTime: TestTime = {
   },
 };
 
-// fyr reads only the monotonic time. Effect reads the wall time too, as for the length of a span,
-// so that time stands still.
+// fyr measures time on the monotonic clock. Effect reads the wall time too, as for the length of a
+// span, so that time stands still.
 const makeClock = (time: TestTime): Clock.Clock => {
   const readNanoseconds = (): bigint => BigInt(time.now()) * nanosecondsPerMillisecond;
+  const wall = time.wall ?? 0;
+  const wallNanoseconds = BigInt(wall) * nanosecondsPerMillisecond;
 
   return {
-    currentTimeMillisUnsafe: () => 0,
-    currentTimeMillis: Effect.succeed(0),
-    currentTimeNanosUnsafe: () => 0n,
-    currentTimeNanos: Effect.succeed(0n),
+    currentTimeMillisUnsafe: () => wall,
+    currentTimeMillis: Effect.succeed(wall),
+    currentTimeNanosUnsafe: () => wallNanoseconds,
+    currentTimeNanos: Effect.succeed(wallNanoseconds),
     monotonicTimeNanosUnsafe: readNanoseconds,
     monotonicTimeNanos: Effect.sync(readNanoseconds),
     sleep: (duration) =>

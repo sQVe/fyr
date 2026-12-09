@@ -31,10 +31,17 @@ export type WaitCondition = 'ready' | 'green' | 'any-change';
 
 export type WaitOutcome = 'met' | 'merged' | 'closed' | 'needs-action' | 'timed-out';
 
+// When the watcher stops waiting: never, a number of minutes after it starts, or at an instant in
+// milliseconds since the Unix epoch.
+export type WaitLimit =
+  | { kind: 'none' }
+  | { kind: 'timeout'; minutes: number }
+  | { kind: 'deadline'; instant: number };
+
 export interface WaitRequest {
   number: number | undefined;
   condition: WaitCondition;
-  timeoutMinutes: number | undefined;
+  limit: WaitLimit;
 }
 
 export type WaitError =
@@ -156,11 +163,25 @@ const listen = Effect.fn('listen')(function* (
   return false;
 });
 
-// The time starts when the command starts, before it asks gh for anything.
-const findDeadline = (timeoutMinutes: number | undefined): Effect.Effect<number | undefined> =>
-  timeoutMinutes === undefined
-    ? Effect.undefined
-    : readNow.pipe(Effect.map((now) => now + timeoutMinutes * millisecondsPerMinute));
+// The deadline is on the monotonic clock, so a change of the wall clock during the wait does not
+// move it. The time starts when the command starts, before it asks gh for anything.
+const findDeadline = Effect.fn('findDeadline')(function* (
+  limit: WaitLimit,
+): Effect.fn.Return<number | undefined> {
+  if (limit.kind === 'none') {
+    return undefined;
+  }
+
+  const now = yield* readNow;
+
+  if (limit.kind === 'deadline') {
+    const wallNow = yield* Clock.currentTimeMillis;
+
+    return now + limit.instant - wallNow;
+  }
+
+  return now + limit.minutes * millisecondsPerMinute;
+});
 
 const findTimeLeft = (deadline: number | undefined): Effect.Effect<number> =>
   deadline === undefined
@@ -291,8 +312,8 @@ const holdLock = (
 export const waitForPullRequest = Effect.fn('waitForPullRequest')(function* (
   request: WaitRequest,
 ): Effect.fn.Return<WaitOutcome, WaitError, Gh | Git | FileSystem.FileSystem | Lock> {
-  const { condition, timeoutMinutes } = request;
-  const deadline = yield* findDeadline(timeoutMinutes);
+  const { condition, limit } = request;
+  const deadline = yield* findDeadline(limit);
   const repository = yield* findRepository;
   const number = request.number ?? (yield* findBranchPullRequestOf(repository));
 

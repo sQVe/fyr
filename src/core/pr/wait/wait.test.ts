@@ -295,7 +295,7 @@ const wait = (
   const addressRead = reads.slice(0, 1);
   const runGh = scriptGh(run, [...addressRead, ...reads], listens);
 
-  return waitWith(folder, { condition, timeoutMinutes: undefined }, run, runGh);
+  return waitWith(folder, { condition, limit: { kind: 'none' } }, run, runGh);
 };
 
 const waitAtMost = (
@@ -308,7 +308,12 @@ const waitAtMost = (
   const addressRead = reads.slice(0, 1);
   const runGh = scriptGh(run, [...addressRead, ...reads], listens);
 
-  return waitWith(folder, { condition: 'ready', timeoutMinutes }, run, runGh);
+  return waitWith(
+    folder,
+    { condition: 'ready', limit: { kind: 'timeout', minutes: timeoutMinutes } },
+    run,
+    runGh,
+  );
 };
 
 const listenTimeouts = (run: WaitRun): number[] =>
@@ -334,7 +339,7 @@ const waitOnBase = (
 
   const runGh = scriptGh(run, [...addressRead, ...reads], listens, compares);
 
-  return waitWith(folder, { condition, timeoutMinutes: undefined }, run, runGh);
+  return waitWith(folder, { condition, limit: { kind: 'none' } }, run, runGh);
 };
 
 describe('waitForPullRequest', () => {
@@ -1150,7 +1155,7 @@ describe('waitForPullRequest', () => {
         return output;
       };
 
-      const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+      const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
       const { outcome, events } = yield* waitWith(folder, wanted, run, runGh);
 
       expect({ outcome, events }).toEqual({
@@ -1214,7 +1219,7 @@ describe('waitForPullRequest', () => {
         const folder = makeStateFolder();
         const run = makeRecorder();
         const runGh = scriptGh(run, [pending, pending, otherPullRequest], ['timeout']);
-        const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+        const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
 
         const failure = yield* Effect.flip(waitWith(folder, wanted, run, runGh));
 
@@ -1233,7 +1238,7 @@ describe('waitForPullRequest', () => {
       const folder = makeStateFolder();
       const run = makeRecorder();
       const runGh = scriptGh(run, [pending, otherPullRequest], []);
-      const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+      const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
 
       const failure = yield* Effect.flip(waitWith(folder, wanted, run, runGh));
 
@@ -1259,7 +1264,7 @@ describe('waitForPullRequest', () => {
           return answer(ghArguments);
         };
 
-        const wanted: Wanted = { number: undefined, condition: 'ready', timeoutMinutes: undefined };
+        const wanted: Wanted = { number: undefined, condition: 'ready', limit: { kind: 'none' } };
         const { outcome } = yield* waitWith(folder, wanted, run, runGh);
         const laterCalls = allCalls.slice(1);
         const queries = laterCalls.filter((ghArguments) => ghArguments[1] === 'graphql');
@@ -1311,7 +1316,7 @@ describe('waitForPullRequest', () => {
 
         const calls: string[][] = [];
         const run = makeRecorder();
-        const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+        const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
 
         const runGh: RunGh = (ghArguments) => {
           if (isRepositoryLookup(ghArguments)) {
@@ -1389,7 +1394,7 @@ describe('waitForPullRequest', () => {
         return answer;
       };
 
-      const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+      const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
       const stop = yield* Effect.flip(waitWith(folder, wanted, makeRecorder(), runGh));
 
       expect({ stop, isLockedAtFailure, isLockedAfter: existsSync(lockFile) }).toEqual({
@@ -1430,7 +1435,7 @@ describe('waitForPullRequest', () => {
         return answer;
       };
 
-      const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+      const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
       const exit = yield* Effect.exit(waitWith(folder, wanted, makeRecorder(), runGh));
 
       expect({
