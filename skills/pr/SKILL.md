@@ -13,15 +13,15 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 ## Hard rules
 
-- Push, create, edit or stack a PR, or change its draft status only after the owner approves a
-  preview of that exact publication. Any change after the approval needs a new preview, unless the
-  owner's answer named that exact change. A `pr-feedback` run in step 10 follows its own rules.
-- Force-push only when the preview shows the force-push.
+- Push, create, edit or stack a PR, and change its draft status, without asking the owner. The
+  report in step 8 names each write.
+- Force-push only with `--force-with-lease`. Stop and ask before a force-push that drops a commit
+  someone else wrote.
 - Never commit, stash or discard changes that are not part of the task. List them in the report.
 - On an update, keep title and body text you did not write in this session. Change only wrong or
-  missing facts, and text the PR writing rules leave out, and show each change in the preview.
+  missing facts, and text the PR writing rules leave out, and list each change in the report.
 - If a push, a PR write or a stack link fails, or the recheck before the link finds a stop or a
-  change that step 8 did not write, stop and report what landed. Before a retry, read the remote
+  change that step 7 did not write, stop and report what landed. Before a retry, read the remote
   branch, the PR and its stack, and send only what has not landed.
 - Do not merge or request reviewers. Of the `gh stack` commands that write, run only `link`.
 
@@ -65,13 +65,13 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - The loop also ends when `review` stops without a complete report for the head, or `triage`
      stops without verdicts, such as on someone else's commits. Report the reason. Step 5 then
      counts what is left as not reviewed or not triaged. Never ask for a round, and list each
-     finding held for the budget in step 7. When the owner adds a round, run `triage` again on those
-     findings.
+     finding held for the budget in the report. When the owner adds a round, run `triage` again on
+     those findings.
 
 4. Pick and run the checks on the committed head, by the check rules.
-   - First settle the status the PR will get: the status the owner picked in step 7, else the PR's
-     current status when `pr-feedback` started this step, else draft while step 5 lists anything
-     besides the checks, else ready.
+   - First settle the status the PR will get: the status the owner named, else the PR's current
+     status when `pr-feedback` started this step, else draft while step 5 lists anything besides the
+     checks, else ready.
    - Run the static check and the affected tests.
    - Also run the full check when CI will not run the test suite on this head, or when the change
      touches the lockfile, tool versions, or config that changes the build or tests of more than one
@@ -80,7 +80,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Note the head commit and each result. After any later commit that changes the tree, run the
      checks again.
 
-5. Suggest a status: draft while anything below is open, else ready.
+5. Pick a status: draft while anything below is open, else ready.
    - A check from step 4 failed, could not run, or did not run on the head. A check the repository
      forbids does not count here.
    - Commits no review covers.
@@ -93,24 +93,11 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    item under "Not verified", check it when you can. Save images and videos in a scratch folder,
    never in the branch. Put each in the body as `![<what it shows>](<local path>)`.
 
-7. Preview and ask for approval. Offer to publish as ready, publish as draft, or change something,
-   and mark the status from step 5. When the owner picks another status than step 4 settled, go back
-   to step 4 with it.
-   - Lead with the effects: the PR that opens or changes, its status, any force-push, the number of
-     confirmed findings not marked Fixed, and how many of those triage marked Incorrect after the
-     last round.
-   - Whether `structure` ran complete, or why not, the number of review rounds, the head the last
-     round saw, and for each word count that rose, what you removed or why nothing could go.
-   - The title, the full body, the base and head, the commits to push and the push command, each
-     artifact file, and for an open PR what changes. When step 1 found a `link`, that command, the
-     stack and position the PR gets, and that it can change any base in that stack.
-
-8. Publish exactly what was approved.
-   - Right before the push, and again right before the link, compare the head, the tree and the PR
-     with what was approved. Run step 1's `fyr pr parent` again with `--sha256` and step 1's
-     `digest`, which reports a changed parent, stack or remote. Before the push, preview again on a
-     stop or on a change that this step did not write. Note the repository that
-     `gh repo view --json nameWithOwner` prints.
+7. Publish with the status from step 4.
+   - Right before the push, and again right before the link, run step 1's `fyr pr parent` again with
+     `--sha256` and step 1's `digest`, which reports a changed parent, stack or remote. Before the
+     push, go back to step 1 on a stop or on a change that this step did not write. Note the
+     repository that `gh repo view --json nameWithOwner` prints.
    - Push the branch to the `remote` that `fyr pr parent` printed, then create the PR with
      `gh pr create --base <base> --head <remoteOwner>:<branch> --body-file <file>`, with `--draft`
      for a draft, or update it with `gh pr edit <number>`. Change an open PR's draft status with
@@ -118,30 +105,33 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      file first.
    - Pass `--attach <path>` for each image or video, which needs `gh` 2.99 or later and push access.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
-   - Then run the approved `link`, with the new PR's number for `<pr>`. Never pass `--open`.
+   - Then run step 1's `link`, with the new PR's number for `<pr>`. Never pass `--open`.
 
-9. Read the PR back with `gh pr view <number>` and compare its title, body, base, head commit and
-   draft status with what was approved. After a link, compare the PR's stack and position and the
+8. Read the PR back with `gh pr view <number>` and compare its title, body, base, head commit and
+   draft status with what step 7 sent. After a link, compare the PR's stack and position and the
    parent's base that step 1's `fyr pr parent` now prints, never `gh stack view`. Expect `--attach`
-   URLs in place of local artifact paths in the body. Report each difference and the URL.
+   URLs in place of local artifact paths in the body. Report the URL, the status, any force-push,
+   each difference, and the confirmed findings not marked Fixed. Also report whether `structure` ran
+   complete, or why not, the number of review rounds, and for each word count that rose, what you
+   removed or why nothing could go.
 
-10. Settle the PR's feedback. A round is one run of the `pr-feedback` skill with this PR as the PR
-    the owner names. Before each wait or round, stop when `gh repo view --json nameWithOwner` prints
-    another repository than step 8 noted.
-    - When step 8 neither created the PR as ready nor marked it ready, or step 4 found that the
-      repository has no CI or that CI skips this head, start no watch. Run one round when
-      `fyr pr feedback <pr> --json` shows an `open` PR with an unresolved thread, then stop. On exit
-      2, report its message and that no thread was read.
-    - Otherwise watch it until its checks pass.
-    - Run `fyr pr wait <pr> --until green --timeout <minutes>` in the background when the harness
-      can, and wait for it to end. Give it what is left of 30 minutes since the first wait started,
-      rounded up to a whole minute.
-    - Wait again after each round while time is left. After 2 rounds, stop at the next exit 1.
-    - On exit 1, stop when `gh pr view <pr> --json state` shows the PR is not open, or when the wait
-      printed no `Check: failed`, `Comment`, `Review` or `Reply` line, because `pr-feedback` does
-      not act on a conflict alone. Otherwise run a round.
-    - Stop on exit 0, 2 or 3, or when the 30 minutes are up.
-    - Before you stop with the PR open, run a round when none ran yet, unless the stop came from
-      exit 2 or a changed repository. The first wait treats a review that landed before it started
-      as already seen.
-    - Report why the watch ended, with the last event lines.
+9. Settle the PR's feedback. A round is one run of the `pr-feedback` skill with this PR as the PR
+   the owner names. Before each wait or round, stop when `gh repo view --json nameWithOwner` prints
+   another repository than step 7 noted.
+   - When step 7 neither created the PR as ready nor marked it ready, or step 4 found that the
+     repository has no CI or that CI skips this head, start no watch. Run one round when
+     `fyr pr feedback <pr> --json` shows an `open` PR with an unresolved thread, then stop. On exit
+     2, report its message and that no thread was read.
+   - Otherwise watch it until its checks pass.
+   - Run `fyr pr wait <pr> --until green --timeout <minutes>` in the background when the harness
+     can, and wait for it to end. Give it what is left of 30 minutes since the first wait started,
+     rounded up to a whole minute.
+   - Wait again after each round while time is left. After 2 rounds, stop at the next exit 1.
+   - On exit 1, stop when `gh pr view <pr> --json state` shows the PR is not open, or when the wait
+     printed no `Check: failed`, `Comment`, `Review` or `Reply` line, because `pr-feedback` does not
+     act on a conflict alone. Otherwise run a round.
+   - Stop on exit 0, 2 or 3, or when the 30 minutes are up.
+   - Before you stop with the PR open, run a round when none ran yet, unless the stop came from exit
+     2 or a changed repository. The first wait treats a review that landed before it started as
+     already seen.
+   - Report why the watch ended, with the last event lines.

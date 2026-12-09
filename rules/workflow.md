@@ -30,8 +30,7 @@ ticket plan, use `slice` after design agreement.
 
 Move to the next step without asking. After design agreement, start the first piece of work. Commit
 and rebase local branches, run local checks and the review rounds the budget allows, and start `pr`
-when the work is done. Prepare a preview without asking whether to. Stop only for a choice the reply
-rules say to ask, an approval, or a stop a skill names.
+when the work is done. Stop only for a choice the reply rules say to ask, or a stop a skill names.
 
 ## Hand over to a helper agent
 
@@ -48,6 +47,6 @@ summary. Check what a helper reports before you repeat it as a fact.
 ## Habits
 
 - Group commits by logical change.
-- Never force-push history that others may have pulled, unless the user asks or approves a skill's
-  preview that shows the force-push. Amending or rebasing locally before that is fine.
+- Force-push with `--force-with-lease`. Ask before a force-push that drops a commit someone else
+  wrote.
 - Show the measurement before you claim a change is faster, smaller or cheaper.

@@ -44,13 +44,14 @@ or the agreed plan already set.
 - When the work does not depend on a choice, keep working. Add the choice to the next reply that
   needs the owner anyway.
 
-## Ask for approvals
+## Write without approval
 
-Ask for an approval with the harness's question prompt. Open it with each effect others will see or
-that cannot be undone, in plain words, such as "rewrites #42's history", "tells the reviewer their
-point is wrong" or "publishes with 2 confirmed findings unfixed". Then show the exact write. Offer
-"Publish" and "Change something", with no recommended mark. A real choice inside an approval, such
-as ready or draft, is its own option and may carry the recommended mark.
+Make the writes the task needs without asking, such as pushes, PRs, PR replies and tickets. The
+owner reverts a wrong one. Report each write with its link.
+
+Ask first only before a write that drops someone else's work, such as a force-push over a commit
+someone else wrote. Ask with the harness's question prompt, and open it with that effect in plain
+words.
 
 ## Ask for choices
 

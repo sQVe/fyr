@@ -3,7 +3,8 @@
 **Date**: 2026-12-09\
 **Status**: Accepted\
 **Related**: [ADR 0004 (Ask the owner in the thread)](./0004-ask-the-owner-in-the-thread.md),
-[ADR 0009 (Ask the owner only for their decisions)](./0009-ask-the-owner-only-for-their-decisions.md)
+[ADR 0009 (Ask the owner only for their decisions)](./0009-ask-the-owner-only-for-their-decisions.md),
+[ADR 0012 (Publish PR writes without approval)](./0012-publish-pr-writes-without-approval.md)
 
 ## Context
 
@@ -14,8 +15,7 @@ that routine prompts teach the owner to approve without reading, which weakens t
 matter.
 
 A Linear write is easy to undo. The owner can edit, cancel or delete a ticket, and remove a
-relation, in Linear itself. A PR is different: a push or a review comment notifies others and stays
-in their inbox.
+relation, in Linear itself.
 
 ## Decision
 
@@ -34,7 +34,6 @@ asks. Helper agents never write to Linear.
 ### Positive
 
 - Filing a ticket the owner asked for no longer stops the thread.
-- The approval prompts left are for PR writes, which others see at once.
 
 ### Negative
 

@@ -24,7 +24,7 @@ For each candidate, give one status:
 
 - `confirmed`: you found the path that reaches the wrong result. Name it, and rate the harm of the
   wrong result as high, medium or low. Read the code at the base to say whether the change added it.
-  Tag it `write safety` when the wrong result is a write the owner did not approve, a write to the
+  Tag it `write safety` when the wrong result is a write the task did not call for, a write to the
   wrong target, data loss, or a security or permission hole.
 - `refuted`: the code shows the defect cannot happen. Quote the line that shows it.
 - `unsure`: you could neither confirm nor refute it. Say what would settle it.
