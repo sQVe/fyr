@@ -18,8 +18,9 @@ implementer on Sol would put the review in the hands of the family that wrote th
 
 A `delegate` skill hands a bounded piece of agreed work to an implementer in its own checkout. The
 implementer runs the lead's model family: Sonnet at high effort under a Claude lead, and Sol under a
-GPT lead. The review finder runs the family the lead is not, so it never reviews code its own family
-wrote.
+GPT lead, with no fallback to the other family. Neon never implements, so a Gemini lead's
+implementer runs Sonnet. The review finder runs a family the implementer is not. When the finder
+falls back into the implementer's family, the review report says it lost its independence.
 
 Delegating is the lead's decision about who builds a piece, and TDD is how the piece gets built, so
 the handoff is its own skill and the implementer follows `tdd`. The lead hands over a piece only
@@ -37,7 +38,7 @@ and after that the lead fixes it.
 ### Positive
 
 - Every handoff carries the same brief, report shape and checks.
-- The worker and the lead share a family, so the review finder stays on the other family.
+- The worker runs a family the review finder does not, unless a finder fallback discloses otherwise.
 - Under a Claude lead, Sonnet costs less than the lead for work that a clear brief bounds.
 
 ### Negative
