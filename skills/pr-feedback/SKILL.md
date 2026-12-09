@@ -43,7 +43,8 @@ someone else's PR, and it does not wait for checks to finish.
    - When the request names threads, handle only those, plus failing checks.
    - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
      reply settled it and the reviewer has not answered since. `lastCommentAuthor` names who wrote
-     last in a thread. Skip bot boilerplate. When nothing is left on any PR, report and stop.
+     last in a thread. Keep approved resolutions that drift left unsent. Skip bot boilerplate. When
+     nothing is left on any PR, report and stop.
 
 2. Run steps 2 to 6 once per PR with something left after step 1. A stop or a return to step 1
    applies to that PR only. Only a PR the owner named, or the PR with source `current`, may publish
@@ -114,8 +115,11 @@ someone else's PR, and it does not wait for checks to finish.
    - Incorrect or not worth changing: the reason in one or two sentences, with the source that
      settles it.
    - Blocked: "Tracked in `<id>`.", or without a ticket, what blocks it.
-   - Resolve a thread only when every point in it is fixed, incorrect, not worth changing or
-     tracked. Leave a question, or a thread that waits on the reviewer or the owner, open.
+   - Resolve a thread when every point is fixed, incorrect, not worth changing, tracked, or deferred
+     because its fix falls outside the agreed PR scope. For an untracked deferral, state the scope
+     decision and preview the reply and resolution together. If drift leaves an approved resolution
+     unsent after its reply lands, preview the remaining resolution if the thread still qualifies.
+     Leave questions and threads awaiting the reviewer or owner open.
    - Points from review summaries and top-level comments: one `summaryComment` that covers them.
      None for a bot's summary.
    - Never restate the reviewer's point, thank, praise or sign off. Never name skills, review
