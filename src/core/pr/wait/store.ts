@@ -76,7 +76,7 @@ const checkVersion = (
 
   return Result.fail(
     new SavedStateError({
-      message: `the saved state in ${stateFile} ${problem}; delete the file and run fyr pr wait again`,
+      message: `the saved state in ${stateFile} ${problem}; delete the file and run the same fyr pr wait command again`,
     }),
   );
 };

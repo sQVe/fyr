@@ -199,7 +199,7 @@ describe('saveSnapshot and loadSnapshot', () => {
 
       expect(failure).toEqual(
         new SavedStateError({
-          message: `the saved state in ${stateFile} ${problem}; delete the file and run fyr pr wait again`,
+          message: `the saved state in ${stateFile} ${problem}; delete the file and run the same fyr pr wait command again`,
         }),
       );
     }).pipe(Effect.provide(NodeFileSystem.layer)),
@@ -219,7 +219,7 @@ describe('saveSnapshot and loadSnapshot', () => {
         new SavedStateError({
           message:
             `the saved state in ${stateFile} has a version that is not a number, and this fyr reads only version 1; ` +
-            'delete the file and run fyr pr wait again',
+            'delete the file and run the same fyr pr wait command again',
         }),
       );
     }).pipe(Effect.provide(NodeFileSystem.layer)),
