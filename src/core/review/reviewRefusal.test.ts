@@ -229,6 +229,7 @@ describe('recordReview, on input to refuse', () => {
         const report = yield* writeReport(commonFolder, nextName);
 
         yield* fileSystem.writeFileString(otherRecord, '{');
+        yield* writeReport(commonFolder, 'other.md');
 
         const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
         const result = yield* Effect.result(recordRound(report, commits));
@@ -237,7 +238,7 @@ describe('recordReview, on input to refuse', () => {
           `the review record ${otherRecord} is unreadable: `,
         );
 
-        expect(yield* listReviewFiles(commonFolder)).toEqual([nextName, 'other.json']);
+        expect(yield* listReviewFiles(commonFolder)).toEqual([nextName, 'other.json', 'other.md']);
       }),
     ),
   );

@@ -9,6 +9,7 @@ import {
   findReviewFolder,
   inReviewRepository,
   linearHistory,
+  writeReport,
 } from '../../../tests/reviewRepository.ts';
 import type { ReviewRecord } from './record.ts';
 import { readAllRecords, readRecord, ReviewFileError, walkChain } from './store.ts';
@@ -104,7 +105,9 @@ describe('readAllRecords', () => {
         const nextRecord = makeRecord({ report: 'next.md', head: commitAt(5) });
 
         yield* writeRecordFile(commonFolder, recordName, makeRecord());
+        yield* writeReport(commonFolder, reportName);
         yield* writeRecordFile(commonFolder, 'next.json', nextRecord);
+        yield* writeReport(commonFolder, 'next.md');
         yield* fileSystem.writeFileString(join(findReviewFolder(commonFolder), 'notes.txt'), '{');
 
         const records = yield* readAllRecords(findReviewFolder(commonFolder));
@@ -116,12 +119,28 @@ describe('readAllRecords', () => {
     ),
   );
 
+  it.effect('skips a JSON file with no report beside it, such as a findings file', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        yield* writeRecordFile(commonFolder, recordName, makeRecord());
+        yield* writeReport(commonFolder, reportName);
+        yield* writeRecordFile(commonFolder, 'findings.json', ['1', 'Unsure 1']);
+
+        const records = yield* readAllRecords(findReviewFolder(commonFolder));
+
+        expect(records).toEqual([makeRecord()]);
+      }),
+    ),
+  );
+
   it.effect('fails and names a JSON file that does not decode', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
         yield* writeRecordFile(commonFolder, recordName, makeRecord());
 
         const file = yield* writeRecordFile(commonFolder, 'other.json', { report: 'other.md' });
+
+        yield* writeReport(commonFolder, 'other.md');
         const result = yield* Effect.result(readAllRecords(findReviewFolder(commonFolder)));
 
         expect(Result.isFailure(result) && result.failure.message).toMatch(
@@ -137,6 +156,8 @@ describe('readAllRecords', () => {
         yield* writeRecordFile(commonFolder, recordName, makeRecord());
 
         const file = yield* writeRecordFile(commonFolder, 'copy.json', makeRecord());
+
+        yield* writeReport(commonFolder, 'copy.md');
         const reading = readAllRecords(findReviewFolder(commonFolder));
 
         expect(yield* Effect.result(reading)).toEqual(

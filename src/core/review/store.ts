@@ -113,7 +113,9 @@ export const writeRecord = Effect.fn('writeRecord')(function* (
   );
 });
 
-// Only fyr writes JSON files to the folder, so one that is no record of its report stops the read.
+// A JSON file is a record only beside the report of its name, so an input file kept in the folder
+// is not read. Only fyr writes a JSON file beside a report, so one that is no record of its report
+// stops the read.
 export const readAllRecords = Effect.fn('readAllRecords')(function* (
   folder: string,
 ): Effect.fn.Return<
@@ -122,11 +124,12 @@ export const readAllRecords = Effect.fn('readAllRecords')(function* (
   FileSystem.FileSystem
 > {
   const fileSystem = yield* FileSystem.FileSystem;
-  const names = yield* fileSystem.readDirectory(folder);
+  const names = new Set(yield* fileSystem.readDirectory(folder));
 
-  const reports = names
+  const reports = [...names]
     .filter((name) => name.endsWith(recordExtension))
-    .map((name) => `${name.slice(0, -recordExtension.length)}${reportExtension}`);
+    .map((name) => `${name.slice(0, -recordExtension.length)}${reportExtension}`)
+    .filter((report) => names.has(report));
 
   const records = yield* Effect.forEach(reports, (report) => readRecord(folder, report));
 
