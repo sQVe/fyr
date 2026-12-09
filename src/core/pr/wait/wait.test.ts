@@ -256,6 +256,8 @@ const recordLines = (run: Recorder): Effect.Effect<void> =>
     run.notices.push(...errorLines.map(String));
   });
 
+const wallStart = Date.parse('2026-12-09T20:00:00Z');
+
 const waitWith = (
   folder: string,
   wanted: Wanted,
@@ -268,6 +270,7 @@ const waitWith = (
       run.sleeps.push(milliseconds);
       run.elapsed += milliseconds;
     },
+    wall: () => wallStart + run.elapsed,
   };
 
   return waitForPullRequest({ number: 30, ...wanted }).pipe(
@@ -295,7 +298,7 @@ const wait = (
   const addressRead = reads.slice(0, 1);
   const runGh = scriptGh(run, [...addressRead, ...reads], listens);
 
-  return waitWith(folder, { condition, timeoutMinutes: undefined }, run, runGh);
+  return waitWith(folder, { condition, limit: { kind: 'none' } }, run, runGh);
 };
 
 const waitAtMost = (
@@ -308,7 +311,27 @@ const waitAtMost = (
   const addressRead = reads.slice(0, 1);
   const runGh = scriptGh(run, [...addressRead, ...reads], listens);
 
-  return waitWith(folder, { condition: 'ready', timeoutMinutes }, run, runGh);
+  return waitWith(
+    folder,
+    { condition: 'ready', limit: { kind: 'timeout', minutes: timeoutMinutes } },
+    run,
+    runGh,
+  );
+};
+
+// Waits as `waitAtMost` does, until `instant` on the wall clock. The wall clock starts at
+// `wallStart` and moves with the monotonic clock, which starts at 0.
+const waitUntil = (
+  folder: string,
+  instant: number,
+  reads: string[],
+  listens: Listen[],
+): Effect.Effect<WaitRun, WaitError> => {
+  const run = makeRecorder();
+  const addressRead = reads.slice(0, 1);
+  const runGh = scriptGh(run, [...addressRead, ...reads], listens);
+
+  return waitWith(folder, { condition: 'ready', limit: { kind: 'deadline', instant } }, run, runGh);
 };
 
 const listenTimeouts = (run: WaitRun): number[] =>
@@ -334,7 +357,7 @@ const waitOnBase = (
 
   const runGh = scriptGh(run, [...addressRead, ...reads], listens, compares);
 
-  return waitWith(folder, { condition, timeoutMinutes: undefined }, run, runGh);
+  return waitWith(folder, { condition, limit: { kind: 'none' } }, run, runGh);
 };
 
 describe('waitForPullRequest', () => {
@@ -941,6 +964,62 @@ describe('waitForPullRequest', () => {
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
+  it.effect('listens only for the time that is left until the instant of a deadline', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const run = yield* waitUntil(
+        folder,
+        wallStart + 60_000,
+        [pending, pending, pending],
+        [44.5, 'timeout'],
+      );
+
+      expect(run.outcome).toBe('timed-out');
+      expect(listenTimeouts(run)).toEqual([60, 16]);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('sleeps only for the time that is left until the instant when gh cannot listen', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const failure = new GhCommandError({
+        message: 'unknown command "event" for "gh"',
+        exitStatus: 1,
+      });
+
+      const run = yield* waitUntil(
+        folder,
+        wallStart + 60_000,
+        [pending, pending, pending, pending],
+        [15, failure],
+      );
+
+      expect({ outcome: run.outcome, sleeps: run.sleeps, elapsed: run.elapsed }).toEqual({
+        outcome: 'timed-out',
+        sleeps: [30_000, 15_000],
+        elapsed: 60_000,
+      });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('reads once and says that it timed out when the instant of a deadline passed', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const run = yield* waitUntil(folder, wallStart - 1000, [pending, pending], []);
+
+      expect({ outcome: run.outcome, events: run.events, reads: readCount(run) }).toEqual({
+        outcome: 'timed-out',
+        events: ['Timed out'],
+        reads: 2,
+      });
+
+      expect(listenCalls(run)).toEqual([]);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
   it.effect('sleeps only for the time that is left after gh fails to listen late', () =>
     Effect.gen(function* () {
       const folder = makeStateFolder();
@@ -1152,7 +1231,7 @@ describe('waitForPullRequest', () => {
         return output;
       };
 
-      const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+      const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
       const { outcome, events } = yield* waitWith(folder, wanted, run, runGh);
 
       expect({ outcome, events }).toEqual({
@@ -1216,7 +1295,7 @@ describe('waitForPullRequest', () => {
         const folder = makeStateFolder();
         const run = makeRecorder();
         const runGh = scriptGh(run, [pending, pending, otherPullRequest], ['timeout']);
-        const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+        const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
 
         const failure = yield* Effect.flip(waitWith(folder, wanted, run, runGh));
 
@@ -1235,7 +1314,7 @@ describe('waitForPullRequest', () => {
       const folder = makeStateFolder();
       const run = makeRecorder();
       const runGh = scriptGh(run, [pending, otherPullRequest], []);
-      const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+      const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
 
       const failure = yield* Effect.flip(waitWith(folder, wanted, run, runGh));
 
@@ -1261,7 +1340,7 @@ describe('waitForPullRequest', () => {
           return answer(ghArguments);
         };
 
-        const wanted: Wanted = { number: undefined, condition: 'ready', timeoutMinutes: undefined };
+        const wanted: Wanted = { number: undefined, condition: 'ready', limit: { kind: 'none' } };
         const { outcome } = yield* waitWith(folder, wanted, run, runGh);
         const laterCalls = allCalls.slice(1);
         const queries = laterCalls.filter((ghArguments) => ghArguments[1] === 'graphql');
@@ -1313,7 +1392,7 @@ describe('waitForPullRequest', () => {
 
         const calls: string[][] = [];
         const run = makeRecorder();
-        const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+        const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
 
         const runGh: RunGh = (ghArguments) => {
           if (isRepositoryLookup(ghArguments)) {
@@ -1391,7 +1470,7 @@ describe('waitForPullRequest', () => {
         return answer;
       };
 
-      const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+      const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
       const stop = yield* Effect.flip(waitWith(folder, wanted, makeRecorder(), runGh));
 
       expect({ stop, isLockedAtFailure, isLockedAfter: existsSync(lockFile) }).toEqual({
@@ -1432,7 +1511,7 @@ describe('waitForPullRequest', () => {
         return answer;
       };
 
-      const wanted: Wanted = { condition: 'ready', timeoutMinutes: undefined };
+      const wanted: Wanted = { condition: 'ready', limit: { kind: 'none' } };
       const exit = yield* Effect.exit(waitWith(folder, wanted, makeRecorder(), runGh));
 
       expect({
