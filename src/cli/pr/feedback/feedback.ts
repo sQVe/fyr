@@ -1,23 +1,33 @@
+import { Console, Effect } from 'effect';
+import type { FileSystem } from 'effect';
+import type { PlatformError } from 'effect/PlatformError';
+
 import { readFeedback } from '../../../core/pr/feedback/feedback.ts';
-import type { FeedbackEffects } from '../../../core/pr/feedback/feedback.ts';
-import { describeError } from '../../output.ts';
+import type { Gh } from '../../../core/pr/gh/gh.ts';
 import type { CliOutput } from '../../output.ts';
 import type { CliEffects, ParsedNumber, PrArgumentHandling } from '../pr.ts';
+import { reportStop, stopOnGhFailure } from '../stop.ts';
 import { runPrFeedbackPublishCommand } from './publish.ts';
 
-const runPrFeedback = (number: number, output: CliOutput, effects: FeedbackEffects): number => {
-  try {
-    const document = readFeedback(number, effects);
+// The platform's message names only the operation and the path. The message of the system's error
+// also says what went wrong, such as `ENOSPC: no space left on device`.
+const describePlatformError = (error: PlatformError): string =>
+  error.cause instanceof Error ? error.cause.message : error.message;
 
-    output.stdout(`${JSON.stringify(document, null, 2)}\n`);
+const runPrFeedback: (
+  number: number,
+  temporaryFolder: string,
+) => Effect.Effect<number, never, Gh | FileSystem.FileSystem> = Effect.fn('runPrFeedback')(
+  function* (number: number, temporaryFolder: string) {
+    const document = yield* readFeedback(number, temporaryFolder);
+
+    yield* Console.log(JSON.stringify(document, null, 2));
 
     return 0;
-  } catch (error) {
-    output.stderr(`fyr: pr feedback stopped: ${describeError(error)}\n`);
-
-    return 2;
-  }
-};
+  },
+  Effect.catchTag('PlatformError', (error) => reportStop('feedback', describePlatformError(error))),
+  stopOnGhFailure('feedback'),
+);
 
 // The document is the only output for now, so `--json` is required and a later output can become
 // the default.
@@ -52,25 +62,22 @@ export const runPrFeedbackCommand = (
   feedbackArguments: string[],
   output: CliOutput,
   effects: CliEffects,
-  { parsePullRequestNumber, rejectArguments }: PrArgumentHandling,
-): number => {
+  argumentHandling: PrArgumentHandling,
+): Effect.Effect<number, never, Gh | FileSystem.FileSystem> => {
+  const { parsePullRequestNumber, rejectArguments, reportArgumentProblem } = argumentHandling;
   const [command, ...publishArguments] = feedbackArguments;
 
   if (command === 'publish') {
-    return runPrFeedbackPublishCommand(publishArguments, output, effects, rejectArguments);
+    return Effect.sync(() =>
+      runPrFeedbackPublishCommand(publishArguments, output, effects, rejectArguments),
+    );
   }
 
   const parsed = parseFeedbackArguments(feedbackArguments, parsePullRequestNumber);
 
   if ('problem' in parsed) {
-    return rejectArguments(parsed.problem);
+    return reportArgumentProblem(parsed.problem);
   }
 
-  return runPrFeedback(parsed.number, output, {
-    runGh: effects.runGh,
-    makeLogFolder: effects.makeLogFolder,
-    writeFile: (path, text) => {
-      effects.files.writeFileSync(path, text);
-    },
-  });
+  return runPrFeedback(parsed.number, effects.temporaryFolder);
 };

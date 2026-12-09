@@ -1,33 +1,16 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import { readPermission, readPermissionSync } from './permission.ts';
+import { readPermission } from './permission.ts';
 import { GhCommandError } from './process.ts';
 import { GhResponseError } from './response.ts';
 
 const answer = (permission: string, roleName: string): string =>
   JSON.stringify({ permission, role_name: roleName, user: { login: 'octocat' } });
-
-describe('readPermissionSync', () => {
-  test('counts the maintain role as write access to the named repository', () => {
-    const calls: string[][] = [];
-
-    const permission = readPermissionSync(repository, 'octocat', (ghArguments) => {
-      calls.push(ghArguments);
-
-      return answer('write', 'maintain');
-    });
-
-    expect({ calls, permission }).toEqual({
-      calls: [['api', 'repos/sQVe/fyr/collaborators/octocat/permission']],
-      permission: 'write',
-    });
-  });
-});
 
 const failWith = (message: string) => (): string => {
   throw new GhCommandError({ message, exitStatus: 1 });
@@ -60,6 +43,7 @@ describe('readPermission', () => {
   it.effect.each([
     { permission: 'admin', roleName: 'admin', expected: 'admin' },
     { permission: 'write', roleName: 'write', expected: 'write' },
+    { permission: 'write', roleName: 'maintain', expected: 'write' },
     { permission: 'read', roleName: 'triage', expected: 'other' },
     { permission: 'read', roleName: 'read', expected: 'other' },
     { permission: 'none', roleName: '', expected: 'other' },

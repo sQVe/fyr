@@ -17,13 +17,11 @@ import { GhCommandError } from './process.ts';
 import { GhResponseError } from './response.ts';
 import {
   readFailedLog,
-  readFailedLogSync,
   readJob,
   readJobSync,
   readLatestAttempt,
   readLatestAttemptSync,
   readLatestCompletedRun,
-  readLatestCompletedRunSync,
   readRunJobs,
   readRunJobsSync,
 } from './runs.ts';
@@ -310,27 +308,10 @@ describe('the synchronous readers of workflow runs', () => {
     expect({ calls, attempt }).toEqual({ calls: [latestAttemptCall], attempt: 3 });
   });
 
-  test('readLatestCompletedRunSync reads the latest completed run through runGh', () => {
-    const { calls, runGh } = answerWith(makeRunsResponse([workflowRun(47, { run_attempt: 3 })]));
-    const run = readLatestCompletedRunSync(repository, filter, runGh);
-
-    expect({ calls, id: run?.id }).toEqual({ calls: [latestCompletedRunCall], id: 47 });
-  });
-
   test('readRunJobsSync reads the jobs through runGh', () => {
     const { calls, runGh } = answerWith(makeRunJobsResponse([[runJob(1, 'Check', 'failure')]]));
     const jobs = readRunJobsSync(repository, { runId: 47, attempt: 2 }, runGh);
 
     expect({ calls, ids: jobs.map((job) => job.id) }).toEqual({ calls: [runJobsCall], ids: [1] });
-  });
-
-  test('readFailedLogSync reads the log through runGh', () => {
-    const { calls, runGh } = answerWith(failedLog);
-    const log = readFailedLogSync(repository, { jobId: 146_144_666_842, attempt: 2 }, runGh);
-
-    expect({ calls, log }).toEqual({
-      calls: [failedLogCall],
-      log: { outcome: 'read', text: failedLog },
-    });
   });
 });

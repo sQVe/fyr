@@ -1,6 +1,6 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import {
   actionsCheckRun,
@@ -13,7 +13,7 @@ import {
 import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import { readFailingChecks, readFailingChecksSync } from './failingChecks.ts';
+import { readFailingChecks } from './failingChecks.ts';
 import { GhResponseError } from './response.ts';
 
 const target = { repository, number: 30 };
@@ -176,21 +176,4 @@ describe('readFailingChecks', () => {
       expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
-});
-
-describe('readFailingChecksSync', () => {
-  test('reads the failing checks through runGh', () => {
-    const calls: string[][] = [];
-
-    const checks = readFailingChecksSync(target, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return makeChecksResponse(page([appCheckRun('Scan', 'FAILURE')]));
-    });
-
-    expect({ calls: calls.length, names: checks.map((check) => check.name) }).toEqual({
-      calls: 1,
-      names: ['Scan'],
-    });
-  });
 });

@@ -11,8 +11,6 @@ import {
 import type { RunIdentity } from './checks.ts';
 import { askForPullRequestPage, noPage, pageAnswer, readAllPages } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
-import { runOnRunGh } from './process.ts';
-import type { RunGh } from './process.ts';
 import { decodeGhResponse } from './response.ts';
 import type { GhRead, GhResponseError } from './response.ts';
 
@@ -204,6 +202,3 @@ export const readFailingChecks = (target: PullRequestTarget): GhRead<FailingChec
   readAllPages(askForPullRequestPage(target, checksQuery), parseChecksPage).pipe(
     Effect.flatMap((checks) => Effect.fromResult(listFailing(checks))),
   );
-
-export const readFailingChecksSync = (target: PullRequestTarget, runGh: RunGh): FailingCheck[] =>
-  runOnRunGh(readFailingChecks(target), runGh);

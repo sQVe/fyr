@@ -1,12 +1,20 @@
-import {
-  readFailingChecksSync,
-  readJobSync,
-  readLatestCompletedRunSync,
-  readRunJobsSync,
+import { Effect } from 'effect';
+import type { FileSystem } from 'effect';
+import type { PlatformError } from 'effect/PlatformError';
+
+import { readFailingChecks, readJob, readLatestCompletedRun, readRunJobs } from '../gh/gh.ts';
+import type {
+  FailingCheck,
+  Gh,
+  GhCommandError,
+  GhRead,
+  GhResponseError,
+  Repository,
+  RunJob,
+  WorkflowRun,
 } from '../gh/gh.ts';
-import type { FailingCheck, Repository, RunGh, RunJob, WorkflowRun } from '../gh/gh.ts';
 import { makeLogReader } from './log.ts';
-import type { FeedbackLog, LogEffects, ReadLog } from './log.ts';
+import type { FeedbackLog, ReadLog } from './log.ts';
 
 type BaseRun =
   | { state: 'no-run' }
@@ -57,14 +65,17 @@ interface BaseRunJobs {
   jobs: RunJob[];
 }
 
-type ReadBaseRunJobs = (check: ActionsFailingCheck) => BaseRunJobs | undefined;
+type ReadBaseRunJobs = (check: ActionsFailingCheck) => GhRead<BaseRunJobs | undefined>;
 
 interface CheckReads {
   repository: Repository;
   readLog: ReadLog;
   readBaseRunJobs: ReadBaseRunJobs;
-  runGh: RunGh;
 }
+
+type CheckFailure = GhCommandError | GhResponseError | PlatformError;
+
+type CheckServices = Gh | FileSystem.FileSystem;
 
 // A base branch never runs a workflow for a pull request. The push to it runs the same workflow.
 const pullRequestEvents: ReadonlySet<string> = new Set(['pull_request', 'pull_request_target']);
@@ -73,43 +84,51 @@ const findBaseEvent = (event: string): string => (pullRequestEvents.has(event) ?
 
 // Reads the latest completed run of the check's workflow on the base branch's event, with its jobs.
 // Checks of one workflow and event share this read, so they compare with one base run.
-const makeBaseRunReader = (
-  repository: Repository,
-  baseRefName: string,
-  runGh: RunGh,
-): ReadBaseRunJobs => {
+const makeBaseRunReader = (repository: Repository, baseRefName: string): ReadBaseRunJobs => {
   const readRuns = new Map<string, BaseRunJobs | undefined>();
 
-  const readOnce = (workflowId: number, event: string): BaseRunJobs | undefined => {
+  const readOnce = Effect.fn('readOnce')(function* (
+    workflowId: number,
+    event: string,
+  ): Effect.fn.Return<BaseRunJobs | undefined, GhCommandError | GhResponseError, Gh> {
     const filter = { workflowId, branch: baseRefName, event };
-    const run = readLatestCompletedRunSync(repository, filter, runGh);
+    const run = yield* readLatestCompletedRun(repository, filter);
 
     if (run === undefined) {
       return undefined;
     }
 
-    return {
-      run,
-      jobs: readRunJobsSync(repository, { runId: run.id, attempt: run.attempt }, runGh),
-    };
-  };
+    const jobs = yield* readRunJobs(repository, { runId: run.id, attempt: run.attempt });
 
-  return (check) => {
-    const event = findBaseEvent(check.event);
-    const key = JSON.stringify([check.workflowId, event]);
+    return { run, jobs };
+  });
 
-    if (!readRuns.has(key)) {
-      readRuns.set(key, readOnce(check.workflowId, event));
-    }
+  return (check) =>
+    Effect.suspend(() => {
+      const event = findBaseEvent(check.event);
+      const key = JSON.stringify([check.workflowId, event]);
 
-    return readRuns.get(key);
-  };
+      if (readRuns.has(key)) {
+        return Effect.succeed(readRuns.get(key));
+      }
+
+      return readOnce(check.workflowId, event).pipe(
+        Effect.tap((baseRunJobs) =>
+          Effect.sync(() => {
+            readRuns.set(key, baseRunJobs);
+          }),
+        ),
+      );
+    });
 };
 
 // Finds what the check does on the base branch: the job of the same name in the base run. A
 // failure there with the same cause is not the pull request's to fix.
-const readBaseRun = (check: ActionsFailingCheck, reads: CheckReads): BaseRun => {
-  const baseRunJobs = reads.readBaseRunJobs(check);
+const readBaseRun = Effect.fn('readBaseRun')(function* (
+  check: ActionsFailingCheck,
+  reads: CheckReads,
+): Effect.fn.Return<BaseRun, CheckFailure, CheckServices> {
+  const baseRunJobs = yield* reads.readBaseRunJobs(check);
 
   if (baseRunJobs === undefined) {
     return { state: 'no-run' };
@@ -123,7 +142,7 @@ const readBaseRun = (check: ActionsFailingCheck, reads: CheckReads): BaseRun => 
     return { state: 'no-job', runId: run.id, attempt, headSha, link: run.link };
   }
 
-  const log = job.hasFailed ? reads.readLog(job.id, attempt) : null;
+  const log = job.hasFailed ? yield* reads.readLog(job.id, attempt) : null;
 
   return {
     state: 'found',
@@ -135,16 +154,21 @@ const readBaseRun = (check: ActionsFailingCheck, reads: CheckReads): BaseRun => 
     conclusion: job.conclusion ?? null,
     log,
   };
-};
+});
 
-const describeCheck = (check: FailingCheck, reads: CheckReads): FeedbackCheck => {
+const describeCheck = Effect.fn('describeCheck')(function* (
+  check: FailingCheck,
+  reads: CheckReads,
+): Effect.fn.Return<FeedbackCheck, CheckFailure, CheckServices> {
   const link = check.link ?? null;
 
   if (check.kind === 'other') {
     return { kind: 'other', name: check.name, link };
   }
 
-  const job = readJobSync(reads.repository, check.jobId, reads.runGh);
+  const job = yield* readJob(reads.repository, check.jobId);
+  const log = yield* reads.readLog(check.jobId, job.attempt);
+  const base = yield* readBaseRun(check, reads);
 
   return {
     kind: 'actions',
@@ -156,24 +180,25 @@ const describeCheck = (check: FailingCheck, reads: CheckReads): FeedbackCheck =>
     attempt: job.attempt,
     headSha: job.headSha,
     event: check.event,
-    log: reads.readLog(check.jobId, job.attempt),
-    base: readBaseRun(check, reads),
+    log,
+    base,
   };
-};
+});
 
+// Writes the full failed logs to a new folder in `temporaryFolder`.
 export const readFeedbackChecks = (
   pullRequest: CheckedPullRequest,
-  effects: LogEffects,
-): FeedbackCheck[] => {
+  temporaryFolder: string,
+): Effect.Effect<FeedbackCheck[], CheckFailure, CheckServices> => {
   const { repository, baseRefName } = pullRequest;
-  const { runGh } = effects;
 
   const reads = {
     repository,
-    readLog: makeLogReader(repository, effects),
-    readBaseRunJobs: makeBaseRunReader(repository, baseRefName, runGh),
-    runGh,
+    readLog: makeLogReader(repository, temporaryFolder),
+    readBaseRunJobs: makeBaseRunReader(repository, baseRefName),
   };
 
-  return readFailingChecksSync(pullRequest, runGh).map((check) => describeCheck(check, reads));
+  return readFailingChecks(pullRequest).pipe(
+    Effect.flatMap((checks) => Effect.forEach(checks, (check) => describeCheck(check, reads))),
+  );
 };

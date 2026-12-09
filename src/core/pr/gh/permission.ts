@@ -1,7 +1,7 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { httpStatusesOf, runOnRunGh } from './process.ts';
-import type { GhCommandError, RunGh } from './process.ts';
+import { httpStatusesOf } from './process.ts';
+import type { GhCommandError } from './process.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhRead, GhResponseError } from './response.ts';
@@ -55,9 +55,3 @@ export const readPermission = (repository: Repository, login: string): GhRead<Pe
       return answer === undefined ? Effect.fail(error) : Effect.succeed(answer);
     }),
   );
-
-export const readPermissionSync = (
-  repository: Repository,
-  login: string,
-  runGh: RunGh,
-): Permission => runOnRunGh(readPermission(repository, login), runGh);

@@ -14,14 +14,21 @@ export type { Author } from './author.ts';
 export { listBaseChangesSync } from './baseChanges.ts';
 export type { BaseChanges } from './baseChanges.ts';
 export type { CheckState } from './checks.ts';
-export { readConversationCommentsSync, readReviewsSync } from './conversation.ts';
+
+export {
+  readConversationComments,
+  readConversationCommentsSync,
+  readReviews,
+  readReviewsSync,
+} from './conversation.ts';
+
 export type { ConversationComment, ReviewSummary } from './conversation.ts';
-export { readPullRequestDetailsSync } from './details.ts';
+export { readPullRequestDetails, readPullRequestDetailsSync } from './details.ts';
 export type { PullRequestDetails } from './details.ts';
-export { readFailingChecksSync } from './failingChecks.ts';
+export { readFailingChecks } from './failingChecks.ts';
 export type { FailingCheck } from './failingChecks.ts';
 export type { PullRequestTarget } from './pages.ts';
-export { readPermissionSync } from './permission.ts';
+export { readPermission } from './permission.ts';
 export type { Permission } from './permission.ts';
 
 export {
@@ -32,25 +39,29 @@ export {
   isRefusedByGitHub,
   runGhProcess,
   runGhWith,
+  runOnRunGh,
 } from './process.ts';
 
 export type { RunGh } from './process.ts';
 export { GhResponseError } from './response.ts';
+export type { GhRead } from './response.ts';
 export type { PullRequestFacts, PullRequestState } from './pullRequest.ts';
 export { findRepositorySync } from './repository.ts';
 export type { Repository } from './repository.ts';
 export type { Activity, BotReview } from './reviews.ts';
 
 export {
-  readFailedLogSync,
+  readFailedLog,
+  readJob,
   readJobSync,
   readLatestAttemptSync,
-  readLatestCompletedRunSync,
+  readLatestCompletedRun,
+  readRunJobs,
   readRunJobsSync,
 } from './runs.ts';
 
 export type { RunJob, WorkflowRun } from './runs.ts';
-export { readReviewThreadsSync } from './threads.ts';
+export { readReviewThreads, readReviewThreadsSync } from './threads.ts';
 export type { ReviewThread } from './threads.ts';
 
 export {

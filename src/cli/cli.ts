@@ -1,4 +1,5 @@
 import { Effect } from 'effect';
+import type { FileSystem } from 'effect';
 
 import {
   applyInstall,
@@ -124,7 +125,7 @@ export const runCli = (
   output: CliOutput,
   paths: InstallPaths,
   effects: CliEffects,
-): Effect.Effect<number, never, Gh> => {
+): Effect.Effect<number, never, Gh | FileSystem.FileSystem> => {
   const [command, ...options] = cliArguments;
 
   if (command === 'pr') {

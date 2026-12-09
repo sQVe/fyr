@@ -1,4 +1,5 @@
-import { Effect } from 'effect';
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
+import { Effect, Layer } from 'effect';
 import { TestConsole } from 'effect/testing';
 import { describe, expect, test } from 'vitest';
 
@@ -203,9 +204,7 @@ const refusingEffects: CliEffects = {
   runGh: refuseGh,
   runGit: refuseGit,
   ghRepository: undefined,
-  makeLogFolder: () => {
-    throw new Error('this command must not make a folder for logs');
-  },
+  temporaryFolder: '/nonexistent/tmp',
 };
 
 describe('runPrStatusCommand', () => {
@@ -229,7 +228,10 @@ describe('runPrStatusCommand', () => {
     });
 
     const result = Effect.runSync(
-      program.pipe(withGh(refuseGh), Effect.provide(TestConsole.layer)),
+      program.pipe(
+        withGh(refuseGh),
+        Effect.provide(Layer.mergeAll(TestConsole.layer, NodeFileSystem.layer)),
+      ),
     );
 
     expect({ ...result, outputWrites }).toEqual({

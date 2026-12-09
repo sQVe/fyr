@@ -137,12 +137,6 @@ export const readLatestCompletedRun = (
 ): GhRead<WorkflowRun | undefined> =>
   runAndParse(askForLatestCompletedRun(repository, filter), parseLatestCompletedRun);
 
-export const readLatestCompletedRunSync = (
-  repository: Repository,
-  filter: RunFilter,
-  runGh: RunGh,
-): WorkflowRun | undefined => runOnRunGh(readLatestCompletedRun(repository, filter), runGh);
-
 // The conclusions of a failed job, as the REST API spells them.
 const failedConclusions: ReadonlySet<string | undefined> = new Set([
   'failure',
@@ -238,9 +232,3 @@ export const readFailedLog = (
     Effect.map(parseFailedLog),
     Effect.catchIf(hasGhExitStatus, (error) => Effect.succeed(answerFailure(error))),
   );
-
-export const readFailedLogSync = (
-  repository: Repository,
-  job: JobAttempt,
-  runGh: RunGh,
-): FailedLog => runOnRunGh(readFailedLog(repository, job), runGh);

@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { Effect, FileSystem } from 'effect';
+
 import type { RunGit } from '../src/core/git.ts';
 import { readFeedback } from '../src/core/pr/feedback/feedback.ts';
 import type { PublishEffects } from '../src/core/pr/feedback/feedback.ts';
@@ -10,6 +12,7 @@ import { refuseGit } from './cliHarness.ts';
 import { makeFeedbackGh } from './feedbackGh.ts';
 import type { FeedbackGitHub } from './feedbackGh.ts';
 import { account, page, reviewComment, reviewThread } from './feedbackResponse.ts';
+import { withGh } from './ghService.ts';
 import { makeRebase } from './rebaseRepository.ts';
 import { storeFiles } from './storeFiles.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
@@ -49,13 +52,21 @@ const reply = { threadId: 'thread-1', body: 'Not worth changing.' };
 
 export const publishThreadFixture = { threadComment, thread, reply, gitHub: { threads: [thread] } };
 
+// Tests read a document at load time, where a file write would not run synchronously. The
+// document only names the path of a log, so no log is written.
+const skipLogWrites = FileSystem.layerNoop({
+  makeTempDirectory: () => Effect.succeed('/logs'),
+  writeFileString: () => Effect.void,
+});
+
 // The text of the document that `fyr pr feedback 30 --json` prints for what `gitHub` holds.
 export const readDocumentText = (gitHub: FeedbackGitHub): string => {
-  const document = readFeedback(30, {
-    runGh: makeFeedbackGh(gitHub),
-    makeLogFolder: () => '/logs',
-    writeFile: () => undefined,
-  });
+  const reading = readFeedback(30, '/nonexistent/tmp').pipe(
+    withGh(makeFeedbackGh(gitHub)),
+    Effect.provide(skipLogWrites),
+  );
+
+  const document = Effect.runSync(reading);
 
   return `${JSON.stringify(document, null, 2)}\n`;
 };
