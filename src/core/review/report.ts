@@ -1,14 +1,12 @@
 import { basename, dirname } from 'node:path';
 
-import { Effect, FileSystem, Predicate } from 'effect';
+import { Effect, FileSystem } from 'effect';
 import type { PlatformError } from 'effect';
 
+import { isNotFound } from '../platformError.ts';
 import { refuse } from './refusal.ts';
 import type { ReviewRefusedError } from './refusal.ts';
 import { isReportName } from './store.ts';
-
-const isNotFound = (error: PlatformError.PlatformError): boolean =>
-  Predicate.isTagged(error.reason, 'NotFound');
 
 const findRealPath = Effect.fn('findRealPath')(function* (
   path: string,

@@ -84,7 +84,7 @@ imports = []
 
 [modules.lock]
 path = "src/core/lock.ts"
-imports = ["process"]
+imports = ["platformError", "process"]
 
 [modules.platformError]
 path = "src/core/platformError.ts"

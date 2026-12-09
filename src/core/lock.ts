@@ -4,6 +4,7 @@ import { pid } from 'node:process';
 import { Context, Effect, FileSystem, Layer, Predicate, Ref } from 'effect';
 import type { PlatformError, Scope } from 'effect';
 
+import { isNotFound } from './platformError.ts';
 import { processHasExited } from './process.ts';
 
 // `release` lets go of the lock before the scope closes, and fails when it cannot. The scope then
@@ -31,9 +32,6 @@ const largestProcessId = 2_147_483_647;
 // An ID can hold a slash, as a node ID of the older format does, and encoded it holds none.
 export const findIdFile = (folder: string, id: string, extension: string): string =>
   join(folder, `${encodeURIComponent(id)}${extension}`);
-
-const isNotFound = (error: PlatformError.PlatformError): boolean =>
-  Predicate.isTagged(error.reason, 'NotFound');
 
 const isAlreadyExisting = (error: PlatformError.PlatformError): boolean =>
   Predicate.isTagged(error.reason, 'AlreadyExists');

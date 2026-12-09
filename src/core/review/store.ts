@@ -1,10 +1,10 @@
 import { join } from 'node:path';
 
-import { Effect, FileSystem, Predicate, Schema } from 'effect';
+import { Effect, FileSystem, Schema } from 'effect';
 import type { PlatformError } from 'effect';
 
 import { findStateFolder } from '../git.ts';
-import { describePlatformError } from '../platformError.ts';
+import { describePlatformError, isNotFound } from '../platformError.ts';
 import { findingsFile, reviewRecord, verdictsFile } from './record.ts';
 import type { RequestedVerdicts, ReviewRecord } from './record.ts';
 
@@ -14,9 +14,6 @@ export class ReviewFileError extends Schema.TaggedError<
 >()('ReviewFileError', { message: Schema.String }) {}
 
 const decodeRecord = Schema.decodeUnknownEffect(Schema.fromJsonString(reviewRecord));
-
-const isNotFound = (error: PlatformError.PlatformError): boolean =>
-  Predicate.isTagged(error.reason, 'NotFound');
 
 export const reviewFolder = findStateFolder('reviews');
 

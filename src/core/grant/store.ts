@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 
-import { Clock, Effect, FileSystem, Predicate, Schema } from 'effect';
+import { Clock, Effect, FileSystem, Schema } from 'effect';
 import type { PlatformError } from 'effect';
 
 import { Git, findStateFolder } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
-import { describePlatformError } from '../platformError.ts';
+import { describePlatformError, isNotFound } from '../platformError.ts';
 import { findFutureStart, grantRecord, isGrantKind } from './record.ts';
 import type { Grant, GrantKind } from './record.ts';
 
@@ -21,9 +21,6 @@ export class GrantFileError extends Schema.TaggedError<
 >()('GrantFileError', { message: Schema.String }) {}
 
 const decodeGrant = Schema.decodeUnknownEffect(Schema.fromJsonString(grantRecord));
-
-const isNotFound = (error: PlatformError.PlatformError): boolean =>
-  Predicate.isTagged(error.reason, 'NotFound');
 
 export const grantFolder = findStateFolder('grants');
 
