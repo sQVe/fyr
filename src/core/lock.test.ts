@@ -74,6 +74,40 @@ const tooManyLinks = PlatformError.systemError({
   description: 'the take linked too many times',
 });
 
+// Files on which process 1 makes the lock right before link number `linkNumber`, in place of the
+// link to no file that stood there.
+const holdBeforeLink =
+  (lockPath: string, linkNumber: number): ChangeFiles =>
+  (files) => {
+    const links = { count: 0 };
+
+    return {
+      ...files,
+      link: (existingPath, newPath) =>
+        Effect.suspend(() => {
+          links.count += 1;
+
+          if (links.count === linkNumber) {
+            rmSync(lockPath);
+            writeFileSync(lockPath, '1');
+          }
+
+          return files.link(existingPath, newPath);
+        }),
+    };
+  };
+
+// Files that record the path of each write.
+const recordWrites =
+  (written: string[]): ChangeFiles =>
+  (files) => ({
+    ...files,
+    writeFileString: (path, data, options) =>
+      Effect.sync(() => written.push(path)).pipe(
+        Effect.andThen(files.writeFileString(path, data, options)),
+      ),
+  });
+
 // Fails each link past `limit`, so a take that would link forever ends.
 const stopLinksAfter =
   (limit: number): ChangeFiles =>
@@ -256,6 +290,32 @@ describe('Lock.take', () => {
       expect(Predicate.isTagged(failure.reason, 'AlreadyExists')).toBe(true);
       expect(readdirSync(folder)).toEqual([lockName]);
       expect(readlinkSync(join(folder, lockName))).toBe(missingFile);
+    }),
+  );
+
+  it.effect('refuses when a live process makes the lock as the last link fails', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const lockPath = join(folder, lockName);
+      symlinkSync(join(folder, 'missing'), lockPath);
+
+      const outcome = yield* takeLock(folder, pullRequestId, holdBeforeLink(lockPath, 10));
+
+      expect(outcome).toEqual({ outcome: 'held', pid: 1 });
+      expect(readFileSync(lockPath, 'utf8')).toBe('1');
+    }),
+  );
+
+  it.effect('writes its own file under a name of its own in each lock layer of the process', () =>
+    Effect.gen(function* () {
+      const folder = makeTemporaryFolder('fyr-wait-');
+      const written: string[] = [];
+
+      yield* Effect.scoped(takeLock(folder, pullRequestId, recordWrites(written)));
+      yield* Effect.scoped(takeLock(folder, pullRequestId, recordWrites(written)));
+
+      expect(written).toHaveLength(2);
+      expect(new Set(written).size).toBe(2);
     }),
   );
 

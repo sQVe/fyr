@@ -17,8 +17,11 @@ type FileLockOutcome = { outcome: 'taken' } | { outcome: 'held'; pid: number };
 interface LockProcess {
   files: FileSystem.FileSystem;
   processId: number;
-  ownFileCount: Ref.Ref<number>;
 }
+
+// Every lock layer of the process numbers its own files from this one count, so no two takes of
+// the process write the same file.
+const ownFileCount = Ref.makeUnsafe(0);
 
 const processIdPattern = /^[1-9]\d*$/u;
 
@@ -64,7 +67,7 @@ const makeLock = Effect.fn('makeLock')(function* (
   lockFile: string,
   lockProcess: LockProcess,
 ): Effect.fn.Return<void, PlatformError.PlatformError> {
-  const { files, processId, ownFileCount } = lockProcess;
+  const { files, processId } = lockProcess;
   const ownFileNumber = yield* Ref.getAndUpdate(ownFileCount, (count) => count + 1);
   const ownFile = `${lockFile}.${processId}.${ownFileNumber}`;
 
@@ -100,6 +103,14 @@ const removeStaleLock = Effect.fn('removeStaleLock')(function* (
   }
 });
 
+const findLockHolder = (
+  lockFile: string,
+  lockProcess: LockProcess,
+): Effect.Effect<number | undefined, PlatformError.PlatformError> =>
+  readLock(lockFile, lockProcess).pipe(
+    Effect.flatMap((content) => (content === undefined ? Effect.undefined : findHolder(content))),
+  );
+
 // A lock name that exists yet reads as no lock, such as a link to no file, fails every link. The
 // take then stops after this many, with the failure of the last link.
 const linkAttempts = 10;
@@ -133,13 +144,22 @@ const takeFileLock: (
       yield* removal;
     }
 
-    // Another process made the lock since the look above, so the next look finds its holder.
-    const canLookAgain = (error: PlatformError.PlatformError) =>
-      isAlreadyExisting(error) && attemptsLeft > 1;
+    // Another process made the lock since the look above, so the next look finds its holder. After
+    // the last attempt, a look that finds no holder ends the take with the failure of the link.
+    const lookAgain = (error: PlatformError.PlatformError) =>
+      attemptsLeft > 1
+        ? takeFileLock(lockFile, lockProcess, attemptsLeft - 1)
+        : findLockHolder(lockFile, lockProcess).pipe(
+            Effect.flatMap((lastHolder) =>
+              lastHolder === undefined
+                ? Effect.fail(error)
+                : Effect.succeed({ outcome: 'held', pid: lastHolder } as const),
+            ),
+          );
 
     return yield* makeLock(lockFile, lockProcess).pipe(
       Effect.as({ outcome: 'taken' } as const),
-      Effect.catchIf(canLookAgain, () => takeFileLock(lockFile, lockProcess, attemptsLeft - 1)),
+      Effect.catchIf(isAlreadyExisting, lookAgain),
     );
   },
 );
@@ -198,11 +218,7 @@ export class Lock extends Context.Service<
   static readonly layer = Layer.effect(
     Lock,
     Effect.gen(function* () {
-      const lockProcess = {
-        files: yield* FileSystem.FileSystem,
-        processId: pid,
-        ownFileCount: yield* Ref.make(0),
-      };
+      const lockProcess = { files: yield* FileSystem.FileSystem, processId: pid };
 
       return Lock.of({
         take: (folder, id) =>
