@@ -216,6 +216,12 @@ describe('runCommand', () => {
     expect(caught).toBeInstanceOf(Error);
     expect(caught).not.toBeInstanceOf(CommandFailureError);
   });
+
+  test('names the signal that ended a command that printed nothing', () => {
+    expect(() => runCommand('sh', ['-c', 'kill -TERM $$'])).toThrow(
+      new Error('sh was ended by signal SIGTERM'),
+    );
+  });
 });
 
 describe('makeWriteNowConsole', () => {

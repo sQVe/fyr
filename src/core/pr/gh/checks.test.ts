@@ -1,6 +1,8 @@
-import { Result } from 'effect';
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
+import { withGh } from '../../../../tests/ghService.ts';
 import { read } from '../../../../tests/pullRequestFacts.ts';
 import {
   actionsAppId,
@@ -12,11 +14,12 @@ import {
   makePullRequestResponse,
   protectedCheck,
   protection,
+  repository,
   requiredChecksRule,
   statusContext,
   upToDateRule,
 } from '../../../../tests/pullRequestResponse.ts';
-import { parsePullRequest } from './pullRequest.ts';
+import { readWatchedPullRequest } from './pullRequest.ts';
 import { GhResponseError } from './response.ts';
 
 describe('readPullRequest', () => {
@@ -274,43 +277,46 @@ describe('readPullRequest', () => {
     });
   });
 
-  test.each([
+  it.effect.each([
     { reported: 'MERGED', state: 'merged' },
     { reported: 'CLOSED', state: 'closed' },
   ])(
     'reads for a watcher a pull request that is $state and whose base branch is gone, with no rule',
-    ({ reported, state }) => {
-      const output = makePullRequestResponse({ state: reported, baseRef: null });
-      const facts = Result.getOrThrow(parsePullRequest(output, 'watcher'));
+    ({ reported, state }) =>
+      Effect.gen(function* () {
+        const output = makePullRequestResponse({ state: reported, baseRef: null });
+        const facts = yield* readWatchedPullRequest(repository, 30).pipe(withGh(() => output));
 
-      expect(facts.state).toBe(state);
-      expect(facts.baseHead).toBeUndefined();
-      expect(facts.requiresUpToDateBranch).toBe(false);
-      expect(facts.missingCheckNames).toEqual([]);
+        expect(facts.state).toBe(state);
+        expect(facts.baseHead).toBeUndefined();
+        expect(facts.requiresUpToDateBranch).toBe(false);
+        expect(facts.missingCheckNames).toEqual([]);
 
-      expect(facts.checks).toEqual([
-        { name: 'Check', state: 'passed', isRequired: true, appId: actionsAppId },
-        { name: 'review / OCR review', state: 'passed', isRequired: true, appId: actionsAppId },
-        { name: 'Dependency review', state: 'failed', isRequired: false, appId: actionsAppId },
-      ]);
-    },
+        expect(facts.checks).toEqual([
+          { name: 'Check', state: 'passed', isRequired: true, appId: actionsAppId },
+          { name: 'review / OCR review', state: 'passed', isRequired: true, appId: actionsAppId },
+          { name: 'Dependency review', state: 'failed', isRequired: false, appId: actionsAppId },
+        ]);
+      }),
   );
 
   test('reads the commit that the base branch points at', () => {
     expect(read().baseHead).toBe(baseHead);
   });
 
-  test('refuses for a watcher an open pull request whose base branch is gone', () => {
-    const output = makePullRequestResponse({ baseRef: null });
+  it.effect('refuses for a watcher an open pull request whose base branch is gone', () =>
+    Effect.gen(function* () {
+      const output = makePullRequestResponse({ baseRef: null });
+      const reading = readWatchedPullRequest(repository, 30).pipe(withGh(() => output));
+      const failure = yield* Effect.flip(reading);
 
-    expect(parsePullRequest(output, 'watcher')).toEqual(
-      Result.fail(
+      expect(failure).toEqual(
         new GhResponseError({
           message: 'the base branch no longer exists, so its required checks are unknown',
         }),
-      ),
-    );
-  });
+      );
+    }),
+  );
 
   test.each([
     {

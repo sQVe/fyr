@@ -10,8 +10,10 @@ import {
 } from './checks.ts';
 import type { Check } from './checks.ts';
 import { firstPageAnswer, noPage, readFirstPage } from './pages.ts';
-import { decodeGhResponse, failResponse } from './response.ts';
-import type { GhResponseError } from './response.ts';
+import { nameRepository, repositoryOfGh } from './repository.ts';
+import type { Repository } from './repository.ts';
+import { decodeGhResponse, failResponse, runAndParse } from './response.ts';
+import type { GhRead, GhResponseError } from './response.ts';
 import {
   commentAnswer,
   opinionatedReviewAnswer,
@@ -53,7 +55,7 @@ type Reader = 'verdict' | 'watcher';
 // A list that asks for its last page holds the newest entries, and older ones are not needed. The
 // list of files asks for no page mark, so a pull request that changes more than 100 files is still
 // read.
-export const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) {
+const pullRequestQuery = `query($owner: String!, $name: String!, $number: Int!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
@@ -199,7 +201,7 @@ const decodePullRequest = decodeGhResponse(
   }),
 );
 
-export const parsePullRequest = (
+const parsePullRequest = (
   output: string,
   reader: Reader,
 ): Result.Result<PullRequestFacts, GhResponseError> =>
@@ -262,3 +264,29 @@ export const parsePullRequest = (
       activityByOthers: readActivityByOthers(lists, ownLogins),
     };
   });
+
+const askForPullRequest = (repositoryFields: string[], number: number): string[] => [
+  'api',
+  'graphql',
+  ...repositoryFields,
+  '-F',
+  `number=${number}`,
+  '-f',
+  `query=${pullRequestQuery}`,
+];
+
+const parseVerdictFacts = (output: string) => parsePullRequest(output, 'verdict');
+
+// A pull request that merged or closed can outlive its base branch, and a watcher still reports how
+// it ended. No rule of the base applies to it then.
+const parseWatcherFacts = (output: string) => parsePullRequest(output, 'watcher');
+
+export const readPullRequest = (number: number): GhRead<PullRequestFacts> =>
+  runAndParse(askForPullRequest(repositoryOfGh, number), parseVerdictFacts);
+
+// Reads a pull request for a watcher, in the repository that the watcher names.
+export const readWatchedPullRequest = (
+  repository: Repository,
+  number: number,
+): GhRead<PullRequestFacts> =>
+  runAndParse(askForPullRequest(nameRepository(repository), number), parseWatcherFacts);

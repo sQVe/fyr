@@ -7,7 +7,6 @@ import type { RunGit } from '../../git.ts';
 const readGit = (gitArguments: string[], runGit: RunGit): string =>
   runGit(['--no-replace-objects', ...gitArguments], { GIT_GRAFT_FILE: devNull });
 
-// Every worktree of a repository shares this folder, so they share the lock of a pull request too.
 export const findLockFolder = (runGit: RunGit): string => {
   const output = readGit(['rev-parse', '--path-format=absolute', '--git-common-dir'], runGit);
 

@@ -1,11 +1,11 @@
 import { it } from '@effect/vitest';
 import { Effect, Exit, Result } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { baseHead, earlierHead, repository } from '../../../../tests/pullRequestResponse.ts';
-import { listBaseChanges, listBaseChangesSync } from './baseChanges.ts';
+import { listBaseChanges } from './baseChanges.ts';
 import { GhCommandError } from './process.ts';
 
 const forwardCompare = ['api', `repos/sQVe/fyr/compare/${earlierHead}...${baseHead}?per_page=1`];
@@ -164,21 +164,4 @@ describe('listBaseChanges', () => {
       expect(Exit.findDefect(exit)).toEqual(Result.succeed(bug));
     }),
   );
-});
-
-describe('listBaseChangesSync', () => {
-  test('lists the base changes through runGh', () => {
-    const calls: string[][] = [];
-
-    const changes = listBaseChangesSync(repository, earlierHead, baseHead, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return JSON.stringify({ status: 'ahead', files: [{ filename: 'src/cli.ts' }] });
-    });
-
-    expect({ calls, changes }).toEqual({
-      calls: [forwardCompare],
-      changes: { outcome: 'listed', files: ['src/cli.ts'] },
-    });
-  });
 });

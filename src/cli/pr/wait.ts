@@ -1,13 +1,15 @@
+import { Cause, Effect } from 'effect';
+import type { FileSystem } from 'effect';
+import type { PlatformError } from 'effect/PlatformError';
+
+import type { Git } from '../../core/git.ts';
+import type { LockFiles } from '../../core/lock.ts';
+import type { Gh } from '../../core/pr/gh/gh.ts';
 import { waitForPullRequest } from '../../core/pr/wait/wait.ts';
-import type {
-  WaitCondition,
-  WaitEffects,
-  WaitOutcome,
-  WaitRequest,
-} from '../../core/pr/wait/wait.ts';
+import type { WaitCondition, WaitOutcome, WaitRequest } from '../../core/pr/wait/wait.ts';
 import { describeError } from '../output.ts';
-import type { CliOutput } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
+import { reportStop, stopOnGhFailure } from './stop.ts';
 
 interface GivenOption {
   value: string | undefined;
@@ -155,34 +157,53 @@ const parseWaitArguments = (
   };
 };
 
-const runPrWait = (request: WaitRequest, output: CliOutput, effects: WaitEffects): number => {
-  try {
-    const outcome = waitForPullRequest(request, effects, {
-      line: (line) => {
-        output.stdout(`${line}\n`);
-      },
-      notice: (text) => {
-        output.stderr(`fyr: ${text}\n`);
-      },
-    });
+const stopWait = (error: { message: string }) => reportStop('wait', error.message);
+
+// Node's message names the call and the path, as `EACCES: permission denied, open '<path>'`.
+const reportPlatformStop = (error: PlatformError) => {
+  const { cause } = error.reason;
+  const message = cause instanceof Error ? cause.message : error.message;
+
+  return stopWait({ message });
+};
+
+// A lock release that throws dies after the failure that ended the watch, and Effect then makes that
+// failure a defect too. The last defect says why the lock remains.
+const findLastDefect = <Failure>(cause: Cause.Cause<Failure>) => {
+  const latestFirst = Cause.fromReasons(cause.reasons.toReversed());
+
+  return Cause.findDefect(latestFirst);
+};
+
+const runPrWait: (
+  request: WaitRequest,
+  lockFiles: LockFiles,
+) => Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem> = Effect.fn('runPrWait')(
+  function* (request: WaitRequest, lockFiles: LockFiles) {
+    const outcome = yield* waitForPullRequest(request, lockFiles);
 
     return waitExitCodes[outcome];
-  } catch (error) {
-    output.stderr(`fyr: pr wait stopped: ${describeError(error)}\n`);
-
-    return 2;
-  }
-};
+  },
+  Effect.catchTags({
+    BranchPullRequestError: stopWait,
+    LockHeldError: stopWait,
+    OtherPullRequestError: stopWait,
+    PlatformError: reportPlatformStop,
+    SavedStateError: stopWait,
+    StateFolderError: stopWait,
+  }),
+  Effect.catchCauseFilter(findLastDefect, (defect) => reportStop('wait', describeError(defect))),
+  stopOnGhFailure('wait'),
+);
 
 export const runPrWaitCommand = (
   waitArguments: string[],
-  output: CliOutput,
-  effects: WaitEffects,
-  { parsePullRequestNumber, rejectArguments }: PrArgumentHandling,
-): number => {
+  lockFiles: LockFiles,
+  { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
+): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem> => {
   const request = parseWaitArguments(waitArguments, parsePullRequestNumber);
 
   return 'problem' in request
-    ? rejectArguments(request.problem)
-    : runPrWait(request, output, effects);
+    ? reportArgumentProblem(request.problem)
+    : runPrWait(request, lockFiles);
 };

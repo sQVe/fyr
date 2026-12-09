@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { pullRequestId } from '../../tests/pullRequestResponse.ts';
 import { storeFiles } from '../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
-import { takeLock } from './lock.ts';
+import { findPullRequestFile, takeLock } from './lock.ts';
 import type { LockFiles } from './lock.ts';
 
 type Moment = 'beforeFirstChange' | 'beforeLink' | 'beforeStaleRemoval';
@@ -61,6 +61,14 @@ const findEndedProcess = (): number => {
 
   return result.pid;
 };
+
+describe('findPullRequestFile', () => {
+  test('names a file in the folder for an ID that holds a slash', () => {
+    expect(findPullRequestFile('/locks', 'MDExOlB1bGxSZXF1ZXN0Mjc/OTk=', '.json')).toBe(
+      '/locks/MDExOlB1bGxSZXF1ZXN0Mjc%2FOTk%3D.json',
+    );
+  });
+});
 
 describe('takeLock', () => {
   test('takes the lock, in a folder it makes, and names this process in it', () => {

@@ -1,9 +1,9 @@
 import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
 
-import type { RunGit } from '../../core/git.ts';
-import type { Gh } from '../../core/pr/gh/gh.ts';
-import type { WaitEffects } from '../../core/pr/wait/wait.ts';
+import type { Git, RunGit } from '../../core/git.ts';
+import type { LockFiles } from '../../core/lock.ts';
+import type { Gh, RunGh } from '../../core/pr/gh/gh.ts';
 import { describeArgumentProblem, reportArgumentProblem } from '../output.ts';
 import type { CliOutput } from '../output.ts';
 import { runPrFeedbackCommand } from './feedback/feedback.ts';
@@ -13,11 +13,14 @@ import { runPrStackCommand } from './stack.ts';
 import { runPrStatusCommand } from './status.ts';
 import { runPrWaitCommand } from './wait.ts';
 
-export interface CliEffects extends WaitEffects {
+export interface CliEffects {
+  runGh: RunGh;
   runGit: RunGit;
   ghRepository: string | undefined;
   // The folder in which each `pr feedback` read makes a new folder for its full logs.
   temporaryFolder: string;
+  sleep: (milliseconds: number) => void;
+  files: LockFiles;
 }
 
 export type ParsedNumber = { number: number } | { problem: string };
@@ -79,10 +82,6 @@ const runSynchronousPrCommand = (
     return runPrRebasedCommand(commandArguments, output, effects.runGit, rejectArguments);
   }
 
-  if (command === 'wait') {
-    return runPrWaitCommand(commandArguments, output, effects, argumentHandling);
-  }
-
   return rejectArguments(`unknown pr command '${command}'`);
 };
 
@@ -91,7 +90,7 @@ export const runPrCommand = (
   output: CliOutput,
   effects: CliEffects,
   usage: string,
-): Effect.Effect<number, never, Gh | FileSystem.FileSystem> => {
+): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem> => {
   const [command, ...commandArguments] = prArguments;
   const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
 
@@ -111,6 +110,10 @@ export const runPrCommand = (
 
   if (command === 'feedback') {
     return runPrFeedbackCommand(commandArguments, output, effects, argumentHandling);
+  }
+
+  if (command === 'wait') {
+    return runPrWaitCommand(commandArguments, effects.files, argumentHandling);
   }
 
   return Effect.sync(() =>

@@ -36,9 +36,9 @@ the `pr/gh` write functions and pushes with `git push`. `pr/wait` runs the loop 
 and waits, and its `store.ts` owns the saved state of a watcher. `lock` owns a lock file that one
 process at a time holds, which each command that must run alone on one target takes. The launcher
 imports only `node:` modules and loads `program` with a dynamic import, so it can report a checkout
-whose packages are missing. `program` imports `pr/gh`, `git`, `pr/wait` and `process` to hand the
-CLI the functions and services that run the real `gh` and `git`, find the state folder, sleep and
-write output, and it runs the CLI with Effect's Node runtime.
+whose packages are missing. `program` imports `pr/gh`, `git` and `process` to hand the CLI the
+functions and services that run the real `gh` and `git`, sleep and write output, and it runs the CLI
+with Effect's Node runtime.
 
 `src/core/grant/` owns the grants of a clone: their store in the git folder that the worktrees
 share, the rules that `fyr grant` checks before it writes one, and the check that a write under a
@@ -47,8 +47,9 @@ grant runs. It reads the repository and its default branch through `pr/gh`, the 
 
 `src/core/process.ts` holds what a command needs from its own process and from others. It says
 whether a process has exited, which the lock of a check copy and the lock of a pull request watcher
-both ask. It sleeps without the event loop and writes output that is whole before the write returns,
-because a watcher blocks between its reads.
+both ask. It runs a command and returns its output, which the `git` module uses. It also sleeps
+without the event loop, as between the writes of a publish, and writes output that is whole before
+the write returns.
 
 ### Repository tooling
 

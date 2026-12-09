@@ -1,15 +1,14 @@
-import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
-import { Effect, Layer } from 'effect';
+import { Effect } from 'effect';
 import { TestConsole } from 'effect/testing';
 import { describe, expect, test } from 'vitest';
 
 import {
   refuseGh,
-  refuseGit,
-  refuseWait,
+  refusingEffects,
   runCliTest as run,
   unusedPaths,
   usage,
+  withCliServices,
 } from '../../../tests/cliHarness.ts';
 import { withGh } from '../../../tests/ghService.ts';
 import {
@@ -19,7 +18,6 @@ import {
 } from '../../../tests/pullRequestResponse.ts';
 import { GhCommandError } from '../../core/pr/gh/gh.ts';
 import { runPrCommand } from './pr.ts';
-import type { CliEffects } from './pr.ts';
 
 describe('fyr pr status', () => {
   test('prints the status of the pull request and exits 0 when it is ready', () => {
@@ -199,14 +197,6 @@ describe('fyr pr status', () => {
   });
 });
 
-const refusingEffects: CliEffects = {
-  ...refuseWait,
-  runGh: refuseGh,
-  runGit: refuseGit,
-  ghRepository: undefined,
-  temporaryFolder: '/nonexistent/tmp',
-};
-
 describe('runPrStatusCommand', () => {
   test('reports an extra argument on the console, not through the command output', () => {
     const outputWrites: string[] = [];
@@ -228,10 +218,7 @@ describe('runPrStatusCommand', () => {
     });
 
     const result = Effect.runSync(
-      program.pipe(
-        withGh(refuseGh),
-        Effect.provide(Layer.mergeAll(TestConsole.layer, NodeFileSystem.layer)),
-      ),
+      program.pipe(withGh(refuseGh), withCliServices, Effect.provide(TestConsole.layer)),
     );
 
     expect({ ...result, outputWrites }).toEqual({

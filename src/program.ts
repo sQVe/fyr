@@ -1,13 +1,4 @@
-import {
-  existsSync,
-  linkSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-  writeSync,
-} from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -21,7 +12,6 @@ import { SecureRandom } from 'effect/crypto';
 import { runCli } from './cli/cli.ts';
 import { Git, runGitProcess } from './core/git.ts';
 import { Gh, runGhProcess } from './core/pr/gh/gh.ts';
-import { findStateFolder } from './core/pr/wait/wait.ts';
 import { makeWriteNowConsole, sleepProcess, writeNow } from './core/process.ts';
 
 const findHarnessHome = (variable: string | undefined, defaultFolder: string): string => {
@@ -56,27 +46,17 @@ const runCommandLine = (
       ghRepository: process.env.GH_REPO,
       temporaryFolder: tmpdir(),
       sleep: sleepProcess,
-      now: () => performance.now(),
-      findStateFolder: () => findStateFolder(process.cwd(), process.env),
-      files: {
-        existsSync,
-        linkSync,
-        mkdirSync,
-        readFileSync,
-        renameSync,
-        rmSync,
-        writeFileSync,
-      },
+      files: { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync },
     },
   );
 };
 
 const endingSignals = ['SIGINT', 'SIGTERM'] as const;
 
-// `runMain` answers SIGINT and SIGTERM on the event loop, and a synchronous command blocks the event
-// loop until it ends, such as `pr wait` for minutes. So while such a command runs, the listeners
-// that `runMain` added are gone, and the signals end the process at once. Listeners that were there
-// before the runtime started, such as one from a preload, stay.
+// `runMain` answers SIGINT and SIGTERM on the event loop, and a synchronous step blocks the event
+// loop until it ends, such as `gh event listen` in `pr wait` for up to a minute. So while a command
+// runs, the listeners that `runMain` added are gone, and the signals end the process at once.
+// Listeners that were there before the runtime started, such as one from a preload, stay.
 export const withDefaultSignals = <Value, Failure, Services>(
   effect: Effect.Effect<Value, Failure, Services>,
   callerListeners: ReadonlySet<unknown>,

@@ -16,10 +16,12 @@ import {
   protection,
   pullRequestId,
   pullRequestUrl,
+  repository,
   requiredChecksRule,
   thread,
 } from '../../../../tests/pullRequestResponse.ts';
-import { readPullRequest } from './gh.ts';
+import { GhCommandError } from './process.ts';
+import { readPullRequest, readWatchedPullRequest } from './pullRequest.ts';
 import { GhResponseError } from './response.ts';
 
 describe('readPullRequest', () => {
@@ -388,4 +390,76 @@ describe('readPullRequest', () => {
   ])('refuses $name', ({ changes, message }) => {
     expect(() => read(changes)).toThrow(new GhResponseError({ message }));
   });
+});
+
+const watchedPullRequestCall = [
+  'api',
+  'graphql',
+  '-f',
+  'owner=sQVe',
+  '-f',
+  'name=fyr',
+  '-F',
+  'number=30',
+  '-f',
+  expect.stringMatching(/^query=query\(\$owner: String!, \$name: String!, \$number: Int!\)/u),
+];
+
+describe('readWatchedPullRequest', () => {
+  it.effect(
+    'asks gh for a watcher for the pull request of the repository that the watcher names',
+    () =>
+      Effect.gen(function* () {
+        const calls: string[][] = [];
+
+        yield* readWatchedPullRequest(repository, 30).pipe(
+          withGh((ghArguments) => {
+            calls.push(ghArguments);
+
+            return makePullRequestResponse();
+          }),
+        );
+
+        expect(calls).toEqual([watchedPullRequestCall]);
+      }),
+  );
+
+  it.effect('reads for a watcher what it reads otherwise', () =>
+    Effect.gen(function* () {
+      const output = makePullRequestResponse({ mergeStateStatus: 'BEHIND' });
+      const facts = yield* readPullRequest(30).pipe(withGh(() => output));
+      const watched = yield* readWatchedPullRequest(repository, 30).pipe(withGh(() => output));
+
+      expect(watched).toEqual(facts);
+    }),
+  );
+
+  it.effect('fails with the message of gh when gh fails', () =>
+    Effect.gen(function* () {
+      const message = 'gh: Could not resolve to a PullRequest with the number of 9999.';
+
+      const reading = readWatchedPullRequest(repository, 9999).pipe(
+        withGh(() => {
+          throw new GhCommandError({ message: message, exitStatus: 1 });
+        }),
+      );
+
+      const failure = yield* Effect.flip(reading);
+
+      expect(failure).toEqual(new GhCommandError({ message, exitStatus: 1 }));
+    }),
+  );
+
+  it.effect('fails with the problem when the response is not a pull request', () =>
+    Effect.gen(function* () {
+      const reading = readWatchedPullRequest(repository, 30).pipe(withGh(() => '{}'));
+      const failure = yield* Effect.flip(reading);
+
+      expect(failure).toEqual(
+        new GhResponseError({
+          message: 'gh returned an unexpected response at data: Missing key',
+        }),
+      );
+    }),
+  );
 });

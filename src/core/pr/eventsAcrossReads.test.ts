@@ -1,3 +1,4 @@
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { readyFacts } from '../../../tests/pullRequestFacts.ts';
@@ -8,7 +9,7 @@ import {
   takeSnapshot,
   takeStartSnapshot,
 } from './events.ts';
-import type { ReadReport, Snapshot } from './events.ts';
+import type { BaseMove, ReadReport, Snapshot } from './events.ts';
 import type { Activity, BaseChanges, BotReview, CheckState, PullRequestFacts } from './gh/gh.ts';
 import { listCountedChecks } from './status.ts';
 import type { CheckRow } from './status.ts';
@@ -70,6 +71,10 @@ const listBaseChanges = (earlierHead: string, baseHead: string): BaseChanges => 
 
   return files === undefined ? { outcome: 'unknown' } : { outcome: 'listed', files };
 };
+
+// Lists the files of a move of the base branch, as a watcher asks gh for them.
+const listChangesOfMove = (move: BaseMove) =>
+  Effect.succeed(listBaseChanges(move.earlierHead, move.head));
 
 const describeBaseMove = (earlier: PullRequestFacts, facts: PullRequestFacts): string[] => {
   const earlierHead = earlier.baseHead;
@@ -270,7 +275,7 @@ const watch = (reads: PullRequestFacts[]): string[][] => {
   let snapshot = takeSnapshot(reads[0] ?? readyFacts);
 
   return reads.slice(1).map((facts) => {
-    const events = listEvents(snapshot, facts, listBaseChanges);
+    const events = Effect.runSync(listEvents(snapshot, facts, listChangesOfMove));
 
     snapshot = takeNextSnapshot(snapshot, facts);
 
@@ -466,7 +471,8 @@ describe('listEvents across reads', () => {
   test('reports nothing when a read finds what the read before it found', () => {
     for (const seed of seeds) {
       for (const facts of makeReads(seed)) {
-        const events = listEvents(takeSnapshot(facts), facts, listBaseChanges);
+        const snapshot = takeSnapshot(facts);
+        const events = Effect.runSync(listEvents(snapshot, facts, listChangesOfMove));
 
         expect(events, `seed ${seed}`).toEqual([]);
       }
@@ -495,7 +501,8 @@ describe('listEvents across reads', () => {
       const newCount = last.activityByOthers.length - first.activityByOthers.length;
 
       const stepLines = watch(reads).flat().filter(isActivityLine);
-      const restartEvents = listEvents(takeSnapshot(first), last, listBaseChanges);
+      const restart = takeSnapshot(first);
+      const restartEvents = Effect.runSync(listEvents(restart, last, listChangesOfMove));
       const restartLines = restartEvents.filter(isActivityLine);
 
       expect(stepLines, `seed ${seed}`).toHaveLength(newCount);
@@ -603,7 +610,7 @@ describe('reportRead across reads', () => {
 
       for (const [index, watcher] of followFirstWatcher(reads).entries()) {
         const facts = reads[index] ?? readyFacts;
-        const report = reportRead(watcher.snapshot, facts, listBaseChanges);
+        const report = Effect.runSync(reportRead(watcher.snapshot, facts, listChangesOfMove));
 
         expect(report, `seed ${seed}, read ${index}`).toEqual(modelRead(watcher.model, facts));
       }
@@ -617,7 +624,7 @@ describe('reportRead across reads', () => {
       const restarts = followFirstWatcher(reads).slice(1, -1);
 
       for (const [index, watcher] of restarts.entries()) {
-        const report = reportRead(watcher.snapshot, last, listBaseChanges);
+        const report = Effect.runSync(reportRead(watcher.snapshot, last, listChangesOfMove));
 
         expect(report, `seed ${seed}, restart ${index}`).toEqual(modelRead(watcher.model, last));
       }
@@ -630,7 +637,7 @@ describe('reportRead across reads', () => {
 
       for (const [index, watcher] of followFirstWatcher(reads).entries()) {
         const facts = reads[index] ?? readyFacts;
-        const report = reportRead(watcher.snapshot, facts, listBaseChanges);
+        const report = Effect.runSync(reportRead(watcher.snapshot, facts, listChangesOfMove));
 
         const hasCause = report.lines.some(
           (line) => isProblemLine(line, facts) || isActivityLine(line),
@@ -649,7 +656,8 @@ describe('reportRead across reads', () => {
 
       for (const [index, events] of watch(reads).entries()) {
         const facts: PullRequestFacts = { ...(reads[index + 1] ?? readyFacts), state: 'open' };
-        const start = reportRead(takeStartSnapshot(facts), facts, listBaseChanges);
+        const startSnapshot = takeStartSnapshot(facts);
+        const start = Effect.runSync(reportRead(startSnapshot, facts, listChangesOfMove));
 
         const unlisted = events
           .filter((line) => isProblemLine(line, facts))
@@ -677,7 +685,7 @@ describe('reportRead across reads', () => {
       }
 
       for (const [index, previous] of snapshots.entries()) {
-        const report = reportRead(previous, last, listBaseChanges);
+        const report = Effect.runSync(reportRead(previous, last, listChangesOfMove));
 
         const failedCheckLines = report.lines
           .filter((line) => line.startsWith('Check: failed '))

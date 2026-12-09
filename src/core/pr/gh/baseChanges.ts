@@ -1,7 +1,7 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { hasGhExitStatus, runOnRunGh } from './process.ts';
-import type { Gh, GhCommandError, RunGh } from './process.ts';
+import { hasGhExitStatus } from './process.ts';
+import type { Gh, GhCommandError } from './process.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhResponseError } from './response.ts';
@@ -103,10 +103,3 @@ export const listBaseChanges = Effect.fn('listBaseChanges')(function* (
 
   return answerBoth(gained, lost);
 });
-
-export const listBaseChangesSync = (
-  repository: Repository,
-  earlierHead: string,
-  head: string,
-  runGh: RunGh,
-): BaseChanges => runOnRunGh(listBaseChanges(repository, earlierHead, head), runGh);

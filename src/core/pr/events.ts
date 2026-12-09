@@ -1,3 +1,5 @@
+import { Effect } from 'effect';
+
 import type {
   Activity,
   BaseChanges,
@@ -18,8 +20,6 @@ export interface Snapshot {
   activityIds: string[];
 }
 
-export type ListBaseChanges = (earlierHead: string, head: string) => BaseChanges;
-
 export interface ReadReport {
   // The events of the read, then each problem that none of its events names.
   lines: string[];
@@ -29,6 +29,16 @@ export interface ReadReport {
   // or closed needs no action.
   needsAction: boolean;
 }
+
+export interface BaseMove {
+  earlierHead: string;
+  head: string;
+}
+
+// Lists the files that the base branch changed in `move`.
+export type ListBaseChanges<Failure, Services> = (
+  move: BaseMove,
+) => Effect.Effect<BaseChanges, Failure, Services>;
 
 const unfinishedStates: ReadonlySet<string> = new Set(['pending', 'missing']);
 
@@ -147,37 +157,44 @@ const describeBaseMove = (changedFiles: string[], baseChanges: BaseChanges): str
 };
 
 // The base branch moved when both reads know its head and the heads differ. A merge moves the
-// base branch too, so a pull request that ended reports no move. A move matters to the pull
-// request when it changes a file that the pull request changes too, or when the files of either
-// are unknown. It needs no action: a branch that must be up to date shows as `BEHIND`.
-const listBaseEvents = (
-  previous: Snapshot,
-  facts: PullRequestFacts,
-  listBaseChanges: ListBaseChanges,
-): string[] => {
+// base branch too, so a pull request that ended reports no move.
+const findBaseMove = (previous: Snapshot, facts: PullRequestFacts): BaseMove | undefined => {
   const earlierHead = previous.baseHead;
   const head = facts.baseHead;
 
   if (facts.state !== 'open' || earlierHead === undefined || head === undefined) {
-    return [];
+    return undefined;
   }
 
-  if (earlierHead === head) {
-    return [];
+  return earlierHead === head ? undefined : { earlierHead, head };
+};
+
+// A move matters to the pull request when it changes a file that the pull request changes too, or
+// when the files of either are unknown. It needs no action: a branch that must be up to date shows
+// as `BEHIND`. Without the files of the pull request, the files of the move decide nothing, so none
+// are asked for.
+const listBaseEvents = <Failure, Services>(
+  previous: Snapshot,
+  facts: PullRequestFacts,
+  listBaseChanges: ListBaseChanges<Failure, Services>,
+): Effect.Effect<string[], Failure, Services> => {
+  const move = findBaseMove(previous, facts);
+
+  if (move === undefined) {
+    return Effect.succeed([]);
   }
 
   const { changedFiles } = facts;
 
-  // Without the files of the pull request, the files of the move decide nothing, so none are asked
-  // for.
   if (changedFiles === undefined) {
-    return [unknownMoveLine];
+    return Effect.succeed([unknownMoveLine]);
   }
 
-  const baseChanges = listBaseChanges(earlierHead, head);
-  const line = describeBaseMove(changedFiles, baseChanges);
+  return Effect.map(listBaseChanges(move), (baseChanges) => {
+    const line = describeBaseMove(changedFiles, baseChanges);
 
-  return line === undefined ? [] : [line];
+    return line === undefined ? [] : [line];
+  });
 };
 
 // A branch that is behind its base needs an update only when a rule asks for one.
@@ -212,25 +229,25 @@ const listEarlierRows = (previous: Snapshot, facts: PullRequestFacts): CheckRow[
 const listEarlierReviewIds = (previous: Snapshot, facts: PullRequestFacts): string[] =>
   previous.head === facts.head ? previous.botReviewIds : [];
 
-export const listEvents = (
+export const listEvents = <Failure, Services>(
   previous: Snapshot,
   facts: PullRequestFacts,
-  listBaseChanges: ListBaseChanges,
-): string[] => {
+  listBaseChanges: ListBaseChanges<Failure, Services>,
+): Effect.Effect<string[], Failure, Services> => {
   const earlierRows = listEarlierRows(previous, facts);
   const earlierReviewIds = listEarlierReviewIds(previous, facts);
   const rows = listCountedChecks(facts);
 
-  return [
+  return Effect.map(listBaseEvents(previous, facts, listBaseChanges), (baseEvents) => [
     ...listHeadEvents(previous, facts),
     ...listCheckEvents(earlierRows, rows),
     ...listFinishedEvents(earlierRows, rows),
     ...listBotEvents(earlierReviewIds, facts.botReviews),
     ...listActivityEvents(previous, facts),
-    ...listBaseEvents(previous, facts, listBaseChanges),
+    ...baseEvents,
     ...listMergeEvents(previous, facts),
     ...listStateEvents(previous, facts),
-  ];
+  ]);
 };
 
 const listFailedRows = (facts: PullRequestFacts): CheckRow[] =>
@@ -261,16 +278,13 @@ const isActionNeeded = (previous: Snapshot, facts: PullRequestFacts): boolean =>
   return facts.state === 'open' && hasCause;
 };
 
-export const reportRead = (
+export const reportRead = <Failure, Services>(
   previous: Snapshot,
   facts: PullRequestFacts,
-  listBaseChanges: ListBaseChanges,
-): ReadReport => {
-  const events = listEvents(previous, facts, listBaseChanges);
-
-  return {
+  listBaseChanges: ListBaseChanges<Failure, Services>,
+): Effect.Effect<ReadReport, Failure, Services> =>
+  Effect.map(listEvents(previous, facts, listBaseChanges), (events) => ({
     lines: [...events, ...listLastingProblems(previous, facts)],
     hasEvents: events.length > 0,
     needsAction: isActionNeeded(previous, facts),
-  };
-};
+  }));

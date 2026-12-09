@@ -74,6 +74,12 @@ export class CommandFailureError extends Error {
 
 const maxOutputBytes = 1_073_741_824;
 
+// Node gives a signal in place of an exit status when a signal ended the command.
+const describeExit = (command: string, status: number | null, signal: NodeJS.Signals | null) =>
+  status === null
+    ? `${command} was ended by signal ${String(signal)}`
+    : `${command} exited with status ${String(status)}`;
+
 const isPermissionDenied = (error: unknown): error is Error =>
   hasErrorCode(error, 'ERR_ACCESS_DENIED');
 
@@ -107,7 +113,7 @@ export const runCommandResult = (
   }
 
   if (result.status !== 0) {
-    const detail = result.stderr.trim() || `${command} exited with status ${result.status}`;
+    const detail = result.stderr.trim() || describeExit(command, result.status, result.signal);
 
     const failure =
       result.status === null ? new Error(detail) : new CommandFailureError(detail, result.status);

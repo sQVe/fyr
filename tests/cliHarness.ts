@@ -10,7 +10,6 @@ import { Git } from '../src/core/git.ts';
 import type { RunGit } from '../src/core/git.ts';
 import type { InstallPaths } from '../src/core/install/install.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';
-import type { WaitEffects } from '../src/core/pr/wait/wait.ts';
 import { withGh } from './ghService.ts';
 import { storeFiles } from './storeFiles.ts';
 
@@ -38,39 +37,48 @@ export const refuseGh: RunGh = () => {
 // A folder that does not exist, so a command that must not write logs fails when it tries.
 const missingTemporaryFolder = '/nonexistent/tmp';
 
-export const refuseWait: Omit<WaitEffects, 'runGh'> = {
-  sleep: () => {
-    throw new Error('this command must not sleep');
-  },
-  now: () => {
-    throw new Error('this command must not read the clock');
-  },
-  findStateFolder: () => {
-    throw new Error('this command must not look for the state folder');
-  },
+const refuseSleep = (): void => {
+  throw new Error('this command must not sleep');
+};
+
+const refuseGitService = {
+  run: () => Effect.die(new Error('this command must not run git')),
+};
+
+export const withRefusingGit = <Value, Failure, Services>(
+  effect: Effect.Effect<Value, Failure, Services>,
+): Effect.Effect<Value, Failure, Exclude<Services, Git>> =>
+  Effect.provideService(effect, Git, refuseGitService);
+
+// Runs `effect` with real files and a git service that refuses every call.
+export const withCliServices = <Value, Failure, Services>(
+  effect: Effect.Effect<Value, Failure, Services>,
+): Effect.Effect<Value, Failure, Exclude<Exclude<Services, Git>, FileSystem.FileSystem>> =>
+  effect.pipe(withRefusingGit, Effect.provide(NodeFileSystem.layer));
+
+// Effects that each refuse to run, for a command that must not reach them.
+export const refusingEffects: CliEffects = {
+  runGh: refuseGh,
+  runGit: refuseGit,
+  ghRepository: undefined,
+  temporaryFolder: missingTemporaryFolder,
+  sleep: refuseSleep,
   files: storeFiles,
 };
 
 const joinLines = (lines: readonly unknown[]): string =>
   lines.map((line) => `${String(line)}\n`).join('');
 
-// Runs the CLI as an Effect, for a command that touches files, which does not run synchronously.
+// Runs fyr as `runCliWith` does, with the git and the files that the caller provides.
 export const runCliEffect = (
   cliArguments: string[],
   paths: InstallPaths,
   effects: Partial<CliEffects>,
-): Effect.Effect<CliResult, never, FileSystem.FileSystem> => {
+): Effect.Effect<CliResult, never, Git | FileSystem.FileSystem> => {
   let stdout = '';
   let stderr = '';
 
-  const cliEffects: CliEffects = {
-    ...refuseWait,
-    runGh: refuseGh,
-    runGit: refuseGit,
-    ghRepository: undefined,
-    temporaryFolder: missingTemporaryFolder,
-    ...effects,
-  };
+  const cliEffects: CliEffects = { ...refusingEffects, ...effects };
 
   const output = {
     stdout: (text: string) => {
@@ -93,7 +101,7 @@ export const runCliEffect = (
     };
   });
 
-  const layers = Layer.mergeAll(TestConsole.layer, Git.layer, SecureRandom.layerWebCrypto);
+  const layers = Layer.mergeAll(TestConsole.layer, SecureRandom.layerWebCrypto);
 
   return run.pipe(withGh(cliEffects.runGh), Effect.provide(layers));
 };
@@ -103,9 +111,9 @@ export const runCliWith = (
   paths: InstallPaths,
   effects: Partial<CliEffects>,
 ): CliResult => {
-  const run = runCliEffect(cliArguments, paths, effects).pipe(Effect.provide(NodeFileSystem.layer));
+  const run = runCliEffect(cliArguments, paths, effects);
 
-  return Effect.runSync(run);
+  return Effect.runSync(withCliServices(run));
 };
 
 export const runCliTest = (
