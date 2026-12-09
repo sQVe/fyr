@@ -910,8 +910,10 @@ ADR 0003 decides why the records exist and what they hold.
   name in code point order, so the choice never depends on the order the folder lists its files in.
 - **Input files:** the findings file is a JSON array of distinct, non-empty IDs with no control
   character, such as `["24", "Unsure 1"]`. The verdicts file is a JSON object from finding ID to a
-  verdict as the record holds it, where a fixed commit is any name git resolves. A key that the
-  schema does not name fails the call, so a typo shows in the round that made it.
+  verdict as the record holds it, where a fixed commit is any name git resolves that has no control
+  character. A `--base`, `--head` or `--from` that holds a NUL is a bad argument, since git takes no
+  argument with a NUL. A key that the schema does not name fails the call, so a typo shows in the
+  round that made it.
 - **Refusals:** `record` refuses a report that does not exist, is not in `fyr/reviews/`, is not a
   Markdown file or is not a regular file; a report not named `<base>..<head>.md` with full commit
   IDs, where `-dirty` and a repeat number such as `-2` may come before `.md`; a report named for
