@@ -301,9 +301,14 @@ people can become the default.
     runs makes the same choice.
 
 The `pr-feedback` skill reads these keys, so a change to them is a change to this ADR. A value that
-GitHub does not have is `null`:
+GitHub does not have is `null`. The document holds its format in `version`, which is 1. Publish
+reads only that version and refuses a key that the format does not have, at every level, so it never
+judges a plan against a document whose meaning it cannot tell. A document without a version, or with
+another one, is bad input, and its message says to run `fyr pr feedback --json` again and write the
+plan from the new document. fyr does not read documents or plans of earlier formats.
 
 ```text
+version: 1
 pullRequest: number, id, url, state <open|merged|closed>, isDraft, author, viewer, baseRefName,
              baseHead, headRefName, headRefOid, headRepositoryUrl, isCrossRepository, mergeable,
              mergeState, body

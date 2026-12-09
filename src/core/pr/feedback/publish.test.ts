@@ -262,6 +262,30 @@ describe('publishFeedback', () => {
       }),
   );
 
+  it.effect('refuses a document without a version before it runs gh or git', () =>
+    Effect.gen(function* () {
+      const { planPath, documentPath } = writePlan({ replies: [reply] }, gitHub);
+      const plan = readPlan(planPath);
+      const document = JSON.parse(readFileSync(documentPath, 'utf8')) as Record<string, unknown>;
+      const documentText = JSON.stringify({ ...document, version: undefined });
+
+      plan.document.sha256 = createHash('sha256').update(documentText).digest('hex');
+
+      const planText = JSON.stringify(plan);
+      const digest = createHash('sha256').update(planText).digest('hex');
+
+      writeFileSync(documentPath, documentText);
+      writeFileSync(planPath, planText);
+
+      expect(yield* findPublishDefect(planPath, digest, effectsWith(refuseGh))).toEqual(
+        new Error(
+          'document has no version; ' +
+            'run fyr pr feedback <pr> --json again, and write the plan from the new document',
+        ),
+      );
+    }),
+  );
+
   it.effect('stops with the drift, sends nothing and gives the lock back', () =>
     Effect.gen(function* () {
       const { repository, runGit } = makeHistory();

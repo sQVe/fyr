@@ -12,6 +12,8 @@ import {
   reviewComment,
   reviewSummary,
   reviewThread,
+  runJob,
+  workflowRun,
 } from '../../../../tests/feedbackResponse.ts';
 import { head, pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
 import { parseBaseline } from './baseline.ts';
@@ -19,6 +21,8 @@ import { parseBaseline } from './baseline.ts';
 type JsonRecord = Record<string, unknown>;
 
 const jobId = 146_144_666_842;
+
+const failedLog = { [jobId]: 'Check\tTest\tAssertionError\n' };
 
 const gitHub: FeedbackGitHub = {
   threads: [
@@ -40,20 +44,34 @@ const gitHub: FeedbackGitHub = {
   ],
   reviews: [reviewSummary('review-1', account('octocat'), 'Please split the read.')],
   checks: [actionsCheckRun('Check', 'FAILURE'), appCheckRun('Scan', 'FAILURE')],
-  logs: { [jobId]: 'Check\tTest\tAssertionError\n' },
+  logs: failedLog,
 };
 
 // The document as `fyr pr feedback --json` prints it, read back as a file is.
-const readDocument = (): JsonRecord => JSON.parse(readDocumentText(gitHub)) as JsonRecord;
+const readDocument = (from: FeedbackGitHub = gitHub): JsonRecord =>
+  JSON.parse(readDocumentText(from)) as JsonRecord;
 
-const change = (path: (string | number)[], value: unknown): JsonRecord => {
-  const document = readDocument();
+// A failing check whose base branch has a run with a failed job of the same name.
+const foundBase: FeedbackGitHub = {
+  checks: [actionsCheckRun('Check', 'FAILURE')],
+  baseRuns: [workflowRun(47)],
+  runJobs: { 47: [runJob(2, 'Check', 'failure')] },
+  logs: { ...failedLog, 2: 'Check\tTest\tTimeout\n' },
+};
+
+const changeIn = (from: FeedbackGitHub, path: (string | number)[], value: unknown): JsonRecord => {
+  const document = readDocument(from);
   const owner = path.slice(0, -1).reduce<unknown>((at, key) => (at as JsonRecord)[key], document);
 
   (owner as JsonRecord)[String(path.at(-1))] = value;
 
   return document;
 };
+
+const change = (path: (string | number)[], value: unknown): JsonRecord =>
+  changeIn(gitHub, path, value);
+
+const runAgain = 'run fyr pr feedback <pr> --json again, and write the plan from the new document';
 
 describe('parseBaseline', () => {
   test('keeps what publish compares of a document that the read printed', () => {
@@ -95,6 +113,44 @@ describe('parseBaseline', () => {
     });
   });
 
+  const variants: { name: string; from: FeedbackGitHub; check: JsonRecord }[] = [
+    {
+      name: 'a check without a base run and with a log',
+      from: { checks: [actionsCheckRun('Check', 'FAILURE')], logs: failedLog },
+      check: { log: { state: 'available' }, base: { state: 'no-run' } },
+    },
+    {
+      name: 'a check without a log',
+      from: { checks: [actionsCheckRun('Check', 'FAILURE')] },
+      check: { log: { state: 'unavailable' } },
+    },
+    {
+      name: 'a base run without the job',
+      from: { ...foundBase, runJobs: { 47: [runJob(1, 'Lint', 'failure')] } },
+      check: { base: { state: 'no-job' } },
+    },
+    {
+      name: 'a base job that failed',
+      from: foundBase,
+      check: { base: { state: 'found', log: { state: 'available' } } },
+    },
+    {
+      name: 'a base job that passed',
+      from: { ...foundBase, runJobs: { 47: [runJob(2, 'Check', 'success')] } },
+      check: { base: { state: 'found', log: null } },
+    },
+  ];
+
+  test.each(variants)(
+    'reads the whole document that the read prints, with $name',
+    ({ from, check }) => {
+      const document = readDocument(from);
+
+      expect(document.failingChecks).toMatchObject([check]);
+      expect(parseBaseline(document).checks).toHaveLength(1);
+    },
+  );
+
   test('reads a document whose head repository is gone', () => {
     const document = change(['pullRequest', 'headRepositoryUrl'], null);
 
@@ -103,6 +159,51 @@ describe('parseBaseline', () => {
 
   const refusals: [unknown, string][] = [
     [[], 'document is not an object'],
+    [change(['version'], undefined), `document has no version; ${runAgain}`],
+    [
+      change(['version'], 2),
+      `document has the version 2, and this fyr reads only version 1; ${runAgain}`,
+    ],
+    [change(['extra'], 1), 'document has the unknown key extra'],
+    [change(['pullRequest', 'extra'], 1), 'document.pullRequest has the unknown key extra'],
+    [change(['threads', 0, 'extra'], 1), 'document.threads[0] has the unknown key extra'],
+    [
+      change(['threads', 0, 'comments', 1, 'extra'], 1),
+      'document.threads[0].comments[1] has the unknown key extra',
+    ],
+    [
+      change(['comments', 0, 'authorKind'], 'bot'),
+      'document.comments[0] has the unknown key authorKind',
+    ],
+    [change(['reviews', 0, 'extra'], 1), 'document.reviews[0] has the unknown key extra'],
+    [
+      change(['failingChecks', 0, 'extra'], 1),
+      'document.failingChecks[0] has the unknown key extra',
+    ],
+    [
+      change(['failingChecks', 1, 'runId'], 1),
+      'document.failingChecks[1] has the unknown key runId',
+    ],
+    [
+      change(['failingChecks', 0, 'log', 'reason'], 'x'),
+      'document.failingChecks[0].log has the unknown key reason',
+    ],
+    [
+      change(['failingChecks', 0, 'log', 'state'], 'cut'),
+      'document.failingChecks[0].log.state is not available or unavailable',
+    ],
+    [
+      change(['failingChecks', 0, 'base', 'runId'], 47),
+      'document.failingChecks[0].base has the unknown key runId',
+    ],
+    [
+      change(['failingChecks', 0, 'base', 'state'], 'gone'),
+      'document.failingChecks[0].base.state is not no-run, no-job or found',
+    ],
+    [
+      changeIn(foundBase, ['failingChecks', 0, 'base', 'log', 'extra'], 1),
+      'document.failingChecks[0].base.log has the unknown key extra',
+    ],
     [change(['pullRequest'], undefined), 'document.pullRequest is missing'],
     [change(['pullRequest', 'number'], '30'), 'document.pullRequest.number is not a number'],
     [change(['pullRequest', 'id'], 30), 'document.pullRequest.id is not a string'],

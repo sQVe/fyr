@@ -13,6 +13,7 @@ import type {
 } from '../gh/gh.ts';
 import { listBlockers } from '../status.ts';
 import { makeAuthorKinds } from './authors.ts';
+import { documentVersion } from './baseline.ts';
 import { readFeedbackChecks } from './checks.ts';
 import type { FeedbackCheck } from './checks.ts';
 import { readFeedbackComments, readFeedbackReviews, readFeedbackThreads } from './discussion.ts';
@@ -42,7 +43,8 @@ interface FeedbackPullRequest {
 
 // What `fyr pr feedback <pr> --json` prints. A value that GitHub does not have is `null`, so every
 // key is always present.
-interface FeedbackDocument {
+export interface FeedbackDocument {
+  version: typeof documentVersion;
   pullRequest: FeedbackPullRequest;
   threads: FeedbackThread[];
   reviews: FeedbackReview[];
@@ -135,6 +137,7 @@ export const readFeedback = Effect.fn('readFeedback')(function* (
   const { blockers } = verdict;
 
   return {
+    version: documentVersion,
     pullRequest: describePullRequest(details, verdict),
     threads,
     reviews,
