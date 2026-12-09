@@ -47,7 +47,7 @@ describe('recordReview, on input to refuse', () => {
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
             'report-outside-reviews',
-            `the report ${outsideReport} is not in ${findReviewFolder(commonFolder)}`,
+            `the report "${outsideReport}" is not in "${findReviewFolder(commonFolder)}"`,
           ),
         );
 
@@ -65,7 +65,7 @@ describe('recordReview, on input to refuse', () => {
         const recording = recordRound(report, firstRound);
 
         expect(yield* Effect.result(recording)).toEqual(
-          refusedWith('missing-report', `the report ${report} does not exist`),
+          refusedWith('missing-report', `the report "${report}" does not exist`),
         );
 
         expect(yield* listReviewFiles(commonFolder)).toEqual([nextName]);
@@ -82,7 +82,7 @@ describe('recordReview, on input to refuse', () => {
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
             'report-not-markdown',
-            `the report ${report} is not a Markdown file; its name must end in .md`,
+            `the report "${report}" is not a Markdown file; its name must end in .md`,
           ),
         );
 
@@ -102,7 +102,7 @@ describe('recordReview, on input to refuse', () => {
         const recording = recordRound(report, firstRound);
 
         expect(yield* Effect.result(recording)).toEqual(
-          refusedWith('report-not-file', `the report ${report} is not a file`),
+          refusedWith('report-not-file', `the report "${report}" is not a file`),
         );
 
         expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
@@ -135,7 +135,7 @@ describe('recordReview, on input to refuse', () => {
           const recording = recordRound(report, commits);
 
           expect(yield* Effect.result(recording)).toEqual(
-            refusedWith('unknown-commit', `${option} '${name}' names no commit`),
+            refusedWith('unknown-commit', `${option} "${name}" names no commit`),
           );
 
           expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
@@ -154,7 +154,7 @@ describe('recordReview, on input to refuse', () => {
         const recording = recordRound(report, firstRound, ['9']);
 
         expect(yield* Effect.result(recording)).toEqual(
-          refusedWith('record-exists', `the report ${wholeRangeName} already has a record`),
+          refusedWith('record-exists', `the report "${wholeRangeName}" already has a record`),
         );
 
         expect(yield* readRecordFile(commonFolder, wholeRecordName)).toEqual(recordBefore);
@@ -265,7 +265,7 @@ describe('recordVerdicts, on input to refuse', () => {
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
             'report-outside-reviews',
-            `the report ${outsideReport} is not in ${findReviewFolder(commonFolder)}`,
+            `the report "${outsideReport}" is not in "${findReviewFolder(commonFolder)}"`,
           ),
         );
 
@@ -289,7 +289,7 @@ describe('recordVerdicts, on input to refuse', () => {
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
             'no-record',
-            `the report ${wholeRangeName} has no review record; run fyr review record first`,
+            `the report "${wholeRangeName}" has no review record; run fyr review record first`,
           ),
         );
 
@@ -309,7 +309,10 @@ describe('recordVerdicts, on input to refuse', () => {
         });
 
         expect(yield* Effect.result(recording)).toEqual(
-          refusedWith('unknown-finding', `finding '9' is in no record of the chain of ${nextName}`),
+          refusedWith(
+            'unknown-finding',
+            `finding "9" is in no record of the chain of "${nextName}"`,
+          ),
         );
 
         expect(yield* readRecordFile(commonFolder, nextRecordName)).toMatchObject({
@@ -332,7 +335,7 @@ describe('recordVerdicts, on input to refuse', () => {
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
             'unknown-commit',
-            "the fixed commit 'no-such-commit' of finding 'Unsure 1' names no commit",
+            'the fixed commit "no-such-commit" of finding "Unsure 1" names no commit',
           ),
         );
 

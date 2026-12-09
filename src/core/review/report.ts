@@ -5,7 +5,7 @@ import type { PlatformError } from 'effect';
 
 import { isNotFound } from '../platformError.ts';
 import { isReportName } from './record.ts';
-import { refuse } from './refusal.ts';
+import { quote, refuse } from './refusal.ts';
 import type { ReviewRefusedError } from './refusal.ts';
 
 const findRealPath = Effect.fn('findRealPath')(function* (
@@ -31,7 +31,7 @@ export const findReportName = Effect.fn('findReportName')(function* (
   if (realReport === undefined) {
     return yield* refuse({
       tag: 'missing-report',
-      message: `the report ${report} does not exist`,
+      message: `the report ${quote(report)} does not exist`,
     });
   }
 
@@ -40,7 +40,7 @@ export const findReportName = Effect.fn('findReportName')(function* (
   if (realFolder !== dirname(realReport)) {
     return yield* refuse({
       tag: 'report-outside-reviews',
-      message: `the report ${report} is not in ${folder}`,
+      message: `the report ${quote(report)} is not in ${quote(folder)}`,
     });
   }
 
@@ -49,7 +49,7 @@ export const findReportName = Effect.fn('findReportName')(function* (
   if (!isReportName(name)) {
     return yield* refuse({
       tag: 'report-not-markdown',
-      message: `the report ${report} is not a Markdown file; its name must end in .md`,
+      message: `the report ${quote(report)} is not a Markdown file; its name must end in .md`,
     });
   }
 
@@ -57,7 +57,10 @@ export const findReportName = Effect.fn('findReportName')(function* (
   const { type } = yield* fileSystem.stat(realReport);
 
   if (type !== 'File') {
-    return yield* refuse({ tag: 'report-not-file', message: `the report ${report} is not a file` });
+    return yield* refuse({
+      tag: 'report-not-file',
+      message: `the report ${quote(report)} is not a file`,
+    });
   }
 
   return name;

@@ -8,7 +8,7 @@ import { holdLock } from '../lock.ts';
 import type { Lock } from '../lock.ts';
 import { choosePrevious } from './record.ts';
 import type { RecordedVerdict, RequestedVerdicts, ReviewRecord, ReviewStatus } from './record.ts';
-import { refuse, refuseAny } from './refusal.ts';
+import { quote, refuse, refuseAny } from './refusal.ts';
 import type { ReviewRefusal, ReviewRefusedError } from './refusal.ts';
 import { findReportName } from './report.ts';
 import {
@@ -79,7 +79,10 @@ const requireCommit = Effect.fn('requireCommit')(function* (
   const commit = yield* resolveCommit(name);
 
   if (commit === undefined) {
-    return yield* refuse({ tag: 'unknown-commit', message: `${option} '${name}' names no commit` });
+    return yield* refuse({
+      tag: 'unknown-commit',
+      message: `${option} ${quote(name)} names no commit`,
+    });
   }
 
   return commit;
@@ -161,7 +164,7 @@ export const recordReview: (
     if ((yield* readRecord(folder, report)) !== undefined) {
       return yield* refuse({
         tag: 'record-exists',
-        message: `the report ${report} already has a record`,
+        message: `the report ${quote(report)} already has a record`,
       });
     }
 
@@ -197,7 +200,7 @@ const listChainFindings = Effect.fn('listChainFindings')(function* (
     return yield* refuse({
       tag: 'broken-chain',
       message:
-        `the chain of ${record.report} needs the record of ${chain.previous}, which does not ` +
+        `the chain of ${quote(record.report)} needs the record of ${quote(chain.previous)}, which does not ` +
         'exist or ends at another commit than the round after it reads from; record a whole-range ' +
         'round',
     });
@@ -206,7 +209,7 @@ const listChainFindings = Effect.fn('listChainFindings')(function* (
   if (chain.end === 'loop') {
     return yield* refuse({
       tag: 'broken-chain',
-      message: `the chain of ${record.report} returns to ${chain.previous}; record a whole-range round`,
+      message: `the chain of ${quote(record.report)} returns to ${quote(chain.previous)}; record a whole-range round`,
     });
   }
 
@@ -227,7 +230,7 @@ const checkVerdict = Effect.fn('checkVerdict')(function* (
   const commit = yield* resolveCommit(verdict.commit);
 
   if (commit === undefined) {
-    const message = `the fixed commit '${verdict.commit}' of finding '${id}' names no commit`;
+    const message = `the fixed commit ${quote(verdict.commit)} of finding ${quote(id)} names no commit`;
 
     return { refusal: { tag: 'unknown-commit', message } };
   }
@@ -237,7 +240,7 @@ const checkVerdict = Effect.fn('checkVerdict')(function* (
   const isInRange = isOnBranch && !(yield* isAncestor(commit, base));
 
   if (!isInRange) {
-    const message = `the fixed commit ${commit} of finding '${id}' is not in ${base}..HEAD`;
+    const message = `the fixed commit ${commit} of finding ${quote(id)} is not in ${base}..HEAD`;
 
     return { refusal: { tag: 'fixed-outside-range', message } };
   }
@@ -260,7 +263,7 @@ const checkVerdicts = Effect.fn('checkVerdicts')(function* (
 
   for (const [id, verdict] of Object.entries(verdicts)) {
     if (!known.has(id)) {
-      const message = `finding '${id}' is in no record of the chain of ${record.report}`;
+      const message = `finding ${quote(id)} is in no record of the chain of ${quote(record.report)}`;
 
       refusals.push({ tag: 'unknown-finding', message });
     }
@@ -295,7 +298,7 @@ export const recordVerdicts: (
     if (record === undefined) {
       return yield* refuse({
         tag: 'no-record',
-        message: `the report ${report} has no review record; run fyr review record first`,
+        message: `the report ${quote(report)} has no review record; run fyr review record first`,
       });
     }
 

@@ -192,7 +192,7 @@ describe('review records in a real repository', () => {
       expect(result).toEqual(
         Result.fail(
           new ReviewRefusedError({
-            refusals: [{ tag: 'unknown-commit', message: `--base '^${base}' names no commit` }],
+            refusals: [{ tag: 'unknown-commit', message: `--base "^${base}" names no commit` }],
           }),
         ),
       );
@@ -234,7 +234,7 @@ describe('review records in a real repository', () => {
             refusals: [
               {
                 tag: 'fixed-outside-range',
-                message: `the fixed commit ${elsewhere} of finding '2' is not in ${base}..HEAD`,
+                message: `the fixed commit ${elsewhere} of finding "2" is not in ${base}..HEAD`,
               },
             ],
           }),

@@ -375,7 +375,7 @@ describe('recordVerdicts', () => {
                 {
                   tag: 'fixed-outside-range',
                   message:
-                    `the fixed commit ${commitAt(2)} of finding '1' is not in ` +
+                    `the fixed commit ${commitAt(2)} of finding "1" is not in ` +
                     `${commitAt(1)}..HEAD`,
                 },
               ],
@@ -416,7 +416,7 @@ describe('recordVerdicts', () => {
                 {
                   tag: 'broken-chain',
                   message:
-                    `the chain of ${nextName} returns to ${nextName}; ` +
+                    `the chain of "${nextName}" returns to "${nextName}"; ` +
                     'record a whole-range round',
                 },
               ],
@@ -451,7 +451,7 @@ describe('recordVerdicts', () => {
                 {
                   tag: 'broken-chain',
                   message:
-                    `the chain of ${nextName} needs the record of ${wholeRangeName}, which does ` +
+                    `the chain of "${nextName}" needs the record of "${wholeRangeName}", which does ` +
                     'not exist or ends at another commit than the round after it reads from; ' +
                     'record a whole-range round',
                 },

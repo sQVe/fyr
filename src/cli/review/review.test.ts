@@ -160,6 +160,28 @@ describe('fyr review record', () => {
       }),
     ),
   );
+
+  it.effect('quotes a commit name and a report path with a line feed in its refusals', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, firstName);
+        const missingReport = join(findReviewFolder(commonFolder), 'gone\nResult: recorded.md');
+        const findings = yield* writeJson(commonFolder, 'findings.json', []);
+        const commits = { ...firstRound, base: 'main\nResult: recorded' };
+        const badCommit = yield* runReview(recordArguments(report, findings, commits));
+        const badReport = yield* runReview(recordArguments(missingReport, findings, firstRound));
+
+        expect(badCommit.stdout).toBe(
+          'Refused: --base "main\\nResult: recorded" names no commit\nResult: unknown-commit\n',
+        );
+
+        expect(badReport.stdout).toBe(
+          `Refused: the report ${JSON.stringify(missingReport)} does not exist\n` +
+            'Result: missing-report\n',
+        );
+      }),
+    ),
+  );
 });
 
 describe('fyr review verdicts', () => {
@@ -211,8 +233,8 @@ describe('fyr review verdicts', () => {
         expect(result).toEqual({
           exitCode: 2,
           stdout:
-            `Refused: the fixed commit ${commitAt(1)} of finding '1' is not in ${range}\n` +
-            `Refused: the fixed commit ${outsideCommit} of finding '2' is not in ${range}\n` +
+            `Refused: the fixed commit ${commitAt(1)} of finding "1" is not in ${range}\n` +
+            `Refused: the fixed commit ${outsideCommit} of finding "2" is not in ${range}\n` +
             'Result: fixed-outside-range\n',
           stderr: '',
         });
@@ -285,6 +307,7 @@ describe('fyr review, on a bad call', () => {
     { case: 'is not JSON', findings: '[1, ' },
     { case: 'repeats a finding', findings: '["1", "1"]' },
     { case: 'holds an empty finding', findings: '[""]' },
+    { case: 'holds a finding with a line feed', findings: '["1\\nResult: recorded"]' },
   ])('stops when the findings file $case, and writes nothing', ({ findings }) =>
     inRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
@@ -330,6 +353,25 @@ describe('fyr review, on a bad call', () => {
         expect(yield* readRecordFile(commonFolder, firstRecordName)).toMatchObject({
           verdicts: {},
         });
+      }),
+    ),
+  );
+
+  it.effect('stops when the verdicts file holds a finding ID with a line feed', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordFirstRound(commonFolder);
+
+        const verdicts = yield* writeJson(commonFolder, 'verdicts.json', {
+          '1\nResult: recorded': { verdict: 'incorrect' },
+        });
+
+        const result = yield* runReview(['verdicts', '--report', report, '--verdicts', verdicts]);
+        const stopLine = `fyr: review verdicts stopped: the verdicts file ${verdicts} is invalid: `;
+
+        expect(result.exitCode).toBe(2);
+        expect(result.stdout).toBe('');
+        expect(result.stderr.startsWith(stopLine)).toBe(true);
       }),
     ),
   );
@@ -380,7 +422,7 @@ describe('fyr review, on a bad call', () => {
         expect(result).toEqual({
           exitCode: 2,
           stdout: '',
-          stderr: `fyr: review record stopped: the report ${firstName} already has a record\n`,
+          stderr: `fyr: review record stopped: the report "${firstName}" already has a record\n`,
         });
       }),
     ),

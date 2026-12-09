@@ -907,10 +907,10 @@ ADR 0003 decides why the records exist and what they hold.
   records match, a clean, complete one wins over the others, then the latest round at that head, by
   the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the first report
   name in code point order, so the choice never depends on the order the folder lists its files in.
-- **Input files:** the findings file is a JSON array of distinct, non-empty IDs, such as
-  `["24", "Unsure 1"]`. The verdicts file is a JSON object from finding ID to a verdict as the
-  record holds it, where a fixed commit is any name git resolves. A key that the schema does not
-  name fails the call, so a typo shows in the round that made it.
+- **Input files:** the findings file is a JSON array of distinct, non-empty IDs with no control
+  character, such as `["24", "Unsure 1"]`. The verdicts file is a JSON object from finding ID to a
+  verdict as the record holds it, where a fixed commit is any name git resolves. A key that the
+  schema does not name fails the call, so a typo shows in the round that made it.
 - **Refusals:** `record` refuses a report that does not exist, is not in `fyr/reviews/`, is not a
   Markdown file or is not a regular file; a commit name that names no commit; a `base` or `from`
   that is no ancestor of `head`; a report that has a record; and a `from` that is not `base` and
@@ -927,12 +927,14 @@ ADR 0003 decides why the records exist and what they hold.
   part file. The commands write local state that no owner approves, so they have no `--dry-run` and
   `--sha256` pair.
 - **Exit codes:** 0 with `Result: recorded`. Each refusal is a call to fix, so it exits 2 and prints
-  one `Refused:` line per refusal and the tag of the first as `Result:`, one of `missing-report`,
-  `report-outside-reviews`, `report-not-markdown`, `report-not-file`, `unknown-commit`,
-  `base-not-ancestor`, `from-not-ancestor`, `record-exists`, `unknown-from`, `no-record`,
-  `broken-chain`, `unknown-finding` or `fixed-outside-range`. Bad arguments, an input file that
-  cannot be read or decoded, a record that cannot be read, a lock that another run holds and a
-  failed `git` call also exit 2, on stderr. It exits 4 when `git` is not installed.
+  one `Refused:` line per refusal and the tag of the first as `Result:`. A refusal prints each path,
+  report name, commit name and finding ID in JSON quotes, so a control character in it cannot start
+  a false line. The tag is one of `missing-report`, `report-outside-reviews`, `report-not-markdown`,
+  `report-not-file`, `unknown-commit`, `base-not-ancestor`, `from-not-ancestor`, `record-exists`,
+  `unknown-from`, `no-record`, `broken-chain`, `unknown-finding` or `fixed-outside-range`. Bad
+  arguments, an input file that cannot be read or decoded, a record that cannot be read, a lock that
+  another run holds and a failed `git` call also exit 2, on stderr. It exits 4 when `git` is not
+  installed.
 
 ### Coding defaults
 

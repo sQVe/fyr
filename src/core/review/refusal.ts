@@ -31,6 +31,10 @@ export class ReviewRefusedError extends Schema.TaggedError<
   }
 }
 
+// A refusal prints input in JSON quotes, so a control character in it cannot start a line of its
+// own, such as a false `Result:` line.
+export const quote = (value: string): string => JSON.stringify(value);
+
 export const refuse = (
   first: ReviewRefusal,
   ...rest: ReviewRefusal[]
