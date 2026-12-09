@@ -24,6 +24,13 @@ describe('parseRecordedWords', () => {
     expect(parseRecordedWords('{"skills/empty": 0}')).toEqual({ 'skills/empty': 0 });
   });
 
+  test('keeps a record key named __proto__', () => {
+    const recorded = parseRecordedWords('{"__proto__": 3}');
+
+    expect(Object.hasOwn(recorded, '__proto__')).toBe(true);
+    expect(recorded['__proto__']).toBe(3);
+  });
+
   test('rejects a record that is not valid JSON, and keeps the parse error', () => {
     let thrown: unknown;
 
