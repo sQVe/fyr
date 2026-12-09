@@ -1,16 +1,15 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
+import { makeEndedProcessId } from '../../tests/endedProcess.ts';
 import { CommandFailureError, processHasExited, runCommand } from './process.ts';
 
 describe('processHasExited', () => {
   test('is true for a process that has ended', () => {
-    const ended = spawnSync(process.execPath, ['--version']);
-
-    expect(processHasExited(ended.pid)).toBe(true);
+    expect(processHasExited(makeEndedProcessId())).toBe(true);
   });
 });
 

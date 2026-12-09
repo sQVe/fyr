@@ -1,9 +1,9 @@
-import { spawnSync } from 'node:child_process';
 import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
+import { makeEndedProcessId } from '../../tests/endedProcess.ts';
 import { pullRequestId } from '../../tests/pullRequestResponse.ts';
 import { storeFiles } from '../../tests/storeFiles.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
@@ -56,12 +56,6 @@ const watchFiles = (): { files: LockFiles; actions: Map<Moment, () => void> } =>
 const otherId = 'PR_kwDOWDyK-M6otHer';
 const lockName = `${pullRequestId}.lock`;
 
-const findEndedProcess = (): number => {
-  const result = spawnSync(process.execPath, ['--version']);
-
-  return result.pid;
-};
-
 describe('findPullRequestFile', () => {
   test('names a file in the folder for an ID that holds a slash', () => {
     expect(findPullRequestFile('/locks', 'MDExOlB1bGxSZXF1ZXN0Mjc/OTk=', '.json')).toBe(
@@ -100,7 +94,7 @@ describe('takeLock', () => {
 
   test('takes over the lock of a process that has ended', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    writeFileSync(join(folder, lockName), String(findEndedProcess()));
+    writeFileSync(join(folder, lockName), String(makeEndedProcessId()));
 
     const lock = takeLock(folder, pullRequestId, storeFiles);
 
@@ -141,7 +135,7 @@ describe('takeLock', () => {
 
   test('takes the lock that another watcher took first when that watcher has ended', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    const endedProcess = findEndedProcess();
+    const endedProcess = makeEndedProcessId();
     const { files, actions } = watchFiles();
 
     actions.set('beforeLink', () => {
@@ -162,7 +156,7 @@ describe('takeLock', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     const lockPath = join(folder, lockName);
 
-    writeFileSync(lockPath, String(findEndedProcess()));
+    writeFileSync(lockPath, String(makeEndedProcessId()));
 
     const { files, actions } = watchFiles();
     const competingOutcomes: string[] = [];
@@ -180,7 +174,7 @@ describe('takeLock', () => {
 
   test('takes over the lock of an ended process that another watcher removes first', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
-    writeFileSync(join(folder, lockName), String(findEndedProcess()));
+    writeFileSync(join(folder, lockName), String(makeEndedProcessId()));
 
     const { files, actions } = watchFiles();
     const staleRemovals: string[] = [];
@@ -204,7 +198,7 @@ describe('takeLock', () => {
     const folder = makeTemporaryFolder('fyr-wait-');
     const lockPath = join(folder, lockName);
 
-    writeFileSync(lockPath, String(findEndedProcess()));
+    writeFileSync(lockPath, String(makeEndedProcessId()));
 
     const { files, actions } = watchFiles();
 
