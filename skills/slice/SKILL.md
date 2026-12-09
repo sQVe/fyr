@@ -50,6 +50,5 @@ If the preview is missing or ambiguous, ask which plan to use.
    When reusing an issue, keep its current parent unless the owner asks to move it. Carry each
    slice's outcome, rollout conditions, and acceptance criteria into its issue body. A parent body
    states the overall outcome, the first usable slice, and what later slices add. Make creates in
-   plan order, with parents before children, then `blocks` relations from prerequisite to dependent.
-   Follow `tickets` for writes and recovery. Report the resulting IDs and URLs with their
-   dependencies.
+   plan order, and `blocks` relations from prerequisite to dependent. Follow `tickets` for the write
+   order, recovery and the report, and add each ticket's dependencies to the report.
