@@ -60,6 +60,10 @@ export const readNumber = (value: unknown, name: string): number => {
     throw mismatch(name, 'a number');
   }
 
+  if (!Number.isSafeInteger(value)) {
+    throw mismatch(name, 'a safe integer');
+  }
+
   return value;
 };
 
