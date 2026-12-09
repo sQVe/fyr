@@ -14,10 +14,9 @@ import type {
   PublishResult,
 } from '../../../core/pr/feedback/feedback.ts';
 import { parseDigestChoice } from '../../digest.ts';
-import { describeError } from '../../output.ts';
+import { describeError, findLastDefect } from '../../output.ts';
 import type { CliOutput } from '../../output.ts';
 import type { CliEffects, RejectPrArguments } from '../pr.ts';
-import { findLastDefect } from '../stop.ts';
 
 // `digest` names the plan file that a dry run printed. Without it the run is a dry run.
 interface PublishRequest {

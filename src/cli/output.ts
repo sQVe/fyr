@@ -1,4 +1,5 @@
-import { Console, Effect, PlatformError, Predicate } from 'effect';
+import { Cause, Console, Effect, PlatformError, Predicate } from 'effect';
+import type { Result } from 'effect';
 
 export interface CliOutput {
   stdout: (text: string) => void;
@@ -13,6 +14,16 @@ export const describeError = (error: unknown): string => {
   }
 
   return error instanceof Error ? error.message : String(error);
+};
+
+// A lock release that fails dies after the failure that ended the command, and Effect then makes
+// that failure a defect too. The last defect says why the lock remains.
+export const findLastDefect = <Failure>(
+  cause: Cause.Cause<Failure>,
+): Result.Result<unknown, Cause.Cause<Failure>> => {
+  const latestFirst = Cause.fromReasons(cause.reasons.toReversed());
+
+  return Cause.findDefect(latestFirst);
 };
 
 export const describeArgumentProblem = (problem: string, usage: string): string =>

@@ -6,9 +6,9 @@ import type { Lock } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { waitForPullRequest } from '../../core/pr/wait/wait.ts';
 import type { WaitCondition, WaitOutcome, WaitRequest } from '../../core/pr/wait/wait.ts';
-import { describeError } from '../output.ts';
+import { describeError, findLastDefect } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
-import { findLastDefect, reportStop, stopOnGhFailure } from './stop.ts';
+import { reportStop, stopOnGhFailure } from './stop.ts';
 
 interface GivenOption {
   value: string | undefined;

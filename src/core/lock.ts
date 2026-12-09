@@ -175,7 +175,8 @@ const releaseOnClose = (outcome: LockOutcome): Effect.Effect<void> =>
 export class Lock extends Context.Service<
   Lock,
   {
-    // Takes the lock and holds it until the scope closes. Another running process may hold it.
+    // Takes the lock and holds it until the scope closes. Another running process may hold it. A
+    // release that fails as the scope closes is a defect, raised after the scope's own result.
     readonly take: (
       folder: string,
       id: string,
