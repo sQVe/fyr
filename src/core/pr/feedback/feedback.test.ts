@@ -53,6 +53,7 @@ describe('readFeedback', () => {
         });
 
         expect(document).toEqual({
+          version: 1,
           pullRequest: {
             number: 30,
             id: pullRequestId,

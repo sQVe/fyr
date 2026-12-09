@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "head": "89a7a5dc001ed267bfef89bd12ad53a0875d3ae0",
+  "baseHead": "49cce5088bc52b8af7befa26f04732c99fab4472",
+  "state": "open",
+  "mergeState": "BLOCKED",
+  "checks": [
+    { "name": "Check", "state": "passed", "appId": 15368 },
+    { "name": "Changeset required", "state": "missing" }
+  ],
+  "botReviewIds": ["review-2", "review-1"],
+  "activityIds": ["comment-1", "review-1"]
+}

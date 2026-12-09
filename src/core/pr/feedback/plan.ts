@@ -1,7 +1,15 @@
 import { isAbsolute } from 'node:path';
 
 import { findDigestProblem } from '../../digest.ts';
-import { readList, readNumber, readRecord, readString, rejectUnknownKeys } from './json.ts';
+import {
+  listKeys,
+  readList,
+  readNumber,
+  readRecord,
+  readString,
+  rejectOtherVersion,
+  rejectUnknownKeys,
+} from './json.ts';
 
 export type PublishMode = 'validated' | 'approved';
 
@@ -28,16 +36,19 @@ export interface PublishPlan {
   resolves: string[];
 }
 
-const planKeys = [
-  'document',
-  'mode',
-  'push',
-  'body',
-  'reruns',
-  'replies',
-  'summaryComment',
-  'resolves',
-];
+const planVersion = 1;
+
+const planKeys = listKeys<PublishPlan & { version: typeof planVersion }>({
+  version: true,
+  document: true,
+  mode: true,
+  push: true,
+  body: true,
+  reruns: true,
+  replies: true,
+  summaryComment: true,
+  resolves: true,
+});
 
 const modes = new Map<string, PublishMode>([
   ['validated', 'validated'],
@@ -198,26 +209,48 @@ const parseResolves = (value: unknown): string[] => {
   return resolves;
 };
 
+// A rerun is for the head that was judged, and a push replaces that head.
+const rejectPushWithReruns = (plan: PublishPlan): void => {
+  const pushesAndReruns = plan.push !== undefined && plan.reruns.length > 0;
+
+  if (pushesAndReruns) {
+    throw new Error(
+      'plan.reruns cannot go with plan.push, because the push replaces the head that the jobs ran for',
+    );
+  }
+};
+
 export const parsePlan = (value: unknown): PublishPlan => {
-  const plan = readRecord(value, 'plan');
+  const record = readRecord(value, 'plan');
 
-  rejectUnknownKeys(plan, planKeys, 'plan');
+  rejectOtherVersion(
+    record,
+    planVersion,
+    'plan',
+    `write the plan again with version ${planVersion}, and run fyr pr feedback publish <plan> --dry-run again`,
+  );
 
-  const body = plan.body === undefined ? undefined : readArgumentText(plan.body, 'plan.body');
+  rejectUnknownKeys(record, planKeys, 'plan');
+
+  const body = record.body === undefined ? undefined : readArgumentText(record.body, 'plan.body');
 
   const summaryComment =
-    plan.summaryComment === undefined
+    record.summaryComment === undefined
       ? undefined
-      : readText(plan.summaryComment, 'plan.summaryComment');
+      : readText(record.summaryComment, 'plan.summaryComment');
 
-  return {
-    document: parseDocument(plan.document),
-    mode: parseMode(plan.mode),
-    push: parsePush(plan.push),
+  const plan = {
+    document: parseDocument(record.document),
+    mode: parseMode(record.mode),
+    push: parsePush(record.push),
     body,
-    reruns: parseReruns(plan.reruns),
-    replies: parseReplies(plan.replies),
+    reruns: parseReruns(record.reruns),
+    replies: parseReplies(record.replies),
     summaryComment,
-    resolves: parseResolves(plan.resolves),
+    resolves: parseResolves(record.resolves),
   };
+
+  rejectPushWithReruns(plan);
+
+  return plan;
 };

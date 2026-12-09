@@ -301,9 +301,14 @@ people can become the default.
     runs makes the same choice.
 
 The `pr-feedback` skill reads these keys, so a change to them is a change to this ADR. A value that
-GitHub does not have is `null`:
+GitHub does not have is `null`. The document holds its format in `version`, which is 1. Publish
+reads only that version and refuses a key that the format does not have, at every level, so it never
+judges a plan against a document whose meaning it cannot tell. A document without a version, or with
+another one, is bad input, and its message says to run `fyr pr feedback <pr> --json` again and write
+the plan from the new document. fyr does not read documents or plans of earlier formats.
 
 ```text
+version: 1
 pullRequest: number, id, url, state <open|merged|closed>, isDraft, author, viewer, baseRefName,
              baseHead, headRefName, headRefOid, headRepositoryUrl, isCrossRepository, mergeable,
              mergeState, body
@@ -332,9 +337,12 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
 - **Plan:** a JSON file with the decisions of one publish. It holds no state of the pull request.
   That state comes from the read document that the plan names, so the plan and the judgment share
   one baseline. A key that the command does not know is refused, because a misspelled key would drop
-  a write without a word. The three lists are required, so an empty list is written out.
+  a write without a word. The three lists are required, so an empty list is written out. The plan
+  holds its format in `version`, which is 1. A plan without a version, or with another one, is bad
+  input, and its message says to write the plan again with version 1 and run the dry run again.
 
   ```text
+  version: 1
   document: path <absolute>, sha256 <64 lowercase hex digits>
   mode: validated | approved
   push: <full commit SHA, 40 lowercase hex digits>, optional
@@ -350,7 +358,8 @@ by hand can push over a head that moved, answer a thread twice after a failure, 
   reply or summary comment may hold a NUL character, because gh gets each one as a process argument,
   which cannot carry it. None may hold a lone UTF-16 surrogate either, because the argument would
   carry U+FFFD in its place. A plan with `push` holds no rerun, because the push replaces the head
-  that the jobs ran for. `push` must differ from the head in the document.
+  that the jobs ran for. The command refuses such a plan before it reads the document. `push` must
+  differ from the head in the document.
 
 - **Targets:** each write names its target in the document: a rerun names a failing `actions` check
   by its run and its job, and a reply or a resolve names a thread. A plan that names a target the
@@ -740,6 +749,10 @@ same rules.
   what arrived while no watcher ran. The state holds the head of the base branch, so this includes a
   move of the base branch. A first watcher has no saved state. It starts from what it reads, so it
   reports problems, later changes and a pull request that is no longer open.
+- **Saved format:** a state file holds its format in `version`, which is 1. The command reads only
+  that version and refuses a key it does not know, so it never acts on a state whose meaning it
+  cannot tell. A file without a version, or with another one, exits 2 with a message that says to
+  delete the file and run the command again. fyr does not read the state files of earlier formats.
 - **Lock:** one watcher at a time may wait for a pull request, because two would both report each
   event, and two agents would act on it. The lock is a file beside the saved state that holds the
   process ID of its watcher. A lock whose process has ended, or that names no process, is free. The

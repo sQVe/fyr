@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, test } from 'vitest';
 
 import { parsePlan } from './plan.ts';
@@ -8,17 +10,19 @@ const documentDigest = 'a'.repeat(64);
 const pushedHead = '1'.repeat(40);
 
 const fullPlan: JsonRecord = {
+  version: 1,
   document: { path: '/tmp/feedback.json', sha256: documentDigest },
   mode: 'approved',
   push: pushedHead,
   body: 'Adds the read and the publish.',
-  reruns: [{ runId: 47, jobId: 146 }],
+  reruns: [],
   replies: [{ threadId: 'thread-1', body: 'Fixed in `1111111`.' }],
   summaryComment: 'Both points are fixed.',
   resolves: ['thread-1'],
 };
 
 const smallestPlan: JsonRecord = {
+  version: 1,
   document: { path: '/tmp/feedback.json', sha256: documentDigest },
   mode: 'validated',
   reruns: [],
@@ -34,12 +38,26 @@ const without = (plan: JsonRecord, key: string): JsonRecord => {
 
 describe('parsePlan', () => {
   test('reads every key of a plan', () => {
-    expect(parsePlan(fullPlan)).toEqual(fullPlan);
+    expect(parsePlan(fullPlan)).toEqual(without(fullPlan, 'version'));
+  });
+
+  test('reads the frozen plan of version 1', () => {
+    const frozen: unknown = JSON.parse(
+      readFileSync(new URL('fixtures/plan-1.json', import.meta.url), 'utf8'),
+    );
+
+    expect(parsePlan(frozen)).toEqual(without(fullPlan, 'version'));
+  });
+
+  test('reads the reruns of a plan that pushes nothing', () => {
+    const reruns = [{ runId: 47, jobId: 146 }];
+
+    expect(parsePlan({ ...smallestPlan, reruns }).reruns).toEqual(reruns);
   });
 
   test('reads a plan without its optional keys', () => {
     expect(parsePlan(smallestPlan)).toEqual({
-      ...smallestPlan,
+      ...without(smallestPlan, 'version'),
       push: undefined,
       body: undefined,
       summaryComment: undefined,
@@ -54,6 +72,35 @@ describe('parsePlan', () => {
     ['a list', [], 'plan is not an object'],
     ['null', null, 'plan is not an object'],
     ['a key it does not know', { ...fullPlan, summary: 'x' }, 'plan has the unknown key summary'],
+    [
+      'no version',
+      without(fullPlan, 'version'),
+      'plan has no version; write the plan again with version 1, ' +
+        'and run fyr pr feedback publish <plan> --dry-run again',
+    ],
+    [
+      'a later version',
+      { ...fullPlan, version: 2, summary: 'x' },
+      'plan has the version 2, and this fyr reads only version 1; ' +
+        'write the plan again with version 1, and run fyr pr feedback publish <plan> --dry-run again',
+    ],
+    [
+      'a version that is text',
+      { ...fullPlan, version: '1' },
+      'plan has a version that is not a number, and this fyr reads only version 1; ' +
+        'write the plan again with version 1, and run fyr pr feedback publish <plan> --dry-run again',
+    ],
+    [
+      'a version that is a list nested too deep to print',
+      { ...fullPlan, version: JSON.parse(`${'['.repeat(20_000)}${']'.repeat(20_000)}`) as unknown },
+      'plan has a version that is not a number, and this fyr reads only version 1; ' +
+        'write the plan again with version 1, and run fyr pr feedback publish <plan> --dry-run again',
+    ],
+    [
+      'a push and a rerun',
+      { ...fullPlan, reruns: [{ runId: 47, jobId: 146 }] },
+      'plan.reruns cannot go with plan.push, because the push replaces the head that the jobs ran for',
+    ],
     ['no document', without(fullPlan, 'document'), 'plan.document is missing'],
     [
       'a document that is a path',

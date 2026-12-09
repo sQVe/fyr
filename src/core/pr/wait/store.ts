@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Result, Schema } from 'effect';
+import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
 import { findIdFile } from '../../lock.ts';
@@ -10,6 +10,8 @@ export class SavedStateError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('SavedStateError', { message: Schema.String }) {}
 
+const snapshotVersion = 1;
+
 const savedCheck = Schema.Struct({
   name: Schema.String,
   state: Schema.Literals(['passed', 'failed', 'pending', 'skipped', 'neutral', 'missing']),
@@ -17,6 +19,7 @@ const savedCheck = Schema.Struct({
 });
 
 const savedSnapshot = Schema.Struct({
+  version: Schema.Literal(snapshotVersion),
   head: Schema.String,
   baseHead: Schema.optionalKey(Schema.String),
   state: Schema.Literals(['open', 'merged', 'closed']),
@@ -26,7 +29,7 @@ const savedSnapshot = Schema.Struct({
   activityIds: Schema.Array(Schema.String),
 });
 
-const decodeSnapshot = Schema.decodeUnknownResult(savedSnapshot);
+const decodeSnapshot = Schema.decodeUnknownResult(savedSnapshot, { onExcessProperty: 'error' });
 
 const findStateFile = (folder: string, id: string): string => findIdFile(folder, id, '.json');
 
@@ -39,9 +42,50 @@ const parseJson = (text: string, stateFile: string): Result.Result<unknown, Save
       }),
   });
 
+const findVersionProblem = (value: unknown): string | undefined => {
+  if (!Predicate.isObject(value)) {
+    return undefined;
+  }
+
+  if (!('version' in value)) {
+    return 'has no version';
+  }
+
+  if (value.version !== snapshotVersion) {
+    const found =
+      typeof value.version === 'number'
+        ? `the version ${value.version}`
+        : 'a version that is not a number';
+
+    return `has ${found}, and this fyr reads only version ${snapshotVersion}`;
+  }
+
+  return undefined;
+};
+
+// fyr reads no snapshot of another format, so a watcher of that file starts over.
+const checkVersion = (
+  value: unknown,
+  stateFile: string,
+): Result.Result<unknown, SavedStateError> => {
+  const problem = findVersionProblem(value);
+
+  if (problem === undefined) {
+    return Result.succeed(value);
+  }
+
+  return Result.fail(
+    new SavedStateError({
+      message: `the saved state in ${stateFile} ${problem}; delete the file and run the same fyr pr wait command again`,
+    }),
+  );
+};
+
 const parseSnapshot = (text: string, stateFile: string): Result.Result<Snapshot, SavedStateError> =>
   Result.gen(function* () {
     const value = yield* parseJson(text, stateFile);
+
+    yield* checkVersion(value, stateFile);
 
     const saved = yield* Result.mapError(
       decodeSnapshot(value),
@@ -54,8 +98,10 @@ const parseSnapshot = (text: string, stateFile: string): Result.Result<Snapshot,
     );
 
     return {
-      ...saved,
+      head: saved.head,
       baseHead: saved.baseHead,
+      state: saved.state,
+      mergeState: saved.mergeState,
       checks: saved.checks.map((check) => ({ ...check })),
       botReviewIds: [...saved.botReviewIds],
       activityIds: [...saved.activityIds],
@@ -91,6 +137,11 @@ export const saveSnapshot = Effect.fn('saveSnapshot')(function* (
   const temporaryFile = `${stateFile}.${process.pid}`;
 
   yield* files.makeDirectory(folder, { recursive: true });
-  yield* files.writeFileString(temporaryFile, JSON.stringify(snapshot));
+
+  yield* files.writeFileString(
+    temporaryFile,
+    JSON.stringify({ version: snapshotVersion, ...snapshot }),
+  );
+
   yield* files.rename(temporaryFile, stateFile);
 });

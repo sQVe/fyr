@@ -77,11 +77,37 @@ export const readBoolean = (value: unknown, name: string): boolean => {
   return value;
 };
 
+// Takes every key of `Value`, so the compiler names a key that the writer adds and the reader lacks.
+export const listKeys = <Value>(keys: Record<keyof Value, true>): string[] => Object.keys(keys);
+
 export const rejectUnknownKeys = (record: JsonRecord, knownKeys: string[], name: string): void => {
   const unknownKey = Object.keys(record).find((key) => !knownKeys.includes(key));
 
   if (unknownKey !== undefined) {
     throw new Error(`${name} has the unknown key ${unknownKey}`);
+  }
+};
+
+// Prints only a number, because a version nested deep enough to stop JSON.stringify can still parse.
+const describeVersion = (version: unknown): string =>
+  typeof version === 'number' ? `the version ${version}` : 'a version that is not a number';
+
+// A file of another format can mean something else under the same keys, so a reader takes only the
+// version that this fyr writes. `fix` says how to make a file of that version.
+export const rejectOtherVersion = (
+  record: JsonRecord,
+  version: number,
+  name: string,
+  fix: string,
+): void => {
+  if (record.version === undefined) {
+    throw new Error(`${name} has no version; ${fix}`);
+  }
+
+  if (record.version !== version) {
+    const found = describeVersion(record.version);
+
+    throw new Error(`${name} has ${found}, and this fyr reads only version ${version}; ${fix}`);
   }
 };
 

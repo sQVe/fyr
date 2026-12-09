@@ -229,6 +229,63 @@ describe('publishFeedback', () => {
     }),
   );
 
+  it.effect.each([
+    [
+      'has no version',
+      { version: undefined },
+      'plan has no version; write the plan again with version 1, ' +
+        'and run fyr pr feedback publish <plan> --dry-run again',
+    ],
+    [
+      'pushes and reruns',
+      { push: '1'.repeat(40), reruns: [{ runId: 47_669_376_169, jobId: 146_144_666_842 }] },
+      'plan.reruns cannot go with plan.push, because the push replaces the head that the jobs ran for',
+    ],
+  ] as const)(
+    'refuses a plan that %s before it reads the document, gh or git',
+    ([_name, changes, message]) =>
+      Effect.gen(function* () {
+        const { planPath, digest } = writePlan(changes, gitHub);
+        const readPaths: string[] = [];
+
+        const effects = {
+          ...effectsWith(refuseGh),
+          readFile: (path: string): Uint8Array => {
+            readPaths.push(path);
+
+            return readFileSync(path);
+          },
+        };
+
+        expect(yield* findPublishDefect(planPath, digest, effects)).toEqual(new Error(message));
+        expect(readPaths).toEqual([planPath]);
+      }),
+  );
+
+  it.effect('refuses a document without a version before it runs gh or git', () =>
+    Effect.gen(function* () {
+      const { planPath, documentPath } = writePlan({ replies: [reply] }, gitHub);
+      const plan = readPlan(planPath);
+      const document = JSON.parse(readFileSync(documentPath, 'utf8')) as Record<string, unknown>;
+      const documentText = JSON.stringify({ ...document, version: undefined });
+
+      plan.document.sha256 = createHash('sha256').update(documentText).digest('hex');
+
+      const planText = JSON.stringify(plan);
+      const digest = createHash('sha256').update(planText).digest('hex');
+
+      writeFileSync(documentPath, documentText);
+      writeFileSync(planPath, planText);
+
+      expect(yield* findPublishDefect(planPath, digest, effectsWith(refuseGh))).toEqual(
+        new Error(
+          'document has no version; ' +
+            'run fyr pr feedback <pr> --json again, and write the plan from the new document',
+        ),
+      );
+    }),
+  );
+
   it.effect('stops with the drift, sends nothing and gives the lock back', () =>
     Effect.gen(function* () {
       const { repository, runGit } = makeHistory();
