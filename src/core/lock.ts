@@ -22,8 +22,8 @@ const processIdPattern = /^[1-9]\d*$/u;
 const largestProcessId = 2_147_483_647;
 
 // An ID can hold a slash, as a node ID of the older format does, and encoded it holds none.
-const findLockFile = (folder: string, id: string): string =>
-  join(folder, `${encodeURIComponent(id)}.lock`);
+export const findPullRequestFile = (folder: string, id: string, extension: string): string =>
+  join(folder, `${encodeURIComponent(id)}${extension}`);
 
 const readLock = (lockFile: string, files: LockFiles): string | undefined => {
   try {
@@ -124,7 +124,7 @@ const takeFileLock = (lockFile: string, files: LockFiles): LockResult => {
 
 // Takes the lock named `id` in `folder`. One process at a time holds it.
 export const takeLock = (folder: string, id: string, files: LockFiles): LockResult => {
-  const lockFile = findLockFile(folder, id);
+  const lockFile = findPullRequestFile(folder, id, '.lock');
 
   files.mkdirSync(folder, { recursive: true });
 

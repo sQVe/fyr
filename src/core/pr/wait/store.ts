@@ -1,8 +1,7 @@
-import { join } from 'node:path';
-
 import { Effect, FileSystem, Result, Schema } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
+import { findPullRequestFile } from '../../lock.ts';
 import type { Snapshot } from '../events.ts';
 
 // The saved state of a watcher cannot be read. A watcher starts again only once the file is gone.
@@ -29,10 +28,8 @@ const savedSnapshot = Schema.Struct({
 
 const decodeSnapshot = Schema.decodeUnknownResult(savedSnapshot);
 
-// The node ID of a pull request names it across repositories and renames. An ID of the older
-// format can hold a slash, and encoded it holds none.
 const findStateFile = (folder: string, id: string): string =>
-  join(folder, `${encodeURIComponent(id)}.json`);
+  findPullRequestFile(folder, id, '.json');
 
 const parseJson = (text: string, stateFile: string): Result.Result<unknown, SavedStateError> =>
   Result.try({
