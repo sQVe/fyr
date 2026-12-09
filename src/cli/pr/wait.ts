@@ -1,4 +1,4 @@
-import { Cause, Console, Effect } from 'effect';
+import { Cause, Effect } from 'effect';
 import type { FileSystem } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
@@ -9,6 +9,7 @@ import { waitForPullRequest } from '../../core/pr/wait/wait.ts';
 import type { WaitCondition, WaitOutcome, WaitRequest } from '../../core/pr/wait/wait.ts';
 import { describeError } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
+import { reportStop, stopOnGhFailure } from './stop.ts';
 
 interface GivenOption {
   value: string | undefined;
@@ -156,15 +157,14 @@ const parseWaitArguments = (
   };
 };
 
-const reportStop = (error: { message: string }) =>
-  Console.error(`fyr: pr wait stopped: ${error.message}`).pipe(Effect.as(2));
+const stopWait = (error: { message: string }) => reportStop('wait', error.message);
 
 // Node's message names the call and the path, as `EACCES: permission denied, open '<path>'`.
 const reportPlatformStop = (error: PlatformError) => {
   const { cause } = error.reason;
   const message = cause instanceof Error ? cause.message : error.message;
 
-  return reportStop({ message });
+  return stopWait({ message });
 };
 
 // A lock release that throws dies after the failure that ended the watch, and Effect then makes that
@@ -185,18 +185,15 @@ const runPrWait: (
     return waitExitCodes[outcome];
   },
   Effect.catchTags({
-    BranchPullRequestError: reportStop,
-    GhCommandError: reportStop,
-    GhResponseError: reportStop,
-    LockHeldError: reportStop,
-    OtherPullRequestError: reportStop,
+    BranchPullRequestError: stopWait,
+    LockHeldError: stopWait,
+    OtherPullRequestError: stopWait,
     PlatformError: reportPlatformStop,
-    SavedStateError: reportStop,
-    StateFolderError: reportStop,
+    SavedStateError: stopWait,
+    StateFolderError: stopWait,
   }),
-  Effect.catchCauseFilter(findLastDefect, (defect) =>
-    reportStop({ message: describeError(defect) }),
-  ),
+  Effect.catchCauseFilter(findLastDefect, (defect) => reportStop('wait', describeError(defect))),
+  stopOnGhFailure('wait'),
 );
 
 export const runPrWaitCommand = (
