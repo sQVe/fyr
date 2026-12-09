@@ -921,10 +921,11 @@ ADR 0003 decides why the records exist and what they hold.
   round that found it, so the range ends at the checkout, not at the round's head. A later verdict
   of a finding replaces the earlier one.
 - **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
-  and checks and writes under it. It writes the record to a part file of a random name and renames
-  it into place, so a reader never sees a part of it and no planted link can redirect the write. A
-  failed write removes the part file. The commands write local state that no owner approves, so they
-  have no `--dry-run` and `--sha256` pair.
+  named by the SHA-256 digest of the report name so a long name fits, and checks and writes under
+  it. It writes the record to a part file of a random name and renames it into place, so a reader
+  never sees a part of it and no planted link can redirect the write. A failed write removes the
+  part file. The commands write local state that no owner approves, so they have no `--dry-run` and
+  `--sha256` pair.
 - **Exit codes:** 0 with `Result: recorded`. Each refusal is a call to fix, so it exits 2 and prints
   one `Refused:` line per refusal and the tag of the first as `Result:`, one of `missing-report`,
   `report-outside-reviews`, `report-not-markdown`, `report-not-file`, `unknown-commit`,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 import { Effect, FileSystem, Predicate, Schema } from 'effect';
@@ -32,6 +33,11 @@ const recordExtension = '.json';
 // The report's name is unique in the folder, so the record beside it takes the same name.
 const findRecordFile = (folder: string, report: string): string =>
   join(folder, `${report.slice(0, -reportExtension.length)}${recordExtension}`);
+
+// A report name can fill the 255 bytes of a file name, and the lock module adds to the name it
+// takes, so the lock of a record takes a digest of its report name.
+export const nameRecordLock = (report: string): string =>
+  createHash('sha256').update(report).digest('hex');
 
 const describeUnreadable = (file: string, problem: string): ReviewFileError =>
   new ReviewFileError({ message: `the review record ${file} is unreadable: ${problem}` });
@@ -101,7 +107,7 @@ const partNameBytes = 16;
 
 // The caller holds the lock of the record. The rename replaces the record whole, so a reader never
 // sees a part of it. The part file takes a random name, so no link planted in the folder can name
-// it and send the write elsewhere.
+// it and send the write elsewhere, and so a long report name leaves it room.
 export const writeRecord = Effect.fn('writeRecord')(function* (
   folder: string,
   record: ReviewRecord,
@@ -114,7 +120,7 @@ export const writeRecord = Effect.fn('writeRecord')(function* (
   const random = yield* SecureRandom.SecureRandom;
   const partName = Buffer.from(yield* random.randomBytes(partNameBytes)).toString('hex');
   const file = findRecordFile(folder, record.report);
-  const partFile = `${file}.${partName}.part`;
+  const partFile = join(folder, `${partName}.part`);
   const text = `${JSON.stringify(record, undefined, 2)}\n`;
 
   yield* fileSystem.writeFileString(partFile, text).pipe(

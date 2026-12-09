@@ -153,6 +153,29 @@ describe('recordReview', () => {
     ),
   );
 
+  it.effect('records a report whose name takes 243 bytes', () =>
+    inReviewRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
+      Effect.gen(function* () {
+        const longName = `${'å'.repeat(120)}.md`;
+        const report = yield* writeReport(commonFolder, longName);
+
+        const record = yield* recordReview({
+          report,
+          base: commitAt(1),
+          head: commitAt(3),
+          from: commitAt(1),
+          status: 'complete',
+          findings: [],
+        });
+
+        expect(Buffer.byteLength(longName)).toBe(243);
+        expect(record.report).toBe(longName);
+
+        expect(yield* readRecordFile(commonFolder, `${'å'.repeat(120)}.json`)).toEqual(record);
+      }),
+    ),
+  );
+
   it.effect('fails with the git failure when git cannot read a commit name', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {

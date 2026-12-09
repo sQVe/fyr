@@ -11,7 +11,14 @@ import type { RecordedVerdict, RequestedVerdicts, ReviewRecord, ReviewStatus } f
 import { refuse, refuseAny } from './refusal.ts';
 import type { ReviewRefusal, ReviewRefusedError } from './refusal.ts';
 import { findReportName } from './report.ts';
-import { readAllRecords, readRecord, reviewFolder, walkChain, writeRecord } from './store.ts';
+import {
+  nameRecordLock,
+  readAllRecords,
+  readRecord,
+  reviewFolder,
+  walkChain,
+  writeRecord,
+} from './store.ts';
 import type { ReviewFileError } from './store.ts';
 
 export interface RecordRequest {
@@ -58,7 +65,7 @@ export { readFindingsFile, readVerdictsFile } from './store.ts';
 const holdRecordLock = (folder: string, report: string) =>
   holdLock(
     folder,
-    report,
+    nameRecordLock(report),
     (holder) =>
       new ReviewLockError({
         message: `process ${String(holder)} holds the lock of the review record of ${report}`,

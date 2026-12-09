@@ -19,6 +19,7 @@ import {
   writeReport,
 } from '../../../tests/reviewRepository.ts';
 import type { FakeHistory, ReviewServices } from '../../../tests/reviewRepository.ts';
+import { nameRecordLock } from '../../core/review/store.ts';
 import { runReviewCommand } from './review.ts';
 
 const firstName = `${commitAt(1)}..${commitAt(3)}.md`;
@@ -337,7 +338,11 @@ describe('fyr review, on a bad call', () => {
     inRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
         const report = yield* recordFirstRound(commonFolder);
-        const otherProcess = yield* takeLock(findReviewFolder(commonFolder), firstName);
+
+        const otherProcess = yield* takeLock(
+          findReviewFolder(commonFolder),
+          nameRecordLock(firstName),
+        );
 
         const verdicts = yield* writeJson(commonFolder, 'verdicts.json', {
           '1': { verdict: 'incorrect' },
