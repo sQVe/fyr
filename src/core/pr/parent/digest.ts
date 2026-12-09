@@ -9,7 +9,7 @@ interface ApprovedState {
   parent: BranchPullRequest | undefined;
 }
 
-// Covers what an approved push and link depend on but the skill does not write: the remote and its
+// Covers what a push and link depend on but the skill does not write: the remote and its
 // push URLs, the parent with its base and stack, and the stack of this branch's pull request. A pull
 // request that the skill created since keeps the digest, because it is in no stack.
 export const digestApprovedState = ({

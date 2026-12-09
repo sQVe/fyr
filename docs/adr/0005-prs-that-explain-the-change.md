@@ -26,8 +26,8 @@ A PR explains the change as it stands, not the work that led to it.
 
 Attempts that were dropped, dead ends, the order of the work and how the agent worked, such as
 skills run, review rounds and model choices, stay out of the body. The owner sees the agent's work
-in the preview before publishing. A rejected approach appears only when a reviewer would otherwise
-ask for it, in one sentence with the reason.
+in the report after publishing. A rejected approach appears only when a reviewer would otherwise ask
+for it, in one sentence with the reason.
 
 ### Proof that fits the change
 

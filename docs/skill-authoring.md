@@ -30,8 +30,8 @@ Every harness loads the same skill text.
 - Name actions, never a harness's tools. Write "read the file", not the name of a read tool.
 - For a choice, ask the owner with the options and your recommendation. The reply rules decide its
   form.
-- For an approval, ask with the harness's question prompt and show the exact write. A write that
-  changes after the approval needs a new approval.
+- Make writes without approval, and report each one. The reply rules name the one write to ask about
+  first.
 - Name a check by its role in the [check rules](../rules/checks.md), never by a script name.
 
 ## One job, one model size
@@ -78,14 +78,14 @@ Skills grow when each new feature or mistake becomes a new paragraph. Before you
 `tests/instructionWords.json` records the words in the files Git tracks in each skill folder, briefs
 and templates included, and in the Markdown files at the top of `rules/`. A tracked link counts
 nothing. The full check fails until the record matches. When a count rises, tell the owner in the PR
-preview what you removed, or why nothing could go.
+report what you removed, or why nothing could go.
 
 ## Check a skill before you finish
 
 - Each input the skill accepts, such as a PR number or a branch, supplies every value later steps
   use.
 - Missing, ambiguous and nothing-to-do cases each end in a step: ask, stop or report.
-- Every write others see, except a Linear write, either waits for approval of the exact write or
-  meets a published exception's conditions. Check every path, retries included.
+- The report names every write others see, and a retry never sends a write twice. Check every path,
+  retries included.
 - Each command, flag and JSON field matches the installed CLI's `--help`.
 - Each paragraph helps the agent decide or act.
