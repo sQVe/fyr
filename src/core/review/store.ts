@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { Effect, FileSystem, Schema } from 'effect';
+import { Effect, FileSystem, Predicate, Schema } from 'effect';
 import type { PlatformError } from 'effect';
 
 import { findStateFolder } from '../git.ts';
@@ -19,25 +19,17 @@ export const reviewFolder = findStateFolder('reviews');
 
 const reportExtension = '.md';
 
-export const isReportName = (name: string): boolean => name.endsWith(reportExtension);
+const recordExtension = '.json';
 
 // The report's name is unique in the folder, so the record beside it takes the same name.
 const findRecordFile = (folder: string, report: string): string =>
-  join(folder, `${report.slice(0, -reportExtension.length)}.json`);
+  join(folder, `${report.slice(0, -reportExtension.length)}${recordExtension}`);
 
 const describeUnreadable = (file: string, problem: string): ReviewFileError =>
   new ReviewFileError({ message: `the review record ${file} is unreadable: ${problem}` });
 
-const decodeRecordText = Effect.fn('decodeRecordText')(function* (
-  file: string,
-  text: string,
-): Effect.fn.Return<ReviewRecord, ReviewFileError> {
-  return yield* decodeRecord(text).pipe(
-    Effect.mapError((error) => describeUnreadable(file, error.message)),
-  );
-});
-
-// A report without a record has no record file.
+// A report without a record has no record file. A copied or edited file can hold the record of
+// another report.
 export const readRecord = Effect.fn('readRecord')(function* (
   folder: string,
   report: string,
@@ -57,20 +49,15 @@ export const readRecord = Effect.fn('readRecord')(function* (
     return undefined;
   }
 
-  return yield* decodeRecordText(file, text);
-});
+  const record = yield* decodeRecord(text).pipe(
+    Effect.mapError((error) => describeUnreadable(file, error.message)),
+  );
 
-const readRecordFile = Effect.fn('readRecordFile')(function* (
-  file: string,
-): Effect.fn.Return<
-  ReviewRecord,
-  ReviewFileError | PlatformError.PlatformError,
-  FileSystem.FileSystem
-> {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const text = yield* fileSystem.readFileString(file);
+  if (record.report !== report) {
+    return yield* describeUnreadable(file, `it holds the record of ${record.report}`);
+  }
 
-  return yield* decodeRecordText(file, text);
+  return record;
 });
 
 // The caller holds the lock of the record. The rename replaces the record whole, so a reader never
@@ -90,6 +77,7 @@ export const writeRecord = Effect.fn('writeRecord')(function* (
   );
 });
 
+// Only fyr writes JSON files to the folder, so one that is no record of its report stops the read.
 export const readAllRecords = Effect.fn('readAllRecords')(function* (
   folder: string,
 ): Effect.fn.Return<
@@ -99,9 +87,14 @@ export const readAllRecords = Effect.fn('readAllRecords')(function* (
 > {
   const fileSystem = yield* FileSystem.FileSystem;
   const names = yield* fileSystem.readDirectory(folder);
-  const files = names.filter((name) => name.endsWith('.json')).map((name) => join(folder, name));
 
-  return yield* Effect.forEach(files, readRecordFile);
+  const reports = names
+    .filter((name) => name.endsWith(recordExtension))
+    .map((name) => `${name.slice(0, -recordExtension.length)}${reportExtension}`);
+
+  const records = yield* Effect.forEach(reports, (report) => readRecord(folder, report));
+
+  return records.filter(Predicate.isNotUndefined);
 });
 
 // An input file is small and hand-written, so an unknown key is a typo, not an extension.

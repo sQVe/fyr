@@ -4,6 +4,9 @@ import { commitIdPattern } from '../git.ts';
 
 const commitId = Schema.String.check(Schema.isPattern(commitIdPattern));
 
+// A report is a Markdown file in the review folder, so its name holds no slash.
+const reportName = Schema.String.check(Schema.isPattern(/^[^/]*\.md$/u));
+
 const findingId = Schema.NonEmptyString;
 
 const reviewStatus = Schema.Literals(['complete', 'incomplete']);
@@ -18,11 +21,11 @@ const recordedVerdict = Schema.Union([
 ]);
 
 export const reviewRecord = Schema.Struct({
-  report: Schema.String,
+  report: reportName,
   base: commitId,
   head: commitId,
   from: commitId,
-  previous: Schema.NullOr(Schema.String),
+  previous: Schema.NullOr(reportName),
   status: reviewStatus,
   clean: Schema.Boolean,
   findings: Schema.Array(findingId),
@@ -49,6 +52,8 @@ export type RecordedVerdict = typeof recordedVerdict.Type;
 export type RequestedVerdicts = typeof verdictsFile.Type;
 
 export const isReviewStatus = Schema.is(reviewStatus);
+
+export const isReportName = Schema.is(reportName);
 
 // The merge check walks only clean, complete records, so one of those wins over the others. Among
 // equals, the first report name in code point order wins, so the choice never depends on the order

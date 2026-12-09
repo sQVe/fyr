@@ -4,9 +4,9 @@ import { Effect, FileSystem } from 'effect';
 import type { PlatformError } from 'effect';
 
 import { isNotFound } from '../platformError.ts';
+import { isReportName } from './record.ts';
 import { refuse } from './refusal.ts';
 import type { ReviewRefusedError } from './refusal.ts';
-import { isReportName } from './store.ts';
 
 const findRealPath = Effect.fn('findRealPath')(function* (
   path: string,
