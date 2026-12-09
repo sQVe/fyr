@@ -93,6 +93,7 @@ export const parseRecordedWords = (text: string): WordCounts => {
   }
 
   const counts: Record<string, number> = {};
+  Object.setPrototypeOf(counts, null);
 
   for (const [folder, words] of Object.entries(parsed)) {
     if (!isWholeNumber(words)) {
