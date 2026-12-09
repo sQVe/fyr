@@ -73,9 +73,10 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
    Matching text alone is insufficient because an older ticket can match. Hold child creates,
    comments and relations that use the plan reference until the ID is known. For a relation, list
    relations from the first issue in the write. Check the other issue and the direction. For other
-   writes, read the ticket back as step 1 does, with `--show-resolved-threads` for a comment, and
-   compare the raw fields. Ignore trailing whitespace, because the CLI strips it from a file. Retry
-   only the writes that did not land. If you cannot tell whether one landed, ask.
+   writes, read the ticket back as step 1 does and compare the raw fields with the intended text,
+   after you trim the trailing whitespace the CLI strips from a file. Count a comment only when it
+   was created after the attempt started. Retry only the writes that did not land. If you cannot
+   tell whether one landed, ask.
 
 8. Report every write: each created or changed ticket with its identifier, URL and title, each
    comment with its ticket's identifier, each relation with both endpoints and its direction, and
