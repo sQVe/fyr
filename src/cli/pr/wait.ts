@@ -156,10 +156,7 @@ const parseWaitArguments = (
   };
 };
 
-const stopWait = (error: { message: string }) => reportStop('wait', error.message);
-
-// Node's message names the call and the path, as `EACCES: permission denied, open '<path>'`.
-const reportPlatformStop = (error: unknown) => stopWait({ message: describeError(error) });
+const stopWait = (error: unknown) => reportStop('wait', describeError(error));
 
 const runPrWait: (
   request: WaitRequest,
@@ -173,7 +170,7 @@ const runPrWait: (
     BranchPullRequestError: stopWait,
     LockHeldError: stopWait,
     OtherPullRequestError: stopWait,
-    PlatformError: reportPlatformStop,
+    PlatformError: stopWait,
     SavedStateError: stopWait,
     StateFolderError: stopWait,
   }),
