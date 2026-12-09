@@ -28,15 +28,16 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
 
 ## Procedure
 
-1. Collect the writes. Read each existing ticket a write touches with `linear issue view <id>`, so
-   an edit keeps what the owner or others wrote since. For each new ticket, settle its team,
-   project, parent and labels as the hard rules say. A sub-ticket takes its team and project from
-   its parent unless the owner says otherwise.
+1. Collect the writes. Read each existing ticket a write touches with
+   `linear issue view <id> --json`, so an edit keeps the exact text the owner or others wrote since.
+   For each new ticket, settle its team, project, parent and labels as the hard rules say. A
+   sub-ticket takes its team and project from its parent unless the owner says otherwise.
 
 2. Search for duplicates with `linear issue query --search "<keywords>" --team <team>`, using two or
-   three distinct words from the title. When an open ticket already covers a new ticket, skip the
-   create and use that ticket's ID wherever the writes name it. Change that ticket only when the
-   owner asked for the change. Note each near match you still create a ticket next to.
+   three distinct words from the title. Read each likely match as step 1 does. When an open ticket
+   in the settled project already covers a new ticket, skip the create and use that ticket's ID
+   wherever the writes name it. Change that ticket only when the owner asked for the change. Note
+   each near match you still create a ticket next to.
 
 3. Check relations after settling reuse. Read existing links with `linear issue relation list <id>`
    and leave out relations already present. Before proposing `A blocks B`, check whether `B` already
@@ -49,7 +50,7 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
      starts with `Fix`, followed by the symptom.
    - Body: the [ticket template](templates/ticket.md), or the [bug template](templates/bug.md) for a
      defect. Leave out an optional section with nothing to say.
-   - Edit: start from the current title and body that step 1 read, and change only what the owner
+   - Edit: start from the title and `description` that step 1 read, and change only what the owner
      asked. Leave the description out of the command when it does not change.
 
 5. If there are no writes to make, report what already exists and stop. Otherwise order the writes:
@@ -74,6 +75,6 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
    landed, ask.
 
 8. Report every write: each created or changed ticket with its identifier, URL and title, each
-   comment with its ticket's identifier, and each relation with both endpoints and its direction.
-   Name each ticket step 2 used in place of a create, and each near match and why you still created
-   the ticket.
+   comment with its ticket's identifier, each relation with both endpoints and its direction, and
+   each status change with the old and new status. Name each ticket step 2 used in place of a
+   create, with its parent, and each near match and why you still created the ticket.
