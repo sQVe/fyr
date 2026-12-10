@@ -16,7 +16,7 @@ When no row matches, work without a skill.
 | Request                                                                                                     | Skill         |
 | ----------------------------------------------------------------------------------------------------------- | ------------- |
 | "Huddle", "discuss this with Fable & Astra", or a second opinion on a design, plan or question, not on code | `huddle`      |
-| Review comments or failing checks on an open pull request                                                   | `pr-feedback` |
+| Review comments, failing checks, a merge conflict or an out-of-date branch on an open pull request          | `pr-feedback` |
 | Plan delivery outcomes and ticket dependencies from an agreed design                                        | `slice`       |
 | Resume a previewed slice plan, including "Add to Linear"                                                    | `slice`       |
 | File or update a ticket, including "file a bug"                                                             | `tickets`     |

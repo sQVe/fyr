@@ -51,6 +51,8 @@ findings, report that and stop.
      in its [round budget](../review/SKILL.md), because no round would review the fix. Past round 3,
      also hold each other fix that is not write safety, unless the owner added the next round. The
      finding is Blocked and held by the budget until the owner adds a round in their own words.
+   - Never hold a point from a reviewer on a PR for the budget, because the reviewer reviews the
+     push.
 
 4. Fix each remaining finding at its cause. Use the `fix-bug` skill for a defect and the `tdd` skill
    for any other change, which says when a direct edit is enough. Commit in logical groups, one per
