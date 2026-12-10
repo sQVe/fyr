@@ -3,13 +3,16 @@ import { join } from 'node:path';
 
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 import { describe, expect } from 'vitest';
 
 import { baseHead, head, pullRequestId } from '../../../../tests/pullRequestResponse.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import type { Snapshot } from '../events.ts';
 import { loadSnapshot, SavedStateError, saveSnapshot } from './store.ts';
+
+const storeLayers = Layer.merge(NodeFileSystem.layer, SecureRandom.layerWebCrypto);
 
 const otherId = 'PR_kwDOWDyK-M6otHer';
 const stateName = `${pullRequestId}.json`;
@@ -36,7 +39,7 @@ describe('saveSnapshot and loadSnapshot', () => {
       const folder = makeTemporaryFolder('fyr-wait-');
 
       expect(yield* loadSnapshot(folder, pullRequestId)).toBeUndefined();
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect('loads the snapshot that was saved for the pull request', () =>
@@ -49,7 +52,7 @@ describe('saveSnapshot and loadSnapshot', () => {
       expect(yield* loadSnapshot(folder, pullRequestId)).toEqual(snapshot);
       expect(readdirSync(folder)).toHaveLength(2);
       expect(existsSync(join(folder, stateName))).toBe(true);
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect('replaces the snapshot that was saved before', () =>
@@ -62,7 +65,7 @@ describe('saveSnapshot and loadSnapshot', () => {
 
       expect(yield* loadSnapshot(folder, pullRequestId)).toEqual(later);
       expect(readdirSync(folder)).toEqual([stateName]);
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect('refuses a file that is not JSON and names it', () =>
@@ -77,7 +80,7 @@ describe('saveSnapshot and loadSnapshot', () => {
           message: `the saved state in ${join(folder, stateName)} is not JSON; delete the file to start again`,
         }),
       );
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect.each([
@@ -154,7 +157,7 @@ describe('saveSnapshot and loadSnapshot', () => {
             'delete the file to start again',
         }),
       );
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect('loads the frozen snapshot of version 1', () =>
@@ -164,7 +167,7 @@ describe('saveSnapshot and loadSnapshot', () => {
       copyFileSync(new URL('fixtures/snapshot-1.json', import.meta.url), join(folder, stateName));
 
       expect(yield* loadSnapshot(folder, pullRequestId)).toEqual(snapshot);
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect('saves the snapshot with the version of its format', () =>
@@ -174,7 +177,7 @@ describe('saveSnapshot and loadSnapshot', () => {
       yield* saveSnapshot(folder, pullRequestId, snapshot);
 
       expect(JSON.parse(readFileSync(join(folder, stateName), 'utf8'))).toEqual(savedSnapshot);
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect.each([
@@ -202,7 +205,7 @@ describe('saveSnapshot and loadSnapshot', () => {
           message: `the saved state in ${stateFile} ${problem}; delete the file and run the same fyr pr wait command again`,
         }),
       );
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect('refuses a version nested too deep to print and still says to run again', () =>
@@ -222,7 +225,7 @@ describe('saveSnapshot and loadSnapshot', () => {
             'delete the file and run the same fyr pr wait command again',
         }),
       );
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect.each(['passed', 'failed', 'pending', 'skipped', 'neutral', 'missing'] as const)(
@@ -235,7 +238,7 @@ describe('saveSnapshot and loadSnapshot', () => {
         yield* saveSnapshot(folder, pullRequestId, saved);
 
         expect(yield* loadSnapshot(folder, pullRequestId)).toEqual(saved);
-      }).pipe(Effect.provide(NodeFileSystem.layer)),
+      }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect('loads a snapshot of a pull request whose base branch is gone', () =>
@@ -246,7 +249,7 @@ describe('saveSnapshot and loadSnapshot', () => {
       yield* saveSnapshot(folder, pullRequestId, saved);
 
       expect(yield* loadSnapshot(folder, pullRequestId)).toEqual(saved);
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(storeLayers)),
   );
 
   it.effect.each(['open', 'merged', 'closed'] as const)(
@@ -258,6 +261,6 @@ describe('saveSnapshot and loadSnapshot', () => {
         yield* saveSnapshot(folder, pullRequestId, { ...snapshot, state });
 
         expect(yield* loadSnapshot(folder, pullRequestId)).toEqual({ ...snapshot, state });
-      }).pipe(Effect.provide(NodeFileSystem.layer)),
+      }).pipe(Effect.provide(storeLayers)),
   );
 });

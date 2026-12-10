@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
+import type { SecureRandom } from 'effect/crypto';
 
 import type { Git, RunGit } from '../../core/git.ts';
 import type { Lock } from '../../core/lock.ts';
@@ -89,7 +90,11 @@ export const runPrCommand = (
   output: CliOutput,
   effects: CliEffects,
   usage: string,
-): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem | Lock> => {
+): Effect.Effect<
+  number,
+  never,
+  Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
+> => {
   const [command, ...commandArguments] = prArguments;
   const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
 

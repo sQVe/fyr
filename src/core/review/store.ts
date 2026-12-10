@@ -3,10 +3,11 @@ import { join } from 'node:path';
 
 import { Effect, FileSystem, Predicate, Schema } from 'effect';
 import type { PlatformError } from 'effect';
-import { SecureRandom } from 'effect/crypto';
+import type { SecureRandom } from 'effect/crypto';
 
 import { findStateFolder } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
+import { readTextIfPresent, writeWhole } from '../stateFile.ts';
 import { findingsFile, reviewRecord, verdictsFile } from './record.ts';
 import type { RequestedVerdicts, ReviewRecord } from './record.ts';
 import { escapeRawLineBreaks, quote } from './refusal.ts';
@@ -57,12 +58,8 @@ export const readRecord = Effect.fn('readRecord')(function* (
   ReviewFileError | PlatformError.PlatformError,
   FileSystem.FileSystem
 > {
-  const fileSystem = yield* FileSystem.FileSystem;
   const file = findRecordFile(folder, report);
-
-  const text = yield* fileSystem
-    .readFileString(file)
-    .pipe(Effect.catchIf(isNotFound, () => Effect.undefined));
+  const text = yield* readTextIfPresent(file);
 
   if (text === undefined) {
     return undefined;
@@ -108,11 +105,7 @@ export const walkChain = Effect.fn('walkChain')(function* (
   return { records, end: 'root' };
 });
 
-const partNameBytes = 16;
-
-// The caller holds the lock of the record. The rename replaces the record whole, so a reader never
-// sees a part of it. The part file takes a random name, so no link planted in the folder can name
-// it and send the write elsewhere, and so a long report name leaves it room.
+// The caller holds the lock of the record.
 export const writeRecord = Effect.fn('writeRecord')(function* (
   folder: string,
   record: ReviewRecord,
@@ -121,17 +114,10 @@ export const writeRecord = Effect.fn('writeRecord')(function* (
   PlatformError.PlatformError,
   FileSystem.FileSystem | SecureRandom.SecureRandom
 > {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const random = yield* SecureRandom.SecureRandom;
-  const partName = Buffer.from(yield* random.randomBytes(partNameBytes)).toString('hex');
   const file = findRecordFile(folder, record.report);
-  const partFile = join(folder, `${partName}.part`);
   const text = `${JSON.stringify(record, undefined, 2)}\n`;
 
-  yield* fileSystem.writeFileString(partFile, text).pipe(
-    Effect.andThen(fileSystem.rename(partFile, file)),
-    Effect.onError(() => fileSystem.remove(partFile, { force: true }).pipe(Effect.ignore)),
-  );
+  yield* writeWhole(file, text);
 });
 
 const isFile = Effect.fn('isFile')(function* (

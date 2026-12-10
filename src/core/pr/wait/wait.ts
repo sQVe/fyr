@@ -1,5 +1,6 @@
 import { Clock, Console, Duration, Effect, Schema } from 'effect';
 import type { FileSystem } from 'effect';
+import type { SecureRandom } from 'effect/crypto';
 import type { PlatformError } from 'effect/PlatformError';
 
 import { findStateFolder as findGitStateFolder } from '../../git.ts';
@@ -257,7 +258,11 @@ const reportWatchedRead = (
 
 const watchPullRequest = Effect.fn('watchPullRequest')(function* (
   watch: Watch,
-): Effect.fn.Return<WaitOutcome, WaitError, Gh | FileSystem.FileSystem> {
+): Effect.fn.Return<
+  WaitOutcome,
+  WaitError,
+  Gh | FileSystem.FileSystem | SecureRandom.SecureRandom
+> {
   let facts = yield* readWatched(watch);
   let snapshot = yield* findStartSnapshot(watch, facts);
   let canListen = true;
@@ -301,7 +306,11 @@ const watchPullRequest = Effect.fn('watchPullRequest')(function* (
 // One watcher at a time may wait for a pull request.
 export const waitForPullRequest = Effect.fn('waitForPullRequest')(function* (
   request: WaitRequest,
-): Effect.fn.Return<WaitOutcome, WaitError, Gh | Git | FileSystem.FileSystem | Lock> {
+): Effect.fn.Return<
+  WaitOutcome,
+  WaitError,
+  Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
+> {
   const { condition, limit } = request;
   const deadline = yield* findDeadline(limit);
   const repository = yield* findRepository;

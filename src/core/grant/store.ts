@@ -3,10 +3,12 @@ import { basename, join } from 'node:path';
 
 import { Clock, Effect, FileSystem, Schema } from 'effect';
 import type { PlatformError } from 'effect';
+import type { SecureRandom } from 'effect/crypto';
 
 import { Git, catchStatusOne, findStateFolder } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
 import { describePlatformError, isNotFound } from '../platformError.ts';
+import { readTextIfPresent, writeWhole } from '../stateFile.ts';
 import { findFutureStart, grantRecord, isGrantKind } from './record.ts';
 import type { Grant, GrantKind } from './record.ts';
 
@@ -65,10 +67,7 @@ const describeUnreadable = (file: string, problem: string): GrantFileError =>
 const readGrantRecord = Effect.fn('readGrantRecord')(function* (
   file: string,
 ): Effect.fn.Return<Grant | undefined, GrantFileError, FileSystem.FileSystem> {
-  const fileSystem = yield* FileSystem.FileSystem;
-
-  const text = yield* fileSystem.readFileString(file).pipe(
-    Effect.catchIf(isNotFound, () => Effect.undefined),
+  const text = yield* readTextIfPresent(file).pipe(
     Effect.mapError((error) => describeUnreadable(file, describePlatformError(error))),
   );
 
@@ -158,17 +157,15 @@ export const makeGrantFolder = Effect.fn('makeGrantFolder')(function* (
 export const writeGrant = Effect.fn('writeGrant')(function* (
   folder: string,
   grant: Grant,
-): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
-  const fileSystem = yield* FileSystem.FileSystem;
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | SecureRandom.SecureRandom
+> {
   const file = findGrantFile(folder, grant.branch);
-  const partFile = `${file}.${grant.token}.part`;
   const text = `${JSON.stringify(grant, undefined, 2)}\n`;
 
-  // The part file holds the token, so a write that fails removes it when it can.
-  yield* fileSystem.writeFileString(partFile, text, { mode: 0o600 }).pipe(
-    Effect.andThen(fileSystem.rename(partFile, file)),
-    Effect.onError(() => fileSystem.remove(partFile, { force: true }).pipe(Effect.ignore)),
-  );
+  yield* writeWhole(file, text, { mode: 0o600 });
 });
 
 export const removeGrant = Effect.fn('removeGrant')(function* (

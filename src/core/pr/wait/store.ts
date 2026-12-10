@@ -1,7 +1,9 @@
 import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
+import type { SecureRandom } from 'effect/crypto';
 import type { PlatformError } from 'effect/PlatformError';
 
 import { findIdFile } from '../../lock.ts';
+import { readTextIfPresent, writeWhole } from '../../stateFile.ts';
 import type { Snapshot } from '../events.ts';
 
 // The saved state of a watcher cannot be read. A watcher starts again only once the file is gone.
@@ -112,12 +114,8 @@ export const loadSnapshot = Effect.fn('loadSnapshot')(function* (
   folder: string,
   id: string,
 ): Effect.fn.Return<Snapshot | undefined, SavedStateError | PlatformError, FileSystem.FileSystem> {
-  const files = yield* FileSystem.FileSystem;
   const stateFile = findStateFile(folder, id);
-
-  const text = yield* files
-    .readFileString(stateFile)
-    .pipe(Effect.catchReason('PlatformError', 'NotFound', () => Effect.undefined));
+  const text = yield* readTextIfPresent(stateFile);
 
   if (text === undefined) {
     return undefined;
@@ -126,22 +124,16 @@ export const loadSnapshot = Effect.fn('loadSnapshot')(function* (
   return yield* Effect.fromResult(parseSnapshot(text, stateFile));
 });
 
-// A rename replaces the file in one step, so a watcher that stops here leaves the earlier state.
+// Replaces the file whole, so a watcher that stops here leaves the earlier state.
 export const saveSnapshot = Effect.fn('saveSnapshot')(function* (
   folder: string,
   id: string,
   snapshot: Snapshot,
-): Effect.fn.Return<void, PlatformError, FileSystem.FileSystem> {
+): Effect.fn.Return<void, PlatformError, FileSystem.FileSystem | SecureRandom.SecureRandom> {
   const files = yield* FileSystem.FileSystem;
   const stateFile = findStateFile(folder, id);
-  const temporaryFile = `${stateFile}.${process.pid}`;
+  const text = JSON.stringify({ version: snapshotVersion, ...snapshot });
 
   yield* files.makeDirectory(folder, { recursive: true });
-
-  yield* files.writeFileString(
-    temporaryFile,
-    JSON.stringify({ version: snapshotVersion, ...snapshot }),
-  );
-
-  yield* files.rename(temporaryFile, stateFile);
+  yield* writeWhole(stateFile, text);
 });

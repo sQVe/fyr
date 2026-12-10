@@ -1,4 +1,5 @@
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 import { TestConsole } from 'effect/testing';
 import { describe, expect, test } from 'vitest';
 
@@ -227,7 +228,11 @@ describe('runPrStatusCommand', () => {
     });
 
     const result = Effect.runSync(
-      program.pipe(withGh(refuseGh), withCliServices, Effect.provide(TestConsole.layer)),
+      program.pipe(
+        withGh(refuseGh),
+        withCliServices,
+        Effect.provide(Layer.merge(TestConsole.layer, SecureRandom.layerWebCrypto)),
+      ),
     );
 
     expect({ ...result, outputWrites }).toEqual({

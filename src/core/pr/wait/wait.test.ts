@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
 import { Effect, Exit, Layer, Result } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 import { TestConsole } from 'effect/testing';
 import { describe, expect } from 'vitest';
 
@@ -282,7 +283,11 @@ const waitWith = (
     Effect.provide(
       Layer.provideMerge(
         Lock.layer,
-        Layer.merge(NodeFileSystem.layer, Layer.fresh(TestConsole.layer)),
+        Layer.mergeAll(
+          NodeFileSystem.layer,
+          SecureRandom.layerWebCrypto,
+          Layer.fresh(TestConsole.layer),
+        ),
       ),
     ),
   );
@@ -1179,7 +1184,7 @@ describe('waitForPullRequest', () => {
         ],
         ghCalls: [expect.arrayContaining(['number=30']), expect.arrayContaining(['number=30'])],
       });
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+    }).pipe(Effect.provide(Layer.merge(NodeFileSystem.layer, SecureRandom.layerWebCrypto))),
   );
 
   it.effect(

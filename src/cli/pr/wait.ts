@@ -1,5 +1,6 @@
 import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
+import type { SecureRandom } from 'effect/crypto';
 
 import type { Git } from '../../core/git.ts';
 import type { Lock } from '../../core/lock.ts';
@@ -250,7 +251,11 @@ const stopWait = (error: unknown) => reportStop('wait', describeError(error));
 
 const runPrWait: (
   request: WaitRequest,
-) => Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem | Lock> = Effect.fn('runPrWait')(
+) => Effect.Effect<
+  number,
+  never,
+  Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
+> = Effect.fn('runPrWait')(
   function* (request: WaitRequest) {
     const outcome = yield* waitForPullRequest(request);
 
@@ -271,7 +276,11 @@ const runPrWait: (
 export const runPrWaitCommand = (
   waitArguments: string[],
   { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
-): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem | Lock> => {
+): Effect.Effect<
+  number,
+  never,
+  Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
+> => {
   const request = parseWaitArguments(waitArguments, parsePullRequestNumber);
 
   return 'problem' in request ? reportArgumentProblem(request.problem) : runPrWait(request);
