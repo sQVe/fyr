@@ -208,19 +208,20 @@ const runMerge = (changes: Partial<World> = {}) => {
     withGh(runGh),
     Effect.updateService(Git, (git) => ({
       run: (gitArguments, environment) => {
-        // Only the comparison of a rebase reads with replacements off.
-        const isComparison = gitArguments[0] === '--no-replace-objects';
+        // The fake history has no replacement, so the option that turns them off changes nothing.
+        const call = gitArguments.filter((argument) => argument !== '--no-replace-objects');
 
-        if (isComparison && world.comparisonError !== undefined) {
+        // Only the comparison of a rebase lists commits.
+        if (call[0] === 'rev-list' && world.comparisonError !== undefined) {
           return failComparison(world.comparisonError);
         }
 
-        if (gitArguments.includes('--verify')) {
-          return Effect.andThen(world.duringReads, git.run(gitArguments, environment));
+        if (call.includes('--verify')) {
+          return Effect.andThen(world.duringReads, git.run(call, environment));
         }
 
-        if (gitArguments.join(' ') !== 'config --get fyr.merge.method') {
-          return git.run(gitArguments, environment);
+        if (call.join(' ') !== 'config --get fyr.merge.method') {
+          return git.run(call, environment);
         }
 
         return world.configured === undefined

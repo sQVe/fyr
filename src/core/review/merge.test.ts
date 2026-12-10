@@ -12,6 +12,7 @@ import {
   wholeRangeName,
   writeReport,
 } from '../../../tests/reviewRepository.ts';
+import { Git } from '../git.ts';
 import { findMergeRefusal } from './merge.ts';
 import type { ReviewRecord } from './record.ts';
 import { writeRecord } from './store.ts';
@@ -48,10 +49,21 @@ const writeRounds = (commonFolder: string, rounds: readonly ReviewRecord[]) =>
     ),
   );
 
+// The fake history has no replacement, so the option that turns them off changes nothing.
+const dropReplacementOption = Effect.updateService(Git, (git) => ({
+  run: (gitArguments, environment) => {
+    const call = gitArguments.filter((argument) => argument !== '--no-replace-objects');
+
+    return git.run(call, environment);
+  },
+}));
+
 const checkRounds = (rounds: readonly ReviewRecord[], checked = range) =>
-  inReviewRepository(linearHistory, (commonFolder) =>
-    writeRounds(commonFolder, rounds).pipe(Effect.andThen(findMergeRefusal(checked))),
-  );
+  inReviewRepository(linearHistory, (commonFolder) => {
+    const check = findMergeRefusal(checked).pipe(dropReplacementOption);
+
+    return writeRounds(commonFolder, rounds).pipe(Effect.andThen(check));
+  });
 
 const uncovered = `no clean, complete review record covers ${range.base}..${range.head}`;
 

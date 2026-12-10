@@ -166,6 +166,42 @@ describe('the merge check after a rebase', () => {
     }),
   );
 
+  it.effect('ignores a replacement ref that would make the head hold a fix commit', () =>
+    Effect.gen(function* () {
+      const branch = makeRebasedBranch();
+      const { repository, newBase, newOne, newHead } = branch;
+
+      repository.runGit(['switch', '--quiet', '--create', 'aside', newBase]);
+      const fix = repository.commit('fix.txt', 'fix\n', 'fix the finding');
+      repository.runGit(['replace', '--graft', newOne, newBase, fix]);
+
+      const refusal = yield* checkRounds(branch, [
+        round(newBase, newHead, {
+          findings: ['1'],
+          verdicts: { '1': { verdict: 'fixed', commit: fix } },
+        }),
+      ]);
+
+      expect(refusal?.message).toBe(
+        `finding "1" was fixed in ${fix}, which ${newHead} does not hold`,
+      );
+    }),
+  );
+
+  it.effect('ignores a replacement ref that stands in for a missing commit', () =>
+    Effect.gen(function* () {
+      const branch = makeRebasedBranch();
+      const { repository, newBase, newHead } = branch;
+      const missing = 'f'.repeat(40);
+
+      repository.runGit(['update-ref', `refs/replace/${missing}`, newHead]);
+
+      const refusal = yield* checkRounds(branch, [], { base: newBase, head: missing });
+
+      expect(refusal?.message).toBe(`the commit ${missing} is not in the local repository`);
+    }),
+  );
+
   it.effect('refuses a carried record whose chain misses a round', () =>
     Effect.gen(function* () {
       const branch = makeRebasedBranch();
