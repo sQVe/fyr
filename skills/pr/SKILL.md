@@ -14,14 +14,13 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 ## Hard rules
 
 - Force-push only this branch. Before it, fetch and run `git cherry <new head> <remote head>`. Stop
-  and ask when a `+` commit has another author. Push with
-  `--force-with-lease=<branch>:<remote head>`, with the remote head you read.
+  and ask when a `+` commit has another author.
 - Never commit, stash or discard changes that are not part of the task. List them in the report.
 - On an update, keep title and body text you did not write in this session. Change only wrong or
   missing facts, and text the PR writing rules leave out, and list each change in the report.
-- If a push, a PR write or a stack link fails, or the recheck before the link finds a stop or a
-  change that step 7 did not write, stop and report what landed. Before a retry, read the remote
-  branch, the PR and its stack, and send only what has not landed.
+- If an attach or a stack link fails, or the recheck before the link finds a stop or a change that
+  step 7 did not write, stop and report what landed. Before a retry, read the PR and its stack, and
+  send only what has not landed.
 - Do not merge or request reviewers. Of the `gh stack` commands that write, run only `link`.
 
 ## Procedure
@@ -29,9 +28,12 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 1. Gather the inputs.
    - The base: the parent branch for a stacked branch, else the repository's default branch, unless
      the owner names one. Find the merge base with it.
-   - Run `fyr pr parent <base> --json` and keep its output. Stop on exit 1, 2 or 4, and report its
-     problems or its message. Its `pullRequest` is this branch's open PR, if any. Read that PR with
-     `gh pr view <number> --json title,body,baseRefName,isDraft`.
+   - Save `fyr pr parent <base> --json > <file>`, at an absolute path outside the worktree. Stop on
+     exit 1, 2 or 4, and report its problems or its message. Its `pullRequest` is this branch's open
+     PR, if any. Read that PR with `gh pr view <number> --json title,body,baseRefName,isDraft`, and
+     save its body with `gh pr view <number> --json body --template '{{.body}}' > <file>`.
+   - Note the remote head: the commit that `git ls-remote <remote> refs/heads/<branch>` prints for
+     the `remote` of that output, or none.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
 
@@ -93,24 +95,29 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Before you list an
    item under "Not verified", check it when you can. Save images and videos in a scratch folder,
-   never in the branch. Put each in the body as `![<what it shows>](<local path>)`.
+   never in the branch. Put each in the body as `![<what it shows>](<local path>)`, but leave them
+   all out under a grant.
 
 7. Publish with the status from step 5.
-   - Before the push, check that the head is the one step 4 checked, and that the PR's title and
-     body still match step 1's read. On a change, go back to step 1.
-   - Right before the push, and again right before the link when `link` is set, run step 1's
-     `fyr pr parent` again with `--sha256` and step 1's `digest`, which reports a changed parent,
-     stack or remote. Before the push, go back to step 1 on a stop or on a change that this step did
-     not write. Note the repository that `gh repo view --json nameWithOwner` prints.
-   - Push the branch to the `remote` that `fyr pr parent` printed. Write the body to a scratch file
-     first. Create the PR with
-     `gh pr create --title <title> --base <base> --head <remoteOwner>:<branch> --body-file <file>`,
-     with `--draft` for a draft, or, when the title or body changed, update it with
-     `gh pr edit <number>` (passing only `--title` or `--body-file` for what changed). Change an
-     open PR's draft status with `gh pr ready <number>`, or `gh pr ready <number> --undo` for draft.
-   - Pass `--attach <path>` for each image or video, which needs `gh` 2.99 or later and push access.
+   - Check that the head is the one step 4 checked, else go back to step 1. Note the repository that
+     `gh repo view --json nameWithOwner` prints.
+   - Write a JSON plan outside the worktree: `version` 1; `parent`, with the `path` and `sha256` of
+     step 1's saved output; `branch`; `base`; `head`, the full commit step 4 checked; `lease`, step
+     1's remote head or null; `pullRequest`, null or step 1's `number`, `title`, `isDraft` and
+     `bodySha256`, the SHA-256 of the saved body; and the wanted `title`, `body` and `draft`.
+   - Run `fyr pr publish <plan> --dry-run`, then `fyr pr publish <plan> --sha256 <digest>`. Under a
+     grant, pass `--token <token>` to both.
+   - Act on the last line, `Result: <tag>`. On `drift`, go back to step 1. On `failed-call`, run the
+     same command once more. On `could-not-run`, fix the call once, else stop. On `refused` or
+     `needs-approval`, stop. On exit 5, run nothing again, so the owner reads the PR and decides.
+     Report each stop with what the command printed.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
-   - Then run step 1's `link`, with the new PR's number for `<pr>`. Never pass `--open`.
+   - Under a grant, run no `--attach` and no `link`: report each image or video, and the `link`
+     command, as a blocker.
+   - Else attach each image or video with `gh pr edit <number> --attach <path>`, which needs `gh`
+     2.99 or later and push access. Then, when `link` is set, run step 1's `fyr pr parent` again
+     with `--sha256` and step 1's `digest`. Stop on a stop, or on a change that this step did not
+     write. Else run step 1's `link`, with the new PR's number for `<pr>`. Never pass `--open`.
 
 8. Read the PR back with `gh pr view <number> --json url,title,body,baseRefName,headRefOid,isDraft`
    and compare its title, body, base, head commit and draft status with what step 7 sent. After a
