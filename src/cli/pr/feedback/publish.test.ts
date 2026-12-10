@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
-import { Effect, FileSystem } from 'effect';
+import { Console, Effect, FileSystem } from 'effect';
 import { describe, expect } from 'vitest';
 
 import {
@@ -18,12 +18,14 @@ import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
 import { account, page, reviewComment, reviewThread } from '../../../../tests/feedbackResponse.ts';
+import { withGh } from '../../../../tests/ghService.ts';
 import { withGit } from '../../../../tests/gitService.ts';
 import { failFileCall, failLockRemoval } from '../../../../tests/lockFiles.ts';
 import type { ChangeFiles } from '../../../../tests/lockFiles.ts';
 import { pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
 import { withTime } from '../../../../tests/waitServices.ts';
 import type { RunGit } from '../../../core/git.ts';
+import { runPrFeedbackPublishCommand } from './publish.ts';
 
 // Runs a publish on the files that `changeFiles` makes of the real ones. Its pauses return at once.
 const runPublish = (
@@ -312,6 +314,40 @@ describe('fyr pr feedback publish --sha256', () => {
           stderr: `fyr: pr feedback publish stopped: EACCES: permission denied, unlink '${lockFile}'\n`,
         });
       }),
+  );
+
+  it.effect('exits 5 with the unknown write when stderr cannot be written', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const stdout: string[] = [];
+
+      const fullStderr: Console.Console = {
+        ...globalThis.console,
+        log: (text: string) => {
+          stdout.push(text);
+        },
+        error: () => {
+          throw new Error('ENOSPC: no space left on device, write');
+        },
+      };
+
+      fake.failure = { at: 0, kind: 'lost' };
+
+      const exitCode = yield* runPrFeedbackPublishCommand([planPath, '--sha256', previewed], () =>
+        Effect.succeed(2),
+      ).pipe(
+        Effect.provideService(Console.Console, fullStderr),
+        withGh(fake.runGh),
+        withGit(fake.runGit),
+        withTime({ now: () => 0, sleep: () => undefined }),
+        withCliServices,
+      );
+
+      expect(exitCode).toBe(5);
+      expect(stdout.at(-1)).toBe('Result: unknown');
+    }),
   );
 
   it.effect('exits 5 with the unknown write when the lock is not given back after it', () =>

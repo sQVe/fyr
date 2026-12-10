@@ -106,6 +106,14 @@ const parsePublishArguments = (publishArguments: string[]): ParsedRequest => {
 // Each text ends with a line feed, and the console adds its own.
 const printLines = (text: string): Effect.Effect<void> => Console.log(text.replace(/\n$/u, ''));
 
+// A line on stderr only explains the result, so a stderr that cannot be written must not take the
+// result line and its exit code with it.
+const explain = (line: Effect.Effect<unknown>): Effect.Effect<void> =>
+  line.pipe(
+    Effect.asVoid,
+    Effect.catchDefect(() => Effect.void),
+  );
+
 // The last line names what acts next, and the exit code says who acts.
 const endWith = (tag: PublishTag): Effect.Effect<number> =>
   Console.log(`Result: ${tag}`).pipe(Effect.as(findExitCode(tag)));
@@ -113,7 +121,7 @@ const endWith = (tag: PublishTag): Effect.Effect<number> =>
 const reportProblems = (problems: PublishProblem[]): Effect.Effect<void> =>
   Effect.gen(function* () {
     yield* printLines(describeProblems(problems));
-    yield* Console.error('fyr: pr feedback publish wrote nothing');
+    yield* explain(Console.error('fyr: pr feedback publish wrote nothing'));
   });
 
 const reportPreview = (preview: PreviewResult): Effect.Effect<number> =>
@@ -136,14 +144,14 @@ const reportPublish = (result: PublishResult): Effect.Effect<number> =>
     }
 
     if (result.outcome === 'halted') {
-      yield* Console.error('fyr: pr feedback publish stopped before it sent every write');
+      yield* explain(Console.error('fyr: pr feedback publish stopped before it sent every write'));
     }
 
     return yield* endWith(findResultTag(result));
   });
 
 const stopPublish = (error: unknown): Effect.Effect<number> =>
-  reportStop('feedback publish', describeError(error)).pipe(
+  explain(reportStop('feedback publish', describeError(error))).pipe(
     Effect.andThen(endWith('could-not-run')),
   );
 
@@ -161,7 +169,7 @@ const runDryRun = (planPath: string): Effect.Effect<number, never, PublishServic
 const reportStayedLock = (error: PublishReleaseError): Effect.Effect<number> =>
   Effect.gen(function* () {
     yield* printLines(error.reports);
-    yield* reportStop('feedback publish', error.message);
+    yield* explain(reportStop('feedback publish', error.message));
 
     const tag = error.tag === 'unknown' ? 'unknown' : 'could-not-run';
 
