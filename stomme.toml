@@ -33,12 +33,14 @@ imports = ["platformError"]
 path = "src/cli/pr"
 imports = [
   "cli/digest",
+  "cli/options",
   "cli/output",
   "digest",
   "git",
   "lock",
   "pr/feedback",
   "pr/gh",
+  "pr/merge",
   "pr/parent",
   "pr/restack",
   "pr/stack",
@@ -91,6 +93,10 @@ path = "src/core/pr/gh"
 public = ["src/core/pr/gh/json.ts"]
 imports = ["process"]
 
+[modules."pr/merge"]
+path = "src/core/pr/merge"
+imports = ["git", "grant", "pr/gh", "pr/status", "review"]
+
 [modules."pr/parent"]
 path = "src/core/pr/parent"
 imports = ["git", "pr/gh"]
@@ -118,7 +124,7 @@ imports = ["cli", "git", "lock", "pr/gh", "process"]
 
 [modules.review]
 path = "src/core/review"
-imports = ["git", "lock", "platformError"]
+imports = ["git", "lock", "platformError", "pr/restack"]
 
 [modules.process]
 path = "src/core/process.ts"

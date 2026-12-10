@@ -281,8 +281,15 @@ const parseVerdictFacts = (output: string) => parsePullRequest(output, 'verdict'
 // it ended. No rule of the base applies to it then.
 const parseWatcherFacts = (output: string) => parsePullRequest(output, 'watcher');
 
-export const readPullRequest = (number: number): GhRead<PullRequestFacts> =>
-  runAndParse(askForPullRequest(repositoryOfGh, number), parseVerdictFacts);
+// Without a repository, gh uses its own, which can change between two calls.
+export const readPullRequest = (
+  number: number,
+  repository?: Repository,
+): GhRead<PullRequestFacts> => {
+  const repositoryFields = repository === undefined ? repositoryOfGh : nameRepository(repository);
+
+  return runAndParse(askForPullRequest(repositoryFields, number), parseVerdictFacts);
+};
 
 // Reads a pull request for a watcher, in the repository that the watcher names.
 export const readWatchedPullRequest = (

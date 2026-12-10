@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import * as NodeServices from '@effect/platform-node/NodeServices';
@@ -7,8 +8,19 @@ import { Effect, Exit, FileSystem, Result } from 'effect';
 import type { PlatformError, Scope } from 'effect';
 import { describe, expect, test } from 'vitest';
 
+import { withGit } from '../../tests/gitService.ts';
+import { makeRebase } from '../../tests/rebaseRepository.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
-import { Git, GitCommandError, findStateFolder, readCurrentBranch, runGitProcess } from './git.ts';
+import {
+  Git,
+  GitCommandError,
+  findStateFolder,
+  ignoreReplacements,
+  isAncestor,
+  readCurrentBranch,
+  runGitProcess,
+} from './git.ts';
+import type { RunGit } from './git.ts';
 
 const makeGitThatEndsBySignal = Effect.fn('makeGitThatEndsBySignal')(function* (): Effect.fn.Return<
   string,
@@ -218,6 +230,30 @@ describe('findStateFolder', () => {
 
       expect(calls).toEqual([['rev-parse', '--path-format=absolute', '--git-common-dir']]);
       expect(folder).toBe('/tmp/odd\nname/.git/fyr/grants');
+    }),
+  );
+});
+
+describe('ignoreReplacements', () => {
+  it.effect('reads the original history when the repository has a graft', () =>
+    Effect.gen(function* () {
+      const { repository, oldHead, newBase } = makeRebase();
+      const gitFolder = join(repository.folder, '.git');
+
+      const runGit: RunGit = (gitArguments, environment) =>
+        runGitProcess([`--git-dir=${gitFolder}`, ...gitArguments], environment);
+
+      mkdirSync(join(gitFolder, 'info'), { recursive: true });
+      writeFileSync(join(gitFolder, 'info/grafts'), `${newBase} ${oldHead}\n`);
+
+      const grafted = yield* isAncestor(oldHead, newBase).pipe(withGit(runGit));
+
+      const original = yield* isAncestor(oldHead, newBase).pipe(
+        ignoreReplacements,
+        withGit(runGit),
+      );
+
+      expect([grafted, original]).toEqual([true, false]);
     }),
   );
 });

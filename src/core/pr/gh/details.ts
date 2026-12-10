@@ -2,13 +2,13 @@ import { Result, Schema } from 'effect';
 
 import { toPullRequestState } from './pullRequest.ts';
 import type { PullRequestState } from './pullRequest.ts';
-import { repositoryOfGh } from './repository.ts';
+import { nameRepository, repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhRead, GhResponseError } from './response.ts';
 
 export interface PullRequestDetails {
-  // The repository that gh used for this read. Every later read of the run names it.
+  // The repository of this read. Every later read of the run names it.
   repository: Repository;
   number: number;
   id: string;
@@ -82,10 +82,10 @@ const detailsAnswer = Schema.Struct({
 
 const decodeDetails = decodeGhResponse(detailsAnswer);
 
-const askForDetails = (number: number): string[] => [
+const askForDetails = (repositoryFields: string[], number: number): string[] => [
   'api',
   'graphql',
-  ...repositoryOfGh,
+  ...repositoryFields,
   '-F',
   `number=${number}`,
   '-f',
@@ -119,5 +119,12 @@ const parseDetails = (output: string): Result.Result<PullRequestDetails, GhRespo
     };
   });
 
-export const readPullRequestDetails = (number: number): GhRead<PullRequestDetails> =>
-  runAndParse(askForDetails(number), parseDetails);
+// Without a repository, gh uses its own, which can change between two calls.
+export const readPullRequestDetails = (
+  number: number,
+  repository?: Repository,
+): GhRead<PullRequestDetails> => {
+  const repositoryFields = repository === undefined ? repositoryOfGh : nameRepository(repository);
+
+  return runAndParse(askForDetails(repositoryFields, number), parseDetails);
+};

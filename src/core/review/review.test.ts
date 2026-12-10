@@ -233,7 +233,7 @@ describe('recordReview', () => {
         }).pipe(
           Effect.updateService(Git, (git) => ({
             run: (gitArguments, environment) =>
-              gitArguments[0] === 'rev-parse' && gitArguments[1] === '--verify'
+              gitArguments.includes('--verify')
                 ? Effect.fail(gitFailure)
                 : git.run(gitArguments, environment),
           })),

@@ -228,6 +228,139 @@ describe('review records in a real repository', () => {
     }),
   );
 
+  it.effect('records a round as not clean when only a replacement ref matches the checkout', () =>
+    Effect.gen(function* () {
+      const repository = makeRepository();
+      const runGit = runGitIn(repository.worktree);
+      const base = runGit(['rev-parse', 'HEAD']).trim();
+      const head = commitFile(repository.worktree, 'one.txt', 'one');
+      const report = writeReport(repository, `${base}..${head}.md`);
+
+      writeFileSync(join(repository.worktree, 'one.txt'), 'edited\n');
+      runGit(['add', 'one.txt']);
+
+      const tree = runGit(['write-tree']).trim();
+      const replacement = runGit(['commit-tree', tree, '-p', base, '-m', 'one']).trim();
+
+      runGit(['replace', head, replacement]);
+
+      const record = yield* recordReview({
+        report,
+        base,
+        head,
+        from: base,
+        status: 'complete',
+        findings: [],
+      }).pipe(inFolder(repository.worktree));
+
+      expect(runGit(['status', '--porcelain'])).toBe('');
+      expect(record.clean).toBe(false);
+    }),
+  );
+
+  it.effect.each([
+    {
+      case: 'a replacement ref',
+      replace: (runGit: (gitArguments: string[]) => string, base: string, head: string) => {
+        runGit(['replace', '--graft', base, head]);
+      },
+    },
+    {
+      case: 'a graft file',
+      replace: (runGit: (gitArguments: string[]) => string, base: string, head: string) => {
+        const gitFolder = runGit(['rev-parse', '--path-format=absolute', '--git-common-dir']);
+        const info = join(gitFolder.trim(), 'info');
+
+        mkdirSync(info, { recursive: true });
+        writeFileSync(join(info, 'grafts'), `${base} ${head}\n`);
+      },
+    },
+  ])('records a round as not clean when the clone has $case, which a plain read follows', (row) =>
+    Effect.gen(function* () {
+      const repository = makeRepository();
+      const runGit = runGitIn(repository.worktree);
+      const base = runGit(['rev-parse', 'HEAD']).trim();
+      const head = commitFile(repository.worktree, 'one.txt', 'one');
+      const report = writeReport(repository, `${base}..${head}.md`);
+      const other = commitFile(repository.main, 'main.txt', 'move main');
+
+      row.replace(runGit, other, head);
+
+      const record = yield* recordReview({
+        report,
+        base,
+        head,
+        from: base,
+        status: 'complete',
+        findings: [],
+      }).pipe(inFolder(repository.worktree));
+
+      expect(record.clean).toBe(false);
+    }),
+  );
+
+  it.effect('refuses a base that only a replacement ref makes an ancestor', () =>
+    Effect.gen(function* () {
+      const repository = makeRepository();
+      const runGit = runGitIn(repository.worktree);
+      const initial = runGit(['rev-parse', 'HEAD']).trim();
+      const head = commitFile(repository.worktree, 'one.txt', 'one');
+      const side = commitFile(repository.main, 'main.txt', 'move main');
+      const report = writeReport(repository, `${side}..${head}.md`);
+
+      runGit(['replace', '--graft', head, initial, side]);
+
+      const recording = recordReview({
+        report,
+        base: side,
+        head,
+        from: side,
+        status: 'complete',
+        findings: [],
+      }).pipe(inFolder(repository.worktree));
+
+      const result = yield* Effect.result(recording);
+
+      expect(result).toMatchObject(
+        Result.fail({
+          refusals: [{ tag: 'base-not-ancestor' }, { tag: 'from-not-ancestor' }],
+        }),
+      );
+    }),
+  );
+
+  it.effect('refuses a fix commit that only a replacement ref puts on the branch', () =>
+    Effect.gen(function* () {
+      const repository = makeRepository();
+      const runGit = runGitIn(repository.worktree);
+      const base = runGit(['rev-parse', 'HEAD']).trim();
+      const head = commitFile(repository.worktree, 'one.txt', 'one');
+      const report = writeReport(repository, `${base}..${head}.md`);
+
+      yield* recordReview({
+        report,
+        base,
+        head,
+        from: base,
+        status: 'complete',
+        findings: ['1'],
+      }).pipe(inFolder(repository.worktree));
+
+      const elsewhere = commitFile(repository.main, 'main.txt', 'move main');
+
+      runGit(['replace', '--graft', head, base, elsewhere]);
+
+      const recording = recordVerdicts({
+        report,
+        verdicts: { '1': { verdict: 'fixed', commit: elsewhere } },
+      }).pipe(inFolder(repository.worktree));
+
+      const result = yield* Effect.result(recording);
+
+      expect(result).toMatchObject(Result.fail({ refusals: [{ tag: 'fixed-outside-range' }] }));
+    }),
+  );
+
   it.effect('refuses a revision that excludes a commit, though git verifies it', () =>
     Effect.gen(function* () {
       const repository = makeRepository();

@@ -1,13 +1,38 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { makeRebase, twoLines } from '../../../tests/rebaseRepository.ts';
+import { exitedWithStatusOne, Git, GitCommandError } from '../git.ts';
+import type { RunGit } from '../git.ts';
 import { CommandFailureError } from '../process.ts';
 import { compareRebase, describeRebase } from './restack.ts';
+import type { RebaseRanges } from './restack.ts';
 
 type Repository = ReturnType<typeof makeRebase>['repository'];
+
+const statusOne = new GitCommandError({ message: '', exitStatus: 1, isToolMissing: false });
+
+const compare = (ranges: RebaseRanges, runGit: RunGit) => {
+  const git = Git.of({
+    run: (gitArguments) =>
+      Effect.suspend(() => {
+        try {
+          const output = runGit([...gitArguments]);
+
+          return Effect.succeed(output);
+        } catch (error) {
+          return exitedWithStatusOne(error) ? Effect.fail(statusOne) : Effect.die(error);
+        }
+      }),
+  });
+
+  const compared = compareRebase(ranges).pipe(Effect.provideService(Git, git));
+
+  return Effect.runSync(compared);
+};
 
 // Builds one branch on the old base and one on the new base, each with its own commits, and
 // compares them as the branch before and after a rebase.
@@ -25,7 +50,7 @@ const compareSides = (
   writeNew(repository);
   const newHead = repository.head();
 
-  return compareRebase({ oldBase, oldHead, newBase, newHead }, repository.runGit);
+  return compare({ oldBase, oldHead, newBase, newHead }, repository.runGit);
 };
 
 const commitExecutable = (repository: Repository, file: string, text: string) => {
@@ -77,7 +102,7 @@ const commitMessageBytes = (repository: Repository, message: Uint8Array) => {
   repository.runGit(['reset', '--quiet', '--hard', commit]);
 };
 
-const kinds = (comparison: ReturnType<typeof compareRebase>) =>
+const kinds = (comparison: ReturnType<typeof compare>) =>
   comparison.commits.map((match) => match.kind);
 
 describe('compareRebase', () => {
@@ -85,7 +110,7 @@ describe('compareRebase', () => {
     const { repository, oldBase, oldHead, newBase } = makeRebase();
     const newHead = repository.head();
 
-    const comparison = compareRebase({ oldBase, oldHead, newBase, newHead }, repository.runGit);
+    const comparison = compare({ oldBase, oldHead, newBase, newHead }, repository.runGit);
 
     expect(comparison.isBaseOnly).toBe(true);
     expect(comparison.commits.map((match) => match.kind)).toEqual(['same', 'same']);
@@ -103,7 +128,7 @@ describe('compareRebase', () => {
       'add two',
     );
 
-    const comparison = compareRebase({ oldBase, oldHead, newBase, newHead }, repository.runGit);
+    const comparison = compare({ oldBase, oldHead, newBase, newHead }, repository.runGit);
 
     expect(comparison.isBaseOnly).toBe(false);
     expect(comparison.commits.map((match) => match.kind)).toEqual(['same', 'changed']);
@@ -126,10 +151,7 @@ describe('compareRebase', () => {
       ])
       .trim();
 
-    const comparison = compareRebase(
-      { oldBase, oldHead, newBase, newHead: merge },
-      repository.runGit,
-    );
+    const comparison = compare({ oldBase, oldHead, newBase, newHead: merge }, repository.runGit);
 
     expect(comparison.commits.map((match) => match.kind)).toEqual(['same', 'same']);
     expect(comparison.problems).toEqual([`the new range holds the merge commit ${merge}`]);
@@ -143,7 +165,7 @@ describe('compareRebase', () => {
     repository.runGit(['switch', '--quiet', 'main']);
     const laterBase = repository.commit('later.txt', 'later\n', 'move main again');
 
-    const comparison = compareRebase(
+    const comparison = compare(
       { oldBase, oldHead, newBase: laterBase, newHead },
       repository.runGit,
     );
@@ -161,10 +183,7 @@ describe('compareRebase', () => {
     const { repository, oldBase, oldHead, newBase } = makeRebase();
     const added = repository.commit('three.txt', 'three\n', 'add three');
 
-    const comparison = compareRebase(
-      { oldBase, oldHead, newBase, newHead: added },
-      repository.runGit,
-    );
+    const comparison = compare({ oldBase, oldHead, newBase, newHead: added }, repository.runGit);
 
     expect(comparison.commits.map((match) => match.kind)).toEqual(['same', 'same', 'added']);
     expect(comparison.commits.at(-1)).toEqual({ kind: 'added', newCommit: added });
@@ -179,10 +198,7 @@ describe('compareRebase', () => {
       .runGit(['commit-tree', `${oldHead}^{tree}`, '-p', oldHead, '-p', oldBase, '-m', 'merge'])
       .trim();
 
-    const comparison = compareRebase(
-      { oldBase, oldHead: oldMerge, newBase, newHead },
-      repository.runGit,
-    );
+    const comparison = compare({ oldBase, oldHead: oldMerge, newBase, newHead }, repository.runGit);
 
     expect(comparison.problems).toEqual([`the old range holds the merge commit ${oldMerge}`]);
     expect(comparison.isBaseOnly).toBe(false);
@@ -192,10 +208,7 @@ describe('compareRebase', () => {
     const { repository, oldHead, newBase } = makeRebase();
     const newHead = repository.head();
 
-    const comparison = compareRebase(
-      { oldBase: newBase, oldHead, newBase, newHead },
-      repository.runGit,
-    );
+    const comparison = compare({ oldBase: newBase, oldHead, newBase, newHead }, repository.runGit);
 
     expect(comparison.problems).toContain(
       `the old base ${newBase} is not an ancestor of the old head ${oldHead}`,
@@ -383,7 +396,7 @@ describe('compareRebase on changes a text patch hides', () => {
     const { repository, oldBase, oldHead, newBase } = makeRebase();
     const newHead = repository.head();
 
-    const comparison = compareRebase({ oldBase, oldHead, newBase, newHead }, (gitArguments) => {
+    const comparison = compare({ oldBase, oldHead, newBase, newHead }, (gitArguments) => {
       if (gitArguments.includes('merge-tree')) {
         throw new CommandFailureError('warning: inexact rename detection was skipped', 1);
       }
@@ -398,8 +411,8 @@ describe('compareRebase on changes a text patch hides', () => {
     const { repository, oldBase, oldHead, newBase } = makeRebase();
     const newHead = repository.head();
 
-    const compare = () =>
-      compareRebase({ oldBase, oldHead, newBase, newHead }, (gitArguments) => {
+    const compareBroken = () =>
+      compare({ oldBase, oldHead, newBase, newHead }, (gitArguments) => {
         if (gitArguments.includes('merge-tree')) {
           throw new CommandFailureError('fatal: unable to read blob object', 128);
         }
@@ -407,7 +420,7 @@ describe('compareRebase on changes a text patch hides', () => {
         return repository.runGit(gitArguments);
       });
 
-    expect(compare).toThrow('fatal: unable to read blob object');
+    expect(compareBroken).toThrow('fatal: unable to read blob object');
   });
 
   test('names every commit as dropped when the new range is empty', () => {
@@ -418,10 +431,7 @@ describe('compareRebase on changes a text patch hides', () => {
       .trim()
       .split('\n');
 
-    const comparison = compareRebase(
-      { oldBase, oldHead, newBase, newHead: newBase },
-      repository.runGit,
-    );
+    const comparison = compare({ oldBase, oldHead, newBase, newHead: newBase }, repository.runGit);
 
     expect(comparison.commits).toEqual([
       { kind: 'dropped', oldCommit: first },
@@ -441,9 +451,7 @@ describe('describeRebase', () => {
     const [oldFirst, oldSecond] = oldCommits.trim().split('\n');
     const [newFirst, newSecond] = newCommits.trim().split('\n');
 
-    const text = describeRebase(
-      compareRebase({ oldBase, oldHead, newBase, newHead }, repository.runGit),
-    );
+    const text = describeRebase(compare({ oldBase, oldHead, newBase, newHead }, repository.runGit));
 
     expect(text).toBe(
       [

@@ -145,5 +145,7 @@ export const usage = [
   '         exits 5 when the outcome of a write is unknown',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes> | --deadline <instant>]',
   '         exits 3 when the timeout or the deadline passes first',
+  '       fyr pr merge <pr> --token <token>',
+  '         exits 1 when it merges nothing, and 5 when the outcome is unknown',
   '',
 ].join('\n');

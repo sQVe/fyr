@@ -1,5 +1,7 @@
-import { exitedWithStatusOne } from '../git.ts';
-import type { RunGit } from '../git.ts';
+import { Effect } from 'effect';
+
+import { catchStatusOne, Git, ignoreReplacements } from '../git.ts';
+import type { GitCommandError } from '../git.ts';
 
 export interface RebaseRanges {
   oldBase: string;
@@ -19,16 +21,24 @@ export interface RebaseComparison {
   isBaseOnly: boolean;
 }
 
+type GitRead<Value> = Effect.Effect<Value, GitCommandError, Git>;
+
+const runGit = (gitArguments: readonly string[]): GitRead<string> =>
+  Effect.service(Git).pipe(Effect.flatMap((git) => git.run(gitArguments)));
+
+const listCommits = (gitArguments: readonly string[]): GitRead<string[]> =>
+  runGit(gitArguments).pipe(
+    Effect.map((output) => output.split('\n').filter((commit) => commit !== '')),
+  );
+
 // Merge commits are named as problems, so the pairs hold only the linear commits.
-const readCommits = (base: string, head: string, runGit: RunGit): string[] =>
-  runGit(['rev-list', '--no-merges', '--reverse', `${base}..${head}`])
-    .split('\n')
-    .filter((commit) => commit !== '');
+const readCommits = (base: string, head: string) =>
+  listCommits(['rev-list', '--no-merges', '--reverse', `${base}..${head}`]);
 
 // Git prints the text in UTF-8, whatever the repository's log encoding. Text that still does not
 // decode can hide a change, so it never counts as the same.
-const readAuthorAndMessage = (commit: string, runGit: RunGit): string | undefined => {
-  const text = runGit([
+const readAuthorAndMessage = (commit: string): GitRead<string | undefined> =>
+  runGit([
     'show',
     '--no-patch',
     '--no-show-signature',
@@ -36,49 +46,42 @@ const readAuthorAndMessage = (commit: string, runGit: RunGit): string | undefine
     '--date=raw',
     '--format=%an%n%ae%n%ad%n%B',
     commit,
-  ]);
-
-  return text.includes('\uFFFD') ? undefined : text;
-};
+  ]).pipe(Effect.map((text) => (text.includes('\uFFFD') ? undefined : text)));
 
 // A conflict means the rebase had to resolve it, so the commit changed.
-const replayOldCommit = (oldCommit: string, newCommit: string, runGit: RunGit) => {
-  try {
-    const output = runGit([
-      'merge-tree',
-      '--write-tree',
-      '--no-messages',
-      `--merge-base=${oldCommit}^`,
-      `${newCommit}^`,
-      oldCommit,
-    ]);
+const replayOldCommit = (oldCommit: string, newCommit: string): GitRead<string | undefined> => {
+  const replay = runGit([
+    'merge-tree',
+    '--write-tree',
+    '--no-messages',
+    `--merge-base=${oldCommit}^`,
+    `${newCommit}^`,
+    oldCommit,
+  ]).pipe(Effect.map((output) => output.split('\n')[0]));
 
-    return output.split('\n')[0];
-  } catch (error) {
-    if (exitedWithStatusOne(error)) {
-      return undefined;
-    }
-
-    throw error;
-  }
+  return catchStatusOne(replay);
 };
 
 // A commit is the same when it is the clean replay of the old commit onto the new parent, as a
 // rebase makes it, with the same author and message.
-const isSameCommit = (oldCommit: string, newCommit: string, runGit: RunGit): boolean => {
-  const oldIdentity = readAuthorAndMessage(oldCommit, runGit);
-  const newIdentity = readAuthorAndMessage(newCommit, runGit);
+const isSameCommit = Effect.fn('isSameCommit')(function* (oldCommit: string, newCommit: string) {
+  const oldIdentity = yield* readAuthorAndMessage(oldCommit);
+  const newIdentity = yield* readAuthorAndMessage(newCommit);
 
   if (oldIdentity === undefined || oldIdentity !== newIdentity) {
     return false;
   }
 
-  const newTree = runGit(['rev-parse', `${newCommit}^{tree}`]).trim();
+  const newTree = yield* runGit(['rev-parse', `${newCommit}^{tree}`]);
+  const replayedTree = yield* replayOldCommit(oldCommit, newCommit);
 
-  return replayOldCommit(oldCommit, newCommit, runGit) === newTree;
-};
+  return replayedTree === newTree.trim();
+});
 
-const pairCommits = (oldCommits: string[], newCommits: string[], runGit: RunGit) => {
+const pairCommits = Effect.fn('pairCommits')(function* (
+  oldCommits: string[],
+  newCommits: string[],
+) {
   const matches: CommitMatch[] = [];
   const length = Math.max(oldCommits.length, newCommits.length);
 
@@ -91,55 +94,53 @@ const pairCommits = (oldCommits: string[], newCommits: string[], runGit: RunGit)
     } else if (oldCommit === undefined) {
       matches.push({ kind: 'added', newCommit });
     } else {
-      const kind = isSameCommit(oldCommit, newCommit, runGit) ? 'same' : 'changed';
+      const kind = (yield* isSameCommit(oldCommit, newCommit)) ? 'same' : 'changed';
 
       matches.push({ kind, oldCommit, newCommit });
     }
   }
 
   return matches;
-};
+});
 
-const readMerges = (side: 'old' | 'new', base: string, head: string, runGit: RunGit): string[] =>
-  runGit(['rev-list', '--merges', '--reverse', `${base}..${head}`])
-    .split('\n')
-    .filter((commit) => commit !== '')
-    .map((commit) => `the ${side} range holds the merge commit ${commit}`);
+const readMerges = (side: 'old' | 'new', base: string, head: string) =>
+  listCommits(['rev-list', '--merges', '--reverse', `${base}..${head}`]).pipe(
+    Effect.map((merges) =>
+      merges.map((commit) => `the ${side} range holds the merge commit ${commit}`),
+    ),
+  );
 
 // A base that the head does not hold leaves the range with the right commits on the wrong base.
-const readDetachedBase = (side: 'old' | 'new', base: string, head: string, runGit: RunGit) => {
-  const missing = runGit(['rev-list', '--max-count=1', `${head}..${base}`]);
+const readDetachedBase = (side: 'old' | 'new', base: string, head: string) =>
+  runGit(['rev-list', '--max-count=1', `${head}..${base}`]).pipe(
+    Effect.map((missing) =>
+      missing === ''
+        ? []
+        : [`the ${side} base ${base} is not an ancestor of the ${side} head ${head}`],
+    ),
+  );
 
-  return missing === ''
-    ? []
-    : [`the ${side} base ${base} is not an ancestor of the ${side} head ${head}`];
-};
+const compareObjects = Effect.fn('compareObjects')(function* (ranges: RebaseRanges) {
+  const oldDetached = yield* readDetachedBase('old', ranges.oldBase, ranges.oldHead);
+  const newDetached = yield* readDetachedBase('new', ranges.newBase, ranges.newHead);
+  const oldMerges = yield* readMerges('old', ranges.oldBase, ranges.oldHead);
+  const newMerges = yield* readMerges('new', ranges.newBase, ranges.newHead);
+  const problems = [...oldDetached, ...newDetached, ...oldMerges, ...newMerges];
 
-// A push sends the objects themselves, so the comparison must not read their replacements.
-export const compareRebase = (
-  ranges: RebaseRanges,
-  runGitWithReplacements: RunGit,
-): RebaseComparison => {
-  const runGit: RunGit = (gitArguments) =>
-    runGitWithReplacements(['--no-replace-objects', ...gitArguments]);
+  const oldCommits = yield* readCommits(ranges.oldBase, ranges.oldHead);
+  const newCommits = yield* readCommits(ranges.newBase, ranges.newHead);
 
-  const problems = [
-    ...readDetachedBase('old', ranges.oldBase, ranges.oldHead, runGit),
-    ...readDetachedBase('new', ranges.newBase, ranges.newHead, runGit),
-    ...readMerges('old', ranges.oldBase, ranges.oldHead, runGit),
-    ...readMerges('new', ranges.newBase, ranges.newHead, runGit),
-  ];
-
-  const oldCommits = readCommits(ranges.oldBase, ranges.oldHead, runGit);
-  const newCommits = readCommits(ranges.newBase, ranges.newHead, runGit);
-
-  const commits = pairCommits(oldCommits, newCommits, runGit);
+  const commits = yield* pairCommits(oldCommits, newCommits);
 
   const isUnchanged = commits.every((match) => match.kind === 'same');
   const isBaseOnly = isUnchanged && problems.length === 0;
 
   return { commits, problems, isBaseOnly };
-};
+});
+
+// A push sends the objects themselves, so the comparison must not read their replacements.
+export const compareRebase = (ranges: RebaseRanges): GitRead<RebaseComparison> =>
+  compareObjects(ranges).pipe(ignoreReplacements);
 
 const describeMatch = (match: CommitMatch): string => {
   if (match.kind === 'dropped') {
