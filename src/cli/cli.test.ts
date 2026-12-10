@@ -128,6 +128,10 @@ describe('fyr argument errors', () => {
       problem: "'-x' is not a pull request number",
     },
     { cliArguments: ['pr', 'feedback', 'abc'], problem: 'pr feedback needs --json' },
+    {
+      cliArguments: ['pr', 'wait', 'x', '--until', 'bogus'],
+      problem: "'x' is not a pull request number",
+    },
     { cliArguments: ['pr', '--help'], problem: "unknown pr command '--help'" },
   ])('reports the problem and the usage for $cliArguments', ({ cliArguments, problem }) => {
     const result = run(cliArguments);

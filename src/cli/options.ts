@@ -44,7 +44,8 @@ export interface CommandSpec {
 
 export interface Command<Context, Services> {
   spec: CommandSpec;
-  // Returns the problem of a rule that the spec cannot express.
+  // Returns the problem of a rule that the spec cannot express. It runs after every check of the
+  // spec, so a spec problem is reported first.
   run: (
     parsed: ParsedCommand,
     context: Context,

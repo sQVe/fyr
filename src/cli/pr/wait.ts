@@ -133,12 +133,6 @@ const parseWaitRequest = ({
     return parsedLimit;
   }
 
-  const numberProblem = number === undefined ? undefined : findPullRequestNumberProblem(number);
-
-  if (numberProblem !== undefined) {
-    return { problem: numberProblem };
-  }
-
   return {
     number: number === undefined ? undefined : Number(number),
     condition: parsedCondition.condition,
@@ -167,7 +161,7 @@ export const prWaitCommand: Command<
 > = {
   spec: {
     name: 'pr wait',
-    positionals: [{ name: '<pr>' }],
+    positionals: [{ name: '<pr>', check: findPullRequestNumberProblem }],
     options: [
       {
         name: '--until',
