@@ -31,8 +31,8 @@ unclear. Skip it when the owner has already agreed on a design.
 2. Research before you ask. Read the code the request touches and the decision records that cover
    it. Find the module that owns the concept, the helpers and patterns to reuse, and any refactor
    the change needs first. Look at how other projects solved the same problem when the answer is not
-   obvious. Hand wide reading to a helper agent with the [researcher brief](briefs/researcher.md)
-   when the harness can start one.
+   obvious. Hand wide reading to a helper agent with the full text of the
+   [researcher brief](briefs/researcher.md) when the harness can start one.
 
 3. Ask the owner a few questions whose prerequisites are settled, and present the findings that led
    to them. Hold back a question that depends on an open one, or on a fact you have not found yet.
@@ -43,8 +43,9 @@ unclear. Skip it when the owner has already agreed on a design.
 4. When the requirements are settled, write three to six criteria the design must meet. Trace each
    to a finding or a decision. A criterion that fits any project, such as "maintainable", means this
    step was skipped. Grade two or three approaches against the criteria, recommend one and say why,
-   and offer a [huddle](../huddle/SKILL.md) to grade them independently. If the owner accepts, show
-   the grades side by side and update your recommendation if the evidence warrants it.
+   and offer a [huddle](../huddle/SKILL.md) to grade them independently when you ask the owner to
+   pick. If the owner accepts, show the grades side by side and update your recommendation if the
+   evidence warrants it.
 
 5. Write the full design in the shape of the [design template](templates/design.md).
 

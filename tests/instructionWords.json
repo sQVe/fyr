@@ -1,6 +1,6 @@
 {
   "rules": 4707,
-  "skills/brainstorm": 1033,
+  "skills/brainstorm": 1044,
   "skills/delegate": 772,
   "skills/fix-bug": 326,
   "skills/huddle": 503,
@@ -11,5 +11,5 @@
   "skills/structure": 617,
   "skills/tdd": 673,
   "skills/tickets": 1034,
-  "skills/triage": 927
+  "skills/triage": 928
 }

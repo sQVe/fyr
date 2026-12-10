@@ -111,9 +111,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
    - Then run step 1's `link`, with the new PR's number for `<pr>`. Never pass `--open`.
 
-8. Read the PR back with `gh pr view <number> --json title,body,baseRefName,headRefOid,isDraft` and
-   compare its title, body, base, head commit and draft status with what step 7 sent. After a link,
-   compare the PR's stack and position and the parent's base that step 1's `fyr pr parent` now
+8. Read the PR back with `gh pr view <number> --json url,title,body,baseRefName,headRefOid,isDraft`
+   and compare its title, body, base, head commit and draft status with what step 7 sent. After a
+   link, compare the PR's stack and position and the parent's base that step 1's `fyr pr parent` now
    prints, never `gh stack view`. Expect `--attach` URLs in place of local artifact paths in the
    body. Report each write, the URL, the status, any force-push, each difference, and the confirmed
    findings not marked Fixed. Also report whether `structure` ran complete, or why not, and the
