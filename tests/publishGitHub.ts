@@ -27,6 +27,8 @@ interface FailedWrite {
 
 export interface PublishGitHub {
   pullRequests: FakePullRequest[];
+  // The repository that gh uses, as `owner/name`.
+  defaultRepository: string;
   // The write calls that reached GitHub, each as its arguments.
   writes: string[][];
   // The bodies that `gh pr create` read from its body file.
@@ -37,9 +39,7 @@ export interface PublishGitHub {
   afterWrite?: (kind: GhWriteKind) => void;
 }
 
-const repositoryUrl = 'https://github.com/sQVe/fyr';
-
-const pullRequestUrlOf = (number: number): string => `${repositoryUrl}/pull/${number}`;
+const pullRequestUrlOf = (number: number): string => `https://github.com/sQVe/fyr/pull/${number}`;
 
 const firstNumber = 30;
 
@@ -81,7 +81,9 @@ const toHeadNode = (pullRequest: FakePullRequest) => ({
 const answerHeads = (gitHub: PublishGitHub): string => {
   const nodes = gitHub.pullRequests.map(toHeadNode);
   const pullRequests = connection(nodes);
-  const repository = { nameWithOwner: 'sQVe/fyr', url: repositoryUrl, pullRequests };
+  const { defaultRepository } = gitHub;
+  const url = `https://github.com/${defaultRepository}`;
+  const repository = { nameWithOwner: defaultRepository, url, pullRequests };
 
   return JSON.stringify({ data: { viewer: { login: 'sQVe' }, repository } });
 };
@@ -180,6 +182,7 @@ const write = (gitHub: PublishGitHub, kind: GhWriteKind, ghArguments: string[]):
 
 export const makePublishGitHub = (pullRequests: FakePullRequest[] = []): PublishGitHub => ({
   pullRequests,
+  defaultRepository: 'sQVe/fyr',
   writes: [],
   createdBodies: [],
 });

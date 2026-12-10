@@ -576,6 +576,7 @@ listed here.
 
   ```text
   version: 1
+  repository: <owner/name>
   parent: path <absolute>, sha256 <64 lowercase hex digits>
   branch, base: <branch>
   head: <full commit SHA>
@@ -590,6 +591,10 @@ listed here.
   `bodySha256` is the SHA-256 of the body as read. `parent` names a saved
   `fyr pr parent <base> --json` output.
 
+- **Repository:** `repository` is the one that `gh repo view` names, and the preview prints it. `gh`
+  picks its repository again for every call, so `gh repo set-default` between the dry run and the
+  send would open the pull request elsewhere. The preflight and each write's recheck stop with drift
+  when `gh` uses another one, and a read back from another one settles nothing.
 - **Parent:** the saved output must have no problem, be for the branch and the base of the plan and
   name the pull request of the plan. The command then runs the check of `fyr pr parent` with the
   saved `digest`, so a parent, stack or remote that changed since is drift.

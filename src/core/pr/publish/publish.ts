@@ -34,6 +34,7 @@ const makeCommand = (token: string | undefined): Command => ({
   loadWrites: (plan: PublishPlan, parent: JsonFile) =>
     readInput(() => ({ plan, saved: parseSavedParent(parent.parse()), token })),
   findUrl: (_planned, target) => target.url,
+  findRepository: ({ plan }) => plan.repository,
   lockFolder: 'pr-publish',
   // A create has no pull request ID yet, so the branch names the lock. A branch name can hold `/`.
   findLock: ({ plan }) => ({

@@ -56,6 +56,8 @@ interface Stopped {
 
 // A plan whose every target holds, with the digest that a later publish must be given.
 export interface Preview<Write> {
+  // `owner/name` of the repository of the pull request, for a command whose plan names it.
+  repository?: string;
   // `undefined` before the pull request exists.
   url: string | undefined;
   writes: Write[];
@@ -88,6 +90,8 @@ export interface PublishCommand<Plan, Planned, Write, Live> {
   ) => Effect.Effect<Planned, PublishError, FileSystem.FileSystem>;
   // `live` is what the preflight of this run returned, so a command may keep what a write learns in it.
   findUrl: (planned: Planned, live: Live) => string | undefined;
+  // The repository that a preview names.
+  findRepository?: (planned: Planned) => string;
   // The folder of the command's locks in the Git common folder. No two commands share one.
   lockFolder: string;
   findLock: (planned: Planned) => { id: string; describeHolder: (holder: number) => string };
@@ -142,8 +146,11 @@ export const previewPlan: <Plan, Planned, Write, Live>(
       return preflight;
     }
 
+    const repository = command.findRepository?.(planned);
+
     return {
       outcome: 'clear' as const,
+      ...(repository === undefined ? {} : { repository }),
       url: command.findUrl(planned, preflight.live),
       writes: preflight.writes,
       digest: file.digest,

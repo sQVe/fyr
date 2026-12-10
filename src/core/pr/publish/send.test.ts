@@ -336,6 +336,50 @@ describe('the recheck of a write after another actor', () => {
   );
 });
 
+describe('the repository that gh uses during a run', () => {
+  it.effect('sends no create when it changed after the push', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+
+      world.afterPush = () => {
+        world.gitHub.defaultRepository = 'sQVe/other';
+      };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(describeResult(result)).toContain(
+        'Stopped: gh uses the repository sQVe/other, and the plan has sQVe/fyr\n',
+      );
+
+      expect(findResultTag(result)).toBe('drift');
+      expect(world.gitHub.writes).toEqual([]);
+    }),
+  );
+
+  it.effect.each<[string, boolean]>([
+    ['a create', false],
+    ['a create whose answer was lost', true],
+  ])('does not confirm %s from another repository', ([_name, isAnswerLost]) =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+
+      if (isAnswerLost) {
+        world.gitHub.failing = { kind: 'create', isApplied: true };
+      }
+
+      world.gitHub.afterWrite = () => {
+        world.gitHub.defaultRepository = 'sQVe/other';
+      };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(findResultTag(result)).toBe('unknown');
+    }),
+  );
+});
+
 describe('the read back of a write', () => {
   it.effect('reports a push that the remote does not show as unknown', () =>
     Effect.gen(function* () {

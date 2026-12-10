@@ -22,11 +22,11 @@ import type {
 import { createPullRequest, setPullRequestDraft, updatePullRequestText } from '../gh/gh.ts';
 import type { Gh, HeadPullRequest, HeadPullRequests, PullRequestText } from '../gh/gh.ts';
 import { findApproval } from './approval.ts';
-import { holdsRead, holdsText, judgePullRequest } from './judge.ts';
+import { findRepositoryProblem, holdsRead, holdsText, judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
 import type { PublishPlan } from './plan.ts';
 import type { PlannedPublish, PublishTarget } from './preflight.ts';
-import type { CreateWrite, EditWrite, PublishWrite } from './writes.ts';
+import type { CreateWrite, DraftWrite, EditWrite, PublishWrite } from './writes.ts';
 
 interface SendContext {
   planned: PlannedPublish;
@@ -92,6 +92,12 @@ const recheck = Effect.fn('recheck')(function* (
   context: SendContext,
 ): Effect.fn.Return<WriteState | StopProblem, ReadError, PublishServices> {
   const live = yield* readPullRequests(context);
+  const repositoryProblem = findRepositoryProblem(context.planned.plan, live);
+
+  if (repositoryProblem !== undefined) {
+    return repositoryProblem;
+  }
+
   const judged = judgePullRequest(context.planned.plan, live.pullRequests, describeHead(context));
   const [problem] = judged.problems;
 
@@ -120,11 +126,28 @@ const recheck = Effect.fn('recheck')(function* (
   return (yield* findApproval(token, request)) ?? state;
 });
 
+const findEditTarget = (
+  write: EditWrite | DraftWrite,
+  context: SendContext,
+  live: HeadPullRequests,
+): WriteState | StopProblem => {
+  const pullRequest = findPullRequest(live, write.number);
+
+  if (pullRequest === undefined) {
+    return drift(`#${write.number} is no longer open`);
+  }
+
+  const state = findWriteState(write, context, pullRequest);
+  const isKnown = write.kind === 'draft' || holdsRead(context.planned.plan, pullRequest);
+
+  return state === 'already' || isKnown
+    ? state
+    : drift(`the title or body of #${write.number} changed since the read`);
+};
+
 // A create is unsafe to repeat, so a pull request that does not show it settles nothing.
-const readCreateTarget = (context: SendContext): Read<WriteState> =>
-  Effect.map(readPullRequests(context), (live) =>
-    findState(findCreated(context.planned.plan, live) !== undefined),
-  );
+const findCreateTarget = (context: SendContext, live: HeadPullRequests): WriteState =>
+  findState(findCreated(context.planned.plan, live) !== undefined);
 
 // Reads the target of one write alone, which settles a write after a failed call.
 const readTarget = (write: PublishWrite, context: SendContext): Read<WriteState | StopProblem> => {
@@ -132,52 +155,47 @@ const readTarget = (write: PublishWrite, context: SendContext): Read<WriteState 
     return recheckPushTarget(context.target.push, 'the plan');
   }
 
-  if (write.kind === 'create') {
-    return readCreateTarget(context);
-  }
-
   return Effect.map(readPullRequests(context), (live) => {
-    const pullRequest = findPullRequest(live, write.number);
-    const gone = drift(`#${write.number} is no longer open`);
+    const repositoryProblem = findRepositoryProblem(context.planned.plan, live);
 
-    if (pullRequest === undefined) {
-      return gone;
+    if (repositoryProblem !== undefined) {
+      return repositoryProblem;
     }
 
-    const state = findWriteState(write, context, pullRequest);
-    const isKnown = write.kind === 'draft' || holdsRead(context.planned.plan, pullRequest);
-
-    return state === 'already' || isKnown
-      ? state
-      : drift(`the title or body of #${write.number} changed since the read`);
+    return write.kind === 'create'
+      ? findCreateTarget(context, live)
+      : findEditTarget(write, context, live);
   });
 };
 
-// Reads the pull requests of the branch until `shows` holds for them.
-const confirmShown = (
+// Reads the pull requests of the branch until `findProblem` finds none in them.
+const confirmRead = (
   context: SendContext,
-  shows: (live: HeadPullRequests) => boolean,
-  reason: string,
-) => readBack(Effect.map(readPullRequests(context), (live) => (shows(live) ? undefined : reason)));
+  findProblem: (live: HeadPullRequests) => string | undefined,
+) =>
+  readBack(
+    Effect.map(
+      readPullRequests(context),
+      (live) => findRepositoryProblem(context.planned.plan, live)?.text ?? findProblem(live),
+    ),
+  );
 
 // Reads until the created pull request shows, and keeps its URL in the target of this run.
 const confirmCreate = (context: SendContext) => {
   const head = describeHead(context);
   const reason = `no single open pull request of ${head} with the planned title shows`;
 
-  return readBack(
-    Effect.map(readPullRequests(context), (live) => {
-      const created = findCreated(context.planned.plan, live);
+  return confirmRead(context, (live) => {
+    const created = findCreated(context.planned.plan, live);
 
-      if (created === undefined) {
-        return reason;
-      }
+    if (created === undefined) {
+      return reason;
+    }
 
-      context.target.url = created.url;
+    context.target.url = created.url;
 
-      return undefined;
-    }),
-  );
+    return undefined;
+  });
 };
 
 // gh reads the body from a file, which only has to last for the call.
@@ -233,10 +251,10 @@ const makeWriter = (write: PublishWrite, context: SendContext): Writer => {
   const { number } = write;
 
   if (write.kind === 'edit') {
-    const confirm = confirmShown(
-      context,
-      (live) => findWriteState(write, context, findPullRequest(live, number)) === 'already',
-      `#${number} does not show the planned title and body`,
+    const confirm = confirmRead(context, (live) =>
+      findWriteState(write, context, findPullRequest(live, number)) === 'already'
+        ? undefined
+        : `#${number} does not show the planned title and body`,
     );
 
     const send = updatePullRequestText(write.id, findEditText(write));
@@ -244,10 +262,10 @@ const makeWriter = (write: PublishWrite, context: SendContext): Writer => {
     return { send, confirm, isUnsafeToRepeat: false };
   }
 
-  const confirm = confirmShown(
-    context,
-    (live) => findPullRequest(live, number)?.isDraft === write.isDraft,
-    `#${number} does not show the planned draft status`,
+  const confirm = confirmRead(context, (live) =>
+    findPullRequest(live, number)?.isDraft === write.isDraft
+      ? undefined
+      : `#${number} does not show the planned draft status`,
   );
 
   const send = setPullRequestDraft(context.target.repositoryUrl, number, write.isDraft);

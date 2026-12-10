@@ -38,6 +38,13 @@ const pullRequestNumber = Schema.Int.check(
   Schema.makeFilter((number: number) => (number > 0 ? undefined : 'is not above 0')),
 );
 
+// `owner/name`, as `gh repo view --json nameWithOwner` prints it.
+const repositoryName = Schema.String.check(
+  Schema.makeFilter((name: string) =>
+    /^[^/\s]+\/[^/\s]+$/u.test(name) ? undefined : 'is not owner/name',
+  ),
+);
+
 const readPullRequestSchema = Schema.Struct({
   number: pullRequestNumber,
   title: Schema.String,
@@ -47,6 +54,7 @@ const readPullRequestSchema = Schema.Struct({
 
 const planSchema = Schema.Struct({
   version: Schema.Literal(planVersion),
+  repository: repositoryName,
   parent: Schema.Struct({
     path: absolutePath,
     sha256: digestOfField('plan.parent.sha256'),

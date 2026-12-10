@@ -101,10 +101,11 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 7. Publish with the status from step 5.
    - Check that the head is the one step 4 checked, else go back to step 1. Note the repository that
      `gh repo view --json nameWithOwner` prints.
-   - Write a JSON plan outside the worktree: `version` 1; `parent`, with the `path` and `sha256` of
-     step 1's saved output; `branch`; `base`; `head`, the full commit step 4 checked; `lease`, step
-     1's remote head or null; `pullRequest`, null or step 1's `number`, `title`, `isDraft` and
-     `bodySha256`, the SHA-256 of the saved body; and the wanted `title`, `body` and `draft`.
+   - Write a JSON plan outside the worktree: `version` 1; `repository`, the `owner/name` noted
+     above; `parent`, with the `path` and `sha256` of step 1's saved output; `branch`; `base`;
+     `head`, the full commit step 4 checked; `lease`, step 1's remote head or null; `pullRequest`,
+     null or step 1's `number`, `title`, `isDraft` and `bodySha256`, the SHA-256 of the saved body;
+     and the wanted `title`, `body` and `draft`.
    - Run `fyr pr publish <plan> --dry-run`, then `fyr pr publish <plan> --sha256 <digest>`. Under a
      grant, pass `--token <token>` to both.
    - Act on the last line, `Result: <tag>`. On `drift`, go back to step 1. On `failed-call`, run the

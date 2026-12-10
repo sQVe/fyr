@@ -27,7 +27,7 @@ export interface EditWrite {
   isBodyChanged: boolean;
 }
 
-interface DraftWrite {
+export interface DraftWrite {
   kind: 'draft';
   state: WriteState;
   number: number;

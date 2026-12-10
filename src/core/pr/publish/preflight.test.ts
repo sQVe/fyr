@@ -150,6 +150,32 @@ describe('the push remote of a preflight', () => {
   );
 });
 
+describe('the repository of a preflight', () => {
+  it.effect('drifts with no write when gh uses another repository than the plan names', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+
+      world.gitHub.defaultRepository = 'sQVe/other';
+
+      expect(yield* publishInWorld(world, files)).toEqual(
+        drift('gh uses the repository sQVe/other, and the plan has sQVe/fyr'),
+      );
+
+      expectNoWrite(world, undefined);
+    }),
+  );
+
+  it.effect('takes the repository of the plan in any case', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world, { repository: 'sqve/FYR' });
+
+      expect(findResultTag(yield* previewInWorld(world, files))).toBe('previewed');
+    }),
+  );
+});
+
 describe('the live state of a preflight', () => {
   it.effect.each<[string, (world: PublishWorld) => void, string]>([
     [

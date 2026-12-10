@@ -44,6 +44,7 @@ describe('fyr pr publish --dry-run', () => {
         exitCode: 0,
         stdout: [
           'Dry run: wrote nothing.',
+          'Repository: sQVe/fyr',
           'Pull request: none yet',
           'Push: planned new-branch',
           `  git push --no-follow-tags --no-recurse-submodules --force-with-lease=refs/heads/feat/read: https://github.com/sQVe/fyr.git ${world.head}:refs/heads/feat/read`,
@@ -74,6 +75,7 @@ describe('fyr pr publish --dry-run', () => {
       expect(result.stdout).toBe(
         [
           'Dry run: wrote nothing.',
+          'Repository: sQVe/fyr',
           'Pull request: https://github.com/sQVe/fyr/pull/30',
           'Push: planned fast-forward',
           `  git push --no-follow-tags --no-recurse-submodules --force-with-lease=refs/heads/feat/read:${world.earlier} https://github.com/sQVe/fyr.git ${world.head}:refs/heads/feat/read`,
@@ -114,6 +116,7 @@ describe('fyr pr publish --dry-run', () => {
       expect(result.stdout).toBe(
         [
           'Dry run: wrote nothing.',
+          'Repository: sQVe/fyr',
           'Pull request: https://github.com/sQVe/fyr/pull/30',
           `Digest: ${digest}`,
           'Result: previewed',
@@ -310,6 +313,7 @@ describe('fyr pr publish arguments', () => {
     ['an unknown key', { mode: 'fast' }, 'plan has the unknown key mode'],
     ['another version', { version: 2 }, 'plan has the version 2'],
     ['a blank branch', { branch: ' ' }, 'plan.branch is blank'],
+    ['a repository without an owner', { repository: 'fyr' }, 'plan.repository is not owner/name'],
     ['a blank title', { title: ' ' }, 'plan.title is blank'],
     ['a padded title', { title: 'a ' }, 'plan.title is not one line'],
     ['a NUL in the body', { body: 'a\0b' }, 'plan.body holds a NUL character'],

@@ -72,6 +72,7 @@ export const digestOf = (text: string): string => createHash('sha256').update(te
 // A plan that creates a ready pull request.
 const createPlan = {
   version: 1 as const,
+  repository: 'sQVe/fyr',
   branch,
   base: 'main',
   lease: null,
