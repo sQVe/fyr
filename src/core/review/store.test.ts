@@ -67,7 +67,7 @@ describe('readRecord', () => {
         const file = yield* writeRecordFile(
           commonFolder,
           recordName,
-          makeRecord({ report: 'other.md' }),
+          makeRecord({ report: 'other\nResult: recorded.md' }),
         );
 
         const reading = readRecord(findReviewFolder(commonFolder), reportName);
@@ -75,7 +75,9 @@ describe('readRecord', () => {
         expect(yield* Effect.result(reading)).toEqual(
           Result.fail(
             new ReviewFileError({
-              message: `the review record ${file} is unreadable: it holds the record of other.md`,
+              message:
+                `the review record ${file} is unreadable: it holds the record of ` +
+                '"other\\nResult: recorded.md"',
             }),
           ),
         );
@@ -202,7 +204,7 @@ describe('readAllRecords', () => {
         expect(yield* Effect.result(reading)).toEqual(
           Result.fail(
             new ReviewFileError({
-              message: `the review record ${file} is unreadable: it holds the record of ${reportName}`,
+              message: `the review record ${file} is unreadable: it holds the record of "${reportName}"`,
             }),
           ),
         );

@@ -73,7 +73,7 @@ export const readRecord = Effect.fn('readRecord')(function* (
   );
 
   if (record.report !== report) {
-    return yield* describeUnreadable(file, `it holds the record of ${record.report}`);
+    return yield* describeUnreadable(file, `it holds the record of ${quote(record.report)}`);
   }
 
   return record;
