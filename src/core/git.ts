@@ -6,6 +6,7 @@ import { Context, Effect, Layer, Result, Schema } from 'effect';
 import {
   CommandFailureError,
   hasErrorCode,
+  isCommandError,
   isMissingCommand,
   runCommandResult,
 } from './process.ts';
@@ -59,14 +60,16 @@ const toGitCommandError = (error: Error): GitCommandError => {
   });
 };
 
+const isSpawnFailure = (error: unknown): error is Error =>
+  isMissingCommand(error) || hasErrorCode(error, 'ERR_ACCESS_DENIED');
+
 const isGitFailure = (error: unknown): error is Error =>
-  error instanceof CommandFailureError ||
-  isMissingCommand(error) ||
-  hasErrorCode(error, 'ERR_ACCESS_DENIED');
+  error instanceof CommandFailureError || isCommandError(error) || isSpawnFailure(error);
 
 // Runs git through `runGit`, which a test may pass in place of the process. A `GitCommandError`, a
-// `CommandFailureError`, a missing executable (`ENOENT`) or a denied spawn (`ERR_ACCESS_DENIED`)
-// fails in the error channel; any other throw is a bug and becomes a defect.
+// `CommandFailureError`, a command start/signal error from `runCommandResult`, a missing executable
+// (`ENOENT`) or a denied spawn (`ERR_ACCESS_DENIED`) fails in the error channel; any other throw is
+// a bug and becomes a defect.
 export const runGitWith =
   (runGit: RunGit) =>
   (
@@ -89,9 +92,6 @@ export const runGitWith =
       }
     });
 
-const runGitAsCommandError: RunGit = (gitArguments, environment) =>
-  Result.getOrThrow(Result.mapError(runGitResult(gitArguments, environment), toGitCommandError));
-
 export class Git extends Context.Service<
   Git,
   {
@@ -101,7 +101,7 @@ export class Git extends Context.Service<
     ) => Effect.Effect<string, GitCommandError>;
   }
 >()('fyr/core/git/Git') {
-  static readonly layer = Layer.succeed(Git, { run: runGitWith(runGitAsCommandError) });
+  static readonly layer = Layer.succeed(Git, { run: runGitWith(runGitProcess) });
 }
 
 // A push sends the objects themselves and their own history, so a check of what a push sends must

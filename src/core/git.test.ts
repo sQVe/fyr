@@ -317,4 +317,16 @@ describe('runGitWith', () => {
       expect(Exit.findDefect(exit)).toEqual(Result.succeed(bug));
     }),
   );
+
+  it.effect('maps a signal-ended runGitProcess call to GitCommandError like Git.layer', () =>
+    Effect.gen(function* () {
+      const folder = yield* makeGitThatEndsBySignal();
+      const runSignal = runGitWith(runGitProcess);
+      const failure = yield* Effect.flip(runSignal(['--version'], { PATH: folder }));
+
+      expect(failure).toEqual(
+        new GitCommandError({ message: 'stopped', exitStatus: null, isToolMissing: false }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
 });

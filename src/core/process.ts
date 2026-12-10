@@ -83,6 +83,19 @@ const describeExit = (command: string, status: number | null, signal: NodeJS.Sig
 const isPermissionDenied = (error: unknown): error is Error =>
   hasErrorCode(error, 'ERR_ACCESS_DENIED');
 
+const commandErrors = new WeakSet<Error>();
+
+const markCommandError = (error: Error): Error => {
+  commandErrors.add(error);
+
+  return error;
+};
+
+// True for non-exit-code failures created by `runCommandResult`, such as a signal kill or spawn
+// error, so `runGitWith(runGitProcess)` maps them like `Git.layer` without catching test bugs.
+export const isCommandError = (error: unknown): error is Error =>
+  error instanceof Error && commandErrors.has(error);
+
 // A spawn that the Node permission model denies throws in place of returning an error, so it is
 // caught here and returned as a failure like any other command that could not start.
 export const runCommandResult = (
@@ -108,7 +121,9 @@ export const runCommandResult = (
 
   if (result.error !== undefined) {
     return Result.fail(
-      new Error(`${command} could not start: ${result.error.message}`, { cause: result.error }),
+      markCommandError(
+        new Error(`${command} could not start: ${result.error.message}`, { cause: result.error }),
+      ),
     );
   }
 
@@ -116,7 +131,9 @@ export const runCommandResult = (
     const detail = result.stderr.trim() || describeExit(command, result.status, result.signal);
 
     const failure =
-      result.status === null ? new Error(detail) : new CommandFailureError(detail, result.status);
+      result.status === null
+        ? markCommandError(new Error(detail))
+        : new CommandFailureError(detail, result.status);
 
     return Result.fail(failure);
   }
