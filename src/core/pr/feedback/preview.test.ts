@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { head, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
 import type { BaselineThread } from './baseline.ts';
-import { describePreview, describeProblems } from './preview.ts';
+import { describePreview } from './preview.ts';
 
 const thread: BaselineThread = {
   id: 'thread-1',
@@ -28,6 +28,7 @@ describe('describePreview', () => {
             sha: 'a',
             url: 'https://github.com/sQVe/fyr',
             branch: 'b',
+            lease: 'c',
             gitArguments: [
               'push',
               '--no-follow-tags',
@@ -136,7 +137,7 @@ describe('describePreview', () => {
           kind: 'push',
           state: 'already',
           isForcePush: false,
-          push: { sha: 'a', url: 'u', branch: 'b', gitArguments: ['push', 'a:b'] },
+          push: { sha: 'a', url: 'u', branch: 'b', lease: 'c', gitArguments: ['push', 'a:b'] },
         },
         { kind: 'resolve', state: 'already', thread: { ...thread, line: null } },
       ],
@@ -185,18 +186,5 @@ describe('describePreview', () => {
     const text = describePreview({ url: pullRequestUrl, digest, writes: [] });
 
     expect(text).toBe(`Pull request: ${pullRequestUrl}\nDigest: ${digest}\n`);
-  });
-});
-
-describe('describeProblems', () => {
-  test('prints one line per problem, with its kind first', () => {
-    const text = describeProblems([
-      { kind: 'drift', text: 'the pull request is merged' },
-      { kind: 'refused', text: 'the run 7 is at attempt 2 and can only be rerun once' },
-    ]);
-
-    expect(text).toBe(
-      'Drift: the pull request is merged\nRefused: the run 7 is at attempt 2 and can only be rerun once\n',
-    );
   });
 });

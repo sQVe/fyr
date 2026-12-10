@@ -18,8 +18,8 @@ import {
   workflowRun,
 } from '../../../../tests/feedbackResponse.ts';
 import { head, pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
+import { inputError, PublishInputError } from '../../publish/json.ts';
 import { parseBaseline } from './baseline.ts';
-import { inputError, PublishInputError } from './json.ts';
 
 type JsonRecord = Record<string, unknown>;
 

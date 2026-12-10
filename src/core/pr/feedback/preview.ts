@@ -1,14 +1,8 @@
+import type { Preview, SendResult } from '../../publish/publish.ts';
 import type { BaselineThread } from './baseline.ts';
 import { diffLines } from './diff.ts';
-import type { SendResult, WriteReport } from './send.ts';
-import type { CheckedWrite, Problem } from './targets.ts';
-
-// A plan whose every target holds, with the digest that a later publish must be given.
-export interface Preview {
-  url: string;
-  writes: CheckedWrite[];
-  digest: string;
-}
+import type { WriteReport } from './send.ts';
+import type { CheckedWrite } from './targets.ts';
 
 const hexadecimalRadix = 16;
 const unicodeEscapeWidth = 4;
@@ -87,7 +81,7 @@ const describeWrite = (write: CheckedWrite): string[] => [
 const escapeControls = (text: string): string =>
   text.replaceAll(/(?![\n\t])\p{Cc}/gu, toUnicodeEscape);
 
-export const describePreview = (preview: Preview): string => {
+export const describePreview = (preview: Preview<CheckedWrite>): string => {
   const lines = [
     `Pull request: ${preview.url}`,
     ...preview.writes.flatMap(describeWrite),
@@ -100,7 +94,7 @@ export const describePreview = (preview: Preview): string => {
 const describeReport = ({ write, outcome }: WriteReport): string => describeHeader(write, outcome);
 
 // One line per write with its outcome, and the reason of a stop last.
-export const describeReports = (result: SendResult): string => {
+export const describeReports = (result: SendResult<CheckedWrite>): string => {
   const lines = result.reports.map(describeReport);
 
   if (result.outcome === 'halted') {
@@ -109,8 +103,3 @@ export const describeReports = (result: SendResult): string => {
 
   return escapeControls(`${lines.join('\n')}\n`);
 };
-
-const problemLabels: Record<Problem['kind'], string> = { drift: 'Drift', refused: 'Refused' };
-
-export const describeProblems = (problems: Problem[]): string =>
-  problems.map((problem) => `${problemLabels[problem.kind]}: ${problem.text}\n`).join('');

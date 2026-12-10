@@ -1,40 +1,27 @@
 import { Effect } from 'effect';
 
-import type { Git, GitCommandError } from '../../git.ts';
+import { drift, findState } from '../../publish/publish.ts';
+import type {
+  CheckedBody,
+  CheckedPush,
+  Drift,
+  Problem,
+  WriteState,
+} from '../../publish/publish.ts';
 import { readJob, readLatestAttempt, readRunJobs } from '../gh/gh.ts';
 import type { Gh, PullRequestDetails } from '../gh/gh.ts';
 import type { BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
-import { findUrlRewrites } from './git.ts';
 import type { GhFailure, LivePullRequest } from './live.ts';
 import { judgeRerun } from './rerun.ts';
-import type { PlannedPush, PlannedWrites, SummarySources } from './writes.ts';
-
-// `already` says that the target holds the planned state, so publish has nothing to send for it.
-export type WriteState = 'planned' | 'already';
-
-export interface CheckedPush {
-  kind: 'push';
-  state: WriteState;
-  push: PlannedPush;
-  isForcePush: boolean;
-}
+import type { PlannedWrites, SummarySources } from './writes.ts';
 
 export type CheckedWrite =
   | CheckedPush
-  | { kind: 'body'; state: WriteState; from: string; to: string }
+  | CheckedBody
   | { kind: 'rerun'; state: WriteState; check: BaselineCheck }
   | { kind: 'reply'; state: WriteState; thread: BaselineThread; body: string }
   | { kind: 'summaryComment'; state: WriteState; body: string; sources: SummarySources }
   | { kind: 'resolve'; state: WriteState; thread: BaselineThread };
-
-// A target that left the state of the document.
-export interface Drift {
-  kind: 'drift';
-  text: string;
-}
-
-// A refusal is a planned write that the publish rules forbid.
-export type Problem = Drift | { kind: 'refused'; text: string };
 
 export type Checked = CheckedWrite | Problem;
 
@@ -64,50 +51,8 @@ export interface CheckedThread {
   state: ThreadState | Drift;
 }
 
-export const drift = (text: string): Drift => ({ kind: 'drift', text });
-
-export const findState = (isInPlace: boolean): WriteState => (isInPlace ? 'already' : 'planned');
-
 export const checkOpen = (details: PullRequestDetails): Drift | undefined =>
   details.state === 'open' ? undefined : drift(`the pull request is ${details.state}`);
-
-export const checkHeadTarget = (
-  baselineHead: string,
-  pushSha: string | undefined,
-  head: string | undefined,
-): WriteState | Drift => {
-  if (head !== undefined && head === pushSha) {
-    return 'already';
-  }
-
-  if (head === baselineHead) {
-    return 'planned';
-  }
-
-  return drift(`the head is ${String(head)}, and the document has ${baselineHead}`);
-};
-
-// git sends a push, and reads its target, at the URL that its `insteadOf` and `pushInsteadOf` rules
-// make of the URL of the head repository. That URL can name another repository.
-export const findPushRewrite = (
-  push: PlannedPush,
-): Effect.Effect<Problem[], GitCommandError, Git> =>
-  Effect.map(findUrlRewrites(push.url), (rules) =>
-    rules.map((rule) => ({
-      kind: 'refused',
-      text: `git rewrites the URL ${push.url} by ${rule}, so the push could reach another repository`,
-    })),
-  );
-
-export const checkBodyTarget = (from: string, to: string, liveBody: string): Checked => {
-  const isKnownBody = liveBody === from || liveBody === to;
-
-  if (!isKnownBody) {
-    return drift('the body of the pull request changed since the document was read');
-  }
-
-  return { kind: 'body', state: findState(liveBody === to), from, to };
-};
 
 const rerunDrift = (check: BaselineCheck, latest: number): Drift =>
   drift(

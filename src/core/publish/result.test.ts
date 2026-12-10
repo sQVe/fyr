@@ -2,8 +2,13 @@ import { describe, expect, test } from 'vitest';
 
 import { findResultTag } from './result.ts';
 import type { ResultTag } from './result.ts';
-import type { WriteReport } from './send.ts';
-import type { CheckedWrite } from './targets.ts';
+import type { WriteReport as EngineWriteReport } from './send.ts';
+import type { WriteState } from './targets.ts';
+
+// The tag reads only the outcome of each report, so any write shape will do.
+type CheckedWrite = { kind: string; state: WriteState } & Record<string, unknown>;
+
+type WriteReport = EngineWriteReport<CheckedWrite>;
 
 const body: CheckedWrite = { kind: 'body', state: 'planned', from: 'Old.', to: 'New.' };
 const thread = { id: 'thread-1', path: 'src/cli.ts', line: 12, isResolved: false, comments: [] };

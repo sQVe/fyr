@@ -1,14 +1,7 @@
+import { inputError, makeLeasedPush } from '../../publish/publish.ts';
+import type { PlannedPush } from '../../publish/publish.ts';
 import type { Baseline, BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
-import { inputError } from './json.ts';
 import type { PublishPlan } from './plan.ts';
-
-// A push of one commit to the head branch of the pull request, in the head repository.
-export interface PlannedPush {
-  sha: string;
-  url: string;
-  branch: string;
-  gitArguments: string[];
-}
 
 // The top-level comments and review summaries of the document, which the summary comment answers.
 export interface SummarySources {
@@ -29,9 +22,8 @@ export interface PlannedWrites {
 
 type PullRequest = Baseline['pullRequest'];
 
-// Pushes one commit to the head branch and nothing else: no tag, and no commit of a submodule,
-// whatever `push.recurseSubmodules` says. The lease makes git refuse the push when the branch no
-// longer points at the head of the document.
+// A push of one commit to the head branch of the pull request, in the head repository. Its lease is
+// the head of the document.
 const planPush = (plan: PublishPlan, pullRequest: PullRequest): PlannedWrites['push'] => {
   const { headRefName, headRefOid, headRepositoryUrl } = pullRequest;
   const { push } = plan;
@@ -48,21 +40,12 @@ const planPush = (plan: PublishPlan, pullRequest: PullRequest): PlannedWrites['p
     throw inputError(`plan.push is ${push}, which is the head in the document already`);
   }
 
-  const branch = `refs/heads/${headRefName}`;
-
-  return {
+  return makeLeasedPush({
     sha: push,
     url: headRepositoryUrl,
     branch: headRefName,
-    gitArguments: [
-      'push',
-      '--no-follow-tags',
-      '--no-recurse-submodules',
-      `--force-with-lease=${branch}:${headRefOid}`,
-      headRepositoryUrl,
-      `${push}:${branch}`,
-    ],
-  };
+    lease: headRefOid,
+  });
 };
 
 const planRerun = (

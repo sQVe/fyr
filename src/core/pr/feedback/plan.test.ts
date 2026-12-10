@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, test } from 'vitest';
 
-import { inputError } from './json.ts';
+import { inputError } from '../../publish/json.ts';
 import { parsePlan } from './plan.ts';
 
 type JsonRecord = Record<string, unknown>;

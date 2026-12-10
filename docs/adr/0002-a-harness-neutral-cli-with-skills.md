@@ -66,16 +66,16 @@ One `fyr` binary groups its commands by resource, such as `fyr pr`, `fyr grant` 
 Domain code lives in `src/core`, and parsing and output in `src/cli`. Each `fyr pr` command but
 `pr merge` is one of four kinds:
 
-| Kind    | Contract                                                                                                                                  | Commands                                           |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Read    | `--json`, one document, paged to the end, facts plus verdicts. A verdict whose read cannot finish fails closed                            | `pr feedback`                                      |
-| Verdict | A verdict on stdout, exit 0 for yes and 1 for no                                                                                          | `pr status`, `pr rebased`, `pr parent`, `pr stack` |
-| Publish | A plan names its read and digest, `--dry-run` prints the exact writes, `--sha256` sends them after a preflight, under a lock, with replay | `pr feedback publish`                              |
-| Wait    | Blocks until its condition holds or the pull request needs the agent, exit 3 on timeout                                                   | `pr wait`                                          |
+| Kind    | Contract                                                                                                                                                                             | Commands                                           |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| Read    | `--json`, one document, paged to the end, facts plus verdicts. A verdict whose read cannot finish fails closed                                                                       | `pr feedback`                                      |
+| Verdict | A verdict on stdout, exit 0 for yes and 1 for no                                                                                                                                     | `pr status`, `pr rebased`, `pr parent`, `pr stack` |
+| Publish | The engine in `src/core/publish/` runs it: a plan names its read and digest, `--dry-run` prints the exact writes, `--sha256` sends them after a preflight, under a lock, with replay | `pr feedback publish`                              |
+| Wait    | Blocks until its condition holds or the pull request needs the agent, exit 3 on timeout                                                                                              | `pr wait`                                          |
 
 `install`, `grant`, `review` and `pr merge` set their own contracts in their sections below. A
-second publish command shares one engine with `pr feedback publish`: plan, digest, preflight,
-ordered writes, replay and lock.
+second publish command shares the engine in `src/core/publish/` with `pr feedback publish`: plan,
+digest, preflight, ordered writes, replay and lock.
 
 The exit code says who acts next. A command that ends with a result tag prints it as the last stdout
 line, or as `result` in its `--json` document, and the tag names the exact action.

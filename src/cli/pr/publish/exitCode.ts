@@ -1,4 +1,4 @@
-import type { ResultTag } from '../../../core/pr/feedback/feedback.ts';
+import type { ResultTag } from '../../../core/publish/publish.ts';
 
 // The CLI adds the tag of a call it could not run to the tags that publish decides.
 export type PublishTag = ResultTag | 'could-not-run';

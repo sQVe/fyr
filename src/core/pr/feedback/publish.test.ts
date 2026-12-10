@@ -27,9 +27,10 @@ import {
   pullRequestUrl,
 } from '../../../../tests/pullRequestResponse.ts';
 import { Lock } from '../../lock.ts';
+import { PublishInputError } from '../../publish/json.ts';
+import { PublishLockError } from '../../publish/publish.ts';
 import type { RunGh } from '../gh/gh.ts';
-import { PublishInputError } from './json.ts';
-import { publishFeedback, PublishLockError } from './publish.ts';
+import { publishFeedback } from './publish.ts';
 
 interface SavedPlan {
   document: { path: string; sha256: string };

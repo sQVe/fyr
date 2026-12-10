@@ -1,6 +1,6 @@
+import { decodeVersionedJson } from '../../publish/publish.ts';
 import { documentVersion, feedbackDocumentSchema } from './document.ts';
 import type { FeedbackDocument } from './document.ts';
-import { decodeVersionedJson } from './json.ts';
 
 export interface BaselineComment {
   id: string;

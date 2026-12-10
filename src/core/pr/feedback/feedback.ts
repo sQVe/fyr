@@ -19,13 +19,9 @@ import { documentVersion } from './document.ts';
 import type { FeedbackDocument, FeedbackPullRequest } from './document.ts';
 
 export type { FeedbackDocument } from './document.ts';
-export type { Problem as PublishProblem } from './targets.ts';
-export { describePreview, describeProblems, describeReports } from './preview.ts';
+export { describePreview, describeReports } from './preview.ts';
 export { previewPublish, publishFeedback } from './publish.ts';
-export type { PublishReleaseError } from './publish.ts';
-export type { PreviewResult, PublishResult } from './publish.ts';
-export { findResultTag } from './result.ts';
-export type { ResultTag } from './result.ts';
+export type { PublishResult } from './publish.ts';
 
 interface Verdict {
   mergeState: string | null;
