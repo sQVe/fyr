@@ -142,20 +142,15 @@ const isStatusAt = (status: string, head: string): boolean => {
 // `git ls-files -v` marks a file that git assumes unchanged with a lowercase letter.
 const assumedUnchangedPattern = /^[a-z] /u;
 
-// The checkout holds exactly `head`, with no change and no untracked file. One call reads both, so
-// a checkout between two reads cannot pass as clean. A submodule counts with every change, whatever
-// its `ignore` setting. `git status` skips a file that git assumes unchanged, so such a file counts
-// as a change.
+// The checkout holds exactly `head`, with no change and no untracked file. One `git status` call
+// reads both, so a checkout between two reads cannot pass as clean. A submodule counts with every
+// change, whatever its `ignore` setting. `git status` skips a file that git assumes unchanged, so
+// such a file counts as a change. The listing runs after the status, so a file marked between the
+// two calls still counts: the status saw its edit, or the listing sees its mark.
 export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
   head: string,
 ): Effect.fn.Return<boolean, GitCommandError, Git> {
   const git = yield* Git;
-  const listing = yield* git.run(['ls-files', '-v', '-z']);
-  const entries = listing.split('\0');
-
-  if (entries.some((entry) => assumedUnchangedPattern.test(entry))) {
-    return false;
-  }
 
   const status = yield* git.run([
     'status',
@@ -165,5 +160,12 @@ export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
     '--ignore-submodules=none',
   ]);
 
-  return isStatusAt(status, head);
+  if (!isStatusAt(status, head)) {
+    return false;
+  }
+
+  const listing = yield* git.run(['ls-files', '-v', '-z']);
+  const entries = listing.split('\0');
+
+  return !entries.some((entry) => assumedUnchangedPattern.test(entry));
 });

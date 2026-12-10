@@ -156,11 +156,12 @@ describe('readAllRecords', () => {
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
+        const folder = findReviewFolder(commonFolder);
 
         yield* writeRecordFile(commonFolder, recordName, makeRecord());
         yield* writeReport(commonFolder, reportName);
-        yield* fileSystem.makeDirectory(join(findReviewFolder(commonFolder), 'notes.md'));
-        yield* fileSystem.writeFileString(join(findReviewFolder(commonFolder), 'notes.json'), '{');
+        yield* fileSystem.makeDirectory(join(folder, nextReportName));
+        yield* fileSystem.writeFileString(join(folder, nextRecordName), '{');
 
         const reading = readAllRecords(findReviewFolder(commonFolder));
 
