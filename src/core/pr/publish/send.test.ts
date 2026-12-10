@@ -15,6 +15,7 @@ import {
   writePublishPlan,
 } from '../../../../tests/publishWorld.ts';
 import type { PublishWorld } from '../../../../tests/publishWorld.ts';
+import { CommandFailureError } from '../../process.ts';
 import { findResultTag } from '../../publish/publish.ts';
 
 const repositoryUrl = 'https://github.com/sQVe/fyr';
@@ -350,11 +351,33 @@ describe('the recheck of a write after another actor', () => {
 
       const result = yield* publishInWorld(world, files);
 
-      // The run neither read nor created this pull request, so it names no URL.
       expect(describeResult(result)).toBe(
-        'Push: landed new-branch\nCreate: already ready sQVe:feat/read into main\n',
+        'Push: landed new-branch\nCreate: already ready sQVe:feat/read into main\n' +
+          'Pull request: https://github.com/sQVe/fyr/pull/30\n',
       );
 
+      expect(world.gitHub.writes).toEqual([]);
+    }),
+  );
+
+  it.effect('names the pull request that opened beside a push whose answer was lost', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+
+      world.afterPush = () => {
+        world.gitHub.pullRequests.push(wanted());
+
+        throw new CommandFailureError('the remote end hung up', 128);
+      };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(describeResult(result)).toContain(
+        'Pull request: https://github.com/sQVe/fyr/pull/30\n',
+      );
+
+      expect(findResultTag(result)).toBe('done');
       expect(world.gitHub.writes).toEqual([]);
     }),
   );

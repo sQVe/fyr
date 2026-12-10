@@ -36,8 +36,6 @@ interface SendContext {
 
 type Read<Value> = Effect.Effect<Value, ReadError, Gh | Git>;
 
-type PullRequestWrite = Exclude<PublishWrite, { kind: 'push' }>;
-
 const describeHead = ({ planned, target }: SendContext): string =>
   `${target.headRepository}:${planned.plan.branch}`;
 
@@ -53,6 +51,20 @@ const findCreated = (plan: PublishPlan, live: HeadPullRequests): HeadPullRequest
   const [created, other] = matching;
 
   return other === undefined ? created : undefined;
+};
+
+// Whether the create of this plan shows. The URL of its pull request is kept for the output of this
+// run, whether this run created it or not.
+const keepCreated = (context: SendContext, live: HeadPullRequests): boolean => {
+  const created = findCreated(context.planned.plan, live);
+
+  if (created === undefined) {
+    return false;
+  }
+
+  context.target.url = created.url;
+
+  return true;
 };
 
 // A pull request is written only while the remote branch holds the head that the plan publishes.
@@ -71,19 +83,18 @@ const checkRemoteAtHead = (context: SendContext): Read<StopProblem | undefined> 
 };
 
 const findWriteState = (
-  write: PullRequestWrite,
+  write: EditWrite | DraftWrite,
   pullRequest: HeadPullRequest | undefined,
 ): WriteState => {
-  if (write.kind === 'create') {
-    return findState(pullRequest !== undefined);
-  }
-
   if (write.kind === 'edit') {
     return findState(pullRequest !== undefined && holdsEdit(write, pullRequest));
   }
 
   return findState(pullRequest?.isDraft === write.isDraft);
 };
+
+const findCreateTarget = (context: SendContext, live: HeadPullRequests): WriteState =>
+  findState(keepCreated(context, live));
 
 // Reads everything that a write rests on again, and the grant last, so that it stays right before
 // the write.
@@ -112,7 +123,12 @@ const recheck = Effect.fn('recheck')(function* (
   } else {
     const remoteProblem = yield* checkRemoteAtHead(context);
 
-    state = remoteProblem ?? findWriteState(write, judged.pullRequest);
+    const found =
+      write.kind === 'create'
+        ? findCreateTarget(context, live)
+        : findWriteState(write, judged.pullRequest);
+
+    state = remoteProblem ?? found;
   }
 
   if (state !== 'planned') {
@@ -147,11 +163,8 @@ const findEditTarget = (
     : drift(`the title or body of #${write.number} changed since the read`);
 };
 
-// A create is unsafe to repeat, so a pull request that does not show it settles nothing.
-const findCreateTarget = (context: SendContext, live: HeadPullRequests): WriteState =>
-  findState(findCreated(context.planned.plan, live) !== undefined);
-
-// Reads the target of one write alone, which settles a write after a failed call.
+// Reads the target of one write alone, which settles a write after a failed call. A create is unsafe
+// to repeat, so a pull request that does not show it settles nothing.
 const readTarget = (write: PublishWrite, context: SendContext): Read<WriteState | StopProblem> => {
   if (write.kind === 'push') {
     return recheckPushTarget(context.target.push, 'the plan');
@@ -182,22 +195,12 @@ const confirmRead = (
     ),
   );
 
-// Reads until the created pull request shows, and keeps its URL in the target of this run.
+// Reads until the created pull request shows.
 const confirmCreate = (context: SendContext) => {
   const head = describeHead(context);
   const reason = `no single open pull request of ${head} with every planned value shows`;
 
-  return confirmRead(context, (live) => {
-    const created = findCreated(context.planned.plan, live);
-
-    if (created === undefined) {
-      return reason;
-    }
-
-    context.target.url = created.url;
-
-    return undefined;
-  });
+  return confirmRead(context, (live) => (keepCreated(context, live) ? undefined : reason));
 };
 
 // gh reads the body from a file, which only has to last for the call.

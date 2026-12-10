@@ -44,8 +44,8 @@ interface PushTarget {
 export interface PublishTarget extends PushTarget {
   // The URL of the repository of the pull request.
   repositoryUrl: string;
-  // The URL of the pull request: the one that the preflight read, or the one that the create of the
-  // same run opened.
+  // The URL of the pull request: the one that the preflight read, or the one that a later read of
+  // the same run shows for its create.
   url: string | undefined;
 }
 
