@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
+import { TestClock } from 'effect/testing';
 import { describe, expect } from 'vitest';
 
 import { withGh } from '../../../../tests/ghService.ts';
@@ -38,6 +39,8 @@ interface World {
   merge: () => string;
   merged: () => JsonRecord;
   comparisonError: string | undefined;
+  // Runs on each git call that looks a commit up, which the check of the review records makes.
+  duringReads: Effect.Effect<void>;
 }
 
 const mergeBase = commitAt(1);
@@ -91,6 +94,7 @@ const passingWorld: World = {
   merge: () => '',
   merged: () => mergedPullRequest,
   comparisonError: undefined,
+  duringReads: Effect.void,
 };
 
 const answerDetails = ({ details, detailsOwner }: World): string =>
@@ -211,6 +215,10 @@ const runMerge = (changes: Partial<World> = {}) => {
           return failComparison(world.comparisonError);
         }
 
+        if (gitArguments.includes('--verify')) {
+          return Effect.andThen(world.duringReads, git.run(gitArguments, environment));
+        }
+
         if (gitArguments.join(' ') !== 'config --get fyr.merge.method') {
           return git.run(gitArguments, environment);
         }
@@ -321,6 +329,17 @@ describe('the refusals of mergePullRequest', () => {
       const { result, mergeCalls } = yield* runMerge(changes);
 
       expect(result).toEqual(refused(reason, 'no-grant'));
+      expect(mergeCalls).toEqual([]);
+    }),
+  );
+
+  it.effect('refuses as no-grant when the grant expires while the merge check reads', () =>
+    Effect.gen(function* () {
+      const { result, mergeCalls } = yield* runMerge({
+        duringReads: TestClock.adjust('90 minutes'),
+      });
+
+      expect(result).toMatchObject({ outcome: 'refused', tag: 'no-grant' });
       expect(mergeCalls).toEqual([]);
     }),
   );

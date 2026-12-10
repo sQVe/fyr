@@ -217,6 +217,13 @@ export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
     return refuse(recordRefusal.tag, recordRefusal.message);
   }
 
+  // The grant can expire or end while the checks above read, so it is checked again before the write.
+  const lateGrantRefusal = yield* findGrantRefusal(details, nameWithOwner, token);
+
+  if (lateGrantRefusal !== undefined) {
+    return lateGrantRefusal;
+  }
+
   const target = { repository, number, head: facts.head };
 
   return yield* sendMerge(target, chosen.method);
