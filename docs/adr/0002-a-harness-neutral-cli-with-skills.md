@@ -601,11 +601,12 @@ listed here.
   and holds the wanted title, body, base and draft status. The remote branch is at `lease` or at
   `head`. `head` is a commit of the local repository.
 - **Writes:** only what changes goes out. The push is left out when `lease` is `head`. A plan
-  without a pull request sends `gh pr create`. Otherwise the title or body goes out when it differs
-  from what was read, as a GraphQL mutation, and `gh pr ready` when the draft status does. The lease
-  of a new branch is empty, so git refuses the push when someone else made the branch. Each write
-  but the push needs the remote branch at `head`. The command reads each write back, up to four
-  times with the pauses of the push confirmation, and the write is `unknown` when no read shows it.
+  without a pull request sends `gh pr create`. Otherwise one GraphQL mutation sends the title and
+  the body that differ from what was read, and no other, and `gh pr ready` goes out when the draft
+  status differs. The lease of a new branch is empty, so git refuses the push when someone else made
+  the branch. Each write but the push needs the remote branch at `head`. The command reads each
+  write back, up to four times with the pauses of the push confirmation, and the write is `unknown`
+  when no read shows it.
 - **Create:** a create that GitHub applies after a lost answer would open a second pull request on a
   second run. So after a failed call the command looks for it by the head branch. One open pull
   request of the branch with the planned title is the create. Without one, the create is `unknown`,
@@ -622,6 +623,9 @@ listed here.
   tags are those of `fyr pr feedback publish` and `needs-approval`, which exits 1: the agent asks
   the owner, or stops. Drift wins over `needs-approval`, and `needs-approval` over `refused`,
   because a fixed plan would still need the grant.
+- **Credentials:** a push URL may hold a token, so the command removes the user part of every URL
+  from what it prints and from its stop messages. A URL with a user part in a title or body is
+  printed without it, and is sent as the plan has it.
 - **GH_REPO:** the command reads the local repository, so it exits 2 when `GH_REPO` is set.
 - **Limits:**
   - The writes were tested against an in-memory GitHub, not the live one. The replay assumes that
