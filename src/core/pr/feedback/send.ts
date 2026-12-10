@@ -7,13 +7,7 @@ import {
   makePushWriter,
   recheckPushTarget,
 } from '../../publish/publish.ts';
-import type {
-  Problem,
-  ReadError,
-  WriteReport as EngineWriteReport,
-  WriteSender,
-  WriteState,
-} from '../../publish/publish.ts';
+import type { Problem, ReadError, WriteSender, WriteState } from '../../publish/publish.ts';
 import type { Gh, PullRequestDetails } from '../gh/gh.ts';
 import {
   addPullRequestComment,
@@ -29,8 +23,6 @@ import type { LivePullRequest } from './live.ts';
 import { checkOpen, checkRerun, checkSummaryTarget, recheckThread } from './targets.ts';
 import type { Checked, CheckedWrite } from './targets.ts';
 import type { PlannedWrites } from './writes.ts';
-
-export type WriteReport = EngineWriteReport<CheckedWrite>;
 
 interface SendContext {
   writes: PlannedWrites;

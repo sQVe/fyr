@@ -1,0 +1,73 @@
+import type { Preview } from './publish.ts';
+import type { CheckedPush } from './push.ts';
+import type { SendResult } from './send.ts';
+import type { WriteState } from './targets.ts';
+
+// How one command prints each of its writes.
+interface WriteLines<Write> {
+  // The first line of a write names its state, or its outcome, before anything else.
+  describeHeader: (write: Write, state: string) => string;
+  // The lines after the header, each behind two spaces, hold what the write sends in full.
+  describeContent: (write: Write) => string[];
+}
+
+const hexadecimalRadix = 16;
+const unicodeEscapeWidth = 4;
+
+export const toUnicodeEscape = (character: string): string => {
+  const code = character.charCodeAt(0);
+  const hex = code.toString(hexadecimalRadix).padStart(unicodeEscapeWidth, '0');
+
+  return `\\u${hex}`;
+};
+
+const escapeControls = (text: string): string =>
+  text.replaceAll(/(?![\n\t])\p{Cc}/gu, toUnicodeEscape);
+
+export const indent = (lines: string[]): string[] => lines.map((line) => `  ${line}`);
+
+const describePushKind = ({ push, isForcePush }: CheckedPush): string => {
+  if (push.lease === null) {
+    return 'new-branch';
+  }
+
+  return isForcePush ? 'force-push' : 'fast-forward';
+};
+
+export const describePushHeader = (write: CheckedPush, state: string): string =>
+  `Push: ${state} ${describePushKind(write)}`;
+
+export const describePushCommand = ({ push }: CheckedPush): string =>
+  `git ${push.gitArguments.join(' ')}`;
+
+export const describePlanned = <Write extends { state: WriteState }>(
+  preview: Preview<Write>,
+  { describeHeader, describeContent }: WriteLines<Write>,
+): string => {
+  const writes = preview.writes.flatMap((write) => [
+    describeHeader(write, write.state),
+    ...indent(describeContent(write)),
+  ]);
+
+  const url = preview.url ?? 'none yet';
+  const lines = [`Pull request: ${url}`, ...writes, `Digest: ${preview.digest}`];
+
+  return escapeControls(`${lines.join('\n')}\n`);
+};
+
+// One line per write with its outcome, then the reason of a stop, or `closingLines`.
+export const describeSent = <Write>(
+  result: SendResult<Write>,
+  describeHeader: WriteLines<Write>['describeHeader'],
+  closingLines: string[] = [],
+): string => {
+  const lines = result.reports.map(({ write, outcome }) => describeHeader(write, outcome));
+
+  if (result.outcome === 'halted') {
+    lines.push(`Stopped: ${result.reason}`);
+  } else {
+    lines.push(...closingLines);
+  }
+
+  return escapeControls(`${lines.join('\n')}\n`);
+};

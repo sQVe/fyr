@@ -18,6 +18,16 @@ export type { CheckedBody } from './body.ts';
 export { decodeVersionedJson, inputError, readInput } from './json.ts';
 export type { JsonFile, PublishInputError } from './json.ts';
 export { readBack } from './confirm.ts';
+
+export {
+  describePlanned,
+  describePushCommand,
+  describePushHeader,
+  describeSent,
+  indent,
+  toUnicodeEscape,
+} from './describe.ts';
+
 export { absolutePath, argumentText, digestOfField, fullCommit } from './fields.ts';
 export { readRemoteHead } from './git.ts';
 
@@ -28,14 +38,7 @@ export { findResultTag } from './result.ts';
 export type { ResultTag } from './result.ts';
 export { WriteNotSentError } from './send.ts';
 
-export type {
-  PublishServices,
-  ReadError,
-  SendResult,
-  WriteReport,
-  WriteSender,
-  Writer,
-} from './send.ts';
+export type { PublishServices, ReadError, SendResult, WriteSender, Writer } from './send.ts';
 
 export { checkHeadTarget, describeProblems, drift, findState } from './targets.ts';
 export type { Drift, Problem, StopProblem, WriteState } from './targets.ts';

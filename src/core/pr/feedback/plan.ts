@@ -1,49 +1,18 @@
-import { isAbsolute } from 'node:path';
-
 import { Schema } from 'effect';
 
-import { findDigestProblem } from '../../digest.ts';
-import { decodeVersionedJson } from '../../publish/publish.ts';
+import {
+  absolutePath,
+  argumentText,
+  decodeVersionedJson,
+  digestOfField,
+  fullCommit,
+} from '../../publish/publish.ts';
 
 const planVersion = 2;
-
-const commitPattern = /^[0-9a-f]{40}$/u;
-
-// Publish hands each text to gh as a process argument, and the system cannot pass a NUL in one. A
-// plan with it would fail at its send, after earlier writes landed. A lone surrogate has no UTF-8
-// form, so the argument would carry U+FFFD in its place, and GitHub would get another text.
-const argumentTextCheck = Schema.makeFilter((text: string) => {
-  if (text.includes('\0')) {
-    return 'holds a NUL character, which no gh argument can carry';
-  }
-
-  if (!text.isWellFormed()) {
-    return 'holds a lone UTF-16 surrogate, which gh would send as U+FFFD';
-  }
-
-  return undefined;
-});
-
-const argumentText = Schema.String.check(argumentTextCheck);
 
 // GitHub refuses a comment without text, and a refused write would stop a run after its push.
 const nonBlankText = argumentText.check(
   Schema.makeFilter((text: string) => (text.trim() === '' ? 'is blank' : undefined)),
-);
-
-const absolutePath = Schema.String.check(
-  Schema.makeFilter((path: string) => (isAbsolute(path) ? undefined : 'is not an absolute path')),
-);
-
-const documentDigest = Schema.String.check(
-  Schema.makeFilter((sha256: string) => findDigestProblem(sha256, 'plan.document.sha256')),
-);
-
-// A short SHA can name another commit once the repository grows, so the plan names the whole one.
-const fullCommit = Schema.String.check(
-  Schema.makeFilter((sha: string) =>
-    commitPattern.test(sha) ? undefined : 'is not a full commit SHA of 40 lowercase hex digits',
-  ),
 );
 
 // The position of the first entry that repeats an earlier one, with the position of that one.
@@ -102,7 +71,7 @@ const resolvesSchema = Schema.Array(Schema.String).check(
 
 const planDocumentSchema = Schema.Struct({
   path: absolutePath,
-  sha256: documentDigest,
+  sha256: digestOfField('plan.document.sha256'),
 });
 
 // A rerun is for the head that was judged, and a push replaces that head.

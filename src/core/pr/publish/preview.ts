@@ -1,34 +1,17 @@
+import {
+  describePlanned,
+  describePushCommand,
+  describePushHeader,
+  describeSent,
+  indent,
+} from '../../publish/publish.ts';
 import type { Preview, SentResult } from '../../publish/publish.ts';
 import { hideCredentials } from './text.ts';
 import type { PublishWrite } from './writes.ts';
 
-const hexadecimalRadix = 16;
-const unicodeEscapeWidth = 4;
-
-const toUnicodeEscape = (character: string): string => {
-  const code = character.charCodeAt(0);
-  const hex = code.toString(hexadecimalRadix).padStart(unicodeEscapeWidth, '0');
-
-  return `\\u${hex}`;
-};
-
-const escapeControls = (text: string): string =>
-  text.replaceAll(/(?![\n\t])\p{Cc}/gu, toUnicodeEscape);
-
-const indent = (lines: string[]): string[] => lines.map((line) => `  ${line}`);
-
-const describePushKind = ({ push, isForcePush }: PublishWrite & { kind: 'push' }): string => {
-  if (push.lease === null) {
-    return 'new-branch';
-  }
-
-  return isForcePush ? 'force-push' : 'fast-forward';
-};
-
-// The first line of a write names its state, or its outcome, before anything else.
 const describeHeader = (write: PublishWrite, state: string): string => {
   if (write.kind === 'push') {
-    return `Push: ${state} ${describePushKind(write)}`;
+    return describePushHeader(write, state);
   }
 
   if (write.kind === 'create') {
@@ -56,10 +39,9 @@ const describeText = (title: string | undefined, body: string | undefined): stri
   ...(body === undefined ? [] : ['Body:', ...indent(body.split('\n'))]),
 ];
 
-// The lines after the header of a write hold what the write sends in full.
 const describeContent = (write: PublishWrite): string[] => {
   if (write.kind === 'push') {
-    return [hideCredentials(`git ${write.push.gitArguments.join(' ')}`)];
+    return [hideCredentials(describePushCommand(write))];
   }
 
   if (write.kind === 'create') {
@@ -75,30 +57,14 @@ const describeContent = (write: PublishWrite): string[] => {
   return [];
 };
 
-const describeWrite = (write: PublishWrite): string[] => [
-  describeHeader(write, write.state),
-  ...indent(describeContent(write)),
-];
+export const describePreview = (preview: Preview<PublishWrite>): string =>
+  describePlanned(preview, { describeHeader, describeContent });
 
-export const describePreview = (preview: Preview<PublishWrite>): string => {
-  const lines = [
-    `Pull request: ${preview.url ?? 'none yet'}`,
-    ...preview.writes.flatMap(describeWrite),
-    `Digest: ${preview.digest}`,
-  ];
-
-  return escapeControls(`${lines.join('\n')}\n`);
-};
-
-// One line per write with its outcome, then the reason of a stop, or the URL of the pull request.
 export const describeReports = (result: SentResult<PublishWrite>): string => {
-  const lines = result.reports.map(({ write, outcome }) => describeHeader(write, outcome));
+  const closingLines = result.url === undefined ? [] : [`Pull request: ${result.url}`];
 
-  if (result.outcome === 'halted') {
-    lines.push(`Stopped: ${hideCredentials(result.reason)}`);
-  } else if (result.url !== undefined) {
-    lines.push(`Pull request: ${result.url}`);
-  }
+  const shown =
+    result.outcome === 'halted' ? { ...result, reason: hideCredentials(result.reason) } : result;
 
-  return escapeControls(`${lines.join('\n')}\n`);
+  return describeSent(shown, describeHeader, closingLines);
 };
