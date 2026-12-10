@@ -11,7 +11,7 @@ import type {
   SentResult,
   StopProblem,
 } from '../../../core/publish/publish.ts';
-import { describeError, findLastDefect, printLines } from '../../output.ts';
+import { describeError, findLastDefect, printLines, reportArgumentProblem } from '../../output.ts';
 import { reportPrStop } from '../stop.ts';
 import { findExitCode } from './exitCode.ts';
 import type { PublishTag } from './exitCode.ts';
@@ -22,30 +22,43 @@ export interface PublishOutput<Write> {
   command: string;
   describePreview: (preview: Preview<Write>) => string;
   describeReports: (result: SentResult<Write>) => string;
-  // Applied to everything that a read, git or gh can put into the output, as it leaves the process.
-  redact: (text: string) => string;
+  // Applied to everything that an argument, a read, git or gh can put into the output, as it leaves
+  // the process.
+  redact?: (text: string) => string;
 }
 
 // A line on stderr only explains the result, so a stderr that cannot be written must not take the
 // result line and its exit code with it.
-export const explain = (line: Effect.Effect<unknown>): Effect.Effect<void> =>
+const explain = (line: Effect.Effect<unknown>): Effect.Effect<void> =>
   line.pipe(
     Effect.asVoid,
     Effect.catchDefect(() => Effect.void),
   );
 
+const redact = <Write>(output: PublishOutput<Write>, text: string): string =>
+  output.redact?.(text) ?? text;
+
 const print = <Write>(output: PublishOutput<Write>, text: string): Effect.Effect<void> =>
-  printLines(output.redact(text));
+  printLines(redact(output, text));
 
 const explainStop = <Write>(output: PublishOutput<Write>, error: unknown): Effect.Effect<void> => {
-  const message = output.redact(describeError(error));
+  const message = redact(output, describeError(error));
 
   return explain(reportPrStop(output.command, message));
 };
 
 // The last line names what acts next, and the exit code says who acts.
-export const endWith = (tag: PublishTag): Effect.Effect<number> =>
+const endWith = (tag: PublishTag): Effect.Effect<number> =>
   Console.log(`Result: ${tag}`).pipe(Effect.as(findExitCode(tag)));
+
+// `line` says on stderr why the command could not run.
+export const refuseToRun = (line: Effect.Effect<unknown>): Effect.Effect<number> =>
+  explain(line).pipe(Effect.andThen(endWith('could-not-run')));
+
+export const makeProblemReporter =
+  <Write>(output: PublishOutput<Write>) =>
+  (problem: string, usage: string): Effect.Effect<number> =>
+    refuseToRun(reportArgumentProblem(redact(output, problem), usage));
 
 const reportProblems = <Write>(
   output: PublishOutput<Write>,

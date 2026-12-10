@@ -1,4 +1,4 @@
-import { Console, Effect } from 'effect';
+import { Console } from 'effect';
 import type { FileSystem } from 'effect';
 
 import type { Git } from '../../../core/git.ts';
@@ -16,10 +16,7 @@ import { readRequired } from '../../options.ts';
 import type { Command } from '../../options.ts';
 import type { CliEffects } from '../pr.ts';
 import { isRepositoryOverridden } from '../repositoryOverride.ts';
-import { endWith, explain, runDryRun, runPublish } from './run.ts';
-
-const refuseToRun = (line: Effect.Effect<unknown>): Effect.Effect<number> =>
-  explain(line).pipe(Effect.andThen(endWith('could-not-run')));
+import { makeProblemReporter, refuseToRun, runDryRun, runPublish } from './run.ts';
 
 const publishOutput = {
   command: 'publish',
@@ -64,6 +61,5 @@ export const prPublishCommand: Command<
       ? runDryRun(publishOutput, previewPublish(planPath, token))
       : runPublish(publishOutput, publishPullRequest(planPath, digest, token));
   },
-  redactProblem: hideCredentials,
-  endProblem: (report) => refuseToRun(report),
+  reportProblem: makeProblemReporter(publishOutput),
 };

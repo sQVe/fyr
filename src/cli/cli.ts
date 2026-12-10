@@ -85,10 +85,9 @@ const runCommand = (
     return outcome;
   }
 
-  const problem = command.redactProblem?.(outcome.problem) ?? outcome.problem;
-  const report = reportArgumentProblem(problem, context.usage);
+  const report = command.reportProblem ?? reportArgumentProblem;
 
-  return command.endProblem?.(report) ?? report;
+  return report(outcome.problem, context.usage);
 };
 
 export const runCli = (
