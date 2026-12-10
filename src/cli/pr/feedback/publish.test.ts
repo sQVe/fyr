@@ -88,6 +88,7 @@ describe('fyr pr feedback publish --dry-run', () => {
           '  Not worth changing.',
           'Resolve: planned thread-1 src/cli.ts:12',
           `Digest: ${planDigest}`,
+          'Result: previewed',
           '',
         ].join('\n'),
         stderr: '',
@@ -105,7 +106,7 @@ describe('fyr pr feedback publish --dry-run', () => {
 
       expect(result).toEqual({
         exitCode: 1,
-        stdout: 'Drift: the thread thread-1 is gone\n',
+        stdout: 'Drift: the thread thread-1 is gone\nResult: drift\n',
         stderr: 'fyr: pr feedback publish wrote nothing\n',
       });
     }),
@@ -117,7 +118,7 @@ describe('fyr pr feedback publish --dry-run', () => {
 
       expect(yield* runPublish([planPath, '--dry-run'])).toEqual({
         exitCode: 2,
-        stdout: '',
+        stdout: 'Result: could-not-run\n',
         stderr: 'fyr: pr feedback publish stopped: plan has the unknown key mode\n',
       });
     }),
@@ -135,7 +136,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 2,
-        stdout: '',
+        stdout: 'Result: could-not-run\n',
         stderr:
           `fyr: pr feedback publish stopped: the plan ${planPath} has the digest ` +
           '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a, and the given digest ' +
@@ -158,7 +159,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 1,
-        stdout: 'Drift: the thread thread-1 is gone\n',
+        stdout: 'Drift: the thread thread-1 is gone\nResult: drift\n',
         stderr: 'fyr: pr feedback publish wrote nothing\n',
       });
 
@@ -190,7 +191,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 1,
-        stdout: 'Drift: the thread thread-2 is gone\n',
+        stdout: 'Drift: the thread thread-2 is gone\nResult: drift\n',
         stderr: 'fyr: pr feedback publish wrote nothing\n',
       });
 
@@ -214,7 +215,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 1,
-        stdout: `Drift: the head is ${rebasedHead}, and the document has ${head}\n`,
+        stdout: `Drift: the head is ${rebasedHead}, and the document has ${head}\nResult: drift\n`,
         stderr: 'fyr: pr feedback publish wrote nothing\n',
       });
 
@@ -237,6 +238,7 @@ describe('fyr pr feedback publish --sha256', () => {
             'Body: landed',
             'Reply: landed thread-1 src/cli.ts:12',
             'Resolve: landed thread-1 src/cli.ts:12',
+            'Result: done',
             '',
           ].join('\n'),
           stderr: '',
@@ -256,7 +258,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(yield* runPublish([planPath, '--sha256', previewed], refuseGh, runGit)).toEqual({
         exitCode: 2,
-        stdout: '',
+        stdout: 'Result: could-not-run\n',
         stderr: `fyr: pr feedback publish stopped: process 1 already publishes feedback on ${pullRequestUrl}\n`,
       });
     }),
@@ -281,7 +283,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 2,
-        stdout: '',
+        stdout: 'Result: could-not-run\n',
         stderr: `fyr: pr feedback publish stopped: EACCES: permission denied, unlink '${lockFile}'\n`,
       });
 
@@ -306,7 +308,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
         expect(result).toEqual({
           exitCode: 2,
-          stdout: '',
+          stdout: 'Result: could-not-run\n',
           stderr: 'fyr: pr feedback publish stopped: EACCES: permission denied\n',
         });
 
@@ -314,10 +316,10 @@ describe('fyr pr feedback publish --sha256', () => {
       }),
   );
 
-  it.effect('prints what landed and why it stopped, and exits 1 when a write fails', () =>
+  it.effect('prints what landed and why it stopped, and exits 1 when a call fails', () =>
     Effect.gen(function* () {
       const { runGit } = makeHistory();
-      const plan = { body: 'New body.', replies: [reply], resolves: ['thread-1'] };
+      const plan = { body: 'New body.', resolves: ['thread-1'] };
       const { planPath, digest: previewed } = writePlan(plan, gitHub);
       const fake = makeGitHubFake(gitHub, runGit);
 
@@ -328,9 +330,35 @@ describe('fyr pr feedback publish --sha256', () => {
           exitCode: 1,
           stdout: [
             'Body: landed',
+            'Resolve: not sent thread-1 src/cli.ts:12',
+            "Stopped: gh: Could not resolve to a node with the global id of 'thread-0'",
+            'Result: failed-call',
+            '',
+          ].join('\n'),
+          stderr: 'fyr: pr feedback publish stopped before it sent every write\n',
+        },
+      );
+    }),
+  );
+
+  it.effect('prints what landed and why it stopped, and exits 5 when a write is unknown', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const plan = { body: 'New body.', replies: [reply], resolves: ['thread-1'] };
+      const { planPath, digest: previewed } = writePlan(plan, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+
+      fake.failure = { at: 1, kind: 'refused' };
+
+      expect(yield* runPublish([planPath, '--sha256', previewed], fake.runGh, fake.runGit)).toEqual(
+        {
+          exitCode: 5,
+          stdout: [
+            'Body: landed',
             'Reply: unknown thread-1 src/cli.ts:12',
             'Resolve: not sent thread-1 src/cli.ts:12',
             "Stopped: gh: Could not resolve to a node with the global id of 'thread-0'",
+            'Result: unknown',
             '',
           ].join('\n'),
           stderr: 'fyr: pr feedback publish stopped before it sent every write\n',
@@ -365,7 +393,7 @@ describe('fyr pr feedback publish, with arguments it cannot use', () => {
     Effect.gen(function* () {
       expect(yield* runPublish([...publishArguments])).toEqual({
         exitCode: 2,
-        stdout: '',
+        stdout: 'Result: could-not-run\n',
         stderr: `fyr: ${problem}\n${usage}`,
       });
     }),

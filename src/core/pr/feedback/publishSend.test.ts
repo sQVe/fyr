@@ -137,7 +137,7 @@ const summarize = (result: PublishResult) => {
   const reports = result.reports.map(({ write, outcome }) => `${write.kind} ${outcome}`);
 
   return result.outcome === 'halted'
-    ? { outcome: result.outcome, reports, reason: result.reason }
+    ? { outcome: result.outcome, reports, reason: result.reason, stop: result.stop }
     : { outcome: result.outcome, reports };
 };
 
@@ -296,6 +296,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'resolve not sent'],
         reason: 'the comments of the thread thread-1 changed since the document was read',
+        stop: 'drift',
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
@@ -318,6 +319,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['reply landed', 'resolve not sent'],
         reason: 'the thread thread-1 lacks the planned reply',
+        stop: 'drift',
       });
 
       expect(fake.applied).toEqual(['reply thread-1 Not worth changing.']);
@@ -349,6 +351,7 @@ describe('publishFeedback', () => {
           outcome: 'halted',
           reports: ['body landed', `reply ${outcome}`, 'resolve not sent'],
           reason,
+          stop: 'failed-call',
         });
 
         expect(fake.writeCalls).toBe(2);
@@ -365,7 +368,12 @@ describe('publishFeedback', () => {
 
       expect(
         summarize(yield* publishWithLock(planPath, digest, effectsWith(fake.runGh, fake.runGit))),
-      ).toEqual({ outcome: 'halted', reports: ['reply unknown'], reason: lostAnswer });
+      ).toEqual({
+        outcome: 'halted',
+        reports: ['reply unknown'],
+        reason: lostAnswer,
+        stop: 'failed-call',
+      });
 
       fake.applyLate();
 
@@ -497,6 +505,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'resolve not sent'],
         reason: 'gh: HTTP 502: Bad Gateway',
+        stop: 'failed-call',
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
@@ -528,6 +537,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['push not sent', 'resolve not sent'],
         reason: `the head is ${String(remoteHead)}, and the document has ${pullRequestHead}`,
+        stop: 'drift',
       });
 
       expect(fake.writeCalls).toBe(0);
@@ -565,6 +575,7 @@ describe('publishFeedback', () => {
         reports: ['push not sent', 'resolve not sent'],
         reason:
           'git rewrites the URL https://github.com/sQVe/fyr by url.https://github.com/octocat/fyr.pushinsteadof, so the push could reach another repository',
+        stop: 'refused',
       });
 
       expect(fake.writeCalls).toBe(0);
@@ -602,6 +613,7 @@ describe('publishFeedback', () => {
           outcome: 'halted',
           reports: ['body landed', ...reports],
           reason: 'the pull request is closed',
+          stop: 'drift',
         });
 
         expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
@@ -625,6 +637,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'reply not sent'],
         reason: `the head is ${rebasedHead}, and the plan expects ${pullRequestHead}`,
+        stop: 'drift',
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
@@ -734,6 +747,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['push unknown', 'resolve not sent'],
         reason: `the head of the pull request is ${pullRequestHead} after the push of ${fix}`,
+        stop: 'unknown',
       });
 
       expect(fake.applied).toEqual([]);
@@ -766,6 +780,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'reply not sent', 'resolve not sent'],
         reason: 'the thread thread-1 is resolved now, and the document has it open',
+        stop: 'drift',
       });
     }),
   );
@@ -791,6 +806,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'summaryComment not sent', 'resolve not sent'],
         reason: 'the review review-1 changed since the document was read',
+        stop: 'drift',
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
@@ -831,6 +847,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['push unknown', 'resolve not sent'],
         reason: `the head of the pull request is ${pullRequestHead} after the push of ${fix}`,
+        stop: 'unknown',
       });
     }),
   );
@@ -895,6 +912,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['push not sent', 'resolve not sent'],
         reason: 'the pull request is closed',
+        stop: 'drift',
       });
 
       expect(fake.writeCalls).toBe(0);
@@ -947,6 +965,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'reply not sent'],
         reason: lostAnswer,
+        stop: 'failed-call',
       });
     }),
   );
@@ -991,6 +1010,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['reply unknown'],
         reason: lostAnswer,
+        stop: 'failed-call',
       });
     }),
   );
@@ -1009,7 +1029,12 @@ describe('publishFeedback', () => {
 
       expect(
         summarize(yield* publishWithLock(planPath, digest, effectsWith(fake.runGh, fake.runGit))),
-      ).toEqual({ outcome: 'halted', reports: ['reply unknown'], reason: lostAnswer });
+      ).toEqual({
+        outcome: 'halted',
+        reports: ['reply unknown'],
+        reason: lostAnswer,
+        stop: 'failed-call',
+      });
     }),
   );
 });

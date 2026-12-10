@@ -37,9 +37,13 @@ export interface WriteReport {
   outcome: WriteOutcome;
 }
 
+// What stopped a run: a target that drifted, a write that the publish rules refuse, a call that
+// failed, or a push that the pull request does not show.
+type Stop = 'drift' | 'refused' | 'failed-call' | 'unknown';
+
 export type SendResult =
   | { outcome: 'published'; reports: WriteReport[] }
-  | { outcome: 'halted'; reports: WriteReport[]; reason: string };
+  | { outcome: 'halted'; reports: WriteReport[]; reason: string; stop: Stop };
 
 // A failed read of a target or of the pull request.
 type ReadError = GhFailure | GitCommandError | PublishInputError;
@@ -57,6 +61,12 @@ type SendCall =
   | { kind: 'failed'; outcome: Exclude<WriteOutcome, 'landed'>; reason: string };
 
 type WriteStep = { kind: 'report'; report: WriteReport } | { kind: 'end'; result: SendResult };
+
+// Why a run stopped, as the reason it prints and the kind of the stop.
+interface Halt {
+  reason: string;
+  stop: Stop;
+}
 
 // GitHub asks for at least one second between writes, to stay under its secondary rate limit.
 const writePauseSeconds = 1;
@@ -234,13 +244,18 @@ const halt = (
   reports: WriteReport[],
   stopped: WriteReport,
   rest: CheckedWrite[],
-  reason: string,
+  { reason, stop }: Halt,
 ): WriteStep => {
   const notSent = rest.map((write) => ({ write, outcome: 'not sent' as const }));
 
   return {
     kind: 'end',
-    result: { outcome: 'halted', reports: [...reports, stopped, ...notSent], reason },
+    result: {
+      outcome: 'halted',
+      reports: [...reports, stopped, ...notSent],
+      reason,
+      stop,
+    },
   };
 };
 
@@ -299,7 +314,7 @@ const settleRest = Effect.fn('settleRest')(function* (
 
   return isAllInPlace
     ? { outcome: 'published', reports: allReports }
-    : { outcome: 'halted', reports: allReports, reason };
+    : { outcome: 'halted', reports: allReports, reason, stop: 'failed-call' };
 });
 
 const sendOne = Effect.fn('sendOne')(function* (
@@ -346,7 +361,9 @@ const recheckAndSend = Effect.fn('recheckAndSend')(function* (
       return yield* checked.failure;
     }
 
-    return halt(reports, { write, outcome: 'not sent' }, rest, checked.failure.message);
+    const reason = checked.failure.message;
+
+    return halt(reports, { write, outcome: 'not sent' }, rest, { reason, stop: 'failed-call' });
   }
 
   const state = checked.success;
@@ -356,19 +373,28 @@ const recheckAndSend = Effect.fn('recheckAndSend')(function* (
   }
 
   if (state !== 'planned') {
-    return halt(reports, { write, outcome: 'not sent' }, rest, state.text);
+    return halt(reports, { write, outcome: 'not sent' }, rest, {
+      reason: state.text,
+      stop: state.kind,
+    });
   }
 
   const call = yield* sendOne(write, context);
 
   if (call.kind === 'failed') {
-    return halt(reports, { write, outcome: call.outcome }, rest, call.reason);
+    return halt(reports, { write, outcome: call.outcome }, rest, {
+      reason: call.reason,
+      stop: 'failed-call',
+    });
   }
 
   const pushProblem = write.kind === 'push' ? yield* confirmPush(write.push, context) : undefined;
 
   if (pushProblem !== undefined) {
-    return halt(reports, { write, outcome: 'unknown' }, rest, pushProblem);
+    return halt(reports, { write, outcome: 'unknown' }, rest, {
+      reason: pushProblem,
+      stop: 'unknown',
+    });
   }
 
   const report: WriteReport = { write, outcome: 'landed' };
