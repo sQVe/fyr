@@ -1,7 +1,8 @@
 const marker = '**Not verified:**';
 
-// A heading or a line that starts in bold opens the next section of the body.
-const sectionStartPattern = /^(?:#{1,6}(?:\s|$)|\*\*)/u;
+// A heading, or a line that holds only a bold label, opens the next section of the body. A line
+// with text after its bold start is an item, such as `**Windows** is untested.`
+const sectionStartPattern = /^(?:#{1,6}(?:\s|$)|\*\*[^*]+(?::\*\*|\*\*:?)\s*$)/u;
 
 const hasItems = (line: string, below: readonly string[]): boolean => {
   if (line.slice(marker.length).trim() !== '') {

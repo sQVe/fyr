@@ -21,6 +21,11 @@ describe('listsUnverified', () => {
     { case: 'a plain line below', body: '**Not verified:**\nWindows and macOS' },
     { case: 'a plain line below a blank line', body: '**Not verified:**\n\nFixes ME-1\n- x' },
     { case: 'a line below that starts with a number sign', body: '**Not verified:**\n#12 fails.' },
+    {
+      case: 'a line below that starts in bold',
+      body: '**Not verified:**\n**Windows** is untested.',
+    },
+    { case: 'a bold label with text after it', body: '**Not verified:**\n**Windows:** untested.' },
   ])('finds items in $case', ({ body }) => {
     expect(listsUnverified(body)).toBe(true);
   });
