@@ -460,7 +460,9 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
     The same plan runs once more.
   - `unknown`: a write may have landed or not. The owner reads the pull request.
   - `could-not-run`: bad arguments or input, a digest that differs, a lock that another publish
-    holds, or a failed `gh` or `git` call before the first write call.
+    holds, or a failed `gh` or `git` call before the first write call. A lock that publish cannot
+    remove after its writes also gives this tag, after the report of each write, unless a write is
+    `unknown`.
 
   A write that is `unknown` makes the tag `unknown`, whatever stopped the run, because a second run
   could send that write twice. Drift wins over a refusal, because a new read leads to a new plan.

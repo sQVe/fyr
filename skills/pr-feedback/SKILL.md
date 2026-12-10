@@ -23,7 +23,8 @@ someone else's PR, and it does not wait for checks to finish.
   exit 5, stop work on that PR: run nothing again, and report each `unknown` write so the owner
   reads the PR and decides. On `failed-call`, run the same command once more. On `drift`, return to
   step 1, and keep the Fixed verdicts of pushed fixes. On `refused`, drop each refused write and
-  report it. On `could-not-run`, fix the call once, else stop and report its message.
+  each reply that names a commit it pushes, report them, and run step 7 again on the rest. On
+  `could-not-run`, fix the call once, else stop and report its message.
 
 ## Procedure
 
