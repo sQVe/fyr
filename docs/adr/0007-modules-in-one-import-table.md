@@ -45,10 +45,9 @@ grant runs. It reads the repository and its default branch through `pr/gh`, the 
 `git`, and takes the lock of a branch from `lock`.
 
 `src/core/process.ts` holds what a command needs from its own process and from others. It says
-whether a process has exited, which the lock of a check copy and the lock of a pull request watcher
-both ask. It runs a command and returns its output, which the `git` module uses. It also writes
-output that is whole before the write returns, and sleeps without the event loop while a pipe is
-full.
+whether a process has exited, which the `lock` module asks to find the holder of a lock. It runs a
+command and returns its output, which the `git` module uses. It also writes output that is whole
+before the write returns, and sleeps without the event loop while a pipe is full.
 
 ### Repository tooling
 
