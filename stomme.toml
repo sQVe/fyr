@@ -107,7 +107,6 @@ imports = ["git"]
 
 [modules."pr/stack"]
 path = "src/core/pr/stack"
-public = ["src/core/pr/stack/reads.ts"]
 imports = ["pr/gh"]
 
 [modules."pr/status"]

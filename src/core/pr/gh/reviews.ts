@@ -163,7 +163,7 @@ export const readBotReviews = (lists: ReviewLists, head: string): BotReview[] =>
 };
 
 // GitHub shows the writing of a deleted account under the name `ghost`.
-const readLogin = (author: { readonly login: string } | null | undefined): string =>
+export const readLogin = (author: { readonly login: string } | null | undefined): string =>
   author?.login ?? 'ghost';
 
 export const readChangeRequesters = (reviews: readonly OpinionatedReviewAnswer[]): string[] => {

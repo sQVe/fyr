@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 
+import type { PullRequestSummary } from '../gh/gh.ts';
 import { describeStack, planStack } from './stack.ts';
-import type { PullRequestSummary, RepositoryState, StackInput } from './stack.ts';
+import type { RepositoryState, StackInput } from './stack.ts';
 
 const pullRequest = (
   number: number,

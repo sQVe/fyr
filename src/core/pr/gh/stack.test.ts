@@ -1,18 +1,28 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
+import { failureOf } from '../../../../tests/ghFailure.ts';
+import { withGh } from '../../../../tests/ghService.ts';
 import {
   makeOpenPullRequestsResponse,
   makeSummaryResponse,
   pullRequestNode,
   rulesConnection,
 } from '../../../../tests/stackResponse.ts';
-import { readOpenPullRequests, readPullRequestSummary } from './reads.ts';
+import { GhResponseError } from './response.ts';
+import {
+  readOpenPullRequests,
+  readOpenPullRequestsSync,
+  readPullRequestSummary,
+  readPullRequestSummarySync,
+} from './stack.ts';
 
-describe('readOpenPullRequests', () => {
+describe('readOpenPullRequestsSync', () => {
   test('asks gh for the open pull requests of the current repository', () => {
     const calls: string[][] = [];
 
-    readOpenPullRequests((ghArguments) => {
+    readOpenPullRequestsSync((ghArguments) => {
       calls.push(ghArguments);
 
       return makeOpenPullRequestsResponse([]);
@@ -32,7 +42,9 @@ describe('readOpenPullRequests', () => {
   });
 
   test('reads the default branch and each pull request', () => {
-    const result = readOpenPullRequests(() => makeOpenPullRequestsResponse([pullRequestNode(7)]));
+    const result = readOpenPullRequestsSync(() =>
+      makeOpenPullRequestsResponse([pullRequestNode(7)]),
+    );
 
     expect(result).toEqual({
       defaultBranch: 'main',
@@ -52,7 +64,7 @@ describe('readOpenPullRequests', () => {
   });
 
   test('counts a head branch with a protection rule or a ruleset as protected', () => {
-    const result = readOpenPullRequests(() =>
+    const result = readOpenPullRequestsSync(() =>
       makeOpenPullRequestsResponse([
         pullRequestNode(1, {
           headRef: { branchProtectionRule: { id: 'rule' }, rules: rulesConnection([]) },
@@ -74,7 +86,7 @@ describe('readOpenPullRequests', () => {
   test('counts only a ruleset that locks the head branch as protection', () => {
     const qualityRules = ['REQUIRED_LINEAR_HISTORY', 'REQUIRED_STATUS_CHECKS'];
 
-    const result = readOpenPullRequests(() =>
+    const result = readOpenPullRequestsSync(() =>
       makeOpenPullRequestsResponse(
         [qualityRules, [...qualityRules, 'DELETION'], ['NON_FAST_FORWARD']].map((types, index) =>
           pullRequestNode(index + 1, {
@@ -92,13 +104,15 @@ describe('readOpenPullRequests', () => {
   });
 
   test('reads a default branch that is not main', () => {
-    const result = readOpenPullRequests(() => makeOpenPullRequestsResponse([], false, 'develop'));
+    const result = readOpenPullRequestsSync(() =>
+      makeOpenPullRequestsResponse([], false, 'develop'),
+    );
 
     expect(result.defaultBranch).toBe('develop');
   });
 
   test('reads a deleted author as ghost', () => {
-    const result = readOpenPullRequests(() =>
+    const result = readOpenPullRequestsSync(() =>
       makeOpenPullRequestsResponse([pullRequestNode(1, { author: null })]),
     );
 
@@ -106,17 +120,17 @@ describe('readOpenPullRequests', () => {
   });
 
   test('refuses a second page of pull requests', () => {
-    expect(() => readOpenPullRequests(() => makeOpenPullRequestsResponse([], true))).toThrow(
+    expect(() => readOpenPullRequestsSync(() => makeOpenPullRequestsResponse([], true))).toThrow(
       "gh returned more than 100 entries in 'pullRequests', and fyr reads only the first 100",
     );
   });
 });
 
-describe('readPullRequestSummary', () => {
+describe('readPullRequestSummarySync', () => {
   test('asks gh for one pull request by number and reads its state', () => {
     const calls: string[][] = [];
 
-    const summary = readPullRequestSummary(42, (ghArguments) => {
+    const summary = readPullRequestSummarySync(42, (ghArguments) => {
       calls.push(ghArguments);
 
       return makeSummaryResponse(pullRequestNode(42, { state: 'MERGED' }));
@@ -138,7 +152,7 @@ describe('readPullRequestSummary', () => {
   });
 
   test('reads a closed pull request as closed', () => {
-    const summary = readPullRequestSummary(42, () =>
+    const summary = readPullRequestSummarySync(42, () =>
       makeSummaryResponse(pullRequestNode(42, { state: 'CLOSED' })),
     );
 
@@ -147,9 +161,58 @@ describe('readPullRequestSummary', () => {
 
   test('refuses a state it does not know', () => {
     expect(() =>
-      readPullRequestSummary(42, () =>
+      readPullRequestSummarySync(42, () =>
         makeSummaryResponse(pullRequestNode(42, { state: 'DRAFT' })),
       ),
     ).toThrow("gh returned an unknown pull request state: 'DRAFT'");
   });
+});
+
+describe('readOpenPullRequests', () => {
+  it.effect('reads the open pull requests through the Gh service', () =>
+    Effect.gen(function* () {
+      const result = yield* readOpenPullRequests.pipe(
+        withGh(() => makeOpenPullRequestsResponse([pullRequestNode(7)])),
+      );
+
+      expect(result.openPullRequests.map((pullRequest) => pullRequest.number)).toEqual([7]);
+    }),
+  );
+
+  it.effect('fails on a second page of rules of a head branch', () =>
+    Effect.gen(function* () {
+      const rules = { pageInfo: { hasNextPage: true }, nodes: [] };
+      const node = pullRequestNode(7, { headRef: { branchProtectionRule: null, rules } });
+
+      const failure = yield* failureOf(
+        readOpenPullRequests.pipe(withGh(() => makeOpenPullRequestsResponse([node]))),
+      );
+
+      expect(failure).toEqual(
+        new GhResponseError({
+          message: "gh returned more than 100 entries in 'rules', and fyr reads only the first 100",
+        }),
+      );
+    }),
+  );
+});
+
+describe('readPullRequestSummary', () => {
+  it.effect.each([1.5, Number.MAX_SAFE_INTEGER + 1])(
+    'fails on the pull request number %s, which is no safe integer',
+    (number) =>
+      Effect.gen(function* () {
+        const response = makeSummaryResponse(pullRequestNode(number));
+        const reading = readPullRequestSummary(42).pipe(withGh(() => response));
+        const failure = yield* failureOf(reading);
+
+        expect(failure).toEqual(
+          new GhResponseError({
+            message:
+              'gh returned an unexpected response at data.repository.pullRequest.number: ' +
+              'Expected an integer',
+          }),
+        );
+      }),
+  );
 });

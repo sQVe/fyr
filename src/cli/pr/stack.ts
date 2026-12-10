@@ -1,5 +1,5 @@
 import { readCurrentBranch } from '../../core/git.ts';
-import { readOpenPullRequests, readPullRequestSummary } from '../../core/pr/stack/reads.ts';
+import { readOpenPullRequestsSync, readPullRequestSummarySync } from '../../core/pr/gh/gh.ts';
 import { describeStack, planStack } from '../../core/pr/stack/stack.ts';
 import type { StackInput, StackPlan } from '../../core/pr/stack/stack.ts';
 import { writeStop } from '../output.ts';
@@ -7,7 +7,7 @@ import type { CliOutput } from '../output.ts';
 import type { CliEffects, PrArgumentHandling } from './pr.ts';
 
 const readStackInput = (numbers: number[], isOnly: boolean, effects: CliEffects): StackInput => {
-  const given = numbers.map((number) => readPullRequestSummary(number, effects.runGh));
+  const given = numbers.map((number) => readPullRequestSummarySync(number, effects.runGh));
 
   if (isOnly) {
     return { given, repository: undefined };
@@ -19,7 +19,7 @@ const readStackInput = (numbers: number[], isOnly: boolean, effects: CliEffects)
     return { given, repository: undefined };
   }
 
-  const openPullRequests = readOpenPullRequests(effects.runGh);
+  const openPullRequests = readOpenPullRequestsSync(effects.runGh);
 
   return { given, repository: { ...openPullRequests, currentBranch } };
 };
