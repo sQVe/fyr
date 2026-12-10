@@ -14,8 +14,6 @@ import {
 import type { PushRemote } from './git.ts';
 import { checkStackTools } from './tools.ts';
 
-export type { BranchPullRequest } from '../gh/gh.ts';
-
 export interface ParentEffects {
   runGh: RunGh;
   runGit: RunGit;

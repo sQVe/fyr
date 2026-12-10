@@ -1,7 +1,8 @@
 import { findDigestProblem } from '../../core/digest.ts';
 import { readCurrentBranch } from '../../core/git.ts';
+import type { BranchPullRequest } from '../../core/pr/gh/gh.ts';
 import { checkParent, compareWithApproved } from '../../core/pr/parent/parent.ts';
-import type { BranchPullRequest, ParentReport } from '../../core/pr/parent/parent.ts';
+import type { ParentReport } from '../../core/pr/parent/parent.ts';
 import { parseOptions } from '../options.ts';
 import { writeStop } from '../output.ts';
 import type { CliOutput } from '../output.ts';

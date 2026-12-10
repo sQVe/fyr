@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { BranchPullRequest } from './reads.ts';
+import type { BranchPullRequest } from '../gh/gh.ts';
 
 interface ApprovedState {
   remote: string | undefined;
