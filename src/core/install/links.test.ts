@@ -42,6 +42,7 @@ describe('planInstall', () => {
       skipped: [
         { harness: 'Codex', folder: join(home, '.codex') },
         { harness: 'Pi', folder: join(home, '.pi/agent') },
+        { harness: 'Antigravity', folder: join(home, '.gemini/config') },
       ],
     });
   });

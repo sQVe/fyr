@@ -18,7 +18,11 @@ describe('planInstall for Codex', () => {
       expect.objectContaining({ path: join(codexHome, 'AGENTS.md') }),
     ]);
 
-    expect(plan.skipped.map((skipped) => skipped.harness)).toEqual(['Claude Code', 'Pi']);
+    expect(plan.skipped.map((skipped) => skipped.harness)).toEqual([
+      'Claude Code',
+      'Pi',
+      'Antigravity',
+    ]);
   });
 
   test('skips Codex when its home folder does not exist', () => {
@@ -129,6 +133,39 @@ describe('planInstall with links and folders that mislead', () => {
     expect(plan.conflicts).toEqual([
       { path: join(home, 'codex-home'), reason: 'a file where fyr needs a folder' },
     ]);
+
+    expect(plan.actions).toEqual([commandLinkFor(home, source)]);
+  });
+});
+
+describe('planInstall for Antigravity', () => {
+  test('links skills and rules into the Antigravity config folder', () => {
+    const source = makeSource();
+    const home = makeHome(['.gemini/config']);
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.actions.map((action) => action.path)).toEqual([
+      join(home, '.gemini/config/skills/brainstorm'),
+      join(home, '.gemini/config/skills/tdd'),
+      join(home, '.gemini/config/rules/coding.md'),
+      join(home, '.gemini/config/rules/writing.md'),
+      join(home, '.local/bin/fyr'),
+    ]);
+
+    expect(plan.conflicts).toEqual([]);
+  });
+
+  test('skips Antigravity when its config folder does not exist', () => {
+    const source = makeSource();
+    const home = makeHome(['.gemini']);
+
+    const plan = planInstall(pathsFor(home, source));
+
+    expect(plan.skipped).toContainEqual({
+      harness: 'Antigravity',
+      folder: join(home, '.gemini/config'),
+    });
 
     expect(plan.actions).toEqual([commandLinkFor(home, source)]);
   });

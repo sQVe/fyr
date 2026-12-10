@@ -48,6 +48,7 @@ describe('fyr install', () => {
         `Source: ${paths.source}`,
         'Skip Codex: ~/.codex does not exist',
         'Skip Pi: ~/.pi/agent does not exist',
+        'Skip Antigravity: ~/.gemini/config does not exist',
         `link ~/.claude/skills/tdd to ${join(paths.source, 'skills/tdd')}`,
         `link ~/.claude/rules/writing.md to ${join(paths.source, 'rules/writing.md')}`,
         `link ~/.local/bin/fyr to ${join(paths.source, 'src/cli.ts')}`,

@@ -124,18 +124,23 @@ in the package, and `fyr install` writes them into each harness's global locatio
 `~/.codex/AGENTS.md`. A rule kept only in one harness's own folder never reaches the others.
 
 The global rules live in `rules/`, one file per concern, such as writing and workflow. Where a
-harness loads a folder of rule files, as Claude Code does with `~/.claude/rules`, fyr links each
-file. Where it loads one file, as Codex and Pi do, fyr writes the rules between `<!-- fyr:start -->`
-and `<!-- fyr:end -->` markers and leaves the owner's own text in that file alone. A habit that
-applies to every task, such as how to group commits, is a rule, because agents do not load a skill
-for a step they take in passing.
+harness loads a folder of rule files, as Claude Code does with `~/.claude/rules` and Antigravity
+with `~/.gemini/config/rules`, fyr links each file. Antigravity loads a file in that folder only
+when its frontmatter says `trigger: always_on`, so every rule file starts with that frontmatter, and
+the rules block leaves it out. Where it loads one file, as Codex and Pi do, fyr writes the rules
+between `<!-- fyr:start -->` and `<!-- fyr:end -->` markers and leaves the owner's own text in that
+file alone. A habit that applies to every task, such as how to group commits, is a rule, because
+agents do not load a skill for a step they take in passing.
 
 ### Install
 
 `fyr install` connects one fyr checkout to every harness folder that exists: each Claude Code
-account, each Codex account and `~/.pi/agent`. It links each skill into each Claude Code account's
-`skills` folder and into `~/.agents/skills`, which every Codex account and Pi share. It links each
-rule file into each Claude Code account's `rules` folder and writes the rules block into
+account, each Codex account, `~/.pi/agent` and Antigravity's `~/.gemini/config`. It links each skill
+into each Claude Code account's `skills` folder and into `~/.agents/skills`, which every Codex
+account and Pi share. Antigravity reads `.agents/skills` only inside a workspace, so it gets its own
+links in `~/.gemini/config/skills`. Antigravity skips a linked skill inside a workspace whose target
+lies outside it, but follows links in `~/.gemini/config`. It links each rule file into each Claude
+Code account's `rules` folder and into `~/.gemini/config/rules`, and writes the rules block into
 `~/.pi/agent/AGENTS.md` and into the file each Codex account loads. Codex loads `AGENTS.override.md`
 when that file holds more than whitespace, else `AGENTS.md`. It also links `~/.local/bin/fyr` to the
 checkout's `src/cli.ts`, whether or not a harness folder exists, because skills can name a `fyr`
