@@ -4,8 +4,9 @@ import type { FileSystem } from 'effect';
 import { catchStatusOne, Git } from '../../git.ts';
 import type { GitCommandError } from '../../git.ts';
 import { checkGrant } from '../../grant/grant.ts';
+import type { StoreError } from '../../grant/grant.ts';
 import { findMergeRefusal } from '../../review/review.ts';
-import type { MergeRefusal } from '../../review/review.ts';
+import type { MergeRefusal, ReviewFileError } from '../../review/review.ts';
 import {
   disableAutoMerge,
   mergeAtHead,
@@ -16,7 +17,15 @@ import {
   readPullRequest,
   readPullRequestDetails,
 } from '../gh/gh.ts';
-import type { Gh, MergeMethod, MergeState, PullRequestDetails, Repository } from '../gh/gh.ts';
+import type {
+  Gh,
+  GhCommandError,
+  GhResponseError,
+  MergeMethod,
+  MergeState,
+  PullRequestDetails,
+  Repository,
+} from '../gh/gh.ts';
 import { describeStatus, listBlockers } from '../status.ts';
 import { listsUnverified } from './notVerified.ts';
 
@@ -39,6 +48,8 @@ export type MergeResult =
   | { outcome: 'unknown'; message: string };
 
 export type MergeServices = Gh | Git | FileSystem.FileSystem;
+
+export type MergeError = GhCommandError | GhResponseError | ReviewFileError | StoreError;
 
 // The merge and every read about it name this repository, since gh's default can change between two
 // calls.
@@ -215,7 +226,7 @@ const sendMerge = (target: Target, method: MergeMethod): Effect.Effect<MergeResu
 export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
   number,
   token,
-}: MergeRequest) {
+}: MergeRequest): Effect.fn.Return<MergeResult, MergeError, MergeServices> {
   // gh's default repository can change between two calls, so every later call names this one.
   const { nameWithOwner, defaultBranch } = yield* readCurrentRepository;
   const repository = splitRepository(nameWithOwner);

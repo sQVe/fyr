@@ -62,6 +62,7 @@ export type { MergeRefusal } from './merge.ts';
 export { isReviewStatus } from './record.ts';
 export { quote, ReviewRefusedError } from './refusal.ts';
 export { readFindingsFile, readVerdictsFile } from './store.ts';
+export type { ReviewFileError } from './store.ts';
 
 // Holds the lock of the record until the scope closes.
 const holdRecordLock = (folder: string, report: string) =>
