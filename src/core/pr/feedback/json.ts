@@ -87,6 +87,20 @@ export const readBoolean = (value: unknown, name: string): boolean => {
   return value;
 };
 
+// Names the values of a field, as in `a, b or c`.
+export const describeChoices = (choices: string[]): string =>
+  `${choices.slice(0, -1).join(', ')} or ${String(choices.at(-1))}`;
+
+export const readChoice = (value: unknown, name: string, choices: string[]): string => {
+  const choice = readString(value, name);
+
+  if (!choices.includes(choice)) {
+    throw mismatch(name, describeChoices(choices));
+  }
+
+  return choice;
+};
+
 // Takes every key of `Value`, so the compiler names a key that the writer adds and the reader lacks.
 export const listKeys = <Value>(keys: Record<keyof Value, true>): string[] => Object.keys(keys);
 

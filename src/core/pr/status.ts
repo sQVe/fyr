@@ -5,6 +5,10 @@ export interface StatusReport {
   isReady: boolean;
 }
 
+export type ChecksState = 'none' | 'failed' | 'pending' | 'passed';
+
+export type Rebase = 'conflict' | 'behind' | 'none';
+
 export interface CheckRow {
   name: string;
   state: CheckState | 'missing';
@@ -49,11 +53,24 @@ const listCheckReasons = (rows: CheckRow[]): string[] => {
     .map((row) => `check ${row.state}: ${row.name}`);
 };
 
-export const isGreen = (facts: PullRequestFacts): boolean => {
-  const reasons = listCheckReasons(listCountedChecks(facts));
+// A failed check wins over a pending one, because it needs work whatever the others report.
+export const summarizeChecks = (facts: PullRequestFacts): ChecksState => {
+  const states = listCountedChecks(facts).map((row) => row.state);
 
-  return reasons.length === 0;
+  if (states.length === 0) {
+    return 'none';
+  }
+
+  if (states.includes('failed')) {
+    return 'failed';
+  }
+
+  const allPassed = states.every((state) => passingStates.has(state));
+
+  return allPassed ? 'passed' : 'pending';
 };
+
+export const isGreen = (facts: PullRequestFacts): boolean => summarizeChecks(facts) === 'passed';
 
 const listBotLines = (botReviews: BotReview[]): string[] => {
   if (botReviews.length === 0) {
@@ -81,8 +98,33 @@ const listThreadReasons = (unresolvedThreads: number): string[] => {
   return [`${unresolvedThreads} unresolved ${noun}`];
 };
 
-const listMergeReasons = (mergeState: string): string[] =>
-  cleanMergeStates.has(mergeState) ? [] : [`merge state is ${mergeState}`];
+// A branch that is behind its base needs an update only when a rule asks for one.
+const needsBaseUpdate = (facts: PullRequestFacts): boolean =>
+  facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
+
+export const isConflicting = (facts: PullRequestFacts): boolean =>
+  facts.mergeable === 'CONFLICTING' || facts.mergeState === 'DIRTY';
+
+// Why the head must move onto the base branch before it can merge.
+export const findRebase = (facts: PullRequestFacts): Rebase => {
+  if (isConflicting(facts)) {
+    return 'conflict';
+  }
+
+  return needsBaseUpdate(facts) ? 'behind' : 'none';
+};
+
+const listMergeReasons = (facts: PullRequestFacts): string[] => {
+  const { mergeState } = facts;
+  const isOptionallyBehind = mergeState === 'BEHIND' && !needsBaseUpdate(facts);
+  const allowsMerge = cleanMergeStates.has(mergeState) || isOptionallyBehind;
+
+  if (!allowsMerge) {
+    return [`merge state is ${mergeState}`];
+  }
+
+  return facts.mergeable === 'CONFLICTING' ? ['GitHub cannot merge the branch'] : [];
+};
 
 // A reader splits the output on line feeds, so a name must not start a line of its own.
 export const onOneLine = (line: string): string => line.replaceAll(/[\r\n]+/gu, ' ');
@@ -106,7 +148,7 @@ const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
     ...sortLines(pendingBotReasons),
     ...listThreadReasons(facts.unresolvedThreads),
     ...sortLines(changeRequestReasons),
-    ...listMergeReasons(facts.mergeState),
+    ...listMergeReasons(facts),
   ];
 };
 

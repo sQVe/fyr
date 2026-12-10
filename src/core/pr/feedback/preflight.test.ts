@@ -8,7 +8,14 @@ import { describe, expect } from 'vitest';
 import { refuseGit } from '../../../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
-import { makeHistory, readDocumentText } from '../../../../tests/feedbackPublish.ts';
+import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
+import {
+  effectsWith,
+  makeHistory,
+  publishWithLock,
+  readDocumentText,
+  writePlan,
+} from '../../../../tests/feedbackPublish.ts';
 import {
   account,
   actionsCheckRun,
@@ -320,6 +327,23 @@ describe('checkPlan', () => {
           },
         ],
       });
+    }),
+  );
+
+  it.effect('stops before any write when the pull request moved to another base branch', () =>
+    Effect.gen(function* () {
+      const { planPath, digest } = writePlan({ replies }, open);
+      const retargeted = { ...open, details: { baseRefName: 'release/1.x' } };
+      const gitHub = makeGitHubFake(retargeted, makeHistory().runGit);
+      const fakes = effectsWith(gitHub.runGh, gitHub.runGit);
+
+      const result = yield* publishWithLock(planPath, digest, fakes);
+
+      expect(result).toMatchObject(
+        drift('the base branch is release/1.x, and the document has main'),
+      );
+
+      expect(gitHub.writeCalls).toBe(0);
     }),
   );
 
@@ -828,6 +852,35 @@ describe('checkPlan, when it cannot check', () => {
 
       expect(yield* Effect.flip(check({ push: missing }, gitHub, gitHub, runGit))).toEqual(
         inputError(`plan.push names ${missing}, which is no commit in this repository`),
+      );
+    }),
+  );
+
+  it.effect('reports a changed base branch also when the repository lacks the head', () =>
+    Effect.gen(function* () {
+      const { runGit, fix } = makeHistory();
+      const after = { details: { baseRefName: 'release/1.x' } };
+
+      expect(yield* check({ push: fix }, {}, after, runGit)).toMatchObject(
+        drift('the base branch is release/1.x, and the document has main'),
+      );
+    }),
+  );
+
+  it.effect('checks no rerun once the base branch changed', () =>
+    Effect.gen(function* () {
+      const reruns = [{ runId: 47_669_376_169, jobId: 146_144_666_842 }];
+
+      const failing: FeedbackGitHub = {
+        checks: [actionsCheckRun('Check', 'FAILURE')],
+        jobs: { [146_144_666_842]: { id: 146_144_666_842, run_attempt: 1 } },
+        runAttempts: { [47_669_376_169]: 1 },
+      };
+
+      const after = { ...failing, details: { baseRefName: 'release/1.x' }, runAttempts: {} };
+
+      expect(yield* check({ reruns }, failing, after)).toMatchObject(
+        drift('the base branch is release/1.x, and the document has main'),
       );
     }),
   );

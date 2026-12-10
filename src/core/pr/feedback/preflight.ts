@@ -68,6 +68,18 @@ const checkHead = (writes: PlannedWrites, live: LivePullRequest) => {
   return { state, problems };
 };
 
+// The plan was judged against the diff and the rules of one base branch.
+const checkBaseBranch = (writes: PlannedWrites, live: LivePullRequest): Drift[] => {
+  const { baseRefName } = live.details;
+  const judged = writes.pullRequest.baseRefName;
+
+  if (baseRefName === judged) {
+    return [];
+  }
+
+  return [drift(`the base branch is ${baseRefName}, and the document has ${judged}`)];
+};
+
 // The lease of the push names the head of the document, so git needs both commits to tell whether
 // the push only adds commits.
 const checkPush = Effect.fn('checkPush')(function* (
@@ -169,15 +181,18 @@ export const checkPlan = Effect.fn('checkPlan')(function* (
   }
 
   const { state: headState, problems: headDrift } = checkHead(writes, live);
-  const pushCheck = headState === undefined ? undefined : yield* checkPush(writes, headState);
+  const baseDrift = checkBaseBranch(writes, live);
+  const canCheckPush = headState !== undefined && baseDrift.length === 0;
+  const pushCheck = canCheckPush ? yield* checkPush(writes, headState) : undefined;
   const threads = checkThreads(writes, live);
-  const checked: Checked[] = [...headDrift];
+  const checked: Checked[] = [...baseDrift, ...headDrift];
 
   if (pushCheck !== undefined) {
     checked.push(pushCheck, ...(yield* findPushRewrite(pushCheck.push)));
   }
 
-  const reruns = yield* Effect.forEach(writes.reruns, (check) => checkRerun(check, live));
+  const rerunsToCheck = baseDrift.length === 0 ? writes.reruns : [];
+  const reruns = yield* Effect.forEach(rerunsToCheck, (check) => checkRerun(check, live));
 
   checked.push(
     ...checkBody(writes, live),

@@ -2,7 +2,13 @@ import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
-import { readFailingChecks, readJob, readLatestCompletedRun, readRunJobs } from '../gh/gh.ts';
+import {
+  readFailingChecks,
+  readJob,
+  readLatestAttempt,
+  readLatestCompletedRun,
+  readRunJobs,
+} from '../gh/gh.ts';
 import type {
   FailingCheck,
   Gh,
@@ -15,6 +21,7 @@ import type {
 } from '../gh/gh.ts';
 import { makeLogReader } from './log.ts';
 import type { FeedbackLog, ReadLog } from './log.ts';
+import { judgeRerun } from './rerun.ts';
 
 type BaseRun =
   | { state: 'no-run' }
@@ -45,6 +52,8 @@ interface ActionsCheck {
   jobId: number;
   attempt: number;
   headSha: string;
+  // Whether publish would start a rerun of the job.
+  rerunnable: boolean;
   event: string;
   log: FeedbackLog;
   base: BaseRun;
@@ -67,10 +76,13 @@ interface BaseRunJobs {
 
 type ReadBaseRunJobs = (check: ActionsFailingCheck) => GhRead<BaseRunJobs | undefined>;
 
+type ReadRunAttempt = (runId: number) => GhRead<number>;
+
 interface CheckReads {
   repository: Repository;
   readLog: ReadLog;
   readBaseRunJobs: ReadBaseRunJobs;
+  readRunAttempt: ReadRunAttempt;
 }
 
 type CheckFailure = GhCommandError | GhResponseError | PlatformError;
@@ -122,6 +134,43 @@ const makeBaseRunReader = (repository: Repository, baseRefName: string): ReadBas
     });
 };
 
+// Reads the latest attempt of a run once, because the jobs of one run share it.
+const makeRunAttemptReader = (repository: Repository): ReadRunAttempt => {
+  const attempts = new Map<number, number>();
+
+  return (runId) =>
+    Effect.suspend(() => {
+      const known = attempts.get(runId);
+
+      if (known !== undefined) {
+        return Effect.succeed(known);
+      }
+
+      return readLatestAttempt(repository, runId).pipe(
+        Effect.tap((attempt) =>
+          Effect.sync(() => {
+            attempts.set(runId, attempt);
+          }),
+        ),
+      );
+    });
+};
+
+const isRerunnable = Effect.fn('isRerunnable')(function* (
+  runId: number,
+  attempt: number,
+  reads: CheckReads,
+): Effect.fn.Return<boolean, GhCommandError | GhResponseError, Gh> {
+  // A job past the first attempt is refused at any latest attempt, so its run needs no read.
+  if (judgeRerun(attempt, attempt) === 'refused') {
+    return false;
+  }
+
+  const latest = yield* reads.readRunAttempt(runId);
+
+  return judgeRerun(attempt, latest) === 'allowed';
+});
+
 // Finds what the check does on the base branch: the job of the same name in the base run. A
 // failure there with the same cause is not the pull request's to fix.
 const readBaseRun = Effect.fn('readBaseRun')(function* (
@@ -169,6 +218,7 @@ const describeCheck = Effect.fn('describeCheck')(function* (
   const job = yield* readJob(reads.repository, check.jobId);
   const log = yield* reads.readLog(check.jobId, job.attempt);
   const base = yield* readBaseRun(check, reads);
+  const rerunnable = yield* isRerunnable(check.runId, job.attempt, reads);
 
   return {
     kind: 'actions',
@@ -179,6 +229,7 @@ const describeCheck = Effect.fn('describeCheck')(function* (
     jobId: check.jobId,
     attempt: job.attempt,
     headSha: job.headSha,
+    rerunnable,
     event: check.event,
     log,
     base,
@@ -196,6 +247,7 @@ export const readFeedbackChecks = (
     repository,
     readLog: makeLogReader(repository, temporaryFolder),
     readBaseRunJobs: makeBaseRunReader(repository, baseRefName),
+    readRunAttempt: makeRunAttemptReader(repository),
   };
 
   return readFailingChecks(pullRequest).pipe(

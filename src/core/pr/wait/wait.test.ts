@@ -599,6 +599,35 @@ describe('waitForPullRequest', () => {
       }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
+  it.effect('stops with needs action for a branch that is behind and cannot merge', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const behindAndConflicting = makePullRequestResponse({
+        mergeStateStatus: 'BEHIND',
+        mergeable: 'CONFLICTING',
+      });
+
+      const run = yield* wait(folder, 'ready', [behindAndConflicting, ready], ['timeout']);
+
+      expect(run.outcome).toBe('needs-action');
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('names the conflict of a branch that GitHub cannot merge under a clean state', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+      const cleanAndConflicting = makePullRequestResponse({ mergeable: 'CONFLICTING' });
+
+      const run = yield* wait(folder, 'ready', [cleanAndConflicting]);
+
+      expect({ outcome: run.outcome, events: run.events }).toEqual({
+        outcome: 'needs-action',
+        events: ['Mergeable: CONFLICTING'],
+      });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
   it.effect('names at the first read each app whose check of one name failed', () =>
     Effect.gen(function* () {
       const folder = makeStateFolder();
@@ -678,13 +707,14 @@ describe('waitForPullRequest', () => {
   );
 
   it.effect(
-    'keeps waiting for a branch that is behind while no rule requires an up-to-date one',
+    'holds ready for a branch that is behind while no rule requires an up-to-date one',
     () =>
       Effect.gen(function* () {
         const folder = makeStateFolder();
         const behind = makePullRequestResponse({ mergeStateStatus: 'BEHIND' });
+        const draft = makePullRequestResponse({ isDraft: true });
 
-        const run = yield* wait(folder, 'ready', [behind, ready], ['timeout']);
+        const run = yield* wait(folder, 'ready', [behind, draft], ['timeout']);
 
         expect({ outcome: run.outcome, events: run.events }).toEqual({
           outcome: 'met',

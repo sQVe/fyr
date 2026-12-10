@@ -61,7 +61,7 @@ describe('fyr pr feedback', () => {
         exitCode: 0,
         stderr: '',
         files: [{ path: logPathIn(logFolders, jobId), text: 'Check\tTest\tAssertionError\n' }],
-        firstLines: ['{', '  "version": 1,', '  "pullRequest": {', '    "number": 30,'],
+        firstLines: ['{', '  "version": 2,', '  "pullRequest": {', '    "number": 30,'],
         lastLines: ['}', ''],
         readsNumber: true,
       });

@@ -19,6 +19,7 @@ import {
 import { withGh } from '../../../../tests/ghService.ts';
 import {
   baseHead,
+  baseTarget,
   checkRun,
   connection,
   earlierHead,
@@ -26,6 +27,7 @@ import {
   pullRequestId,
   pullRequestUrl,
   thread as threadNode,
+  upToDateRule,
 } from '../../../../tests/pullRequestResponse.ts';
 import { readFeedback } from './feedback.ts';
 
@@ -34,6 +36,15 @@ const read = (gitHub: FeedbackGitHub, calls: string[][] = []) =>
     withGh(makeFeedbackGh(gitHub, calls)),
     Effect.map((reading) => reading.value),
   );
+
+const baseWithRules = (...rules: Record<string, unknown>[]) => ({
+  target: baseTarget,
+  branchProtectionRule: null,
+  rules: connection(rules),
+});
+
+// The verdict read refuses a pull request whose threads have a second page.
+const refusedVerdict = { reviewThreads: connection([threadNode(false)], true) };
 
 describe('readFeedback', () => {
   it.effect(
@@ -53,7 +64,7 @@ describe('readFeedback', () => {
         });
 
         expect(document).toEqual({
-          version: 1,
+          version: 2,
           pullRequest: {
             number: 30,
             id: pullRequestId,
@@ -70,6 +81,8 @@ describe('readFeedback', () => {
             isCrossRepository: false,
             mergeable: 'MERGEABLE',
             mergeState: 'CLEAN',
+            rebase: 'none',
+            checks: 'passed',
             body: 'Adds the read.',
           },
           threads: [
@@ -141,6 +154,15 @@ describe('readFeedback', () => {
     }),
   );
 
+  it.effect('is ready when no rule asks to update a branch that is behind its base', () =>
+    Effect.gen(function* () {
+      const document = yield* read({ pullRequest: { mergeStateStatus: 'BEHIND' } });
+
+      expect(document.ready).toBe(true);
+      expect(document.blockers).toEqual([]);
+    }),
+  );
+
   it.effect('keeps the document when the verdict read refuses a second page', () =>
     Effect.gen(function* () {
       const document = yield* read({
@@ -196,6 +218,32 @@ describe('readFeedback', () => {
 
       expect(document.ready).toBe(false);
       expect(document.blockers).toEqual(['pull request is merged']);
+    }),
+  );
+
+  it.effect('gives no verdict for a pull request that reopened during the read', () =>
+    Effect.gen(function* () {
+      const document = yield* read({ details: { state: 'CLOSED' } });
+
+      expect(document).toMatchObject({
+        ready: false,
+        blockers: ['state changed during the read: open'],
+        pullRequest: { rebase: null, checks: null },
+      });
+    }),
+  );
+
+  it.effect('gives no rebase for a conflicting pull request that closed during the read', () =>
+    Effect.gen(function* () {
+      const document = yield* read({
+        details: { mergeable: 'CONFLICTING' },
+        pullRequest: { state: 'CLOSED' },
+      });
+
+      expect(document).toMatchObject({
+        blockers: ['state changed during the read: closed'],
+        pullRequest: { rebase: null, checks: null },
+      });
     }),
   );
 
@@ -330,6 +378,117 @@ describe('readFeedback', () => {
       const document = yield* read({ threads: [reviewThread('thread-1', comments)] });
 
       expect(document.threads.map((thread) => thread.lastCommentAuthor)).toEqual(['copilot']);
+    }),
+  );
+});
+
+describe('readFeedback, for the rebase', () => {
+  it.effect.each<[string, string | null, FeedbackGitHub]>([
+    ['GitHub cannot merge the branch', 'conflict', { pullRequest: { mergeable: 'CONFLICTING' } }],
+    ['the merge state is DIRTY', 'conflict', { pullRequest: { mergeStateStatus: 'DIRTY' } }],
+    [
+      'a rule asks to update a branch that is behind',
+      'behind',
+      { pullRequest: { mergeStateStatus: 'BEHIND', baseRef: baseWithRules(upToDateRule) } },
+    ],
+    [
+      'no rule asks to update a branch that is behind',
+      'none',
+      { pullRequest: { mergeStateStatus: 'BEHIND' } },
+    ],
+    ['the branch is clean', 'none', {}],
+    [
+      'the pull request merged',
+      null,
+      {
+        details: { state: 'MERGED' },
+        pullRequest: { state: 'MERGED', baseRef: null, mergeStateStatus: 'DIRTY' },
+      },
+    ],
+    ['the verdict read is refused', null, { pullRequest: refusedVerdict }],
+    [
+      'the pull request closed, the verdict read is refused and GitHub cannot merge the branch',
+      null,
+      { details: { state: 'CLOSED', mergeable: 'CONFLICTING' }, pullRequest: refusedVerdict },
+    ],
+    [
+      'the verdict read is refused and GitHub cannot merge the branch',
+      'conflict',
+      { details: { mergeable: 'CONFLICTING' }, pullRequest: refusedVerdict },
+    ],
+    [
+      'the head moved during the read',
+      null,
+      { pullRequest: { headRefOid: earlierHead, mergeStateStatus: 'DIRTY' } },
+    ],
+    [
+      'the head moved during the read and GitHub cannot merge the branch',
+      'conflict',
+      { details: { mergeable: 'CONFLICTING' }, pullRequest: { headRefOid: earlierHead } },
+    ],
+  ])('names the rebase when %s as %s', ([_name, rebase, gitHub]) =>
+    Effect.gen(function* () {
+      const document = yield* read(gitHub);
+
+      expect(document.pullRequest.rebase).toBe(rebase);
+    }),
+  );
+});
+
+const reporting = (...checks: Record<string, unknown>[]) => ({
+  statusCheckRollup: { contexts: connection(checks) },
+});
+
+const requiredRun = (name: string, conclusion: string | null) => {
+  const status = conclusion === null ? 'IN_PROGRESS' : 'COMPLETED';
+
+  return checkRun(name, status, conclusion, { isRequired: true });
+};
+
+// Reports both checks that the rules of the fixture require.
+const bothRequired = (first: string | null, second: string | null) =>
+  reporting(requiredRun('Check', first), requiredRun('review / OCR review', second));
+
+describe('readFeedback, for the checks', () => {
+  it.effect.each<[string, string | null, FeedbackGitHub]>([
+    [
+      'no check counts',
+      'none',
+      { pullRequest: { statusCheckRollup: null, baseRef: baseWithRules() } },
+    ],
+    [
+      'a counted check failed while another runs',
+      'failed',
+      { pullRequest: bothRequired('FAILURE', null) },
+    ],
+    [
+      'a counted check was cancelled',
+      'failed',
+      { pullRequest: bothRequired('CANCELLED', 'SUCCESS') },
+    ],
+    ['a counted check runs', 'pending', { pullRequest: bothRequired('SUCCESS', null) }],
+    [
+      'a required check has not reported',
+      'pending',
+      { pullRequest: reporting(requiredRun('Check', 'SUCCESS')) },
+    ],
+    [
+      'every counted check passed, was skipped or ended neutral',
+      'passed',
+      { pullRequest: bothRequired('SKIPPED', 'NEUTRAL') },
+    ],
+    ['only a check that does not count failed', 'passed', {}],
+    ['the verdict read is refused', null, { pullRequest: refusedVerdict }],
+    [
+      'the head moved during the read',
+      null,
+      { pullRequest: { headRefOid: earlierHead, ...bothRequired('FAILURE', 'SUCCESS') } },
+    ],
+  ])('names the checks when %s as %s', ([_name, checks, gitHub]) =>
+    Effect.gen(function* () {
+      const document = yield* read(gitHub);
+
+      expect(document.pullRequest.checks).toBe(checks);
     }),
   );
 });

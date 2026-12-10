@@ -262,7 +262,10 @@ that no check has seen yet, so a check that has not reported never counts as pas
   or starts a thread.
 - **Verdict:** the PR is ready when it is not a draft, every counted check passed, no bot review is
   pending, no review thread is unresolved, no human's latest review requests changes, and GitHub
-  reports the merge state `CLEAN` or `HAS_HOOKS`.
+  reports the merge state `CLEAN` or `HAS_HOOKS`. A branch whose `mergeable` is `CONFLICTING` is not
+  ready, with the reason `GitHub cannot merge the branch`, whatever its merge state. `BEHIND` does
+  not block when the command sees no ruleset or branch protection that requires an up-to-date
+  branch. A rule requires one only when it also names at least one check, as on GitHub.
 - **Exit codes:** 0 when ready, 1 when not ready, and 2 for bad input, an unknown PR or a failed
   `gh` call. The command prints the message of `gh` and never reports such a failure as not ready.
 - **Limits:** the command reads one page of 100 checks, reviews, review requests, threads, branch
@@ -309,10 +312,18 @@ people can become the default.
   thread, reviews, top-level comments and checks. A thread comes with its first 100 comments, and
   the command reads the rest by the node ID of the thread. `fyr pr status` exits 2 past one page.
   This command reads on instead, because a missed thread goes unanswered and a missed check goes
-  unjudged. Only its `ready` verdict comes from the one-page read of `fyr pr status`: past one page,
-  or when the head moved since the first read, `ready` is false and `blockers` says why, and
-  `mergeState` is `null`. A thread deleted before its later comments are read is left out, because
-  nobody can answer it.
+  unjudged. Only its verdicts, `ready`, `rebase` and `checks`, come from the one-page read of
+  `fyr pr status`: past one page, or when the head moved since the first read, `ready` is false and
+  `blockers` says why, and `mergeState` and `checks` are `null`. `rebase` is then `conflict` when
+  `mergeable` is `CONFLICTING`, and `null` otherwise. A pull request that merged or closed gets
+  `null` for both, because its base branch and rules may be gone. A thread deleted before its later
+  comments are read is left out, because nobody can answer it.
+- **Rebase:** `rebase` is `conflict` when `mergeable` is `CONFLICTING` or the merge state is
+  `DIRTY`. It is `behind` when the merge state is `BEHIND` and a rule requires an up-to-date branch,
+  by the rule of `fyr pr wait`, and `none` otherwise.
+- **Checks:** `checks` sums up the checks that `fyr pr status` counts. It is `none` when no check
+  counts, else `failed` when one failed or was cancelled, else `pending` when one still runs or a
+  required one has not reported, else `passed`.
 - **Threads and reviews:** the document holds each thread with every comment, says whether it is
   resolved, and names the author of the last comment. It keeps resolved threads, because a reviewer
   can answer in a thread that was resolved. It holds a review only when the review is submitted and
@@ -330,6 +341,9 @@ people can become the default.
   workflow and event only the run with the highest ID counts, so a passing check of another workflow
   or event never hides a failing one. A check has the kind `actions` when it is a job of a GitHub
   Actions workflow run, and `other` otherwise.
+- **Rerunnable:** an `actions` check is `rerunnable` when its job ran in attempt 1 and its run is
+  still at that attempt, which is when publish starts a rerun. The command asks for the latest
+  attempt once per run.
 - **Logs:** for an `actions` check the command reads the log of the failed steps of the job. Each
   read of a log or of a run's jobs names the attempt, because GitHub otherwise answers for the
   latest attempt, which a rerun can change between two reads. The document holds the last 200 lines,
@@ -358,23 +372,24 @@ people can become the default.
     runs makes the same choice.
 
 The `pr-feedback` skill reads these keys, so a change to them is a change to this ADR. A value that
-GitHub does not have is `null`. The document holds its format in `version`, which is 1. Publish
+GitHub does not have is `null`. The document holds its format in `version`, which is 2. Publish
 reads only that version and refuses a key that the format does not have, at every level, so it never
 judges a plan against a document whose meaning it cannot tell. A document without a version, or with
 another one, is bad input, and its message says to run `fyr pr feedback <pr> --json` again and write
 the plan from the new document. fyr does not read documents or plans of earlier formats.
 
 ```text
-version: 1
+version: 2
 pullRequest: number, id, url, state <open|merged|closed>, isDraft, author, viewer, baseRefName,
              baseHead, headRefName, headRefOid, headRepositoryUrl, isCrossRepository, mergeable,
-             mergeState, body
+             mergeState, rebase <conflict|behind|none|null>,
+             checks <none|failed|pending|passed|null>, body
 threads[]: id, path, line, isResolved, isOutdated, lastCommentAuthor,
            comments[]: id, author, authorKind <bot|admin|write|other|unknown>, body, createdAt, lastEditedAt
 reviews[]: id, author, authorKind, state, body, lastEditedAt
 comments[]: id, author, body, lastEditedAt
 failingChecks[]: kind <actions|other>, name, link
-  actions adds: workflowId, runId, jobId, attempt, headSha, event, log, base
+  actions adds: workflowId, runId, jobId, attempt, headSha, rerunnable, event, log, base
   log: state available, tail, isCut, path | state unavailable, reason
   base: state no-run | state no-job, runId, attempt, headSha, link
         | state found, runId, jobId, attempt, headSha, link, conclusion, log <log|null>
@@ -451,9 +466,9 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
 - **Preflight:** the command reads the live pull request, its threads, its top-level comments and
   its review summaries. It exits 2 when `gh` reads another pull request than the one of the
   document, by the node ID. The pull request must be open and have the head of the document or the
-  pushed head. The head branch and repository must match the document. Each target must then hold
-  the state of the document, or the state that its planned write leaves. Anything else is drift, the
-  command names each drift, and nothing is written.
+  pushed head. The base branch, the head branch and the head repository must match the document.
+  Each target must then hold the state of the document, or the state that its planned write leaves.
+  Anything else is drift, the command names each drift, and nothing is written.
   - The body is the one of the document or the planned one.
   - A thread holds the comments of the document, each with its ID, its body and its edit time. It
     may hold one more: the planned reply, by the signed-in account, as the last comment. It is
@@ -534,7 +549,9 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
   - The writes were tested against an in-memory GitHub, not the live one. A reply may join a pending
     review of the signed-in account and stay hidden, and the command does not refuse a plan then.
     The replay of a reply assumes that GitHub returns its body as sent.
-  - The command does not compare the base branch or the draft state with the document.
+  - The command does not compare the draft state with the document.
+  - Only the preflight compares the base branch, so a pull request that moves to another base during
+    the writes does not stop the run.
   - A bot that edits its top-level comment during a run, such as after a push, stops the run before
     the summary comment.
   - A dry run and the run after it read the pull request apart, so a change between them shows only
@@ -857,7 +874,8 @@ checks and bot reviews by the same rules.
     because a lost line hides an event for good.
 
 It prints one line per event, and a state comes before a name, as in `fyr pr status`. A problem
-prints the line of its event: `Check: failed <name>`, `Merge state: DIRTY` or `Merge state: BEHIND`.
+prints the line of its event: `Check: failed <name>`, `Merge state: DIRTY` or `Merge state: BEHIND`,
+or `Mergeable: CONFLICTING` when GitHub cannot merge a branch whose merge state shows no conflict.
 Skills read these lines, so a change to them is a change to this ADR:
 
 ```text
@@ -870,6 +888,7 @@ Review: <state> <login>
 Reply: <login>
 Base: moved, touches <n> files | Base: moved
 Merge state: <BEHIND|DIRTY>
+Mergeable: CONFLICTING
 State: <merged|closed>
 Timed out
 ```

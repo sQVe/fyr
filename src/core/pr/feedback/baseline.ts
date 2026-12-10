@@ -1,7 +1,9 @@
 import type { FeedbackDocument } from './feedback.ts';
 import {
+  describeChoices,
   inputError,
   readBoolean,
+  readChoice,
   readList,
   readNumber,
   readRecord,
@@ -42,6 +44,7 @@ export interface Baseline {
     number: number;
     id: string;
     url: string;
+    baseRefName: string;
     headRefName: string;
     headRefOid: string;
     headRepositoryUrl: string | null;
@@ -63,7 +66,7 @@ type DocumentLog = ActionsCheck['log'];
 
 type BaseRun = ActionsCheck['base'];
 
-export const documentVersion = 1;
+export const documentVersion = 2;
 
 const documentKeys = listKeys<FeedbackDocument>({
   version: true,
@@ -92,7 +95,22 @@ const pullRequestKeys = listKeys<FeedbackDocument['pullRequest']>({
   isCrossRepository: true,
   mergeable: true,
   mergeState: true,
+  rebase: true,
+  checks: true,
   body: true,
+});
+
+const rebases = listKeys<Record<NonNullable<FeedbackDocument['pullRequest']['rebase']>, true>>({
+  conflict: true,
+  behind: true,
+  none: true,
+});
+
+const checkStates = listKeys<Record<NonNullable<FeedbackDocument['pullRequest']['checks']>, true>>({
+  none: true,
+  failed: true,
+  pending: true,
+  passed: true,
 });
 
 const threadKeys = listKeys<DocumentThread>({
@@ -141,6 +159,7 @@ const checkKeys = new Map(
       jobId: true,
       attempt: true,
       headSha: true,
+      rerunnable: true,
       event: true,
       log: true,
       base: true,
@@ -208,8 +227,7 @@ const rejectUnknownVariantKeys = (
   const keys = keysByVariant.get(variant);
 
   if (keys === undefined) {
-    const variants = [...keysByVariant.keys()];
-    const choices = `${variants.slice(0, -1).join(', ')} or ${String(variants.at(-1))}`;
+    const choices = describeChoices([...keysByVariant.keys()]);
 
     throw inputError(`${name}.${field} is not ${choices}`);
   }
@@ -231,16 +249,26 @@ const rejectUnknownBaseKeys = (value: unknown, name: string): void => {
   }
 };
 
+const readRebase = (value: unknown, name: string): string => readChoice(value, name, rebases);
+
+const readChecksState = (value: unknown, name: string): string =>
+  readChoice(value, name, checkStates);
+
 const parsePullRequest = (value: unknown): Baseline['pullRequest'] => {
   const name = 'document.pullRequest';
   const pullRequest = readRecord(value, name);
 
   rejectUnknownKeys(pullRequest, pullRequestKeys, name);
 
+  // Publish acts on neither verdict, and a document without one is not of this version.
+  readNullable(pullRequest.rebase, `${name}.rebase`, readRebase);
+  readNullable(pullRequest.checks, `${name}.checks`, readChecksState);
+
   return {
     number: readNumber(pullRequest.number, `${name}.number`),
     id: readString(pullRequest.id, `${name}.id`),
     url: readString(pullRequest.url, `${name}.url`),
+    baseRefName: readString(pullRequest.baseRefName, `${name}.baseRefName`),
     headRefName: readString(pullRequest.headRefName, `${name}.headRefName`),
     headRefOid: readString(pullRequest.headRefOid, `${name}.headRefOid`),
     headRepositoryUrl: readNullable(
@@ -292,6 +320,7 @@ const parseCheck = (value: unknown, name: string): BaselineCheck[] => {
 
   rejectUnknownLogKeys(check.log, `${name}.log`);
   rejectUnknownBaseKeys(check.base, `${name}.base`);
+  readBoolean(check.rerunnable, `${name}.rerunnable`);
 
   return [
     {

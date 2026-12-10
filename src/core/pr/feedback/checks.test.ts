@@ -76,6 +76,7 @@ describe('readFeedbackChecks', () => {
             jobId,
             attempt: 2,
             headSha: head,
+            rerunnable: false,
             event: 'pull_request',
             log: {
               state: 'available',
@@ -378,5 +379,74 @@ describe('readFeedbackChecks', () => {
           logCalls: [],
         });
       }),
+  );
+});
+
+const readRerunnable = (jobAttempt: number, latestAttempt: number) =>
+  Effect.map(
+    readChecks({
+      ...failingCheck,
+      jobs: { [jobId]: { run_attempt: jobAttempt } },
+      runAttempts: { [runId]: latestAttempt },
+    }),
+    (checks) => checks.map((check) => 'rerunnable' in check && check.rerunnable),
+  );
+
+describe('readFeedbackChecks, for a rerun', () => {
+  it.effect.each<[number, number, boolean]>([
+    [1, 1, true],
+    [1, 2, false],
+    [2, 2, false],
+  ])(
+    'says for a job of attempt %i in a run at attempt %i that rerunnable is %s',
+    ([jobAttempt, latestAttempt, rerunnable]) =>
+      Effect.gen(function* () {
+        expect(yield* readRerunnable(jobAttempt, latestAttempt)).toEqual([rerunnable]);
+      }),
+  );
+
+  it.effect('reads no run for a job past its first attempt', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
+
+      const checks = yield* readChecks(
+        { ...failingCheck, jobs: { [jobId]: { run_attempt: 2 } }, runAttempts: { [runId]: 2 } },
+        calls,
+      );
+
+      const runCalls = calls.filter((ghArguments) =>
+        ghArguments.includes(`repos/sQVe/fyr/actions/runs/${runId}`),
+      );
+
+      expect(checks).toMatchObject([{ rerunnable: false }]);
+      expect(runCalls).toEqual([]);
+    }),
+  );
+
+  it.effect('asks for the latest attempt of a run once for its jobs', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
+
+      const lint = actionsCheckRun('Lint', 'FAILURE', {
+        databaseId: 2,
+        detailsUrl: `https://github.com/sQVe/fyr/actions/runs/${runId}/job/2`,
+      });
+
+      const checks = yield* readChecks(
+        {
+          checks: [actionsCheckRun('Check', 'FAILURE'), lint],
+          jobs: { [jobId]: { run_attempt: 1 }, 2: { run_attempt: 1 } },
+          runAttempts: { [runId]: 1 },
+        },
+        calls,
+      );
+
+      const runCalls = calls.filter((ghArguments) =>
+        ghArguments.includes(`repos/sQVe/fyr/actions/runs/${runId}`),
+      );
+
+      expect(checks).toMatchObject([{ rerunnable: true }, { rerunnable: true }]);
+      expect(runCalls).toHaveLength(1);
+    }),
   );
 });

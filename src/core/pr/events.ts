@@ -7,7 +7,7 @@ import type {
   PullRequestFacts,
   PullRequestState,
 } from './gh/gh.ts';
-import { listCountedChecks, onOneLine } from './status.ts';
+import { findRebase, isConflicting, listCountedChecks, onOneLine } from './status.ts';
 import type { CheckRow } from './status.ts';
 
 export interface Snapshot {
@@ -197,14 +197,16 @@ const listBaseEvents = <Failure, Services>(
   });
 };
 
-// A branch that is behind its base needs an update only when a rule asks for one.
-const hasMergeProblem = (facts: PullRequestFacts): boolean => {
-  const needsUpdate = facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
-
-  return facts.mergeState === 'DIRTY' || needsUpdate;
-};
+const hasMergeProblem = (facts: PullRequestFacts): boolean => findRebase(facts) !== 'none';
 
 const describeMergeState = (facts: PullRequestFacts): string => `Merge state: ${facts.mergeState}`;
+
+// GitHub can report a clean merge state for a branch it cannot merge.
+const describeMergeProblem = (facts: PullRequestFacts): string => {
+  const isHiddenConflict = isConflicting(facts) && facts.mergeState !== 'DIRTY';
+
+  return isHiddenConflict ? 'Mergeable: CONFLICTING' : describeMergeState(facts);
+};
 
 const listMergeEvents = (previous: Snapshot, facts: PullRequestFacts): string[] => {
   const changed = previous.mergeState !== facts.mergeState;
@@ -265,7 +267,7 @@ const listLastingProblems = (previous: Snapshot, facts: PullRequestFacts): strin
   const newResults = new Set(newRows.map(nameResult));
   const lastingRows = listFailedRows(facts).filter((row) => !newResults.has(nameResult(row)));
   const mergeStateLasts = hasMergeProblem(facts) && listMergeEvents(previous, facts).length === 0;
-  const mergeLines = mergeStateLasts ? [describeMergeState(facts)] : [];
+  const mergeLines = mergeStateLasts ? [describeMergeProblem(facts)] : [];
 
   return [...describeResults(lastingRows), ...mergeLines];
 };

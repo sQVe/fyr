@@ -6,6 +6,7 @@ import type { Gh, PullRequestDetails } from '../gh/gh.ts';
 import type { BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
 import { findUrlRewrites } from './git.ts';
 import type { GhFailure, LivePullRequest } from './live.ts';
+import { judgeRerun } from './rerun.ts';
 import type { PlannedPush, PlannedWrites, SummarySources } from './writes.ts';
 
 // `already` says that the target holds the planned state, so publish has nothing to send for it.
@@ -148,14 +149,16 @@ export const checkRerun = Effect.fn('checkRerun')(function* (
   const { runId, attempt } = check;
   const latest = yield* readLatestAttempt(live.details.repository, runId);
 
-  if (latest === attempt) {
-    if (attempt > 1) {
-      return {
-        kind: 'refused',
-        text: `the run ${runId} is at attempt ${attempt} and can only be rerun once`,
-      };
-    }
+  const verdict = judgeRerun(attempt, latest);
 
+  if (verdict === 'refused') {
+    return {
+      kind: 'refused',
+      text: `the run ${runId} is at attempt ${attempt} and can only be rerun once`,
+    };
+  }
+
+  if (verdict === 'allowed') {
     return { kind: 'rerun', state: 'planned', check };
   }
 
