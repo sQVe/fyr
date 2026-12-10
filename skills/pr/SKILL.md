@@ -32,8 +32,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      exit 1, 2 or 4, and report its problems or its message. Its `pullRequest` is this branch's open
      PR, if any. Read that PR with `gh pr view <number> --json title,body,baseRefName,isDraft`, and
      save its body with `gh pr view <number> --json body --template '{{.body}}' > <file>`.
-   - Note the remote head: the commit that `git ls-remote <remote> refs/heads/<branch>` prints for
-     the `remote` of that output, or none.
+   - Note the remote head: the commit that
+     `git ls-remote "$(git remote get-url --push <remote>)" refs/heads/<branch>` prints for the push
+     URL of the `remote` of that output, or none.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
 
