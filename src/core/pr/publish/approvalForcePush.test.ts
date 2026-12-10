@@ -29,8 +29,12 @@ const dropsTheirs = (commit: string) =>
   `only over commits by ${ownerEmail}`;
 
 // A commit beside the head to publish, so that a push of the head over it drops it.
-const commitBeside = (world: PublishWorld, options: string[] = []): string => {
-  world.git(['switch', '--quiet', '--detach', world.earlier]);
+const commitBeside = (
+  world: PublishWorld,
+  options: string[] = [],
+  parent = world.earlier,
+): string => {
+  world.git(['switch', '--quiet', '--detach', parent]);
   world.git(['commit', '--quiet', '--allow-empty', '-m', 'beside', ...options]);
 
   const commit = world.git(['rev-parse', 'HEAD']).trim();
@@ -71,6 +75,29 @@ describe('a force push under a grant', () => {
       expect(previewed).toEqual(needsApproval(dropsTheirs(dropped)));
       expect(sent).toEqual(needsApproval(dropsTheirs(dropped)));
       expectNoWrite(world, dropped);
+    }),
+  );
+
+  it.effect('names each commit by another author that the force push drops', () =>
+    Effect.gen(function* () {
+      const { world, dropped } = yield* makeForcePushOverTheirs;
+      const token = yield* startGrant(world);
+      const own = commitBeside(world, [], dropped);
+      const latest = commitBeside(world, ['--author=Hubot <hubot@example.invalid>'], own);
+
+      world.pushToRemote(latest);
+
+      const files = yield* writePublishPlan(world, { lease: latest });
+
+      expect(yield* publishInWorld(world, files, token)).toEqual(
+        needsApproval(
+          `the force push drops ${latest} by hubot@example.invalid, ${dropped} by ` +
+            `octocat@example.invalid, and a grant covers a force push only over commits by ` +
+            ownerEmail,
+        ),
+      );
+
+      expectNoWrite(world, latest);
     }),
   );
 

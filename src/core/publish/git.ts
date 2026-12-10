@@ -11,7 +11,7 @@ import type { GitCommandError } from '../git.ts';
 
 type GitRead<Value> = Effect.Effect<Value, GitCommandError, Git>;
 
-export interface DroppedCommit {
+interface DroppedCommit {
   commit: string;
   authorEmail: string;
 }
@@ -31,9 +31,9 @@ export const isAncestor = (ancestor: string, descendant: string): GitRead<boolea
   isGitAncestor(ancestor, descendant).pipe(ignoreReplacements);
 
 const parseDroppedCommit = (line: string): DroppedCommit => {
-  const [commit = '', authorEmail = ''] = line.split('\t');
+  const split = line.indexOf('\t');
 
-  return { commit, authorEmail };
+  return { commit: line.slice(0, split), authorEmail: line.slice(split + 1) };
 };
 
 // The commits that a branch loses when it moves from `from` to `to`.

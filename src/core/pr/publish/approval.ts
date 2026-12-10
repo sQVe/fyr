@@ -52,7 +52,7 @@ const readUserEmail: Effect.Effect<string | undefined, GitCommandError, Git> = E
   Effect.service(Git),
   (git) =>
     catchStatusOne(git.run(['config', 'user.email'])).pipe(
-      Effect.map((output) => output?.replace(/\n$/u, '')),
+      Effect.map((output) => output?.trimEnd()),
     ),
 );
 
