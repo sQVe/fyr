@@ -46,7 +46,7 @@ describe('makePushWriter', () => {
     }),
   );
 
-  it.effect('counts a push whose rules cannot be read as not sent, and does not push', () =>
+  it.effect('passes on a failed rule read before any write landed, and does not push', () =>
     Effect.gen(function* () {
       const planned = Effect.succeed('planned' as const);
       const readHead = Effect.succeed('1'.repeat(40));
@@ -55,10 +55,44 @@ describe('makePushWriter', () => {
       const result = yield* sendWrites(['push'], () => ({
         ...makePushWriter(push, readHead),
         recheck: planned,
-        readTarget: Effect.fail(
-          new GitCommandError({ message: 'no config', exitStatus: 128, isToolMissing: false }),
-        ),
+        readTarget: planned,
       })).pipe(
+        withGh(refuseGh),
+        withGit((gitArguments) => {
+          commands.push(String(gitArguments[0]));
+
+          return failGit();
+        }),
+        Effect.result,
+      );
+
+      const message = Result.isFailure(result) ? result.failure.message : undefined;
+
+      expect(message).toBe('the remote end hung up');
+      expect(commands).not.toContain('push');
+    }),
+  );
+
+  it.effect('counts a push whose rules cannot be read after a landed write as not sent', () =>
+    Effect.gen(function* () {
+      const planned = Effect.succeed('planned' as const);
+      const readHead = Effect.succeed('1'.repeat(40));
+      const commands: string[] = [];
+
+      // A write that confirms itself is followed by no pause.
+      const landed = {
+        send: Effect.void,
+        confirm: Effect.undefined,
+        isUnsafeToRepeat: false,
+        recheck: planned,
+        readTarget: planned,
+      };
+
+      const result = yield* sendWrites(['body', 'push'], (write) =>
+        write === 'body'
+          ? landed
+          : { ...makePushWriter(push, readHead), recheck: planned, readTarget: planned },
+      ).pipe(
         withGh(refuseGh),
         withGit((gitArguments) => {
           commands.push(String(gitArguments[0]));
@@ -69,7 +103,10 @@ describe('makePushWriter', () => {
 
       expect(result).toEqual({
         outcome: 'halted',
-        reports: [{ write: 'push', outcome: 'not sent' }],
+        reports: [
+          { write: 'body', outcome: 'landed' },
+          { write: 'push', outcome: 'not sent' },
+        ],
         reason: 'the remote end hung up',
         stop: 'failed-call',
       });

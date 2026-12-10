@@ -25,7 +25,12 @@ export type SendResult<Write> =
   | { outcome: 'halted'; reports: WriteReport<Write>[]; reason: string; stop: Stop };
 
 // A failed read of a target.
-export type ReadError = GhCommandError | GhResponseError | GitCommandError | PublishInputError;
+export type ReadError =
+  | GhCommandError
+  | GhResponseError
+  | GitCommandError
+  | PublishInputError
+  | PushNotSentError;
 
 export type CallError = GhCommandError | GitCommandError | PushNotSentError;
 
@@ -49,7 +54,8 @@ export type Writer = Pick<WriteSender, 'send' | 'confirm' | 'isUnsafeToRepeat'>;
 type SendCall =
   | { kind: 'sent' }
   | { kind: 'landedAfterFailure'; reason: string }
-  | { kind: 'failed'; outcome: Exclude<WriteOutcome, 'landed'>; reason: string; stop: Stop };
+  | { kind: 'failed'; outcome: Exclude<WriteOutcome, 'landed'>; reason: string; stop: Stop }
+  | { kind: 'notSent'; error: PushNotSentError };
 
 type WriteStep<Write> =
   | { kind: 'report'; report: WriteReport<Write>; isPauseDue: boolean }
@@ -155,7 +161,7 @@ const sendOne = Effect.fn('sendOne')(function* (
 
   // The writer stopped before its call, so nothing went out.
   if (error instanceof PushNotSentError) {
-    return { kind: 'failed', outcome: 'not sent', reason, stop: error.stop };
+    return { kind: 'notSent', error };
   }
 
   const outcome = yield* settleFailedWrite(sender, error);
@@ -207,6 +213,18 @@ const recheckAndSend = Effect.fn('recheckAndSend')(function* <Write>(
   }
 
   const call = yield* sendOne(sender);
+
+  if (call.kind === 'notSent') {
+    // A read that fails before the first write call is passed on, as in the recheck.
+    if (call.error.stop === 'failed-call' && !hasSent(reports)) {
+      return yield* call.error;
+    }
+
+    return halt(reports, { write, outcome: 'not sent' }, rest, {
+      reason: call.error.message,
+      stop: call.error.stop,
+    });
+  }
 
   if (call.kind === 'failed') {
     return halt(reports, { write, outcome: call.outcome }, rest, call);
