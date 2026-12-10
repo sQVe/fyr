@@ -200,12 +200,15 @@ const send = (
 };
 
 // After a failed call, only the target tells whether a write is in place. The pull request may have
-// moved since, which does not undo the write.
+// moved since, which does not undo the write. A read that fails or dies leaves the write unknown.
 const readTargetAfterFailure = (
   write: CheckedWrite,
   context: SendContext,
 ): Effect.Effect<WriteState | Problem | undefined, never, Gh | Git> =>
-  readTarget(write, context).pipe(Effect.orElseSucceed(() => undefined));
+  readTarget(write, context).pipe(
+    Effect.orElseSucceed(() => undefined),
+    Effect.catchDefect(() => Effect.undefined),
+  );
 
 // A rerun, a reply or a summary comment that GitHub applies after a lost answer would be sent twice
 // by a second run. Sending a body, a resolve or a leased push again changes nothing.
@@ -364,20 +367,19 @@ const isPauseDue = (reports: WriteReport[]): boolean => {
 };
 
 // Reads the target of one write again and sends the write when it is still planned. A failed read
-// before the first write call is passed on, because nothing was sent then.
+// before the first write call is passed on, because nothing was sent then. After it, a read that
+// fails or dies stops the run, so the writes that landed are still reported.
 const recheckAndSend = Effect.fn('recheckAndSend')(function* (
   write: CheckedWrite,
   rest: CheckedWrite[],
   reports: WriteReport[],
   context: SendContext,
 ): Effect.fn.Return<WriteStep, ReadError, Gh | Git> {
-  const checked = yield* Effect.result(recheck(write, context));
+  const checked = hasSent(reports)
+    ? yield* Effect.result(recheck(write, context)).pipe(Effect.catchDefect(readThatDied))
+    : Result.succeed(yield* recheck(write, context));
 
   if (Result.isFailure(checked)) {
-    if (!hasSent(reports)) {
-      return yield* checked.failure;
-    }
-
     const reason = checked.failure.message;
 
     return halt(reports, { write, outcome: 'not sent' }, rest, { reason, stop: 'failed-call' });

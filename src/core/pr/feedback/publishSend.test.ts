@@ -71,7 +71,19 @@ const removeLastThreadComment = (fake: GitHubFake): void => {
 };
 
 // A gh whose reads of the review threads fail after the first `reads` of them.
-const failThreadReadAfter = (reads: number, fake: GitHubFake): RunGh => {
+const badGateway = (): never => {
+  throw new GhCommandError({ message: 'gh: HTTP 502: Bad Gateway', exitStatus: 1 });
+};
+
+const crash = (): never => {
+  throw new Error('the gh runner crashed');
+};
+
+const failThreadReadAfter = (
+  reads: number,
+  fake: GitHubFake,
+  failRead: () => never = badGateway,
+): RunGh => {
   let readsLeft = reads;
 
   return (ghArguments) => {
@@ -79,7 +91,7 @@ const failThreadReadAfter = (reads: number, fake: GitHubFake): RunGh => {
 
     if (isThreadRead) {
       if (readsLeft === 0) {
-        throw new GhCommandError({ message: 'gh: HTTP 502: Bad Gateway', exitStatus: 1 });
+        failRead();
       }
 
       readsLeft -= 1;
@@ -518,6 +530,24 @@ describe('publishFeedback', () => {
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
+    }),
+  );
+
+  it.effect('stops on a read that dies after the first write call, and lists what landed', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const { planPath, digest } = writePlan({ body: 'New body.', resolves: ['thread-1'] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const runGh = failThreadReadAfter(1, fake, crash);
+
+      expect(
+        summarize(yield* publishWithLock(planPath, digest, effectsWith(runGh, fake.runGit))),
+      ).toEqual({
+        outcome: 'halted',
+        reports: ['body landed', 'resolve not sent'],
+        reason: 'the gh runner crashed',
+        stop: 'failed-call',
+      });
     }),
   );
 
@@ -1120,6 +1150,26 @@ describe('publishFeedback', () => {
       const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
       const fake = makeGitHubFake(gitHub, runGit);
       const runGh = failThreadReadAfter(2, fake);
+
+      fake.failure = { at: 0, kind: 'lost' };
+
+      expect(
+        summarize(yield* publishWithLock(planPath, digest, effectsWith(runGh, fake.runGit))),
+      ).toEqual({
+        outcome: 'halted',
+        reports: ['reply unknown'],
+        reason: lostAnswer,
+        stop: 'unknown',
+      });
+    }),
+  );
+
+  it.effect('reports a failed reply as unknown when the read of its thread dies', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const runGh = failThreadReadAfter(2, fake, crash);
 
       fake.failure = { at: 0, kind: 'lost' };
 

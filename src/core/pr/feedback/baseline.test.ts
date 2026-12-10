@@ -19,7 +19,7 @@ import {
 } from '../../../../tests/feedbackResponse.ts';
 import { head, pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
 import { parseBaseline } from './baseline.ts';
-import { inputError } from './json.ts';
+import { inputError, PublishInputError } from './json.ts';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -282,6 +282,7 @@ describe('parseBaseline', () => {
   test.each(refusals.map(([document, message]) => ({ document, message })))(
     'refuses a document where $message',
     ({ document, message }) => {
+      expect(() => parseBaseline(document)).toThrow(PublishInputError);
       expect(() => parseBaseline(document)).toThrow(inputError(message));
     },
   );
