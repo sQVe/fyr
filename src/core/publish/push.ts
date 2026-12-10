@@ -89,11 +89,15 @@ const findPushRewrite = (push: PlannedPush): Effect.Effect<Problem[], GitCommand
     })),
   );
 
-// The push writer refuses a push whose URL git would rewrite, so no command can send one.
-export class PushRefusedError extends Schema.TaggedError<
-  PushRefusedError,
+// The push writer stopped before it ran `git push`: it refused a URL that git would rewrite, or it
+// could not read the rules that rewrite it.
+export class PushNotSentError extends Schema.TaggedError<
+  PushNotSentError,
   { readonly brand: unique symbol }
->()('PushRefusedError', { message: Schema.String }) {}
+>()('PushNotSentError', {
+  message: Schema.String,
+  stop: Schema.Literals(['refused', 'failed-call']),
+}) {}
 
 // A push runs in the C locale, so `staleLeasePattern` can read the status that git prints.
 const untranslated = { LC_ALL: 'C' };
@@ -146,10 +150,14 @@ export const makePushWriter = (
 ): Writer => ({
   send: Effect.gen(function* () {
     // The rules are read again right before the push, so a rule added since the recheck counts.
-    const [rewrite] = yield* findPushRewrite(push);
+    const [rewrite] = yield* findPushRewrite(push).pipe(
+      Effect.mapError(
+        (error) => new PushNotSentError({ message: error.message, stop: 'failed-call' }),
+      ),
+    );
 
     if (rewrite !== undefined) {
-      return yield* new PushRefusedError({ message: rewrite.text });
+      return yield* new PushNotSentError({ message: rewrite.text, stop: 'refused' });
     }
 
     const git = yield* Git;

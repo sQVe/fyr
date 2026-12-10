@@ -4,7 +4,7 @@ import type { Git, GitCommandError } from '../git.ts';
 import { isRefusedByGitHub } from '../pr/gh/gh.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../pr/gh/gh.ts';
 import type { PublishInputError } from './json.ts';
-import { isRefusedLease, PushRefusedError } from './push.ts';
+import { isRefusedLease, PushNotSentError } from './push.ts';
 import { readThatDied } from './targets.ts';
 import type { Problem, WriteState } from './targets.ts';
 
@@ -27,7 +27,7 @@ export type SendResult<Write> =
 // A failed read of a target.
 export type ReadError = GhCommandError | GhResponseError | GitCommandError | PublishInputError;
 
-export type CallError = GhCommandError | GitCommandError | PushRefusedError;
+export type CallError = GhCommandError | GitCommandError | PushNotSentError;
 
 // What sends one write, and reads what it changes.
 export interface WriteSender {
@@ -153,9 +153,9 @@ const sendOne = Effect.fn('sendOne')(function* (
   const error = call.failure;
   const reason = error.message;
 
-  // The writer refused before its call, so nothing went out.
-  if (error instanceof PushRefusedError) {
-    return { kind: 'failed', outcome: 'not sent', reason, stop: 'refused' };
+  // The writer stopped before its call, so nothing went out.
+  if (error instanceof PushNotSentError) {
+    return { kind: 'failed', outcome: 'not sent', reason, stop: error.stop };
   }
 
   const outcome = yield* settleFailedWrite(sender, error);

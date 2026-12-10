@@ -37,9 +37,44 @@ describe('makePushWriter', () => {
         ...makePushWriter(push, readHead),
         recheck: planned,
         readTarget: planned,
-      })).pipe(withGh(refuseGh), withGit(failGit));
+      })).pipe(
+        withGh(refuseGh),
+        withGit((gitArguments) => (gitArguments[0] === 'push' ? failGit() : '')),
+      );
 
       expect(result).toMatchObject({ reports: [{ outcome: 'not sent' }], stop: 'failed-call' });
+    }),
+  );
+
+  it.effect('counts a push whose rules cannot be read as not sent, and does not push', () =>
+    Effect.gen(function* () {
+      const planned = Effect.succeed('planned' as const);
+      const readHead = Effect.succeed('1'.repeat(40));
+      const commands: string[] = [];
+
+      const result = yield* sendWrites(['push'], () => ({
+        ...makePushWriter(push, readHead),
+        recheck: planned,
+        readTarget: Effect.fail(
+          new GitCommandError({ message: 'no config', exitStatus: 128, isToolMissing: false }),
+        ),
+      })).pipe(
+        withGh(refuseGh),
+        withGit((gitArguments) => {
+          commands.push(String(gitArguments[0]));
+
+          return failGit();
+        }),
+      );
+
+      expect(result).toEqual({
+        outcome: 'halted',
+        reports: [{ write: 'push', outcome: 'not sent' }],
+        reason: 'the remote end hung up',
+        stop: 'failed-call',
+      });
+
+      expect(commands).not.toContain('push');
     }),
   );
 
