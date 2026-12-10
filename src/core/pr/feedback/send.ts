@@ -381,10 +381,9 @@ const recheckAndSend = Effect.fn('recheckAndSend')(function* (
   const call = yield* sendOne(write, context);
 
   if (call.kind === 'failed') {
-    return halt(reports, { write, outcome: call.outcome }, rest, {
-      reason: call.reason,
-      stop: 'failed-call',
-    });
+    const stop = call.outcome === 'unknown' ? 'unknown' : 'failed-call';
+
+    return halt(reports, { write, outcome: call.outcome }, rest, { reason: call.reason, stop });
   }
 
   const pushProblem = write.kind === 'push' ? yield* confirmPush(write.push, context) : undefined;

@@ -327,12 +327,17 @@ describe('publishFeedback', () => {
   );
 
   it.effect.each([
-    ['refused', 'unknown', "gh: Could not resolve to a node with the global id of 'thread-0'"],
-    ['lost', 'unknown', lostAnswer],
-    ['lostAfter', 'landed', lostAnswer],
+    [
+      'refused',
+      'unknown',
+      "gh: Could not resolve to a node with the global id of 'thread-0'",
+      'unknown',
+    ],
+    ['lost', 'unknown', lostAnswer, 'unknown'],
+    ['lostAfter', 'landed', lostAnswer, 'failed-call'],
   ] as const)(
     'stops when a reply call fails as %s, and reports the reply as %s',
-    ([kind, outcome, reason]) =>
+    ([kind, outcome, reason, stop]) =>
       Effect.gen(function* () {
         const { runGit } = makeHistory();
         const plan = { body: 'New body.', replies: [reply], resolves: ['thread-1'] };
@@ -351,7 +356,7 @@ describe('publishFeedback', () => {
           outcome: 'halted',
           reports: ['body landed', `reply ${outcome}`, 'resolve not sent'],
           reason,
-          stop: 'failed-call',
+          stop,
         });
 
         expect(fake.writeCalls).toBe(2);
@@ -372,7 +377,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['reply unknown'],
         reason: lostAnswer,
-        stop: 'failed-call',
+        stop: 'unknown',
       });
 
       fake.applyLate();
@@ -908,7 +913,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['reply unknown'],
         reason: message,
-        stop: 'failed-call',
+        stop: 'unknown',
       });
     }),
   );
@@ -1069,7 +1074,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['reply unknown'],
         reason: lostAnswer,
-        stop: 'failed-call',
+        stop: 'unknown',
       });
     }),
   );
@@ -1092,7 +1097,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['reply unknown'],
         reason: lostAnswer,
-        stop: 'failed-call',
+        stop: 'unknown',
       });
     }),
   );
