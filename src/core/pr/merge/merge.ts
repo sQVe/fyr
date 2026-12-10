@@ -15,7 +15,7 @@ import {
   readPullRequest,
   readPullRequestDetails,
 } from '../gh/gh.ts';
-import type { Gh, MergeMethod, MergeState, PullRequestDetails } from '../gh/gh.ts';
+import type { Gh, MergeMethod, MergeState, PullRequestDetails, Repository } from '../gh/gh.ts';
 import { describeStatus, listBlockers } from '../status.ts';
 import { listsUnverified } from './notVerified.ts';
 
@@ -38,6 +38,14 @@ export type MergeResult =
   | { outcome: 'unknown'; message: string };
 
 export type MergeServices = Gh | Git | FileSystem.FileSystem;
+
+// The merge and every read about it name this repository, since gh's default can change between two
+// calls.
+interface Target {
+  repository: Repository;
+  number: number;
+  head: string;
+}
 
 const refuse = (tag: Refused['tag'], message: string): Refused => ({
   outcome: 'refused',
@@ -71,19 +79,27 @@ const findGrantRefusal = Effect.fn('findGrantRefusal')(function* (
   );
 });
 
+// Neither part of `owner/name` holds a `/`.
+const splitRepository = (nameWithOwner: string): Repository => {
+  const [owner = '', name = ''] = nameWithOwner.split('/');
+
+  return { owner, name };
+};
+
 // `configured` picks among several allowed methods only.
 const chooseMergeMethod = Effect.fn('chooseMergeMethod')(function* (
-  repository: string,
+  nameWithOwner: string,
 ): Effect.fn.Return<
   { method: MergeMethod } | Refused,
-  Effect.Error<typeof readAllowedMergeMethods> | GitCommandError,
+  Effect.Error<ReturnType<typeof readAllowedMergeMethods>> | GitCommandError,
   Gh | Git
 > {
-  const allowed = yield* readAllowedMergeMethods;
+  const repository = splitRepository(nameWithOwner);
+  const allowed = yield* readAllowedMergeMethods(repository);
   const [only, another] = allowed;
 
   if (only === undefined) {
-    return refuse('merge-method', `${repository} allows no merge method`);
+    return refuse('merge-method', `${nameWithOwner} allows no merge method`);
   }
 
   if (another === undefined) {
@@ -97,7 +113,7 @@ const chooseMergeMethod = Effect.fn('chooseMergeMethod')(function* (
   return method === undefined
     ? refuse(
         'merge-method',
-        `${repository} allows ${allowed.join(', ')}; name one of them with ` +
+        `${nameWithOwner} allows ${allowed.join(', ')}; name one of them with ` +
           '`git config fyr.merge.method`',
       )
     : { method };
@@ -126,11 +142,10 @@ const judgeMerge = (state: MergeState, head: string, failure: string | undefined
 };
 
 const callAndReadBack = Effect.fn('callAndReadBack')(function* (
-  number: number,
-  head: string,
+  { repository, number, head }: Target,
   method: MergeMethod,
 ) {
-  const failure = yield* mergeAtHead(number, head, method).pipe(
+  const failure = yield* mergeAtHead(repository, number, head, method).pipe(
     Effect.as(undefined),
     Effect.catch((error) => Effect.succeed(error.message)),
   );
@@ -139,18 +154,14 @@ const callAndReadBack = Effect.fn('callAndReadBack')(function* (
     return { outcome: 'head-changed' } as const;
   }
 
-  const state = yield* readMergeState(number);
+  const state = yield* readMergeState(repository, number);
 
   return judgeMerge(state, head, failure);
 });
 
 // Once the merge call is sent, no failure or bug can say that nothing was merged.
-const sendMerge = (
-  number: number,
-  head: string,
-  method: MergeMethod,
-): Effect.Effect<MergeResult, never, Gh> =>
-  callAndReadBack(number, head, method).pipe(
+const sendMerge = (target: Target, method: MergeMethod): Effect.Effect<MergeResult, never, Gh> =>
+  callAndReadBack(target, method).pipe(
     Effect.catch((error) => Effect.succeed(unknownOutcome(error.message))),
     Effect.catchDefect((defect) => {
       const message = defect instanceof Error ? defect.message : String(defect);
@@ -198,12 +209,15 @@ export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
     return chosen;
   }
 
-  const mergeBase = yield* readMergeBase(details.repository, details.baseRefName, facts.head);
+  const repository = splitRepository(nameWithOwner);
+  const mergeBase = yield* readMergeBase(repository, details.baseRefName, facts.head);
   const recordRefusal = yield* findMergeRefusal({ base: mergeBase, head: facts.head });
 
   if (recordRefusal !== undefined) {
     return refuse(recordRefusal.tag, recordRefusal.message);
   }
 
-  return yield* sendMerge(number, facts.head, chosen.method);
+  const target = { repository, number, head: facts.head };
+
+  return yield* sendMerge(target, chosen.method);
 });

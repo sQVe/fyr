@@ -4,7 +4,7 @@ import { runGhCommand } from './process.ts';
 import type { Gh, GhCommandError } from './process.ts';
 import { toPullRequestState } from './pullRequest.ts';
 import type { PullRequestState } from './pullRequest.ts';
-import { repositoryOfGh } from './repository.ts';
+import { nameRepository } from './repository.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhRead, GhResponseError } from './response.ts';
@@ -57,11 +57,12 @@ const parseMergeMethods = (output: string): Result.Result<MergeMethod[], GhRespo
     return methods;
   });
 
-// The merge methods that the settings of the repository that gh uses allow.
-export const readAllowedMergeMethods: GhRead<MergeMethod[]> = runAndParse(
-  ['api', 'graphql', ...repositoryOfGh, '-f', `query=${mergeMethodsQuery}`],
-  parseMergeMethods,
-);
+// The merge methods that the settings of the repository allow.
+export const readAllowedMergeMethods = (repository: Repository): GhRead<MergeMethod[]> =>
+  runAndParse(
+    ['api', 'graphql', ...nameRepository(repository), '-f', `query=${mergeMethodsQuery}`],
+    parseMergeMethods,
+  );
 
 const decodeMergeBase = decodeGhResponse(
   Schema.Struct({ merge_base_commit: Schema.Struct({ sha: Schema.String }) }),
@@ -85,13 +86,16 @@ export const readMergeBase = (
 
 // GitHub refuses the merge when the head is no longer `head`.
 export const mergeAtHead = (
+  repository: Repository,
   number: number,
   head: string,
   method: MergeMethod,
-): Effect.Effect<void, GhCommandError, Gh> =>
-  runGhCommand(['pr', 'merge', String(number), '--match-head-commit', head, `--${method}`]).pipe(
-    Effect.asVoid,
-  );
+): Effect.Effect<void, GhCommandError, Gh> => {
+  const named = `${repository.owner}/${repository.name}`;
+  const options = ['--repo', named, '--match-head-commit', head, `--${method}`];
+
+  return runGhCommand(['pr', 'merge', String(number), ...options]).pipe(Effect.asVoid);
+};
 
 const mergeStateQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -133,12 +137,12 @@ const parseMergeState = (output: string): Result.Result<MergeState, GhResponseEr
     };
   });
 
-export const readMergeState = (number: number): GhRead<MergeState> =>
+export const readMergeState = (repository: Repository, number: number): GhRead<MergeState> =>
   runAndParse(
     [
       'api',
       'graphql',
-      ...repositoryOfGh,
+      ...nameRepository(repository),
       '-F',
       `number=${number}`,
       '-f',

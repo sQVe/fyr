@@ -29,6 +29,8 @@ type JsonRecord = Record<string, unknown>;
 interface World {
   status: JsonRecord;
   details: JsonRecord;
+  // The repository that gh answers the details read from, as after a changed gh default.
+  detailsOwner: string;
   allowed: { merge: boolean; squash: boolean; rebase: boolean };
   configured: string | undefined;
   grant: JsonRecord | undefined;
@@ -81,6 +83,7 @@ const mergedPullRequest = {
 const passingWorld: World = {
   status: {},
   details: {},
+  detailsOwner: 'sQVe',
   allowed: { merge: false, squash: true, rebase: false },
   configured: undefined,
   grant,
@@ -90,12 +93,12 @@ const passingWorld: World = {
   comparisonError: undefined,
 };
 
-const answerDetails = (changes: JsonRecord): string =>
+const answerDetails = ({ details, detailsOwner }: World): string =>
   JSON.stringify({
     data: {
       viewer: { login: 'sQVe' },
       repository: {
-        owner: { login: 'sQVe' },
+        owner: { login: detailsOwner },
         name: 'fyr',
         pullRequest: {
           number: 30,
@@ -112,7 +115,7 @@ const answerDetails = (changes: JsonRecord): string =>
           isCrossRepository: false,
           mergeable: 'MERGEABLE',
           body: '**The change.**',
-          ...changes,
+          ...details,
         },
       },
     },
@@ -129,7 +132,7 @@ const answerGh = (world: World, ghArguments: string[]): string => {
     return world.merge();
   }
 
-  if (call === `api repos/sQVe/fyr/compare/main...${head}?per_page=1`) {
+  if (call.endsWith(`/compare/main...${head}?per_page=1`)) {
     return JSON.stringify({ merge_base_commit: { sha: mergeBase } });
   }
 
@@ -138,7 +141,7 @@ const answerGh = (world: World, ghArguments: string[]): string => {
   }
 
   if (call.includes('headRepository {')) {
-    return answerDetails(world.details);
+    return answerDetails(world);
   }
 
   if (call.includes('nameWithOwner')) {
@@ -388,7 +391,7 @@ describe('the merge of mergePullRequest', () => {
       expect(result).toEqual({ outcome: 'merged', commit: mergeCommit });
 
       expect(mergeCalls).toEqual([
-        ['pr', 'merge', '30', '--match-head-commit', head, `--${method}`],
+        ['pr', 'merge', '30', '--repo', 'sQVe/fyr', '--match-head-commit', head, `--${method}`],
       ]);
     }),
   );
@@ -400,7 +403,31 @@ describe('the merge of mergePullRequest', () => {
         configured: 'rebase',
       });
 
-      expect(mergeCalls).toEqual([['pr', 'merge', '30', '--match-head-commit', head, '--rebase']]);
+      expect(mergeCalls).toEqual([
+        ['pr', 'merge', '30', '--repo', 'sQVe/fyr', '--match-head-commit', head, '--rebase'],
+      ]);
+    }),
+  );
+
+  it.effect('names the repository of the grant in every call after the grant check', () =>
+    Effect.gen(function* () {
+      const { result, ghCalls, mergeCalls } = yield* runMerge({ detailsOwner: 'other' });
+      const named = ['-f', 'owner=sQVe', '-f', 'name=fyr'];
+      const findCall = (text: string) => ghCalls.find((call) => call.join(' ').includes(text));
+
+      const methodsRead = findCall('squashMergeAllowed');
+      const stateRead = findCall('isInMergeQueue');
+      const compareRead = findCall('/compare/');
+
+      expect(result).toEqual({ outcome: 'merged', commit: mergeCommit });
+      expect(compareRead).toEqual(['api', `repos/sQVe/fyr/compare/main...${head}?per_page=1`]);
+
+      expect(methodsRead?.slice(2, 6)).toEqual(named);
+      expect(stateRead?.slice(2, 6)).toEqual(named);
+
+      expect(mergeCalls).toEqual([
+        ['pr', 'merge', '30', '--repo', 'sQVe/fyr', '--match-head-commit', head, '--squash'],
+      ]);
     }),
   );
 
@@ -411,10 +438,10 @@ describe('the merge of mergePullRequest', () => {
       expect(ghCalls.at(-1)).toEqual([
         'api',
         'graphql',
-        '-F',
-        'owner={owner}',
-        '-F',
-        'name={repo}',
+        '-f',
+        'owner=sQVe',
+        '-f',
+        'name=fyr',
         '-F',
         'number=30',
         '-f',
