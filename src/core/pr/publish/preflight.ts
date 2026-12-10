@@ -17,7 +17,7 @@ import type {
   StopProblem,
 } from '../../publish/publish.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../gh/gh.ts';
-import { checkParent, compareWithApproved, parsePushUrls, readPushUrls } from '../parent/parent.ts';
+import { checkParent, compareWithApproved, parsePushUrls } from '../parent/parent.ts';
 import { findApproval } from './approval.ts';
 import { findRepositoryProblem, judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
@@ -96,26 +96,11 @@ const checkSavedParent = (plan: PublishPlan, saved: SavedParent): Drift[] => {
   return [...problems, ...checkSavedPullRequest(plan, saved)];
 };
 
-// Reads again what `fyr pr parent --sha256` checks, so a parent, stack or remote that changed since
-// the saved output stops the publish.
-const checkLiveParent = Effect.fn('checkLiveParent')(function* (
-  plan: PublishPlan,
-  digest: string,
-): Effect.fn.Return<Drift[], GhCommandError | GhResponseError | GitCommandError, Gh | Git> {
-  const result = yield* checkParent(plan.branch, plan.base);
-
-  if (result.outcome === 'noStackTools') {
-    return [drift(result.problem)];
-  }
-
-  return compareWithApproved(result.report, digest).problems.map(drift);
-});
-
-const findTarget = Effect.fn('findTarget')(function* (
+const findTarget = (
   plan: PublishPlan,
   remote: string,
-): Effect.fn.Return<PushTarget | StopProblem, GitCommandError, Git> {
-  const urls = (yield* readPushUrls(remote)) ?? [];
+  urls: string[],
+): PushTarget | StopProblem => {
   const [url, otherUrl] = urls;
   const repository = parsePushUrls(urls).repositories[0];
 
@@ -133,6 +118,35 @@ const findTarget = Effect.fn('findTarget')(function* (
   const push = makeLeasedPush({ sha: plan.head, url, branch: plan.branch, lease: plan.lease });
 
   return { push, headRepository: `${owner}/${name}`, headOwner: owner };
+};
+
+// Reads again what `fyr pr parent --sha256` checks, so a parent, stack or remote that changed since
+// the saved output stops the publish. The push takes its URL from this same read, so it goes to the
+// URL that the digest covers.
+const checkLiveParent = Effect.fn('checkLiveParent')(function* (
+  plan: PublishPlan,
+  digest: string,
+  savedRemote: string,
+): Effect.fn.Return<
+  PushTarget | StopProblem[],
+  GhCommandError | GhResponseError | GitCommandError,
+  Gh | Git
+> {
+  const result = yield* checkParent(plan.branch, plan.base);
+
+  if (result.outcome === 'noStackTools') {
+    return [drift(result.problem)];
+  }
+
+  const target = findTarget(plan, result.report.remote ?? savedRemote, result.pushUrls);
+
+  if ('kind' in target) {
+    return [target];
+  }
+
+  const problems = compareWithApproved(result.report, digest).problems.map(drift);
+
+  return problems.length > 0 ? problems : target;
 });
 
 const checkRemoteBranch = Effect.fn('checkRemoteBranch')(function* (
@@ -167,16 +181,10 @@ export const checkPublish = Effect.fn('checkPublish')(function* (
     return stop([{ kind: 'refused', text: 'the parent output names no push remote' }]);
   }
 
-  const target = yield* findTarget(plan, saved.remote);
+  const target = yield* checkLiveParent(plan, saved.digest, saved.remote);
 
-  if ('kind' in target) {
-    return stop([target]);
-  }
-
-  const parentProblems = yield* checkLiveParent(plan, saved.digest);
-
-  if (parentProblems.length > 0) {
-    return stop(parentProblems);
+  if (Array.isArray(target)) {
+    return stop(target);
   }
 
   const { headRepository, headOwner, push } = target;

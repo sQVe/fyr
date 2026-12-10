@@ -176,6 +176,35 @@ describe('the repository of a preflight', () => {
   );
 });
 
+describe('the push URL of a preflight', () => {
+  it.effect('is the one that the live parent digest covers', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+      const { runGit } = world;
+      let urlReads = 0;
+
+      // The config names another repository for the first read of the push URL alone.
+      world.runGit = (gitArguments, environment) => {
+        if (!gitArguments.includes('get-url')) {
+          return runGit(gitArguments, environment);
+        }
+
+        urlReads += 1;
+
+        return urlReads === 1
+          ? 'https://github.com/octocat/fyr.git\n'
+          : runGit(gitArguments, environment);
+      };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(findResultTag(result)).toBe('drift');
+      expectNoWrite(world, undefined);
+    }),
+  );
+});
+
 describe('the live state of a preflight', () => {
   it.effect.each<[string, (world: PublishWorld) => void, string]>([
     [

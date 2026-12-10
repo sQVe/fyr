@@ -598,8 +598,9 @@ listed here.
 - **Parent:** the saved output must have no problem, be for the branch and the base of the plan and
   name the pull request of the plan. The command then runs the check of `fyr pr parent` with the
   saved `digest`, so a parent, stack or remote that changed since is drift.
-- **Remote:** the push goes to the URL of the remote that the saved output names. The command
-  refuses a remote that has no push URL or more than one, because git would push to each of them.
+- **Remote:** the push goes to the push URL that the check of `fyr pr parent` read, so the digest
+  that it compares covers the URL. The command refuses a remote that has no push URL or more than
+  one, because git would push to each of them.
 - **Targets:** the pull request is the open one whose head is the branch in the repository of that
   URL. Its title, body and draft status each hold what the plan read or what the plan wants. For a
   plan without a pull request, one that opened since the read is drift, unless it is the only one

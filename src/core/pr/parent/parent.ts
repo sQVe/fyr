@@ -17,7 +17,7 @@ import {
 import type { ParsedPushUrls, PushRemote } from './git.ts';
 import { checkStackTools } from './tools.ts';
 
-export { parsePushUrls, readPushUrls } from './git.ts';
+export { parsePushUrls } from './git.ts';
 
 export interface ParentReport {
   head: string;
@@ -34,7 +34,9 @@ export interface ParentReport {
 }
 
 export type ParentResult =
-  | { outcome: 'checked'; report: ParentReport }
+  // `pushUrls` are those that the digest of the report covers. A URL may hold a token, so no output
+  // prints them.
+  | { outcome: 'checked'; report: ParentReport; pushUrls: string[] }
   | { outcome: 'noStackTools'; problem: string };
 
 interface ReportPlace {
@@ -274,6 +276,7 @@ const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
 
   return {
     outcome: 'checked',
+    pushUrls: pushUrls.raw ?? [],
     report: {
       head,
       base,
