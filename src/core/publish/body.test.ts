@@ -1,3 +1,4 @@
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
@@ -45,7 +46,7 @@ describe('makeBodyWriter', () => {
         ...makeBodyWriter('pull-request-1', 'New body.'),
         recheck,
         readTarget,
-      })).pipe(withGh(failGh), withGit(refuseGit));
+      })).pipe(withGh(failGh), withGit(refuseGit), Effect.provide(NodeFileSystem.layer));
 
       expect(result).toMatchObject({ reports: [{ outcome: 'not sent' }], stop: 'failed-call' });
     }),

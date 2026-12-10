@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { Effect, FileSystem } from 'effect';
+import type { Effect, FileSystem } from 'effect';
 
 import type { Git } from '../../git.ts';
 import type { Lock } from '../../lock.ts';
@@ -48,9 +48,7 @@ const makeCommand = (token: string | undefined, seen: PlannedPublish['seen']): C
   parsePlan,
   findRead: (plan) => ({ file: plan.parent, name: 'the parent output' }),
   loadWrites: (plan: PublishPlan, parent: JsonFile) =>
-    Effect.flatMap(Effect.service(FileSystem.FileSystem), (files) =>
-      readInput(() => ({ plan, saved: parseSavedParent(parent.parse()), token, files, seen })),
-    ),
+    readInput(() => ({ plan, saved: parseSavedParent(parent.parse()), token, seen })),
   findUrl: () => seen.url ?? 'none yet',
   lockFolder: 'pr-publish',
   // A create has no pull request ID yet, so the branch names the lock. A branch name can hold `/`.

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
 import { Effect, Result } from 'effect';
 import { describe, expect } from 'vitest';
@@ -42,6 +43,7 @@ describe('makePushWriter', () => {
       })).pipe(
         withGh(refuseGh),
         withGit((gitArguments) => (gitArguments[0] === 'push' ? failGit() : '')),
+        Effect.provide(NodeFileSystem.layer),
       );
 
       expect(result).toMatchObject({ reports: [{ outcome: 'not sent' }], stop: 'failed-call' });
@@ -66,6 +68,7 @@ describe('makePushWriter', () => {
           return failGit();
         }),
         Effect.result,
+        Effect.provide(NodeFileSystem.layer),
       );
 
       const message = Result.isFailure(result) ? result.failure.message : undefined;
@@ -105,6 +108,7 @@ describe('makePushWriter', () => {
 
           return failGit();
         }),
+        Effect.provide(NodeFileSystem.layer),
       );
 
       expect(result).toEqual({
@@ -139,6 +143,7 @@ describe('makePushWriter', () => {
 
           return gitArguments[0] === 'config' ? `${rule}\0` : '';
         }),
+        Effect.provide(NodeFileSystem.layer),
       );
 
       expect(result).toEqual({
@@ -276,6 +281,7 @@ describe('a push to a branch that the remote lacks', () => {
 
       const check = yield* checkPushTarget(creation, 'planned', 'the read', 'plan.push').pipe(
         withGit(repository.runGit),
+        Effect.provide(NodeFileSystem.layer),
       );
 
       repository.runGit(creation.gitArguments);

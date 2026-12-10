@@ -13,6 +13,7 @@ import {
   WriteNotSentError,
 } from '../../publish/publish.ts';
 import type {
+  PublishServices,
   ReadError,
   StopProblem,
   Writer,
@@ -21,7 +22,7 @@ import type {
 } from '../../publish/publish.ts';
 import { createPullRequest, setPullRequestDraft } from '../gh/gh.ts';
 import type { Gh, HeadPullRequest, HeadPullRequests } from '../gh/gh.ts';
-import { findApprovalProblem } from './approval.ts';
+import { findApproval } from './approval.ts';
 import { holdsRead, holdsText, judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
 import type { PlannedPublish, PublishTarget } from './preflight.ts';
@@ -91,30 +92,12 @@ const findWriteState = (
   return findState(pullRequest?.isDraft === write.isDraft);
 };
 
-const findApproval = (
-  context: SendContext,
-  live: HeadPullRequests,
-  pullRequest: HeadPullRequest | undefined,
-): Read<StopProblem | undefined> => {
-  const { planned, target } = context;
-  const { token, plan, files } = planned;
-
-  if (token === undefined) {
-    return Effect.undefined;
-  }
-
-  const { headRepository } = target;
-  const request = { token, branch: plan.branch, headRepository, live, pullRequest };
-
-  return findApprovalProblem(request).pipe(Effect.provideService(FileSystem.FileSystem, files));
-};
-
 // Reads everything that a write rests on again, and the grant last, so that it stays right before
 // the write.
 const recheck = Effect.fn('recheck')(function* (
   write: PublishWrite,
   context: SendContext,
-): Effect.fn.Return<WriteState | StopProblem, ReadError, Gh | Git> {
+): Effect.fn.Return<WriteState | StopProblem, ReadError, PublishServices> {
   const live = yield* readPullRequests(context);
   const judged = judgePullRequest(context.planned.plan, live.pullRequests, describeHead(context));
   const [problem] = judged.problems;
@@ -137,7 +120,11 @@ const recheck = Effect.fn('recheck')(function* (
     return state;
   }
 
-  return (yield* findApproval(context, live, judged.pullRequest)) ?? state;
+  const { token, plan } = context.planned;
+  const { headRepository } = context.target;
+  const request = { branch: plan.branch, headRepository, live, pullRequest: judged.pullRequest };
+
+  return (yield* findApproval(token, request)) ?? state;
 });
 
 // A create is unsafe to repeat, so a pull request that does not show it settles nothing.
@@ -181,9 +168,9 @@ const confirmShown = (
 ) => readBack(Effect.map(readPullRequests(context), (live) => (shows(live) ? undefined : reason)));
 
 // gh reads the body from a file, which only has to last for the call.
-const sendCreate = (write: CreateWrite, { planned, target }: SendContext) =>
+const sendCreate = (write: CreateWrite, { target }: SendContext) =>
   Effect.gen(function* () {
-    const { files } = planned;
+    const files = yield* FileSystem.FileSystem;
 
     const bodyPath = yield* files.makeTempFileScoped({ prefix: 'fyr-pr-body-' }).pipe(
       Effect.tap((path) => files.writeFileString(path, write.body)),

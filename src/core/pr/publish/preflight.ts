@@ -1,4 +1,4 @@
-import { Effect, FileSystem } from 'effect';
+import { Effect } from 'effect';
 
 import type { Git, GitCommandError } from '../../git.ts';
 import {
@@ -12,12 +12,13 @@ import type {
   Drift,
   PlannedPush,
   Preflight,
+  PublishServices,
   ReadError,
   StopProblem,
 } from '../../publish/publish.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../gh/gh.ts';
 import { checkParent, compareWithApproved, parsePushUrls, readPushUrls } from '../parent/parent.ts';
-import { findApprovalProblem } from './approval.ts';
+import { findApproval } from './approval.ts';
 import { judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
 import type { PublishPlan } from './plan.ts';
@@ -31,7 +32,6 @@ export interface PlannedPublish {
   saved: SavedParent;
   // The token of the grant that the writes go out under, if any.
   token: string | undefined;
-  files: FileSystem.FileSystem;
   // The URL of the pull request, once a read shows it.
   seen: { url: string | undefined };
 }
@@ -154,28 +154,11 @@ const checkRemoteBranch = Effect.fn('checkRemoteBranch')(function* (
   return { writes, problems };
 });
 
-const findApproval = Effect.fn('findApproval')(function* (
-  planned: PlannedPublish,
-  request: Omit<Parameters<typeof findApprovalProblem>[0], 'token' | 'branch'>,
-): Effect.fn.Return<StopProblem[], ReadError, Git> {
-  const { token, plan, files } = planned;
-
-  if (token === undefined) {
-    return [];
-  }
-
-  const problem = yield* findApprovalProblem({ ...request, token, branch: plan.branch }).pipe(
-    Effect.provideService(FileSystem.FileSystem, files),
-  );
-
-  return problem === undefined ? [] : [problem];
-});
-
 // Checks every target of the plan before anything is written. A target must hold what the plan read,
 // or what its write leaves.
 export const checkPublish = Effect.fn('checkPublish')(function* (
   planned: PlannedPublish,
-): Effect.fn.Return<Check, ReadError, Gh | Git> {
+): Effect.fn.Return<Check, ReadError, PublishServices> {
   const { plan, saved } = planned;
   const savedProblems = checkSavedParent(plan, saved);
 
@@ -205,7 +188,9 @@ export const checkPublish = Effect.fn('checkPublish')(function* (
   const judged = judgePullRequest(plan, live.pullRequests, head);
   const remoteBranch = yield* checkRemoteBranch(plan, push);
   const { pullRequest } = judged;
-  const approvalProblems = yield* findApproval(planned, { headRepository, live, pullRequest });
+  const request = { branch: plan.branch, headRepository, live, pullRequest };
+  const approvalProblem = yield* findApproval(planned.token, request);
+  const approvalProblems = approvalProblem === undefined ? [] : [approvalProblem];
   const problems = [...judged.problems, ...remoteBranch.problems, ...approvalProblems];
 
   if (problems.length > 0) {

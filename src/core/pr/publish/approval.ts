@@ -9,7 +9,6 @@ import type { PublishInputError, StopProblem } from '../../publish/publish.ts';
 import type { HeadPullRequest, HeadPullRequests } from '../gh/gh.ts';
 
 export interface ApprovalRequest {
-  token: string;
   branch: string;
   // `owner/name` of the repository that the push goes to.
   headRepository: string;
@@ -46,21 +45,27 @@ const findScopeProblem = ({
   return undefined;
 };
 
-// What keeps a write from going out under the grant that the token names, if anything.
-export const findApprovalProblem = Effect.fn('findApprovalProblem')(function* (
+// What keeps a write from going out under the grant that `token` names, if anything. A publish
+// without a token goes out under no grant.
+export const findApproval = Effect.fn('findApproval')(function* (
+  token: string | undefined,
   request: ApprovalRequest,
 ): Effect.fn.Return<
   StopProblem | undefined,
   GitCommandError | PublishInputError,
   Git | FileSystem.FileSystem
 > {
+  if (token === undefined) {
+    return undefined;
+  }
+
   const scopeProblem = findScopeProblem(request);
 
   if (scopeProblem !== undefined) {
     return scopeProblem;
   }
 
-  const { token, branch, live } = request;
+  const { branch, live } = request;
   const grant = { kind: 'full-stop', branch, repository: live.nameWithOwner, token } as const;
 
   return yield* checkGrant(grant).pipe(
