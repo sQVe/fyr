@@ -115,7 +115,10 @@ export const findRebase = (facts: PullRequestFacts): Rebase => {
 
 const listMergeReasons = (facts: PullRequestFacts): string[] => {
   const { mergeState } = facts;
-  const isOptionallyBehind = mergeState === 'BEHIND' && !needsBaseUpdate(facts);
+
+  const isOptionallyBehind =
+    mergeState === 'BEHIND' && facts.mergeable !== 'CONFLICTING' && !needsBaseUpdate(facts);
+
   const allowsMerge = cleanMergeStates.has(mergeState) || isOptionallyBehind;
 
   return allowsMerge ? [] : [`merge state is ${mergeState}`];

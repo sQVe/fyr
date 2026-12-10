@@ -678,13 +678,14 @@ describe('waitForPullRequest', () => {
   );
 
   it.effect(
-    'keeps waiting for a branch that is behind while no rule requires an up-to-date one',
+    'holds ready for a branch that is behind while no rule requires an up-to-date one',
     () =>
       Effect.gen(function* () {
         const folder = makeStateFolder();
         const behind = makePullRequestResponse({ mergeStateStatus: 'BEHIND' });
+        const draft = makePullRequestResponse({ isDraft: true });
 
-        const run = yield* wait(folder, 'ready', [behind, ready], ['timeout']);
+        const run = yield* wait(folder, 'ready', [behind, draft], ['timeout']);
 
         expect({ outcome: run.outcome, events: run.events }).toEqual({
           outcome: 'met',

@@ -130,6 +130,16 @@ describe('describeStatus', () => {
     expect(report.text.split('\n')).toContain('Ready: ready');
   });
 
+  test('is not ready when the branch is behind and GitHub cannot merge it', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      mergeState: 'BEHIND',
+      mergeable: 'CONFLICTING',
+    });
+
+    expect(report.isReady).toBe(false);
+  });
+
   test('prints one fact per line and the verdict when every condition holds', () => {
     const report = describeStatus(readyFacts);
 

@@ -181,9 +181,11 @@ export const checkPlan = Effect.fn('checkPlan')(function* (
   }
 
   const { state: headState, problems: headDrift } = checkHead(writes, live);
-  const pushCheck = headState === undefined ? undefined : yield* checkPush(writes, headState);
+  const baseDrift = checkBaseBranch(writes, live);
+  const canCheckPush = headState !== undefined && baseDrift.length === 0;
+  const pushCheck = canCheckPush ? yield* checkPush(writes, headState) : undefined;
   const threads = checkThreads(writes, live);
-  const checked: Checked[] = [...checkBaseBranch(writes, live), ...headDrift];
+  const checked: Checked[] = [...baseDrift, ...headDrift];
 
   if (pushCheck !== undefined) {
     checked.push(pushCheck, ...(yield* findPushRewrite(pushCheck.push)));

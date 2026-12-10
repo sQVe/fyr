@@ -76,12 +76,16 @@ interface Verdict {
 }
 
 // Without the facts of the head, only `mergeable` can still say that a rebase is due.
-const judgeWithoutFacts = (details: PullRequestDetails, blocker: string): Verdict => ({
-  mergeState: null,
-  rebase: details.mergeable === 'CONFLICTING' ? 'conflict' : null,
-  checks: null,
-  blockers: [blocker],
-});
+const judgeWithoutFacts = (details: PullRequestDetails, blocker: string): Verdict => {
+  const isOpenConflict = details.state === 'open' && details.mergeable === 'CONFLICTING';
+
+  return {
+    mergeState: null,
+    rebase: isOpenConflict ? 'conflict' : null,
+    checks: null,
+    blockers: [blocker],
+  };
+};
 
 // A pull request that ended may have lost its base branch, and with it the rules that `pr status`
 // judges, so it gets no verdict.

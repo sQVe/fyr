@@ -856,6 +856,17 @@ describe('checkPlan, when it cannot check', () => {
     }),
   );
 
+  it.effect('reports a changed base branch also when the repository lacks the head', () =>
+    Effect.gen(function* () {
+      const { runGit, fix } = makeHistory();
+      const after = { details: { baseRefName: 'release/1.x' } };
+
+      expect(yield* check({ push: fix }, {}, after, runGit)).toMatchObject(
+        drift('the base branch is release/1.x, and the document has main'),
+      );
+    }),
+  );
+
   it.effect('refuses to push when the repository lacks the head of the document', () =>
     Effect.gen(function* () {
       const { runGit, fix } = makeHistory();

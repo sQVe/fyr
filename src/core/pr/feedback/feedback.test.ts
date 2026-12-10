@@ -381,6 +381,11 @@ describe('readFeedback, for the rebase', () => {
     ],
     ['the verdict read is refused', null, { pullRequest: refusedVerdict }],
     [
+      'the pull request closed, the verdict read is refused and GitHub cannot merge the branch',
+      null,
+      { details: { state: 'CLOSED', mergeable: 'CONFLICTING' }, pullRequest: refusedVerdict },
+    ],
+    [
       'the verdict read is refused and GitHub cannot merge the branch',
       'conflict',
       { details: { mergeable: 'CONFLICTING' }, pullRequest: refusedVerdict },
