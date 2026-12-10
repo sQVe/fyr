@@ -64,5 +64,6 @@ export const prPublishCommand: Command<
       ? runDryRun(publishOutput, previewPublish(planPath, token))
       : runPublish(publishOutput, publishPullRequest(planPath, digest, token));
   },
+  redactProblem: hideCredentials,
   endProblem: (report) => refuseToRun(report),
 };

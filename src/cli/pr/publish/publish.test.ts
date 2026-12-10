@@ -284,6 +284,22 @@ describe('fyr pr publish arguments', () => {
     }),
   );
 
+  const secretUrl = 'https://alice:secret@example.test/';
+
+  it.effect.each<[string, string[]]>([
+    ['a digest', ['plan.json', '--sha256', secretUrl]],
+    ['an extra argument', ['plan.json', secretUrl, '--dry-run']],
+  ])('hides the user part of a URL that it rejects as %s', ([_name, publishArguments]) =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const result = yield* runFyr(world, [...publish, ...publishArguments]);
+
+      expect(result.exitCode).toBe(2);
+      expect(result.stderr).toContain('https://example.test/');
+      expect(result.stderr).not.toContain('secret');
+    }),
+  );
+
   it.effect('cannot run when GH_REPO names the repository', () =>
     Effect.gen(function* () {
       const result = yield* runCliTestWithRepository(['plan.json', '--dry-run'], 'sQVe/other');

@@ -85,7 +85,8 @@ const runCommand = (
     return outcome;
   }
 
-  const report = reportArgumentProblem(outcome.problem, context.usage);
+  const problem = command.redactProblem?.(outcome.problem) ?? outcome.problem;
+  const report = reportArgumentProblem(problem, context.usage);
 
   return command.endProblem?.(report) ?? report;
 };

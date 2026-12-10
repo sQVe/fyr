@@ -50,6 +50,9 @@ export interface Command<Context, Services> {
     parsed: ParsedCommand,
     context: Context,
   ) => Effect.Effect<number, never, Services> | { problem: string };
+  // Rewrites the text of an argument problem before it is printed, for a command whose arguments
+  // may hold a credential.
+  redactProblem?: (problem: string) => string;
   // Wraps the report of an argument problem, for a command that ends its output with a result line.
   endProblem?: (report: Effect.Effect<number>) => Effect.Effect<number>;
 }
