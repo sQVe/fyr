@@ -9,6 +9,12 @@ describe('hideCredentials', () => {
     expect(hideCredentials(text)).toBe('git push https://github.com/sQVe/fyr a:refs/heads/b');
   });
 
+  test.each(["pa'ss", 'pa"ss', 'pa@ss'])('drops a password of the form %s in full', (password) => {
+    const text = `unable to access 'https://alice:${password}@example.test/'`;
+
+    expect(hideCredentials(text)).toBe("unable to access 'https://example.test/'");
+  });
+
   test('leaves a URL with no user part as it is', () => {
     const text = 'git push https://github.com/sQVe/fyr a:refs/heads/b';
 
