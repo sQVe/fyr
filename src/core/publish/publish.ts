@@ -61,7 +61,7 @@ export interface PublishCommand<Plan, Planned, Write, Live> {
     read: JsonFile,
   ) => Effect.Effect<Planned, PublishError, FileSystem.FileSystem>;
   findUrl: (planned: Planned) => string;
-  // The folder of the command's locks in the Git common folder.
+  // The folder of the command's locks in the Git common folder. No two commands share one.
   lockFolder: string;
   findLock: (planned: Planned) => { id: string; describeHolder: (holder: number) => string };
   preflight: (planned: Planned) => Effect.Effect<Preflight<Write, Live>, PublishError, Gh | Git>;
@@ -145,8 +145,9 @@ const describeResult = <Write>(
 ): string =>
   result.outcome === 'stopped' ? describeProblems(result.problems) : describeReports(result);
 
-// Publishes the plan file that has `digest`, which is the one that was previewed. The lock allows
-// one publish per target among checkouts that share the same Git common folder.
+// Publishes the plan file that has `digest`, which is the one that was previewed. Each command has
+// its own lock folder, so the lock allows one publish per target of the same command, among checkouts
+// that share the same Git common folder. Another command can publish to that target at the same time.
 export const publishPlan: <Plan, Planned, Write, Live>(
   planPath: string,
   digest: string,
