@@ -22,7 +22,13 @@ import type {
 import { createPullRequest, setPullRequestDraft, updatePullRequestText } from '../gh/gh.ts';
 import type { Gh, HeadPullRequest, HeadPullRequests, PullRequestText } from '../gh/gh.ts';
 import { findApproval } from './approval.ts';
-import { findRepositoryProblem, holdsRead, holdsText, judgePullRequest } from './judge.ts';
+import {
+  findRepositoryProblem,
+  holdsRead,
+  holdsText,
+  holdsWanted,
+  judgePullRequest,
+} from './judge.ts';
 import { readLive } from './live.ts';
 import type { PublishPlan } from './plan.ts';
 import type { PlannedPublish, PublishTarget } from './preflight.ts';
@@ -46,10 +52,10 @@ const readPullRequests = ({ planned, target }: SendContext) =>
 const findPullRequest = (live: HeadPullRequests, number: number): HeadPullRequest | undefined =>
   live.pullRequests.find((pullRequest) => pullRequest.number === number);
 
-// The create of this plan shows as the one open pull request of the branch with its title.
+// The create of this plan shows as the one open pull request of the branch with every wanted value.
 const findCreated = (plan: PublishPlan, live: HeadPullRequests): HeadPullRequest | undefined => {
-  const titled = live.pullRequests.filter(({ title }) => title === plan.title);
-  const [created, other] = titled;
+  const matching = live.pullRequests.filter((pullRequest) => holdsWanted(plan, pullRequest));
+  const [created, other] = matching;
 
   return other === undefined ? created : undefined;
 };
@@ -183,7 +189,7 @@ const confirmRead = (
 // Reads until the created pull request shows, and keeps its URL in the target of this run.
 const confirmCreate = (context: SendContext) => {
   const head = describeHead(context);
-  const reason = `no single open pull request of ${head} with the planned title shows`;
+  const reason = `no single open pull request of ${head} with every planned value shows`;
 
   return confirmRead(context, (live) => {
     const created = findCreated(context.planned.plan, live);

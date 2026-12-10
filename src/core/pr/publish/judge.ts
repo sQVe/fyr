@@ -31,7 +31,8 @@ export const holdsText = (plan: PublishPlan, live: HeadPullRequest): boolean =>
 export const holdsRead = (plan: PublishPlan, live: HeadPullRequest): boolean =>
   live.title === plan.pullRequest?.title && sha256Of(live.body) === plan.pullRequest.bodySha256;
 
-const holdsWanted = (plan: PublishPlan, live: HeadPullRequest): boolean =>
+// What the create of the plan leaves.
+export const holdsWanted = (plan: PublishPlan, live: HeadPullRequest): boolean =>
   holdsText(plan, live) && live.isDraft === plan.draft && live.baseRefName === plan.base;
 
 // Each part holds what was read, or what the plan wants, which a write of this plan leaves.

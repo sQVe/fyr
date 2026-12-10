@@ -410,9 +410,34 @@ describe('the read back of a write', () => {
 
       expect(describeResult(result)).toContain(
         'Create: unknown ready sQVe:feat/read into main\n' +
-          'Stopped: no single open pull request of sQVe/fyr:feat/read with the planned title shows\n',
+          'Stopped: no single open pull request of sQVe/fyr:feat/read with every planned value shows\n',
       );
 
+      expect(findResultTag(result)).toBe('unknown');
+    }),
+  );
+
+  it.effect.each<[string, Partial<FakePullRequest>, boolean]>([
+    ['body', { body: 'Their body.' }, false],
+    ['draft status', { isDraft: true }, false],
+    ['base', { base: 'next' }, false],
+    ['body after a lost answer', { body: 'Their body.' }, true],
+  ])('does not take a pull request with another %s as its create', ([_part, change, isLost]) =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+
+      if (isLost) {
+        world.gitHub.failing = { kind: 'create', isApplied: true };
+      }
+
+      world.gitHub.afterWrite = () => {
+        Object.assign(world.gitHub.pullRequests[0]!, change);
+      };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(describeResult(result)).toContain('Create: unknown ready');
       expect(findResultTag(result)).toBe('unknown');
     }),
   );
