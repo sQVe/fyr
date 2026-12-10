@@ -7,7 +7,7 @@ import { Effect, Layer } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 import { describe, expect } from 'vitest';
 
-import { gitEnvironment, makeRebase, runGitIn, twoLines } from '../../../tests/rebaseRepository.ts';
+import { gitEnvironment, makeRebase, twoLines } from '../../../tests/rebaseRepository.ts';
 import { Git } from '../git.ts';
 import { findMergeRefusal } from './merge.ts';
 import type { MergeRange } from './merge.ts';
@@ -72,7 +72,7 @@ const checkRounds = (
 
     const rebased = { base: branch.newBase, head: branch.newHead };
 
-    return yield* findMergeRefusal(range ?? rebased, runGitIn(folder));
+    return yield* findMergeRefusal(range ?? rebased);
   });
 
   return check.pipe(

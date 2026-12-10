@@ -2,7 +2,7 @@ import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
 
 import { catchStatusOne, Git } from '../../git.ts';
-import type { GitCommandError, RunGit } from '../../git.ts';
+import type { GitCommandError } from '../../git.ts';
 import { checkGrant } from '../../grant/grant.ts';
 import { findMergeRefusal } from '../../review/review.ts';
 import type { MergeRefusal } from '../../review/review.ts';
@@ -162,10 +162,10 @@ const sendMerge = (
 // Merges the pull request only when every check passes, in this order: it is ready, a full-send
 // grant covers it, it is not stacked, its body lists nothing unverified, one merge method applies,
 // and the review records cover its head.
-export const mergePullRequest = Effect.fn('mergePullRequest')(function* (
-  { number, token }: MergeRequest,
-  runGit: RunGit,
-) {
+export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
+  number,
+  token,
+}: MergeRequest) {
   const facts = yield* readPullRequest(number);
 
   if (!describeStatus(facts).isReady) {
@@ -200,7 +200,7 @@ export const mergePullRequest = Effect.fn('mergePullRequest')(function* (
 
   const base = facts.baseHead ?? details.baseRefName;
   const mergeBase = yield* readMergeBase(details.repository, base, facts.head);
-  const recordRefusal = yield* findMergeRefusal({ base: mergeBase, head: facts.head }, runGit);
+  const recordRefusal = yield* findMergeRefusal({ base: mergeBase, head: facts.head });
 
   if (recordRefusal !== undefined) {
     return refuse(recordRefusal.tag, recordRefusal.message);

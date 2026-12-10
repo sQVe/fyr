@@ -1,8 +1,8 @@
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
 
 import { isAncestor, resolveCommit } from '../git.ts';
-import type { Git, GitCommandError, RunGit } from '../git.ts';
+import type { Git, GitCommandError } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { compareRebase } from '../pr/restack.ts';
 import { choosePrevious } from './record.ts';
@@ -29,11 +29,6 @@ interface Covering {
   replayed: ReadonlyMap<string, string>;
 }
 
-class RebaseComparisonError extends Schema.TaggedError<
-  RebaseComparisonError,
-  { readonly brand: unique symbol }
->()('RebaseComparisonError', { message: Schema.String }) {}
-
 const refuseHead = (message: string): MergeRefusal => ({ tag: 'unreviewed-head', message });
 
 const isWalkable = (record: ReviewRecord): boolean => record.clean && record.status === 'complete';
@@ -58,32 +53,20 @@ const readRecords = (folder: string) =>
     ),
   );
 
-const describeFailedComparison = (error: unknown): RebaseComparisonError => {
-  const message = error instanceof Error ? error.message : String(error);
-
-  return new RebaseComparisonError({ message });
-};
-
 // A round of other commits covers the merged range when a rebase only moved those commits.
 const carryRecord = Effect.fn('carryRecord')(function* (
   record: ReviewRecord,
   range: MergeRange,
-  runGit: RunGit,
-): Effect.fn.Return<Covering | undefined, GitCommandError | RebaseComparisonError, Git> {
+): Effect.fn.Return<Covering | undefined, GitCommandError, Git> {
   if ((yield* findMissingCommit([record.base, record.head])) !== undefined) {
     return undefined;
   }
 
-  const ranges = {
+  const comparison = yield* compareRebase({
     oldBase: record.base,
     oldHead: record.head,
     newBase: range.base,
     newHead: range.head,
-  };
-
-  const comparison = yield* Effect.try({
-    try: () => compareRebase(ranges, runGit),
-    catch: describeFailedComparison,
   });
 
   if (!comparison.isBaseOnly) {
@@ -102,8 +85,7 @@ const carryRecord = Effect.fn('carryRecord')(function* (
 const findCovering = Effect.fn('findCovering')(function* (
   records: readonly ReviewRecord[],
   range: MergeRange,
-  runGit: RunGit,
-): Effect.fn.Return<Covering | undefined, GitCommandError | RebaseComparisonError, Git> {
+): Effect.fn.Return<Covering | undefined, GitCommandError, Git> {
   const merged = { base: range.base, from: range.head };
   const atHead = choosePrevious(records, merged);
 
@@ -114,7 +96,7 @@ const findCovering = Effect.fn('findCovering')(function* (
   const carried: Covering[] = [];
 
   for (const record of records.filter(isWalkable)) {
-    const covering = yield* carryRecord(record, range, runGit);
+    const covering = yield* carryRecord(record, range);
 
     if (covering !== undefined) {
       carried.push(covering);
@@ -209,10 +191,9 @@ const findFindingRefusal = Effect.fn('findFindingRefusal')(function* (
 // base of the pull request.
 export const findMergeRefusal = Effect.fn('findMergeRefusal')(function* (
   range: MergeRange,
-  runGit: RunGit,
 ): Effect.fn.Return<
   MergeRefusal | undefined,
-  GitCommandError | ReviewFileError | RebaseComparisonError | PlatformError.PlatformError,
+  GitCommandError | ReviewFileError | PlatformError.PlatformError,
   Git | FileSystem.FileSystem
 > {
   const missing = yield* findMissingCommit([range.base, range.head]);
@@ -223,7 +204,7 @@ export const findMergeRefusal = Effect.fn('findMergeRefusal')(function* (
 
   const folder = yield* reviewFolder;
   const records = yield* readRecords(folder);
-  const covering = yield* findCovering(records, range, runGit);
+  const covering = yield* findCovering(records, range);
 
   if (covering === undefined) {
     return refuseHead(`no clean, complete review record covers ${range.base}..${range.head}`);

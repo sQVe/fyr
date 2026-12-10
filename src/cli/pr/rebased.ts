@@ -1,4 +1,6 @@
-import { exitedWithStatusOne } from '../../core/git.ts';
+import { Effect } from 'effect';
+
+import { exitedWithStatusOne, Git, GitCommandError } from '../../core/git.ts';
 import type { RunGit } from '../../core/git.ts';
 import { compareRebase, describeRebase } from '../../core/pr/restack.ts';
 import { describeError } from '../output.ts';
@@ -55,11 +57,33 @@ const resolveCommits = (names: string[], runGit: RunGit): ResolvedCommits => {
   return { commits };
 };
 
+// The comparison handles only an exit status of one, so every other error is thrown as it was.
+const toGitService = (runGit: RunGit) => {
+  const statusOne = new GitCommandError({ message: '', exitStatus: 1, isToolMissing: false });
+
+  return Git.of({
+    run: (gitArguments, environment) =>
+      Effect.suspend(() => {
+        try {
+          const output = runGit([...gitArguments], environment);
+
+          return Effect.succeed(output);
+        } catch (error) {
+          return exitedWithStatusOne(error) ? Effect.fail(statusOne) : Effect.die(error);
+        }
+      }),
+  });
+};
+
 const runPrRebased = (commits: string[], output: CliOutput, runGit: RunGit): number => {
   const [oldBase = '', oldHead = '', newBase = '', newHead = ''] = commits;
 
   try {
-    const comparison = compareRebase({ oldBase, oldHead, newBase, newHead }, runGit);
+    const ranges = { oldBase, oldHead, newBase, newHead };
+    const git = toGitService(runGit);
+
+    const compared = compareRebase(ranges).pipe(Effect.provideService(Git, git));
+    const comparison = Effect.runSync(compared);
 
     output.stdout(describeRebase(comparison));
 

@@ -20,7 +20,6 @@ import {
   writeReport,
 } from '../../../tests/reviewRepository.ts';
 import { Git, GitCommandError } from '../../core/git.ts';
-import type { RunGit } from '../../core/git.ts';
 import { GhCommandError } from '../../core/pr/gh/gh.ts';
 
 type JsonRecord = Record<string, unknown>;
@@ -35,7 +34,7 @@ interface World {
   round: JsonRecord | undefined;
   merge: () => string;
   merged: () => JsonRecord;
-  runGit: RunGit | undefined;
+  comparisonError: string | undefined;
 }
 
 const mergeBase = commitAt(1);
@@ -87,7 +86,7 @@ const passingWorld: World = {
   round,
   merge: () => '',
   merged: () => mergedPullRequest,
-  runGit: undefined,
+  comparisonError: undefined,
 };
 
 const answerDetails = (changes: JsonRecord): string =>
@@ -182,6 +181,9 @@ const writeClone = Effect.fn('writeClone')(function* (commonFolder: string, worl
 
 const noValue = new GitCommandError({ message: '', exitStatus: 1, isToolMissing: false });
 
+const failComparison = (message: string) =>
+  Effect.fail(new GitCommandError({ message, exitStatus: 128, isToolMissing: false }));
+
 const runMerge = (
   changes: Partial<World> = {},
   mergeArguments: string[] = ['30', '--token', token],
@@ -195,12 +197,16 @@ const runMerge = (
     return answerGh(world, ghArguments);
   };
 
-  const runCommand = runCliEffect(['pr', 'merge', ...mergeArguments], unusedPaths, {
-    runGh,
-    ...(world.runGit === undefined ? {} : { runGit: world.runGit }),
-  }).pipe(
+  const runCommand = runCliEffect(['pr', 'merge', ...mergeArguments], unusedPaths, { runGh }).pipe(
     Effect.updateService(Git, (git) => ({
       run: (gitArguments, environment) => {
+        // Only the comparison of a rebase reads with replacements off.
+        const isComparison = gitArguments[0] === '--no-replace-objects';
+
+        if (isComparison && world.comparisonError !== undefined) {
+          return failComparison(world.comparisonError);
+        }
+
         if (gitArguments.join(' ') !== 'config --get fyr.merge.method') {
           return git.run(gitArguments, environment);
         }
@@ -515,9 +521,7 @@ describe('fyr pr merge', () => {
     Effect.gen(function* () {
       const result = yield* runMerge({
         round: { ...round, report: `${mergeBase}..${commitAt(3)}.md`, head: commitAt(3) },
-        runGit: () => {
-          throw new Error('git is broken');
-        },
+        comparisonError: 'git is broken',
       });
 
       expect(result).toMatchObject({

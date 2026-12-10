@@ -12,14 +12,9 @@ import {
   wholeRangeName,
   writeReport,
 } from '../../../tests/reviewRepository.ts';
-import type { RunGit } from '../git.ts';
 import { findMergeRefusal } from './merge.ts';
 import type { ReviewRecord } from './record.ts';
 import { writeRecord } from './store.ts';
-
-const refuseRebaseComparison: RunGit = (gitArguments) => {
-  throw new Error(`unexpected comparison: git ${gitArguments.join(' ')}`);
-};
 
 const range = { base: commitAt(1), head: commitAt(5) };
 
@@ -55,9 +50,7 @@ const writeRounds = (commonFolder: string, rounds: readonly ReviewRecord[]) =>
 
 const checkRounds = (rounds: readonly ReviewRecord[], checked = range) =>
   inReviewRepository(linearHistory, (commonFolder) =>
-    writeRounds(commonFolder, rounds).pipe(
-      Effect.andThen(findMergeRefusal(checked, refuseRebaseComparison)),
-    ),
+    writeRounds(commonFolder, rounds).pipe(Effect.andThen(findMergeRefusal(checked))),
   );
 
 const uncovered = `no clean, complete review record covers ${range.base}..${range.head}`;

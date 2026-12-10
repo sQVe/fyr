@@ -40,11 +40,8 @@ const reportResult = Effect.fn('reportResult')(function* (
   return 1;
 });
 
-const runPrMerge = (
-  request: MergeRequest,
-  runGit: RunGit,
-): Effect.Effect<number, never, MergeServices> =>
-  mergePullRequest(request, runGit).pipe(Effect.flatMap(reportResult), catchStops('pr merge'));
+const runPrMerge = (request: MergeRequest): Effect.Effect<number, never, MergeServices> =>
+  mergePullRequest(request).pipe(Effect.flatMap(reportResult), catchStops('pr merge'));
 
 const parseMergeArguments = (
   mergeArguments: string[],
@@ -80,12 +77,10 @@ const parseMergeArguments = (
 
 export const runPrMergeCommand = (
   mergeArguments: string[],
-  runGit: RunGit,
+  _runGit: RunGit,
   { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
 ): Effect.Effect<number, never, MergeServices> => {
   const request = parseMergeArguments(mergeArguments, parsePullRequestNumber);
 
-  return 'problem' in request
-    ? reportArgumentProblem(request.problem)
-    : runPrMerge(request, runGit);
+  return 'problem' in request ? reportArgumentProblem(request.problem) : runPrMerge(request);
 };
