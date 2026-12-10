@@ -2,9 +2,27 @@ import { describe, expect, test } from 'vitest';
 
 import { refuseGit, runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
 import { makeRebase, twoLines } from '../../../tests/rebaseRepository.ts';
+import { GitCommandError } from '../../core/git.ts';
 
 const run = (cliArguments: string[], runGit = refuseGit) =>
   runCliWith(cliArguments, unusedPaths, { runGit });
+
+// Every commit resolves, and the first call of the comparison throws `failure`.
+const runWithFailingComparison = (failure: Error) => {
+  const commit = 'e'.repeat(40);
+
+  return run(['pr', 'rebased', 'a', 'b', 'c', 'd'], (gitArguments) => {
+    if (gitArguments[0] === 'rev-parse') {
+      return `${commit}\n`;
+    }
+
+    if (gitArguments[0] === 'cat-file') {
+      return 'commit\n';
+    }
+
+    throw failure;
+  });
+};
 
 describe('fyr pr rebased', () => {
   test('exits 0 for a base-only rebase, and prints full commit IDs for names it was given', () => {
@@ -83,19 +101,24 @@ describe('fyr pr rebased', () => {
   });
 
   test('exits 2 and names the failure when git fails after the commits resolve', () => {
-    const commit = 'e'.repeat(40);
+    const failure = new Error('fatal: rev-list failed');
+    const result = runWithFailingComparison(failure);
 
-    const result = run(['pr', 'rebased', 'a', 'b', 'c', 'd'], (gitArguments) => {
-      if (gitArguments[0] === 'rev-parse') {
-        return `${commit}\n`;
-      }
-
-      if (gitArguments[0] === 'cat-file') {
-        return 'commit\n';
-      }
-
-      throw new Error('fatal: rev-list failed');
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: 'fyr: pr rebased stopped: fatal: rev-list failed\n',
     });
+  });
+
+  test('keeps the message of a comparison call that fails with exit status 1', () => {
+    const failure = new GitCommandError({
+      message: 'fatal: rev-list failed',
+      exitStatus: 1,
+      isToolMissing: false,
+    });
+
+    const result = runWithFailingComparison(failure);
 
     expect(result).toEqual({
       exitCode: 2,

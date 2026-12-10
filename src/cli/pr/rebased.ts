@@ -57,11 +57,17 @@ const resolveCommits = (names: string[], runGit: RunGit): ResolvedCommits => {
   return { commits };
 };
 
-// The comparison handles only an exit status of one, so every other error is thrown as it was.
-const toGitService = (runGit: RunGit) => {
-  const statusOne = new GitCommandError({ message: '', exitStatus: 1, isToolMissing: false });
+// The comparison handles an exit status of one, so only that error is a failure. Every other one is
+// thrown as it was.
+const toGitFailure = (error: unknown) => {
+  const message = describeError(error);
+  const failure = new GitCommandError({ message, exitStatus: 1, isToolMissing: false });
 
-  return Git.of({
+  return exitedWithStatusOne(error) ? Effect.fail(failure) : Effect.die(error);
+};
+
+const toGitService = (runGit: RunGit) =>
+  Git.of({
     run: (gitArguments, environment) =>
       Effect.suspend(() => {
         try {
@@ -69,11 +75,10 @@ const toGitService = (runGit: RunGit) => {
 
           return Effect.succeed(output);
         } catch (error) {
-          return exitedWithStatusOne(error) ? Effect.fail(statusOne) : Effect.die(error);
+          return toGitFailure(error);
         }
       }),
   });
-};
 
 const runPrRebased = (commits: string[], output: CliOutput, runGit: RunGit): number => {
   const [oldBase = '', oldHead = '', newBase = '', newHead = ''] = commits;
