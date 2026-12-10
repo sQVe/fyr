@@ -5,7 +5,6 @@ import { Context, Effect, Layer, Result, Schema } from 'effect';
 
 import {
   CommandFailureError,
-  hasErrorCode,
   isCommandError,
   isMissingCommand,
   runCommandResult,
@@ -60,16 +59,12 @@ const toGitCommandError = (error: Error): GitCommandError => {
   });
 };
 
-const isSpawnFailure = (error: unknown): error is Error =>
-  isMissingCommand(error) || hasErrorCode(error, 'ERR_ACCESS_DENIED');
-
 const isGitFailure = (error: unknown): error is Error =>
-  error instanceof CommandFailureError || isCommandError(error) || isSpawnFailure(error);
+  error instanceof CommandFailureError || isCommandError(error);
 
 // Runs git through `runGit`, which a test may pass in place of the process. A `GitCommandError`, a
-// `CommandFailureError`, a command start/signal error from `runCommandResult`, a missing executable
-// (`ENOENT`) or a denied spawn (`ERR_ACCESS_DENIED`) fails in the error channel; any other throw is
-// a bug and becomes a defect.
+// `CommandFailureError`, or a command start/signal error from `runCommandResult` fails in the error
+// channel; any other throw is a bug and becomes a defect.
 export const runGitWith =
   (runGit: RunGit) =>
   (

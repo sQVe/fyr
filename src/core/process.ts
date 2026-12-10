@@ -113,7 +113,7 @@ export const runCommandResult = (
     });
   } catch (error) {
     if (isPermissionDenied(error)) {
-      return Result.fail(error);
+      return Result.fail(markCommandError(error));
     }
 
     throw error;

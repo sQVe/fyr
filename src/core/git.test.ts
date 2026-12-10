@@ -278,13 +278,8 @@ describe('runGitWith', () => {
       });
 
       const exitFailure = yield* Effect.flip(runFailing(['rev-parse', 'bad']));
-      const missingCause = Object.assign(new Error('spawnSync git ENOENT'), { code: 'ENOENT' });
-
-      const runMissing = runGitWith(() => {
-        throw new Error('git could not start: spawnSync git ENOENT', { cause: missingCause });
-      });
-
-      const missingFailure = yield* Effect.flip(runMissing(['--version']));
+      const runMissing = runGitWith(runGitProcess);
+      const missingFailure = yield* Effect.flip(runMissing(['--version'], { PATH: '/nonexistent' }));
 
       expect(exitFailure).toEqual(
         new GitCommandError({
@@ -294,13 +289,11 @@ describe('runGitWith', () => {
         }),
       );
 
-      expect(missingFailure).toEqual(
-        new GitCommandError({
-          message: 'git could not start: spawnSync git ENOENT',
-          exitStatus: null,
-          isToolMissing: true,
-        }),
-      );
+      expect({
+        saysItCouldNotStart: missingFailure.message.startsWith('git could not start: '),
+        exitStatus: missingFailure.exitStatus,
+        isToolMissing: missingFailure.isToolMissing,
+      }).toEqual({ saysItCouldNotStart: true, exitStatus: null, isToolMissing: true });
     }),
   );
 
