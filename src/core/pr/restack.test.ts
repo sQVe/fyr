@@ -13,6 +13,7 @@ describe('describeRebase', () => {
         'the new range holds the merge commit '.concat('b'.repeat(40)),
         'the old range holds the merge commit '.concat('d'.repeat(40)),
       ],
+      isBaseOnly: false,
     });
 
     expect(text).toBe(
