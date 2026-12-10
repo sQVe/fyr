@@ -178,11 +178,33 @@ const readFyrInvocations = (text: string): FyrInvocation[] =>
       flags: readFlags(words),
     }));
 
+// Wrapped usage entries put extra flags on indented lines that follow the `fyr` line. Prose notes
+// such as `exits 4 when...` do not start with a flag or group and are skipped.
+export const joinUsageEntries = (usageText: string): string[] => {
+  const entries: string[] = [];
+
+  for (const rawLine of usageText.split('\n')) {
+    const line = rawLine.replace(/^Usage:/, '').trim();
+
+    if (line === '') {
+      continue;
+    }
+
+    if (/^fyr(?:\s|$)/.test(line)) {
+      entries.push(line);
+    } else if (entries.length > 0 && isArgument(line)) {
+      entries[entries.length - 1] = `${entries[entries.length - 1]} ${line}`;
+    }
+  }
+
+  return entries;
+};
+
 const readFyrCommandFlags = (usageText: string): ReadonlyMap<string, ReadonlySet<string>> => {
   const commandFlags = new Map<string, Set<string>>();
 
-  for (const line of usageText.split('\n')) {
-    for (const { commandWords, flags } of readFyrInvocations(line.replace(/^Usage:/, ''))) {
+  for (const entry of joinUsageEntries(usageText)) {
+    for (const { commandWords, flags } of readFyrInvocations(entry)) {
       const commandName = commandWords.join(' ');
       const knownFlags = commandFlags.get(commandName) ?? new Set<string>();
 
