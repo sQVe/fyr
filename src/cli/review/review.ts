@@ -9,7 +9,7 @@ import {
   recordVerdicts,
 } from '../../core/review/review.ts';
 import type { ReviewRefusedError, ReviewServices } from '../../core/review/review.ts';
-import { requireText } from '../options.ts';
+import { readRequired, requireText } from '../options.ts';
 import type { Command } from '../options.ts';
 import { catchStops } from '../output.ts';
 
@@ -46,7 +46,7 @@ const reviewRecordCommand: Command<unknown, ReviewServices> = {
     ],
   },
   run: ({ values }) => {
-    const read = (option: string): string => values.get(option) ?? '';
+    const read = (option: string): string => readRequired(values.get(option), option);
 
     // git takes a commit name as an argument, which cannot hold a NUL.
     const nulOption = commitOptions.find((option) => read(option).includes('\u0000'));
@@ -93,9 +93,11 @@ const reviewVerdictsCommand: Command<unknown, ReviewServices> = {
   },
   run: ({ values }) => {
     const record = Effect.gen(function* () {
-      const verdicts = yield* readVerdictsFile(values.get('--verdicts') ?? '');
+      const verdicts = yield* readVerdictsFile(
+        readRequired(values.get('--verdicts'), '--verdicts'),
+      );
 
-      yield* recordVerdicts({ report: values.get('--report') ?? '', verdicts });
+      yield* recordVerdicts({ report: readRequired(values.get('--report'), '--report'), verdicts });
 
       return yield* reportRecorded;
     });

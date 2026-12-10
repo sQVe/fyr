@@ -6,6 +6,7 @@ import type { Git } from '../../core/git.ts';
 import type { BranchPullRequest, Gh } from '../../core/pr/gh/gh.ts';
 import { checkParent, compareWithApproved } from '../../core/pr/parent/parent.ts';
 import type { ParentReport } from '../../core/pr/parent/parent.ts';
+import { readRequired } from '../options.ts';
 import type { Command } from '../options.ts';
 import { printLines } from '../output.ts';
 import type { CliEffects } from './pr.ts';
@@ -159,7 +160,7 @@ export const prParentCommand: Command<Pick<CliEffects, 'ghRepository'>, Gh | Git
     ],
     notes: ['exits 4 when stack work cannot run'],
   },
-  run: ({ positionals: [base = ''], values, flags }, { ghRepository }) => {
+  run: ({ positionals: [base], values, flags }, { ghRepository }) => {
     if (isRepositoryOverridden(ghRepository)) {
       return Console.error(
         'fyr: pr parent reads the local repository, so it cannot run when GH_REPO is set',
@@ -169,6 +170,6 @@ export const prParentCommand: Command<Pick<CliEffects, 'ghRepository'>, Gh | Git
     const head = values.get('--head');
     const sha256 = values.get('--sha256');
 
-    return runPrParent(base, { head, sha256, isJson: flags.has('--json') });
+    return runPrParent(readRequired(base, '<base>'), { head, sha256, isJson: flags.has('--json') });
   },
 };

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { formatUsageLines, parseCommand, requireText } from './options.ts';
+import { formatUsageLines, parseCommand, readRequired, requireText } from './options.ts';
 import type { CommandSpec } from './options.ts';
 
 const checkDigits = (value: string) =>
@@ -154,6 +154,16 @@ describe('parseCommand', () => {
     const parsed = parseCommand(listSpec, commandArguments);
 
     expect(parsed).toEqual({ problem });
+  });
+});
+
+describe('readRequired', () => {
+  test('returns a value that the command line gave', () => {
+    expect(readRequired('main', '<base>')).toBe('main');
+  });
+
+  test('throws for a value that a spec failed to require', () => {
+    expect(() => readRequired(undefined, '--token')).toThrow('the spec does not require --token');
   });
 });
 

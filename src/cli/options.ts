@@ -209,6 +209,15 @@ export const parseCommand = (
   return problem === undefined ? parsed : { problem };
 };
 
+// Reads a value that the spec requires, so `parseCommand` has already refused a line without it.
+export const readRequired = (value: string | undefined, name: string): string => {
+  if (value === undefined) {
+    throw new Error(`the spec does not require ${name}`);
+  }
+
+  return value;
+};
+
 // An option that must be given with more than blank text.
 export const requireText = (name: string, value: string, problem: string): Option => ({
   name,

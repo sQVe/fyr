@@ -11,6 +11,7 @@ import {
 } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
 import { makeDigestChoice } from '../../digest.ts';
+import { readRequired } from '../../options.ts';
 import type { Command } from '../../options.ts';
 import { endWith, explain, runDryRun, runPublish } from '../publish/run.ts';
 
@@ -28,7 +29,8 @@ export const prFeedbackPublishCommand: Command<unknown, PublishServices | Lock> 
     notes: ['exits 5 when the outcome of a write is unknown'],
   },
   // `--sha256` names the plan file that a dry run printed. Without it the run is a dry run.
-  run: ({ positionals: [planPath = ''], values }) => {
+  run: ({ positionals: [planText], values }) => {
+    const planPath = readRequired(planText, '<plan>');
     const digest = values.get('--sha256');
 
     return digest === undefined

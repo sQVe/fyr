@@ -3,6 +3,7 @@ import { Console, Effect } from 'effect';
 import { mergePullRequest } from '../../core/pr/merge/merge.ts';
 import type { MergeRequest, MergeResult, MergeServices } from '../../core/pr/merge/merge.ts';
 import { onOneLine } from '../../core/pr/status.ts';
+import { readRequired } from '../options.ts';
 import type { Command, ParsedCommand } from '../options.ts';
 import { catchStops } from '../output.ts';
 import { findPullRequestNumberProblem } from './number.ts';
@@ -55,7 +56,7 @@ const runPrMerge = (request: MergeRequest): Effect.Effect<number, never, MergeSe
 
 export const toMergeRequest = ({ positionals: [number], values }: ParsedCommand): MergeRequest => ({
   number: Number(number),
-  token: values.get('--token') ?? '',
+  token: readRequired(values.get('--token'), '--token'),
 });
 
 export const prMergeCommand: Command<unknown, MergeServices> = {

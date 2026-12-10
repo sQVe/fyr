@@ -29,7 +29,7 @@ import type {
 import type { Lock } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { makeDigestChoice } from '../digest.ts';
-import { requireText } from '../options.ts';
+import { readRequired, requireText } from '../options.ts';
 import type { Command, ParsedCommand } from '../options.ts';
 import { catchStops, describeError, reportStop } from '../output.ts';
 
@@ -51,16 +51,16 @@ const parseKind = (kind: string): { kind: GrantKind } | { problem: string } =>
     : { problem: `'${kind}' is not a grant kind; use full-stop or full-send` };
 
 const parseStartRequest = ({
-  positionals: [kindText = ''],
+  positionals: [kindText],
   values,
 }: ParsedCommand): StartRequest | { problem: string } => {
-  const parsedKind = parseKind(kindText);
+  const parsedKind = parseKind(readRequired(kindText, '<full-stop|full-send>'));
 
   if ('problem' in parsedKind) {
     return parsedKind;
   }
 
-  const source = values.get('--source') ?? '';
+  const source = readRequired(values.get('--source'), '--source');
 
   if (!isGrantSource(source)) {
     return { problem: `'${source}' is not a grant source; use owner or schedule` };
@@ -68,9 +68,9 @@ const parseStartRequest = ({
 
   const input = {
     kind: parsedKind.kind,
-    branch: values.get('--branch') ?? '',
-    task: values.get('--task') ?? '',
-    words: values.get('--words') ?? '',
+    branch: readRequired(values.get('--branch'), '--branch'),
+    task: readRequired(values.get('--task'), '--task'),
+    words: readRequired(values.get('--words'), '--words'),
     source,
   };
 
@@ -290,8 +290,8 @@ const grantEndCommand: Command<unknown, LockedServices> = {
     ],
   },
   run: ({ values }) => {
-    const branch = values.get('--branch') ?? '';
-    const token = values.get('--token') ?? '';
+    const branch = readRequired(values.get('--branch'), '--branch');
+    const token = readRequired(values.get('--token'), '--token');
 
     return runEnd(branch, token).pipe(catchStops('grant end'));
   },
