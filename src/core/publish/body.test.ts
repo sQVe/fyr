@@ -1,13 +1,34 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { describe, expect } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 import { refuseGit } from '../../../tests/cliHarness.ts';
 import { withGh } from '../../../tests/ghService.ts';
 import { withGit } from '../../../tests/gitService.ts';
 import { GhCommandError } from '../pr/gh/gh.ts';
-import { makeBodyWriter } from './body.ts';
+import { checkBodyTarget, makeBodyWriter } from './body.ts';
 import { sendWrites } from './send.ts';
+
+describe('checkBodyTarget', () => {
+  test.each([
+    ['the body of the document', 'Old body.', 'planned'],
+    ['the planned body', 'New body.', 'already'],
+  ] as const)('gives the edit its state when the live body is %s', (_name, liveBody, state) => {
+    expect(checkBodyTarget('Old body.', 'New body.', liveBody)).toEqual({
+      kind: 'body',
+      state,
+      from: 'Old body.',
+      to: 'New body.',
+    });
+  });
+
+  test('reports a live body that is neither as drift', () => {
+    expect(checkBodyTarget('Old body.', 'New body.', 'Edited body.')).toEqual({
+      kind: 'drift',
+      text: 'the body of the pull request changed since the document was read',
+    });
+  });
+});
 
 const failGh = () => {
   throw new GhCommandError({ message: 'gh: HTTP 502', exitStatus: 1 });
@@ -16,12 +37,14 @@ const failGh = () => {
 describe('makeBodyWriter', () => {
   it.effect('counts a failed edit that the body does not show as not sent', () =>
     Effect.gen(function* () {
-      const planned = Effect.succeed('planned' as const);
+      // The recheck clears the edit, and the read after the failed call finds the old body.
+      const recheck = Effect.succeed('planned' as const);
+      const readTarget = Effect.succeed('planned' as const);
 
       const result = yield* sendWrites(['body'], () => ({
         ...makeBodyWriter('pull-request-1', 'New body.'),
-        recheck: planned,
-        readTarget: planned,
+        recheck,
+        readTarget,
       })).pipe(withGh(failGh), withGit(refuseGit));
 
       expect(result).toMatchObject({ reports: [{ outcome: 'not sent' }], stop: 'failed-call' });
