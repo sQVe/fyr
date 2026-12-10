@@ -291,6 +291,29 @@ describe('fyr pr feedback publish --sha256', () => {
     }),
   );
 
+  it.effect(
+    'prints the drift and exits 2 when the lock is not given back after a preflight stop',
+    () =>
+      Effect.gen(function* () {
+        const { repository, runGit } = makeHistory();
+        const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+        const lockFile = join(repository.folder, '.git/fyr/pr-feedback', `${pullRequestId}.lock`);
+
+        const result = yield* runPublish(
+          [planPath, '--sha256', previewed],
+          makeFeedbackGh({ threads: [] }),
+          runGit,
+          failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`),
+        );
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: 'Drift: the thread thread-1 is gone\nResult: could-not-run\n',
+          stderr: `fyr: pr feedback publish stopped: EACCES: permission denied, unlink '${lockFile}'\n`,
+        });
+      }),
+  );
+
   it.effect('exits 5 with the unknown write when the lock is not given back after it', () =>
     Effect.gen(function* () {
       const { repository, runGit } = makeHistory();
