@@ -41,8 +41,11 @@ const findRecordFile = (folder: string, report: string): string =>
 export const nameRecordLock = (report: string): string =>
   createHash('sha256').update(report).digest('hex');
 
+// A copied record can hold a report name with a line break that JSON leaves raw.
 const describeUnreadable = (file: string, problem: string): ReviewFileError =>
-  new ReviewFileError({ message: `the review record ${file} is unreadable: ${problem}` });
+  new ReviewFileError({
+    message: `the review record ${file} is unreadable: ${escapeRawLineBreaks(problem)}`,
+  });
 
 // A report without a record has no record file. A copied or edited file can hold the record of
 // another report.
