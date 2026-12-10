@@ -75,6 +75,7 @@ const toHeadNode = (pullRequest: FakePullRequest) => ({
   author: pullRequest.author === null ? null : { login: pullRequest.author },
   baseRefName: pullRequest.base,
   headRepository: toHeadRepository(pullRequest),
+  isCrossRepository: pullRequest.headRepository !== 'sQVe/fyr',
 });
 
 const answerHeads = (gitHub: PublishGitHub): string => {

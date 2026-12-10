@@ -8,9 +8,9 @@ import {
   fakeParentGh,
   fakeParentGit,
   makeBranchesResponse,
-  makeHeadsResponse,
   stackNode,
 } from '../../../../tests/parentFakes.ts';
+import { makeHeadsAnswer } from '../../../../tests/pullRequestResponse.ts';
 import type { RunGit } from '../../git.ts';
 import { GhCommandError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
@@ -49,7 +49,7 @@ const check = (testCase: Case, ghCalls: string[][] = [], gitCalls: string[][] = 
   const runGh = fakeParentGh(
     {
       branches: makeBranchesResponse({ head: testCase.head ?? [], base: testCase.base ?? [] }),
-      heads: makeHeadsResponse(testCase.heads ?? []),
+      heads: makeHeadsAnswer(testCase.heads ?? []),
       version,
     },
     ghCalls,

@@ -16,6 +16,8 @@ export interface HeadPullRequest {
   baseRefName: string;
   // `owner/name` of the repository that holds the head, unless GitHub no longer has it.
   headRepository: string | undefined;
+  // Whether a fork holds the head.
+  isCrossRepository: boolean;
 }
 
 export interface HeadPullRequests {
@@ -43,6 +45,7 @@ const headPullRequestsQuery = `query($owner: String!, $name: String!, $branch: S
         author { login }
         baseRefName
         headRepository { nameWithOwner }
+        isCrossRepository
       }
     }
   }
@@ -59,6 +62,7 @@ const pullRequestAnswer = Schema.Struct({
   author: Schema.NullOr(Schema.Struct({ login: Schema.String })),
   baseRefName: Schema.String,
   headRepository: Schema.NullOr(Schema.Struct({ nameWithOwner: Schema.String })),
+  isCrossRepository: Schema.Boolean,
 });
 
 const decodeHeadPullRequests = decodeGhResponse(
@@ -75,7 +79,7 @@ const decodeHeadPullRequests = decodeGhResponse(
 );
 
 const toHeadPullRequest = (pullRequest: typeof pullRequestAnswer.Type): HeadPullRequest => {
-  const { number, id, url, title, body, isDraft, baseRefName } = pullRequest;
+  const { number, id, url, title, body, isDraft, baseRefName, isCrossRepository } = pullRequest;
 
   return {
     number,
@@ -85,6 +89,7 @@ const toHeadPullRequest = (pullRequest: typeof pullRequestAnswer.Type): HeadPull
     body,
     isDraft,
     baseRefName,
+    isCrossRepository,
     author: pullRequest.author?.login,
     headRepository: pullRequest.headRepository?.nameWithOwner,
   };
@@ -104,18 +109,24 @@ const parseHeadPullRequests = (output: string): Result.Result<HeadPullRequests, 
     };
   });
 
-// Every open pull request whose head branch has the name, also one from a fork. `-f` passes the
-// branch as text, so gh neither reads a file for a leading `@` nor turns a name into a number.
-export const readHeadPullRequests = (branch: string): GhRead<HeadPullRequests> =>
+// Every open pull request whose head branch has the name, also one from a fork.
+export const readPullRequestsOfBranch = (
+  repositoryFields: string[],
+  branchFields: string[],
+): GhRead<HeadPullRequests> =>
   runAndParse(
     [
       'api',
       'graphql',
-      ...repositoryOfGh,
-      '-f',
-      `branch=${branch}`,
+      ...repositoryFields,
+      ...branchFields,
       '-f',
       `query=${headPullRequestsQuery}`,
     ],
     parseHeadPullRequests,
   );
+
+// `-f` passes the branch as text, so gh neither reads a file for a leading `@` nor turns a name into
+// a number.
+export const readHeadPullRequests = (branch: string): GhRead<HeadPullRequests> =>
+  readPullRequestsOfBranch(repositoryOfGh, ['-f', `branch=${branch}`]);
