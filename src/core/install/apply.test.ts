@@ -306,7 +306,14 @@ describe('applyInstall', () => {
 
     const staleInfo = lstatSync(stale);
 
-    expect(failure.message).toContain('changed after the plan');
+    expect(failure).toEqual(
+      new InstallError({ message: `${stale} changed after the plan; run fyr install again` }),
+    );
+
     expect(staleInfo.isDirectory()).toBe(true);
+
+    expect(lstatSync(join(home, '.claude/skills/brainstorm'), { throwIfNoEntry: false })).toBe(
+      undefined,
+    );
   });
 });
