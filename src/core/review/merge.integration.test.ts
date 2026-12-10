@@ -292,6 +292,23 @@ describe('the merge check after a rebase', () => {
     }),
   );
 
+  it.effect('ignores a blocked finding of a round whose head the merged head does not hold', () =>
+    Effect.gen(function* () {
+      const branch = makeRebasedBranch();
+      const { repository, newBase, newHead } = branch;
+
+      repository.runGit(['switch', '--quiet', '--create', 'dropped', newHead]);
+      const dropped = repository.commit('dropped.txt', 'dropped\n', 'drop later');
+
+      const refusal = yield* checkRounds(branch, [
+        round(newBase, dropped, { findings: ['1'], verdicts: { '1': { verdict: 'blocked' } } }),
+        round(newBase, newHead),
+      ]);
+
+      expect(refusal).toBeUndefined();
+    }),
+  );
+
   it.effect('carries a record over past records that name commits the repository lacks', () =>
     Effect.gen(function* () {
       const branch = makeRebasedBranch();

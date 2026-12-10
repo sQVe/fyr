@@ -44,6 +44,15 @@ const repeatName = `${commitAt(1)}..${commitAt(5)}-2.md`;
 
 const secondFirstName = `${commitAt(1)}..${commitAt(3)}-2.md`;
 
+const thirdName = `${commitAt(1)}..${commitAt(5)}-3.md`;
+
+// A second round at commit 5 that reads the whole range.
+const wholeRound: ReviewRecord = {
+  ...firstRound,
+  report: repeatName,
+  head: commitAt(5),
+};
+
 const writeRounds = (commonFolder: string, rounds: readonly ReviewRecord[]) =>
   Effect.forEach(rounds, (round) =>
     writeReport(commonFolder, round.report).pipe(
@@ -143,6 +152,21 @@ const unreviewedCases: readonly {
     case: 'the first round starts at another base',
     rounds: [{ ...firstRound, base: commitAt(2), from: commitAt(2) }, nextRound],
     message: otherBase,
+  },
+  { case: 'the only round ends before the head', rounds: [firstRound], message: uncovered },
+  {
+    case: 'three chains to the head are broken',
+    rounds: [
+      nextRound,
+      { ...nextRound, report: repeatName, previous: null },
+      { ...nextRound, report: thirdName, previous: null },
+    ],
+    message: `the first round "${thirdName}" does not read from its base`,
+  },
+  {
+    case: 'a broken chain holds a blocked finding',
+    rounds: [{ ...nextRound, findings: ['1'], verdicts: { '1': { verdict: 'blocked' } } }],
+    message: broken,
   },
 ];
 
@@ -324,6 +348,49 @@ describe('findMergeRefusal', () => {
           findings: ['1'],
           verdicts: { '1': { verdict: 'blocked' } },
         },
+      ]);
+
+      expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+    }),
+  );
+
+  it.effect('ignores a blocked finding of a round of another base', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        {
+          ...firstRound,
+          report: `${commitAt(2)}..${commitAt(3)}.md`,
+          base: commitAt(2),
+          from: commitAt(2),
+          findings: ['1'],
+          verdicts: { '1': { verdict: 'blocked' } },
+        },
+        wholeRound,
+      ]);
+
+      expect(refusal).toBeUndefined();
+    }),
+  );
+
+  it.effect('accepts one sound chain beside a chain that holds an unclean round', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([{ ...firstRound, clean: false }, nextRound, wholeRound]);
+
+      expect(refusal).toBeUndefined();
+    }),
+  );
+
+  it.effect('refuses a blocked finding of a broken chain beside a sound one', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        {
+          ...firstRound,
+          clean: false,
+          findings: ['1'],
+          verdicts: { '1': { verdict: 'blocked' } },
+        },
+        nextRound,
+        wholeRound,
       ]);
 
       expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });

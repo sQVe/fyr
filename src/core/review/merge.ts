@@ -22,8 +22,8 @@ export interface MergeRefusal {
 }
 
 // A record that reviewed commits of the merged range. `base` is the base that the first round of its
-// chain must start at, and `replayed` names each reviewed commit by the commit that replays it. A
-// record that `coversHead` can show that the whole range was reviewed.
+// chain must start at, and `replayed` names each reviewed commit by the commit that replays it. Only
+// the chain of a record with `coversHead` can show that the review reached the head.
 interface Candidate {
   record: ReviewRecord;
   base: string;
@@ -206,6 +206,7 @@ const findPreferred = <Value>(found: ReadonlyMap<ReviewRecord, Value>): Value | 
   return preferred === undefined ? undefined : found.get(preferred);
 };
 
+// One sound chain to the head is enough.
 const findCoverageRefusal = Effect.fn('findCoverageRefusal')(function* (
   folder: string,
   candidates: readonly Candidate[],
@@ -214,22 +215,20 @@ const findCoverageRefusal = Effect.fn('findCoverageRefusal')(function* (
   const coverings = candidates.filter((candidate) => candidate.coversHead);
   const problems = new Map<ReviewRecord, string>();
 
-  if (coverings.length === 0) {
-    return refuseHead(`no clean, complete review record covers ${range.base}..${range.head}`);
-  }
-
   for (const { record, base } of coverings) {
     const chain = yield* walkChain(folder, record);
     const problem = findChainProblem(chain, base);
 
-    if (problem !== undefined) {
-      problems.set(record, problem);
+    if (problem === undefined) {
+      return undefined;
     }
+
+    problems.set(record, problem);
   }
 
-  const problem = findPreferred(problems);
+  const uncovered = `no clean, complete review record covers ${range.base}..${range.head}`;
 
-  return problem === undefined ? undefined : refuseHead(problem);
+  return refuseHead(findPreferred(problems) ?? uncovered);
 });
 
 // Each tip must pass, also one whose chain is broken, so that no other chain hides its findings.
