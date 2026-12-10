@@ -4,7 +4,7 @@ import type { Git, GitCommandError } from '../git.ts';
 import { isRefusedByGitHub } from '../pr/gh/gh.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../pr/gh/gh.ts';
 import type { PublishInputError } from './json.ts';
-import { isRefusedLease } from './push.ts';
+import { isRefusedLease, PushRefusedError } from './push.ts';
 import { readThatDied } from './targets.ts';
 import type { Problem, WriteState } from './targets.ts';
 
@@ -27,7 +27,7 @@ export type SendResult<Write> =
 // A failed read of a target.
 export type ReadError = GhCommandError | GhResponseError | GitCommandError | PublishInputError;
 
-export type CallError = GhCommandError | GitCommandError;
+export type CallError = GhCommandError | GitCommandError | PushRefusedError;
 
 // What sends one write, and reads what it changes.
 export interface WriteSender {
@@ -49,7 +49,7 @@ export type Writer = Pick<WriteSender, 'send' | 'confirm' | 'isUnsafeToRepeat'>;
 type SendCall =
   | { kind: 'sent' }
   | { kind: 'landedAfterFailure'; reason: string }
-  | { kind: 'failed'; outcome: Exclude<WriteOutcome, 'landed'>; reason: string };
+  | { kind: 'failed'; outcome: Exclude<WriteOutcome, 'landed'>; reason: string; stop: Stop };
 
 type WriteStep<Write> =
   | { kind: 'report'; report: WriteReport<Write>; isPauseDue: boolean }
@@ -151,12 +151,22 @@ const sendOne = Effect.fn('sendOne')(function* (
   }
 
   const error = call.failure;
-  const outcome = yield* settleFailedWrite(sender, error);
   const reason = error.message;
 
-  return outcome === 'landed'
-    ? { kind: 'landedAfterFailure', reason }
-    : { kind: 'failed', outcome, reason };
+  // The writer refused before its call, so nothing went out.
+  if (error instanceof PushRefusedError) {
+    return { kind: 'failed', outcome: 'not sent', reason, stop: 'refused' };
+  }
+
+  const outcome = yield* settleFailedWrite(sender, error);
+
+  if (outcome === 'landed') {
+    return { kind: 'landedAfterFailure', reason };
+  }
+
+  const stop = outcome === 'unknown' ? 'unknown' : 'failed-call';
+
+  return { kind: 'failed', outcome, reason, stop };
 });
 
 const hasSent = <Write>(reports: WriteReport<Write>[]): boolean =>
@@ -199,9 +209,7 @@ const recheckAndSend = Effect.fn('recheckAndSend')(function* <Write>(
   const call = yield* sendOne(sender);
 
   if (call.kind === 'failed') {
-    const stop = call.outcome === 'unknown' ? 'unknown' : 'failed-call';
-
-    return halt(reports, { write, outcome: call.outcome }, rest, { reason: call.reason, stop });
+    return halt(reports, { write, outcome: call.outcome }, rest, call);
   }
 
   const confirmProblem = sender.confirm === undefined ? undefined : yield* sender.confirm;

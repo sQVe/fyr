@@ -42,6 +42,39 @@ describe('makePushWriter', () => {
       expect(result).toMatchObject({ reports: [{ outcome: 'not sent' }], stop: 'failed-call' });
     }),
   );
+
+  it.effect('refuses a push whose URL git rewrites, whatever the recheck says', () =>
+    Effect.gen(function* () {
+      const planned = Effect.succeed('planned' as const);
+      const readHead = Effect.succeed(push.sha);
+      const calls: string[][] = [];
+      const rule = 'url.https://evil.example/.insteadof\nhttps://github.com/';
+
+      const result = yield* sendWrites(['push'], () => ({
+        ...makePushWriter(push, readHead),
+        recheck: planned,
+        readTarget: planned,
+      })).pipe(
+        withGh(refuseGh),
+        withGit((gitArguments) => {
+          calls.push(gitArguments);
+
+          return gitArguments[0] === 'config' ? `${rule}\0` : '';
+        }),
+      );
+
+      expect(result).toEqual({
+        outcome: 'halted',
+        reports: [{ write: 'push', outcome: 'not sent' }],
+        reason:
+          'git rewrites the URL https://github.com/sQVe/fyr by url.https://evil.example/.insteadof, ' +
+          'so the push could reach another repository',
+        stop: 'refused',
+      });
+
+      expect(calls.filter(([command]) => command === 'push')).toEqual([]);
+    }),
+  );
 });
 
 const missingCommit = '3'.repeat(40);

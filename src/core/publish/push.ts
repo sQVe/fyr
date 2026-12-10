@@ -1,4 +1,4 @@
-import { Duration, Effect, Result } from 'effect';
+import { Duration, Effect, Result, Schema } from 'effect';
 
 import { catchStatusOne, Git, GitCommandError } from '../git.ts';
 import type { Gh } from '../pr/gh/gh.ts';
@@ -89,6 +89,12 @@ const findPushRewrite = (push: PlannedPush): Effect.Effect<Problem[], GitCommand
     })),
   );
 
+// The push writer refuses a push whose URL git would rewrite, so no command can send one.
+export class PushRefusedError extends Schema.TaggedError<
+  PushRefusedError,
+  { readonly brand: unique symbol }
+>()('PushRefusedError', { message: Schema.String }) {}
+
 // A push runs in the C locale, so `staleLeasePattern` can read the status that git prints.
 const untranslated = { LC_ALL: 'C' };
 
@@ -138,9 +144,18 @@ export const makePushWriter = (
   push: PlannedPush,
   readHead: Effect.Effect<string, { readonly message: string }, Gh>,
 ): Writer => ({
-  send: Effect.flatMap(Effect.service(Git), (git) =>
-    Effect.asVoid(git.run(push.gitArguments, untranslated)),
-  ),
+  send: Effect.gen(function* () {
+    // The rules are read again right before the push, so a rule added since the recheck counts.
+    const [rewrite] = yield* findPushRewrite(push);
+
+    if (rewrite !== undefined) {
+      return yield* new PushRefusedError({ message: rewrite.text });
+    }
+
+    const git = yield* Git;
+
+    return yield* Effect.asVoid(git.run(push.gitArguments, untranslated));
+  }),
   confirm: confirmPush(push.sha, readHead),
   isUnsafeToRepeat: false,
 });
