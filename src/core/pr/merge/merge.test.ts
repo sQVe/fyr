@@ -606,6 +606,23 @@ describe('the merge of mergePullRequest', () => {
     }),
   );
 
+  it.effect('keeps the outcome unknown when the disable of auto-merge hits a bug', () =>
+    Effect.gen(function* () {
+      const { result } = yield* runMerge({
+        merged: () => openPullRequest,
+        disarm: (): never => {
+          throw new Error('a bug');
+        },
+      });
+
+      expect(result).toEqual({
+        outcome: 'unknown',
+        message:
+          'the pull request is open and in no merge queue; auto-merge may still be on: a bug',
+      });
+    }),
+  );
+
   it.effect('reports the merge commit when gh fails after GitHub merged the head', () =>
     Effect.gen(function* () {
       const { result } = yield* runMerge({ merge: failGh('the connection closed') });
