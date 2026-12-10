@@ -7,6 +7,7 @@ import { checkGrant } from '../../grant/grant.ts';
 import { findMergeRefusal } from '../../review/review.ts';
 import type { MergeRefusal } from '../../review/review.ts';
 import {
+  disableAutoMerge,
   mergeAtHead,
   readAllowedMergeMethods,
   readCurrentRepository,
@@ -158,10 +159,29 @@ const judgeMerge = (state: MergeState, head: string, failure: string | undefined
     : { outcome: 'merged', commit: state.mergeCommit };
 };
 
+const describeDefect = (defect: unknown): string =>
+  defect instanceof Error ? defect.message : String(defect);
+
+// On a branch with a merge queue, the merge call can turn auto-merge on, which would merge later.
+const disarmAutoMerge = (
+  { repository, number }: Target,
+  reason: string,
+): Effect.Effect<MergeResult, never, Gh> =>
+  disableAutoMerge(repository, number).pipe(
+    Effect.as('auto-merge is disabled'),
+    Effect.catch((error) => Effect.succeed(`auto-merge may still be on: ${error.message}`)),
+    Effect.catchDefect((defect) =>
+      Effect.succeed(`auto-merge may still be on: ${describeDefect(defect)}`),
+    ),
+    Effect.map((note) => unknownOutcome(`${reason}; ${note}`)),
+  );
+
 const callAndReadBack = Effect.fn('callAndReadBack')(function* (
-  { repository, number, head }: Target,
+  target: Target,
   method: MergeMethod,
 ) {
+  const { repository, number, head } = target;
+
   const failure = yield* mergeAtHead(repository, number, head, method).pipe(
     Effect.as(undefined),
     Effect.catch((error) => Effect.succeed(error.message)),
@@ -173,18 +193,20 @@ const callAndReadBack = Effect.fn('callAndReadBack')(function* (
 
   const state = yield* readMergeState(repository, number);
 
-  return judgeMerge(state, head, failure);
+  const result = judgeMerge(state, head, failure);
+
+  if (state.state === 'merged' || result.outcome !== 'unknown') {
+    return result;
+  }
+
+  return yield* disarmAutoMerge(target, result.message);
 });
 
 // Once the merge call is sent, no failure or bug can say that nothing was merged.
 const sendMerge = (target: Target, method: MergeMethod): Effect.Effect<MergeResult, never, Gh> =>
   callAndReadBack(target, method).pipe(
-    Effect.catch((error) => Effect.succeed(unknownOutcome(error.message))),
-    Effect.catchDefect((defect) => {
-      const message = defect instanceof Error ? defect.message : String(defect);
-
-      return Effect.succeed(unknownOutcome(message));
-    }),
+    Effect.catch((error) => disarmAutoMerge(target, error.message)),
+    Effect.catchDefect((defect) => disarmAutoMerge(target, describeDefect(defect))),
   );
 
 // Merges the pull request only when every check passes, in this order: it is ready, a full-send

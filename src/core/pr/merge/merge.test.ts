@@ -35,6 +35,7 @@ interface World {
   grant: JsonRecord | undefined;
   round: JsonRecord | undefined;
   merge: () => string;
+  disarm: () => string;
   merged: () => JsonRecord;
   comparisonError: string | undefined;
   // Runs on each git call that looks a commit up, which the check of the review records makes.
@@ -89,6 +90,7 @@ const passingWorld: World = {
   grant,
   round,
   merge: () => '',
+  disarm: () => '',
   merged: () => mergedPullRequest,
   comparisonError: undefined,
   duringReads: Effect.void,
@@ -130,7 +132,7 @@ const answerGh = (world: World, ghArguments: string[]): string => {
   const call = ghArguments.join(' ');
 
   if (call.startsWith('pr merge ')) {
-    return world.merge();
+    return call.endsWith(' --disable-auto') ? world.disarm() : world.merge();
   }
 
   if (call.endsWith(`/compare/main...${head}?per_page=1`)) {
@@ -189,6 +191,11 @@ const noValue = new GitCommandError({ message: '', exitStatus: 1, isToolMissing:
 const failComparison = (message: string) =>
   Effect.fail(new GitCommandError({ message, exitStatus: 128, isToolMissing: false }));
 
+const listMergeCalls = (ghCalls: string[][]): string[][] =>
+  ghCalls.filter(([command, action]) => command === 'pr' && action === 'merge');
+
+const disableCall = ['pr', 'merge', '30', '--repo', 'sQVe/fyr', '--disable-auto'];
+
 const runMerge = (changes: Partial<World> = {}) => {
   const world = { ...passingWorld, ...changes };
   const ghCalls: string[][] = [];
@@ -234,7 +241,8 @@ const runMerge = (changes: Partial<World> = {}) => {
       Effect.map((result) => ({
         result,
         ghCalls,
-        mergeCalls: ghCalls.filter(([command, action]) => command === 'pr' && action === 'merge'),
+        mergeCalls: listMergeCalls(ghCalls).filter((call) => !call.includes('--disable-auto')),
+        disarmCalls: listMergeCalls(ghCalls).filter((call) => call.includes('--disable-auto')),
       })),
     ),
   );
@@ -489,7 +497,7 @@ describe('the merge of mergePullRequest', () => {
 
   it.effect('reports a pull request that joined a merge queue', () =>
     Effect.gen(function* () {
-      const { result } = yield* runMerge({
+      const { result, disarmCalls } = yield* runMerge({
         merged: () => ({
           ...mergedPullRequest,
           state: 'OPEN',
@@ -499,6 +507,7 @@ describe('the merge of mergePullRequest', () => {
       });
 
       expect(result).toEqual({ outcome: 'merge-queued' });
+      expect(disarmCalls).toEqual([]);
     }),
   );
 
@@ -525,26 +534,31 @@ describe('the merge of mergePullRequest', () => {
       case: 'gh fails and the pull request stays open',
       changes: { merge: failGh('HTTP 502'), merged: () => openPullRequest },
       reason: 'HTTP 502',
+      disarmed: true,
     },
     {
       case: 'gh succeeds and the pull request stays open',
       changes: { merged: () => openPullRequest },
       reason: 'the pull request is open and in no merge queue',
+      disarmed: true,
     },
     {
       case: 'the read after the merge fails',
       changes: { merged: failGh('the read failed') },
       reason: 'the read failed',
+      disarmed: true,
     },
     {
       case: 'GitHub names no merge commit',
       changes: { merged: () => ({ ...mergedPullRequest, mergeCommit: null }) },
       reason: 'GitHub names no merge commit',
+      disarmed: false,
     },
     {
       case: 'the pull request merged at another head',
       changes: { merged: () => ({ ...mergedPullRequest, headRefOid: commitAt(4) }) },
       reason: `the pull request is merged at ${commitAt(4)}, not at ${head}`,
+      disarmed: false,
     },
     {
       case: 'the pull request is queued at another head',
@@ -552,6 +566,7 @@ describe('the merge of mergePullRequest', () => {
         merged: () => ({ ...openPullRequest, isInMergeQueue: true, headRefOid: commitAt(4) }),
       },
       reason: `the pull request is queued at ${commitAt(4)}, not at ${head}`,
+      disarmed: true,
     },
     {
       case: 'the merge call hits a bug',
@@ -561,12 +576,33 @@ describe('the merge of mergePullRequest', () => {
         },
       },
       reason: 'a bug',
+      disarmed: true,
     },
-  ])('reports an unknown outcome when $case', ({ changes, reason }) =>
+  ])('reports an unknown outcome when $case', ({ changes, reason, disarmed }) =>
     Effect.gen(function* () {
-      const { result } = yield* runMerge(changes);
+      const { result, disarmCalls } = yield* runMerge(changes);
+      const message = disarmed ? `${reason}; auto-merge is disabled` : reason;
 
-      expect(result).toEqual({ outcome: 'unknown', message: reason });
+      expect(result).toEqual({ outcome: 'unknown', message });
+      const expectedDisarms = disarmed ? [disableCall] : [];
+
+      expect(disarmCalls).toEqual(expectedDisarms);
+    }),
+  );
+
+  it.effect('keeps the outcome unknown when gh cannot disable auto-merge', () =>
+    Effect.gen(function* () {
+      const { result } = yield* runMerge({
+        merged: () => openPullRequest,
+        disarm: failGh('the pull request has no auto-merge'),
+      });
+
+      expect(result).toEqual({
+        outcome: 'unknown',
+        message:
+          'the pull request is open and in no merge queue; ' +
+          'auto-merge may still be on: the pull request has no auto-merge',
+      });
     }),
   );
 

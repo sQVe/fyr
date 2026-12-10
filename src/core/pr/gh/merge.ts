@@ -85,6 +85,8 @@ export const readMergeBase = (
   return runAndParse(['api', path], parseMergeBase);
 };
 
+const nameOption = ({ owner, name }: Repository): string[] => ['--repo', `${owner}/${name}`];
+
 // GitHub refuses the merge when the head is no longer `head`.
 export const mergeAtHead = (
   repository: Repository,
@@ -92,8 +94,16 @@ export const mergeAtHead = (
   head: string,
   method: MergeMethod,
 ): Effect.Effect<void, GhCommandError, Gh> => {
-  const named = `${repository.owner}/${repository.name}`;
-  const options = ['--repo', named, '--match-head-commit', head, `--${method}`];
+  const options = [...nameOption(repository), '--match-head-commit', head, `--${method}`];
+
+  return runGhCommand(['pr', 'merge', String(number), ...options]).pipe(Effect.asVoid);
+};
+
+export const disableAutoMerge = (
+  repository: Repository,
+  number: number,
+): Effect.Effect<void, GhCommandError, Gh> => {
+  const options = [...nameOption(repository), '--disable-auto'];
 
   return runGhCommand(['pr', 'merge', String(number), ...options]).pipe(Effect.asVoid);
 };
