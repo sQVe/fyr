@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 These are global defaults. A repository's own rules win over them.
 
 # Coding guide

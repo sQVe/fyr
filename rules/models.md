@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Model rules
 
 Apply these rules whenever you start a helper agent. A brief names a size and may list roles. Use

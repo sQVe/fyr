@@ -44,7 +44,7 @@ export const commandLinkFor = (home: string, source: string): InstallAction => (
   target: join(source, 'src/cli.ts'),
 });
 
-export const allHarnesses = ['.claude', '.codex', '.pi/agent'];
+export const allHarnesses = ['.claude', '.codex', '.pi/agent', '.gemini/config'];
 
 export const expectedBlock = '<!-- fyr:start -->\n# Coding\n\n# Writing\n<!-- fyr:end -->';
 

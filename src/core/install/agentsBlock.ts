@@ -11,8 +11,16 @@ export const holdsMarker = (text: string): boolean => {
 
 const endWithNewline = (text: string): string => (text.endsWith('\n') ? text : `${text}\n`);
 
+// Antigravity loads a file from its rules folder only with this frontmatter. Only this exact
+// header is stripped, so a rule that opens with a horizontal rule keeps its text.
+const alwaysOnFrontmatter = /^---\r?\ntrigger: always_on\r?\n---(?:\r?\n)+/;
+
+const dropFrontmatter = (rule: string): string => rule.replace(alwaysOnFrontmatter, '');
+
 export const renderBlock = (rules: string[]): string => {
-  return `${startMarker}\n${rules.map(endWithNewline).join('\n')}${endMarker}`;
+  const bodies = rules.map(dropFrontmatter).map(endWithNewline);
+
+  return `${startMarker}\n${bodies.join('\n')}${endMarker}`;
 };
 
 export const placeBlock = (fileText: string | undefined, block: string): BlockPlacement => {

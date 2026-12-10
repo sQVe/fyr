@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Writing rules
 
 Apply these rules to every reply, progress update, commit message, pull request, ticket, document,

@@ -65,6 +65,8 @@ const listHarnesses = (paths: InstallPaths): Harness[] => {
     }),
   );
 
+  const antigravityFolder = join(paths.home, '.gemini/config');
+
   return [
     ...claudeHarnesses,
     ...codexHarnesses,
@@ -73,6 +75,13 @@ const listHarnesses = (paths: InstallPaths): Harness[] => {
       folder: join(paths.home, '.pi/agent'),
       skillsFolder: sharedSkillsFolder,
       rules: { kind: 'block', file: join(paths.home, '.pi/agent/AGENTS.md') },
+    },
+    // Antigravity reads `.agents/skills` only inside a workspace, so it needs its own folders.
+    {
+      name: 'Antigravity',
+      folder: antigravityFolder,
+      skillsFolder: join(antigravityFolder, 'skills'),
+      rules: { kind: 'links', folder: join(antigravityFolder, 'rules') },
     },
   ];
 };

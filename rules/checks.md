@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Check rules
 
 Apply these rules whenever you run a repository's checks. A repository's own rules win over them.

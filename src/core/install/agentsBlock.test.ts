@@ -20,6 +20,46 @@ describe('renderBlock with a rule that lacks a final newline', () => {
   });
 });
 
+describe('renderBlock with a rule that has frontmatter', () => {
+  test('leaves out the leading frontmatter and keeps a later horizontal rule', () => {
+    const rule = '---\ntrigger: always_on\n---\n\n# Coding\n\n---\n\nTail.\n';
+
+    expect(renderBlock([rule, rule.replace('Coding', 'Writing')])).toBe(
+      '<!-- fyr:start -->\n# Coding\n\n---\n\nTail.\n\n# Writing\n\n---\n\nTail.\n<!-- fyr:end -->',
+    );
+  });
+});
+
+describe('renderBlock with a rule that starts with other metadata-like lines', () => {
+  test('keeps a horizontal rule and heading that only look like frontmatter', () => {
+    const rule = '---\nMode: strict\n---\n\nTail.\n';
+
+    expect(renderBlock([rule])).toBe(`<!-- fyr:start -->\n${rule}<!-- fyr:end -->`);
+  });
+
+  test('keeps an always-on header that a rule shows as a later example', () => {
+    const rule = '# Rules\n\n---\ntrigger: always_on\n---\n\nTail.\n';
+
+    expect(renderBlock([rule])).toBe(`<!-- fyr:start -->\n${rule}<!-- fyr:end -->`);
+  });
+});
+
+describe('renderBlock with a rule saved with CRLF line endings', () => {
+  test('leaves out frontmatter that ends its lines with CRLF', () => {
+    const rule = '---\r\ntrigger: always_on\r\n---\r\n\r\n# Coding\r\n';
+
+    expect(renderBlock([rule])).toBe('<!-- fyr:start -->\n# Coding\r\n<!-- fyr:end -->');
+  });
+});
+
+describe('renderBlock with a rule that starts with a horizontal rule', () => {
+  test('keeps the text between two horizontal rules', () => {
+    const rule = '---\n\n# Section\n\nKeep this.\n\n---\n\nTail.\n';
+
+    expect(renderBlock([rule])).toBe(`<!-- fyr:start -->\n${rule}<!-- fyr:end -->`);
+  });
+});
+
 describe('placeBlock', () => {
   const block = '<!-- fyr:start -->\nnew\n<!-- fyr:end -->';
 

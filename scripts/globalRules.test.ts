@@ -42,7 +42,7 @@ describe('renderGlobalRule', () => {
     const rule = renderGlobalRule('# Coding guide\n\nBody.\n', 'shared/coding.md', '0.2.14');
 
     expect(rule).toBe(
-      "These are global defaults. A repository's own rules win over them.\n\n# Coding guide\n\nBody.\n",
+      "---\ntrigger: always_on\n---\n\nThese are global defaults. A repository's own rules win over them.\n\n# Coding guide\n\nBody.\n",
     );
   });
 });
