@@ -32,8 +32,6 @@ export interface PlannedPublish {
   saved: SavedParent;
   // The token of the grant that the writes go out under, if any.
   token: string | undefined;
-  // The URL of the pull request, once a read shows it.
-  seen: { url: string | undefined };
 }
 
 // Where the push of a plan goes.
@@ -47,6 +45,9 @@ interface PushTarget {
 export interface PublishTarget extends PushTarget {
   // The URL of the repository of the pull request.
   repositoryUrl: string;
+  // The URL of the pull request: the one that the preflight read, or the one that the create of the
+  // same run opened.
+  url: string | undefined;
 }
 
 type Check = Preflight<PublishWrite, PublishTarget>;
@@ -197,12 +198,16 @@ export const checkPublish = Effect.fn('checkPublish')(function* (
     return stop(problems);
   }
 
-  planned.seen.url = judged.pullRequest?.url;
-
   const writes = [
     ...remoteBranch.writes,
     ...planPullRequestWrites(plan, headOwner, judged.pullRequest),
   ];
 
-  return { outcome: 'clear', writes, live: { ...target, repositoryUrl: live.repositoryUrl } };
+  const publishTarget = {
+    ...target,
+    repositoryUrl: live.repositoryUrl,
+    url: judged.pullRequest?.url,
+  };
+
+  return { outcome: 'clear', writes, live: publishTarget };
 });

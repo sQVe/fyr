@@ -4,7 +4,12 @@ import type { FileSystem } from 'effect';
 import type { Git } from '../../../core/git.ts';
 import type { Lock } from '../../../core/lock.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
-import { preparePublish } from '../../../core/pr/publish/publish.ts';
+import {
+  describePreview,
+  describeReports,
+  previewPublish,
+  publishPullRequest,
+} from '../../../core/pr/publish/publish.ts';
 import { makeDigestChoice } from '../../digest.ts';
 import { readRequired } from '../../options.ts';
 import type { Command } from '../../options.ts';
@@ -14,6 +19,8 @@ import { endWith, explain, runDryRun, runPublish } from './run.ts';
 
 const refuseToRun = (line: Effect.Effect<unknown>): Effect.Effect<number> =>
   explain(line).pipe(Effect.andThen(endWith('could-not-run')));
+
+const publishOutput = { command: 'publish', describePreview, describeReports };
 
 export const prPublishCommand: Command<
   Pick<CliEffects, 'ghRepository'>,
@@ -46,10 +53,10 @@ export const prPublishCommand: Command<
     const planPath = readRequired(planText, '<plan>');
     const digest = values.get('--sha256');
     const token = values.get('--token');
-    const { preview, publish, describePreview, describeReports } = preparePublish(planPath, token);
-    const output = { command: 'publish', describePreview, describeReports };
 
-    return digest === undefined ? runDryRun(output, preview) : runPublish(output, publish(digest));
+    return digest === undefined
+      ? runDryRun(publishOutput, previewPublish(planPath, token))
+      : runPublish(publishOutput, publishPullRequest(planPath, digest, token));
   },
   endProblem: (report) => refuseToRun(report),
 };

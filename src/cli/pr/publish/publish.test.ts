@@ -88,6 +88,21 @@ describe('fyr pr publish --dry-run', () => {
     }),
   );
 
+  it.effect('names no pull request in a preview after another run created one', () =>
+    Effect.gen(function* () {
+      const created = makePublishWorld();
+      const createdFiles = yield* writePublishPlan(created);
+      const fresh = makePublishWorld();
+      const { planPath } = yield* writePublishPlan(fresh);
+
+      const sent = yield* publishPreviewed(created, createdFiles);
+      const preview = yield* runFyr(fresh, [...publish, planPath, '--dry-run']);
+
+      expect(sent.stdout).toContain('Pull request: https://github.com/sQVe/fyr/pull/30\n');
+      expect(preview.stdout).toContain('Pull request: none yet\n');
+    }),
+  );
+
   it.effect('plans no write for what the pull request already holds', () =>
     Effect.gen(function* () {
       const pullRequest = existingPullRequest();

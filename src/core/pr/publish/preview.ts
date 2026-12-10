@@ -1,4 +1,4 @@
-import type { Preview, SendResult } from '../../publish/publish.ts';
+import type { Preview, SentResult } from '../../publish/publish.ts';
 import { hideCredentials } from './text.ts';
 import type { PublishWrite } from './writes.ts';
 
@@ -82,7 +82,7 @@ const describeWrite = (write: PublishWrite): string[] => [
 
 export const describePreview = (preview: Preview<PublishWrite>): string => {
   const lines = [
-    `Pull request: ${preview.url}`,
+    `Pull request: ${preview.url ?? 'none yet'}`,
     ...preview.writes.flatMap(describeWrite),
     `Digest: ${preview.digest}`,
   ];
@@ -91,16 +91,13 @@ export const describePreview = (preview: Preview<PublishWrite>): string => {
 };
 
 // One line per write with its outcome, then the reason of a stop, or the URL of the pull request.
-export const describeReports = (
-  result: SendResult<PublishWrite>,
-  url: string | undefined,
-): string => {
+export const describeReports = (result: SentResult<PublishWrite>): string => {
   const lines = result.reports.map(({ write, outcome }) => describeHeader(write, outcome));
 
   if (result.outcome === 'halted') {
     lines.push(`Stopped: ${hideCredentials(result.reason)}`);
-  } else if (url !== undefined) {
-    lines.push(`Pull request: ${url}`);
+  } else if (result.url !== undefined) {
+    lines.push(`Pull request: ${result.url}`);
   }
 
   return escapeControls(`${lines.join('\n')}\n`);

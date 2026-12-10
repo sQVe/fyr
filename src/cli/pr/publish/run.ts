@@ -8,7 +8,7 @@ import type {
   PublishLockError,
   PublishReleaseError,
   PublishResult,
-  SendResult,
+  SentResult,
   StopProblem,
 } from '../../../core/publish/publish.ts';
 import { findLastDefect, printLines } from '../../output.ts';
@@ -21,7 +21,7 @@ export interface PublishOutput<Write> {
   // The name of the command after `pr`.
   command: string;
   describePreview: (preview: Preview<Write>) => string;
-  describeReports: (result: SendResult<Write>) => string;
+  describeReports: (result: SentResult<Write>) => string;
 }
 
 // A line on stderr only explains the result, so a stderr that cannot be written must not take the

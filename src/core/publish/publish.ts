@@ -47,15 +47,19 @@ interface Stopped {
 
 // A plan whose every target holds, with the digest that a later publish must be given.
 export interface Preview<Write> {
-  url: string;
+  // `undefined` before the pull request exists.
+  url: string | undefined;
   writes: Write[];
   digest: string;
 }
 
 export type PreviewResult<Write> = ({ outcome: 'clear' } & Preview<Write>) | Stopped;
 
-// `stopped` sent nothing. A publish that sent a write reports every write of the plan.
-export type PublishResult<Write> = Stopped | SendResult<Write>;
+// A publish that sent a write reports every write of the plan, and the URL of the pull request.
+export type SentResult<Write> = SendResult<Write> & { url: string | undefined };
+
+// `stopped` sent nothing.
+export type PublishResult<Write> = Stopped | SentResult<Write>;
 
 // A clear preflight hands on what it read, so each later write rereads only its own target.
 export type Preflight<Write, Live> = { outcome: 'clear'; writes: Write[]; live: Live } | Stopped;
@@ -73,7 +77,8 @@ export interface PublishCommand<Plan, Planned, Write, Live> {
     plan: Plan,
     read: JsonFile,
   ) => Effect.Effect<Planned, PublishError, FileSystem.FileSystem>;
-  findUrl: (planned: Planned) => string;
+  // `live` is what the preflight of this run returned, so a command may keep what a write learns in it.
+  findUrl: (planned: Planned, live: Live) => string | undefined;
   // The folder of the command's locks in the Git common folder. No two commands share one.
   lockFolder: string;
   findLock: (planned: Planned) => { id: string; describeHolder: (holder: number) => string };
@@ -81,7 +86,7 @@ export interface PublishCommand<Plan, Planned, Write, Live> {
     planned: Planned,
   ) => Effect.Effect<Preflight<Write, Live>, PublishError, PublishServices>;
   makeSender: (planned: Planned, live: Live) => (write: Write) => WriteSender;
-  describeReports: (result: SendResult<Write>) => string;
+  describeReports: (result: SentResult<Write>) => string;
 }
 
 export class PublishLockError extends Schema.TaggedError<
@@ -130,7 +135,7 @@ export const previewPlan: <Plan, Planned, Write, Live>(
 
     return {
       outcome: 'clear' as const,
-      url: command.findUrl(planned),
+      url: command.findUrl(planned, preflight.live),
       writes: preflight.writes,
       digest: file.digest,
     };
@@ -157,9 +162,20 @@ const loadPreviewed = Effect.fn('loadPreviewed')(function* <Plan, Planned, Write
 
 const describeResult = <Write>(
   result: PublishResult<Write>,
-  describeReports: (result: SendResult<Write>) => string,
+  describeReports: (result: SentResult<Write>) => string,
 ): string =>
   result.outcome === 'stopped' ? describeProblems(result.problems) : describeReports(result);
+
+// The URL is asked for after the writes, because a write can be what creates the pull request.
+const sendPlanned = Effect.fn('sendPlanned')(function* <Plan, Planned, Write, Live>(
+  planned: Planned,
+  { writes, live }: { writes: Write[]; live: Live },
+  command: PublishCommand<Plan, Planned, Write, Live>,
+): Effect.fn.Return<SentResult<Write>, ReadError, PublishServices> {
+  const sent = yield* sendWrites(writes, command.makeSender(planned, live));
+
+  return { ...sent, url: command.findUrl(planned, live) };
+});
 
 // Publishes the plan file that has `digest`, which is the one that was previewed. Each command has
 // its own lock folder, so the lock allows one publish per target of the same command, among checkouts
@@ -191,9 +207,7 @@ export const publishPlan: <Plan, Planned, Write, Live>(
   const preflight = yield* command.preflight(planned);
 
   const result: PublishResult<Write> =
-    preflight.outcome === 'stopped'
-      ? preflight
-      : yield* sendWrites(preflight.writes, command.makeSender(planned, preflight.live));
+    preflight.outcome === 'stopped' ? preflight : yield* sendPlanned(planned, preflight, command);
 
   // A lock that stays must not hide the writes that went out before it.
   yield* lock.release.pipe(

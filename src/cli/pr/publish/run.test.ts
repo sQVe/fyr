@@ -32,11 +32,13 @@ const halted = (stop: Stop): PublishResult<string> => ({
   reports: [{ write: 'first', outcome: 'not sent' }],
   reason: 'why',
   stop,
+  url: undefined,
 });
 
 const published: PublishResult<string> = {
   outcome: 'published',
   reports: [{ write: 'first', outcome: 'landed' }],
+  url: undefined,
 };
 
 const lines = (...entries: string[]): string => entries.map((entry) => `${entry}\n`).join('');

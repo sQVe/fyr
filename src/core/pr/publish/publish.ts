@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 
-import type { Effect, FileSystem } from 'effect';
+import type { Effect } from 'effect';
 
-import type { Git } from '../../git.ts';
 import type { Lock } from '../../lock.ts';
 import { previewPlan, publishPlan, readInput } from '../../publish/publish.ts';
 import type {
@@ -13,43 +12,28 @@ import type {
   PublishLockError,
   PublishReleaseError,
   PublishResult,
-  SendResult,
+  PublishServices,
 } from '../../publish/publish.ts';
-import type { Gh } from '../gh/gh.ts';
 import { parsePlan } from './plan.ts';
 import type { PublishPlan } from './plan.ts';
 import { checkPublish } from './preflight.ts';
 import type { PlannedPublish, PublishTarget } from './preflight.ts';
-import { describePreview, describeReports } from './preview.ts';
+import { describeReports } from './preview.ts';
 import { parseSavedParent } from './savedParent.ts';
 import { makeSender } from './send.ts';
 import type { PublishWrite } from './writes.ts';
 
 type Command = PublishCommand<PublishPlan, PlannedPublish, PublishWrite, PublishTarget>;
 
-export interface PullRequestPublish {
-  preview: Effect.Effect<
-    PreviewResult<PublishWrite>,
-    PublishError,
-    Gh | Git | FileSystem.FileSystem
-  >;
-  publish: (
-    digest: string,
-  ) => Effect.Effect<
-    PublishResult<PublishWrite>,
-    PublishError | PublishLockError | PublishReleaseError,
-    Gh | Git | FileSystem.FileSystem | Lock
-  >;
-  describePreview: typeof describePreview;
-  describeReports: (result: SendResult<PublishWrite>) => string;
-}
+export { describePreview, describeReports } from './preview.ts';
 
-const makeCommand = (token: string | undefined, seen: PlannedPublish['seen']): Command => ({
+// With a token, each write must be covered by the grant it names.
+const makeCommand = (token: string | undefined): Command => ({
   parsePlan,
   findRead: (plan) => ({ file: plan.parent, name: 'the parent output' }),
   loadWrites: (plan: PublishPlan, parent: JsonFile) =>
-    readInput(() => ({ plan, saved: parseSavedParent(parent.parse()), token, seen })),
-  findUrl: () => seen.url ?? 'none yet',
+    readInput(() => ({ plan, saved: parseSavedParent(parent.parse()), token })),
+  findUrl: (_planned, target) => target.url,
   lockFolder: 'pr-publish',
   // A create has no pull request ID yet, so the branch names the lock. A branch name can hold `/`.
   findLock: ({ plan }) => ({
@@ -58,18 +42,21 @@ const makeCommand = (token: string | undefined, seen: PlannedPublish['seen']): C
   }),
   preflight: checkPublish,
   makeSender,
-  describeReports: (result) => describeReports(result, seen.url),
+  describeReports,
 });
 
-// One run of `fyr pr publish`. With a token, each write must be covered by the grant it names. The
-// reports name the pull request that this run read, so each run needs its own value.
-export const preparePublish = (planPath: string, token: string | undefined): PullRequestPublish => {
-  const command = makeCommand(token, { url: undefined });
+export const previewPublish = (
+  planPath: string,
+  token: string | undefined,
+): Effect.Effect<PreviewResult<PublishWrite>, PublishError, PublishServices> =>
+  previewPlan(planPath, makeCommand(token));
 
-  return {
-    preview: previewPlan(planPath, command),
-    publish: (digest) => publishPlan(planPath, digest, command),
-    describePreview,
-    describeReports: command.describeReports,
-  };
-};
+export const publishPullRequest = (
+  planPath: string,
+  digest: string,
+  token: string | undefined,
+): Effect.Effect<
+  PublishResult<PublishWrite>,
+  PublishError | PublishLockError | PublishReleaseError,
+  PublishServices | Lock
+> => publishPlan(planPath, digest, makeCommand(token));

@@ -1,4 +1,5 @@
-import type { PreviewResult, PublishResult } from './publish.ts';
+import type { PreviewResult } from './publish.ts';
+import type { SendResult } from './send.ts';
 import type { StopProblem } from './targets.ts';
 
 // The last line of a publish names what acts next.
@@ -27,9 +28,7 @@ const findStopTag = (problems: StopProblem[]): ResultTag => {
 };
 
 // A drift outweighs a refusal, because a new read gives a new plan anyway.
-export const findResultTag = (
-  result: PreviewResult<unknown> | PublishResult<unknown>,
-): ResultTag => {
+export const findResultTag = (result: PreviewResult<unknown> | SendResult<unknown>): ResultTag => {
   if (result.outcome === 'clear') {
     return 'previewed';
   }

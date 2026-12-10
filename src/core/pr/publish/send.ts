@@ -25,6 +25,7 @@ import type { Gh, HeadPullRequest, HeadPullRequests } from '../gh/gh.ts';
 import { findApproval } from './approval.ts';
 import { holdsRead, holdsText, judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
+import type { PublishPlan } from './plan.ts';
 import type { PlannedPublish, PublishTarget } from './preflight.ts';
 import type { CreateWrite, PublishWrite } from './writes.ts';
 
@@ -47,18 +48,11 @@ const findPullRequest = (live: HeadPullRequests, number: number): HeadPullReques
   live.pullRequests.find((pullRequest) => pullRequest.number === number);
 
 // The create of this plan shows as the one open pull request of the branch with its title.
-const findCreated = (context: SendContext, live: HeadPullRequests): HeadPullRequest | undefined => {
-  const { plan, seen } = context.planned;
+const findCreated = (plan: PublishPlan, live: HeadPullRequests): HeadPullRequest | undefined => {
   const titled = live.pullRequests.filter(({ title }) => title === plan.title);
   const [created, other] = titled;
 
-  if (created === undefined || other !== undefined) {
-    return undefined;
-  }
-
-  seen.url = created.url;
-
-  return created;
+  return other === undefined ? created : undefined;
 };
 
 // A pull request is written only while the remote branch holds the head that the plan publishes.
@@ -130,7 +124,7 @@ const recheck = Effect.fn('recheck')(function* (
 // A create is unsafe to repeat, so a pull request that does not show it settles nothing.
 const readCreateTarget = (context: SendContext): Read<WriteState> =>
   Effect.map(readPullRequests(context), (live) =>
-    findState(findCreated(context, live) !== undefined),
+    findState(findCreated(context.planned.plan, live) !== undefined),
   );
 
 // Reads the target of one write alone, which settles a write after a failed call.
@@ -167,6 +161,26 @@ const confirmShown = (
   reason: string,
 ) => readBack(Effect.map(readPullRequests(context), (live) => (shows(live) ? undefined : reason)));
 
+// Reads until the created pull request shows, and keeps its URL in the target of this run.
+const confirmCreate = (context: SendContext) => {
+  const head = describeHead(context);
+  const reason = `no single open pull request of ${head} with the planned title shows`;
+
+  return readBack(
+    Effect.map(readPullRequests(context), (live) => {
+      const created = findCreated(context.planned.plan, live);
+
+      if (created === undefined) {
+        return reason;
+      }
+
+      context.target.url = created.url;
+
+      return undefined;
+    }),
+  );
+};
+
 // gh reads the body from a file, which only has to last for the call.
 const sendCreate = (write: CreateWrite, { target }: SendContext) =>
   Effect.gen(function* () {
@@ -201,13 +215,9 @@ const makeWriter = (write: PublishWrite, context: SendContext): Writer => {
   }
 
   if (write.kind === 'create') {
-    const confirm = confirmShown(
-      context,
-      (live) => findCreated(context, live) !== undefined,
-      `no single open pull request of ${describeHead(context)} with the planned title shows`,
-    );
+    const send = sendCreate(write, context);
 
-    return { send: sendCreate(write, context), confirm, isUnsafeToRepeat: true };
+    return { send, confirm: confirmCreate(context), isUnsafeToRepeat: true };
   }
 
   const { number } = write;
