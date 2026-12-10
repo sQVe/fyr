@@ -145,12 +145,18 @@ describe('planInstall for Antigravity', () => {
 
     const plan = planInstall(pathsFor(home, source));
 
-    expect(plan.actions.map((action) => action.path)).toEqual([
-      join(home, '.gemini/config/skills/brainstorm'),
-      join(home, '.gemini/config/skills/tdd'),
-      join(home, '.gemini/config/rules/coding.md'),
-      join(home, '.gemini/config/rules/writing.md'),
-      join(home, '.local/bin/fyr'),
+    const linkFor = (path: string, target: string) => ({
+      kind: 'link',
+      path: join(home, '.gemini/config', path),
+      target: join(source, target),
+    });
+
+    expect(plan.actions).toEqual([
+      linkFor('skills/brainstorm', 'skills/brainstorm'),
+      linkFor('skills/tdd', 'skills/tdd'),
+      linkFor('rules/coding.md', 'rules/coding.md'),
+      linkFor('rules/writing.md', 'rules/writing.md'),
+      commandLinkFor(home, source),
     ]);
 
     expect(plan.conflicts).toEqual([]);
