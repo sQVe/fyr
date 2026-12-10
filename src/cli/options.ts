@@ -57,6 +57,26 @@ export interface Command<Context, Services> {
 const listOptions = (spec: CommandSpec): Option[] =>
   (spec.options ?? []).flatMap((entry) => ('oneOf' in entry ? entry.oneOf : [entry]));
 
+const isGivenIn = (parsed: ParsedCommand, name: string): boolean =>
+  parsed.values.has(name) || parsed.flags.has(name);
+
+const findGroup = (spec: CommandSpec, option: Option): OptionGroup | undefined =>
+  (spec.options ?? []).find(
+    (entry): entry is OptionGroup => 'oneOf' in entry && entry.oneOf.includes(option),
+  );
+
+const findConflict = (spec: CommandSpec, option: Option, parsed: ParsedCommand) => {
+  const group = findGroup(spec, option);
+
+  if (group === undefined) {
+    return undefined;
+  }
+
+  const hasOtherMember = group.oneOf.some(({ name }) => isGivenIn(parsed, name));
+
+  return hasOtherMember ? group.conflict(option.name) : undefined;
+};
+
 const scanArguments = (spec: CommandSpec, commandArguments: readonly string[]): ParseResult => {
   const options = listOptions(spec);
   const parsed: ParsedCommand = { positionals: [], values: new Map(), flags: new Set() };
@@ -64,9 +84,8 @@ const scanArguments = (spec: CommandSpec, commandArguments: readonly string[]): 
 
   while (index < commandArguments.length) {
     const argument = commandArguments[index] ?? '';
-    const isGiven = parsed.values.has(argument) || parsed.flags.has(argument);
 
-    if (isGiven) {
+    if (isGivenIn(parsed, argument)) {
       return { problem: `${argument} was given twice` };
     }
 
@@ -84,6 +103,12 @@ const scanArguments = (spec: CommandSpec, commandArguments: readonly string[]): 
       index += 1;
 
       continue;
+    }
+
+    const conflict = findConflict(spec, option, parsed);
+
+    if (conflict !== undefined) {
+      return { problem: conflict };
     }
 
     if (option.value === undefined) {
@@ -134,38 +159,17 @@ const findOptionProblem = (option: Option, parsed: ParsedCommand): string | unde
   return parsed.flags.has(option.name) ? undefined : option.missing;
 };
 
-const findGroupProblem = (
-  group: OptionGroup,
-  parsed: ParsedCommand,
-  commandArguments: readonly string[],
-): string | undefined => {
-  // No value starts with `--`, so each word that names an option was given as that option.
-  const [first, second] = commandArguments.flatMap((word) =>
-    group.oneOf.filter(({ name }) => name === word),
-  );
+const findGroupProblem = (group: OptionGroup, parsed: ParsedCommand): string | undefined => {
+  const given = group.oneOf.find(({ name }) => isGivenIn(parsed, name));
 
-  if (first === undefined) {
-    return group.missing;
-  }
-
-  if (second !== undefined) {
-    return group.conflict(second.name);
-  }
-
-  return findOptionProblem(first, parsed);
+  return given === undefined ? group.missing : findOptionProblem(given, parsed);
 };
 
 // Walks the options in the order of the spec, so that order says which problem is reported.
-const findOptionsProblem = (
-  spec: CommandSpec,
-  parsed: ParsedCommand,
-  commandArguments: readonly string[],
-): string | undefined => {
+const findOptionsProblem = (spec: CommandSpec, parsed: ParsedCommand): string | undefined => {
   for (const entry of spec.options ?? []) {
     const problem =
-      'oneOf' in entry
-        ? findGroupProblem(entry, parsed, commandArguments)
-        : findOptionProblem(entry, parsed);
+      'oneOf' in entry ? findGroupProblem(entry, parsed) : findOptionProblem(entry, parsed);
 
     if (problem !== undefined) {
       return problem;
@@ -203,7 +207,7 @@ export const parseCommand = (
 
   const problem =
     findCountProblem(spec, parsed.positionals) ??
-    findOptionsProblem(spec, parsed, commandArguments) ??
+    findOptionsProblem(spec, parsed) ??
     findPositionalProblem(spec, parsed.positionals);
 
   return problem === undefined ? parsed : { problem };

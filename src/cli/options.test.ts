@@ -157,6 +157,34 @@ describe('parseCommand', () => {
   });
 });
 
+describe('parseCommand groups', () => {
+  const quietSpec: CommandSpec = {
+    name: 'save',
+    options: [
+      { name: '--path', value: '<path>' },
+      {
+        oneOf: [{ name: '-q' }, { name: '--yes' }],
+        missing: 'save needs -q or --yes',
+        conflict: (second) => `save cannot take ${second} too`,
+      },
+    ],
+  };
+
+  test('reads a value that equals a group option as the value', () => {
+    expect(parseCommand(quietSpec, ['--path', '-q', '--yes'])).toEqual({
+      positionals: [],
+      values: new Map([['--path', '-q']]),
+      flags: new Set(['--yes']),
+    });
+  });
+
+  test('refuses a group that only a value names', () => {
+    expect(parseCommand(quietSpec, ['--path', '-q'])).toEqual({
+      problem: 'save needs -q or --yes',
+    });
+  });
+});
+
 describe('readRequired', () => {
   test('returns a value that the command line gave', () => {
     expect(readRequired('main', '<base>')).toBe('main');
