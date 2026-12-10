@@ -144,10 +144,10 @@ describe('fyr pr merge output', () => {
 
   it.effect('reports the result of the merge that the command runs', () =>
     Effect.gen(function* () {
-      const behind = answerStatus({ headRefOid: head, mergeStateStatus: 'BEHIND' });
+      const blocked = answerStatus({ headRefOid: head, mergeStateStatus: 'BLOCKED' });
 
-      const result = yield* runMergeCommand(['30', '--token', token], behind);
-      const reason = `fyr pr status does not call ${head} ready: merge state is BEHIND`;
+      const result = yield* runMergeCommand(['30', '--token', token], blocked);
+      const reason = `fyr pr status does not call ${head} ready: merge state is BLOCKED`;
 
       expect(result).toMatchObject({
         exitCode: 1,

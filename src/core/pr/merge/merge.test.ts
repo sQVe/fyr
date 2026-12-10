@@ -261,7 +261,7 @@ const refused = (message: string, tag: string) => ({ outcome: 'refused', tag, me
 
 // In the order that the command checks them. Each entry breaks its own check.
 const checks: readonly { tag: string; changes: Partial<World> }[] = [
-  { tag: 'not-ready', changes: { status: { mergeStateStatus: 'BEHIND' } } },
+  { tag: 'not-ready', changes: { status: { mergeStateStatus: 'BLOCKED' } } },
   { tag: 'no-grant', changes: { grant: undefined } },
   { tag: 'stacked', changes: { details: { baseRefName: 'parent' } } },
   { tag: 'not-verified', changes: { details: { body: '**Not verified:** Windows.' } } },
@@ -293,10 +293,10 @@ describe('the refusals of mergePullRequest', () => {
   it.effect('names why the head is not ready', () =>
     Effect.gen(function* () {
       const { result } = yield* runMerge({
-        status: { isDraft: true, mergeStateStatus: 'BEHIND' },
+        status: { isDraft: true, mergeStateStatus: 'BLOCKED' },
       });
 
-      const blockers = 'draft; merge state is BEHIND';
+      const blockers = 'draft; merge state is BLOCKED';
 
       expect(result).toEqual(
         refused(`fyr pr status does not call ${head} ready: ${blockers}`, 'not-ready'),
@@ -363,7 +363,7 @@ describe('the refusals of mergePullRequest', () => {
     {
       tag: 'not-ready',
       change: (status: JsonRecord) => {
-        status['mergeStateStatus'] = 'BEHIND';
+        status['mergeStateStatus'] = 'BLOCKED';
       },
       details: () => undefined,
     },
