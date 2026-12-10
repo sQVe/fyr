@@ -36,7 +36,7 @@ describe('makePushWriter', () => {
       const readHead = Effect.succeed('1'.repeat(40));
 
       const result = yield* sendWrites(['push'], () => ({
-        ...makePushWriter(push, readHead),
+        ...makePushWriter(push, readHead, 'the head of the pull request'),
         recheck: planned,
         readTarget: planned,
       })).pipe(
@@ -55,7 +55,7 @@ describe('makePushWriter', () => {
       const commands: string[] = [];
 
       const result = yield* sendWrites(['push'], () => ({
-        ...makePushWriter(push, readHead),
+        ...makePushWriter(push, readHead, 'the head of the pull request'),
         recheck: planned,
         readTarget: planned,
       })).pipe(
@@ -93,7 +93,11 @@ describe('makePushWriter', () => {
       const result = yield* sendWrites(['body', 'push'], (write) =>
         write === 'body'
           ? landed
-          : { ...makePushWriter(push, readHead), recheck: planned, readTarget: planned },
+          : {
+              ...makePushWriter(push, readHead, 'the head of the pull request'),
+              recheck: planned,
+              readTarget: planned,
+            },
       ).pipe(
         withGh(refuseGh),
         withGit((gitArguments) => {
@@ -125,7 +129,7 @@ describe('makePushWriter', () => {
       const rule = 'url.https://evil.example/.insteadof\nhttps://github.com/';
 
       const result = yield* sendWrites(['push'], () => ({
-        ...makePushWriter(push, readHead),
+        ...makePushWriter(push, readHead, 'the head of the pull request'),
         recheck: planned,
         readTarget: planned,
       })).pipe(
@@ -157,7 +161,7 @@ const pushOf = (sha: string, lease: string) =>
   makeLeasedPush({ sha, url: 'https://github.com/sQVe/fyr', branch: 'feat/read', lease });
 
 const refuse = (planned: ReturnType<typeof pushOf>, runGit: RunGit) =>
-  checkPushTarget(planned, 'planned', 'the read').pipe(withGit(runGit), Effect.result);
+  checkPushTarget(planned, 'planned', 'the read', 'plan.push').pipe(withGit(runGit), Effect.result);
 
 describe('checkPushTarget', () => {
   it.effect('refuses a tag object in place of a commit', () =>
@@ -211,9 +215,12 @@ describe('checkPushTarget', () => {
 
       repository.runGit(['config', 'url.https://example.test/.insteadOf', 'https://github.com/']);
 
-      const result = yield* checkPushTarget(pushOf(oldHead, oldBase), 'planned', 'the read').pipe(
-        withGit(repository.runGit),
-      );
+      const result = yield* checkPushTarget(
+        pushOf(oldHead, oldBase),
+        'planned',
+        'the read',
+        'plan.push',
+      ).pipe(withGit(repository.runGit));
 
       expect(result.problems).toEqual([
         {
@@ -233,8 +240,8 @@ describe('checkPushTarget', () => {
       const forcePush = pushOf(newBase, oldHead);
 
       const results = yield* Effect.all([
-        checkPushTarget(fastForward, 'planned', 'the read'),
-        checkPushTarget(forcePush, 'already', 'the read'),
+        checkPushTarget(fastForward, 'planned', 'the read', 'plan.push'),
+        checkPushTarget(forcePush, 'already', 'the read', 'plan.push'),
       ]).pipe(withGit(repository.runGit));
 
       expect(results).toEqual([
@@ -267,7 +274,7 @@ describe('a push to a branch that the remote lacks', () => {
     Effect.gen(function* () {
       const { repository, remote, creation, oldHead } = planBranchCreation();
 
-      const check = yield* checkPushTarget(creation, 'planned', 'the read').pipe(
+      const check = yield* checkPushTarget(creation, 'planned', 'the read', 'plan.push').pipe(
         withGit(repository.runGit),
       );
 

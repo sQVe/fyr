@@ -12,7 +12,13 @@ import {
   recheckPushTarget,
   WriteNotSentError,
 } from '../../publish/publish.ts';
-import type { ReadError, StopProblem, WriteSender, WriteState } from '../../publish/publish.ts';
+import type {
+  ReadError,
+  StopProblem,
+  Writer,
+  WriteSender,
+  WriteState,
+} from '../../publish/publish.ts';
 import { createPullRequest, setPullRequestDraft } from '../gh/gh.ts';
 import type { Gh, HeadPullRequest, HeadPullRequests } from '../gh/gh.ts';
 import { findApprovalProblem } from './approval.ts';
@@ -27,8 +33,6 @@ interface SendContext {
 }
 
 type Read<Value> = Effect.Effect<Value, ReadError, Gh | Git>;
-
-type Writer = Pick<WriteSender, 'send' | 'confirm' | 'isUnsafeToRepeat'>;
 
 type PullRequestWrite = Exclude<PublishWrite, { kind: 'push' }>;
 

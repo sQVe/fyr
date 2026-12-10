@@ -133,7 +133,7 @@ export const checkPlan = Effect.fn('checkPlan')(function* (
   const canCheckPush = push !== undefined && headState !== undefined && baseDrift.length === 0;
 
   const pushCheck = canCheckPush
-    ? yield* checkPushTarget(push, headState, 'the document')
+    ? yield* checkPushTarget(push, headState, 'the document', 'plan.push')
     : undefined;
 
   const threads = checkThreads(writes, live);

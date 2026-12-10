@@ -1,10 +1,10 @@
-import { Duration, Effect, Result } from 'effect';
+import { Duration, Effect, Result, Schema } from 'effect';
 
-import type { Git, GitCommandError } from '../git.ts';
+import { GitCommandError } from '../git.ts';
+import type { Git } from '../git.ts';
 import { isRefusedByGitHub } from '../pr/gh/gh.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../pr/gh/gh.ts';
 import type { PublishInputError } from './json.ts';
-import { isRefusedLease, WriteNotSentError } from './push.ts';
 import { readThatDied } from './targets.ts';
 import type { StopProblem, WriteState } from './targets.ts';
 
@@ -32,7 +32,7 @@ export type ReadError =
   | PublishInputError
   | WriteNotSentError;
 
-export type CallError = GhCommandError | GitCommandError | WriteNotSentError;
+type CallError = GhCommandError | GitCommandError | WriteNotSentError;
 
 // What sends one write, and reads what it changes.
 export interface WriteSender {
@@ -67,8 +67,25 @@ interface Halt {
   stop: Stop;
 }
 
+// A writer stopped before its call. The push writer refuses a URL that git would rewrite, or cannot
+// read the rules that rewrite it.
+export class WriteNotSentError extends Schema.TaggedError<
+  WriteNotSentError,
+  { readonly brand: unique symbol }
+>()('WriteNotSentError', {
+  message: Schema.String,
+  stop: Schema.Literals(['refused', 'failed-call']),
+}) {}
+
 // GitHub asks for at least one second between writes, to stay under its secondary rate limit.
 const writePause = Effect.sleep(Duration.seconds(1));
+
+// git prints this status when it refuses a push because its lease does not hold.
+const staleLeasePattern = /\[rejected\].*\(stale info\)/u;
+
+// Only a push runs git.
+const isRefusedLease = (error: CallError): boolean =>
+  error instanceof GitCommandError && staleLeasePattern.test(error.message);
 
 // After a failed call, only the target tells whether a write is in place. The pull request may have
 // moved since, which does not undo the write. A read that fails or dies leaves the write unknown.

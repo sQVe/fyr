@@ -118,7 +118,7 @@ const makeWriter = (write: CheckedWrite, { writes, live }: SendContext) => {
   if (write.kind === 'push') {
     const readHead = Effect.map(readLiveDetails(writes), ({ headRefOid }) => headRefOid);
 
-    return makePushWriter(write.push, readHead);
+    return makePushWriter(write.push, readHead, 'the head of the pull request');
   }
 
   if (write.kind === 'body') {

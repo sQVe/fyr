@@ -1,12 +1,14 @@
-import { Effect, Schema } from 'effect';
+import { Effect } from 'effect';
 
-import { catchStatusOne, Git, GitCommandError } from '../git.ts';
+import { catchStatusOne, Git } from '../git.ts';
+import type { GitCommandError } from '../git.ts';
 import type { Gh } from '../pr/gh/gh.ts';
 import { readBack } from './confirm.ts';
 import { isAncestor, isTagObject, readRemoteHead, resolveCommit } from './git.ts';
 import { inputError } from './json.ts';
 import type { PublishInputError } from './json.ts';
-import type { CallError, Writer } from './send.ts';
+import { WriteNotSentError } from './send.ts';
+import type { Writer } from './send.ts';
 import { checkHeadTarget } from './targets.ts';
 import type { Problem, WriteState } from './targets.ts';
 
@@ -90,32 +92,15 @@ const findPushRewrite = (push: PlannedPush): Effect.Effect<Problem[], GitCommand
     })),
   );
 
-// A writer stopped before its call. The push writer refuses a URL that git would rewrite, or cannot
-// read the rules that rewrite it.
-export class WriteNotSentError extends Schema.TaggedError<
-  WriteNotSentError,
-  { readonly brand: unique symbol }
->()('WriteNotSentError', {
-  message: Schema.String,
-  stop: Schema.Literals(['refused', 'failed-call']),
-}) {}
-
-// A push runs in the C locale, so `staleLeasePattern` can read the status that git prints.
+// A push runs in the C locale, so the status that git prints for a refused lease can be read.
 const untranslated = { LC_ALL: 'C' };
-
-// git prints this status when it refuses a push because its lease does not hold.
-const staleLeasePattern = /\[rejected\].*\(stale info\)/u;
-
-// Only a push runs git.
-export const isRefusedLease = (error: CallError): boolean =>
-  error instanceof GitCommandError && staleLeasePattern.test(error.message);
 
 // git reports on the branch that it pushed to, so a push counts as landed only once `readHead` shows
 // its commit. `headName` names what `readHead` reads. Sending a leased push again changes nothing.
 export const makePushWriter = (
   push: PlannedPush,
   readHead: Effect.Effect<string | undefined, { readonly message: string }, Gh | Git>,
-  headName = 'the head of the pull request',
+  headName: string,
 ): Writer => ({
   send: Effect.gen(function* () {
     // The rules are read again right before the push, so a rule added since the recheck counts.
@@ -168,7 +153,7 @@ export const checkPushTarget = Effect.fn('checkPushTarget')(function* (
   push: PlannedPush,
   state: WriteState,
   source: string,
-  field = 'plan.push',
+  field: string,
 ): Effect.fn.Return<
   { checked: CheckedPush; problems: Problem[] },
   GitCommandError | PublishInputError,

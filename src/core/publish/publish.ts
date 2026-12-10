@@ -23,18 +23,13 @@ export { readBack } from './confirm.ts';
 export { absolutePath, argumentText, digestOfField, fullCommit } from './fields.ts';
 export { readRemoteHead } from './git.ts';
 
-export {
-  checkPushTarget,
-  makeLeasedPush,
-  makePushWriter,
-  recheckPushTarget,
-  WriteNotSentError,
-} from './push.ts';
+export { checkPushTarget, makeLeasedPush, makePushWriter, recheckPushTarget } from './push.ts';
 
 export type { CheckedPush, PlannedPush } from './push.ts';
 export { findResultTag } from './result.ts';
 export type { ResultTag } from './result.ts';
-export type { ReadError, SendResult, WriteReport, WriteSender } from './send.ts';
+export { WriteNotSentError } from './send.ts';
+export type { ReadError, SendResult, WriteReport, WriteSender, Writer } from './send.ts';
 export { checkHeadTarget, describeProblems, drift, findState } from './targets.ts';
 export type { Drift, Problem, StopProblem, WriteState } from './targets.ts';
 
