@@ -7,7 +7,6 @@ import {
   describePreview,
   describeProblems,
   describeReports,
-  findExitCode,
   findResultTag,
   previewPublish,
   publishFeedback,
@@ -16,12 +15,14 @@ import type {
   PreviewResult,
   PublishProblem,
   PublishResult,
-  ResultTag,
 } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../../digest.ts';
 import { describeError, findLastDefect } from '../../output.ts';
 import type { PrArgumentHandling } from '../pr.ts';
+import { reportStop } from '../stop.ts';
+import { findExitCode } from './exitCode.ts';
+import type { PublishTag } from './exitCode.ts';
 
 // `digest` names the plan file that a dry run printed. Without it the run is a dry run.
 interface PublishRequest {
@@ -105,7 +106,7 @@ const parsePublishArguments = (publishArguments: string[]): ParsedRequest => {
 const printLines = (text: string): Effect.Effect<void> => Console.log(text.replace(/\n$/u, ''));
 
 // The last line names what acts next, and the exit code says who acts.
-const endWith = (tag: ResultTag): Effect.Effect<number> =>
+const endWith = (tag: PublishTag): Effect.Effect<number> =>
   Console.log(`Result: ${tag}`).pipe(Effect.as(findExitCode(tag)));
 
 const reportProblems = (problems: PublishProblem[]): Effect.Effect<void> =>
@@ -141,7 +142,7 @@ const reportPublish = (result: PublishResult): Effect.Effect<number> =>
   });
 
 const stopPublish = (error: unknown): Effect.Effect<number> =>
-  Console.error(`fyr: pr feedback publish stopped: ${describeError(error)}`).pipe(
+  reportStop('feedback publish', describeError(error)).pipe(
     Effect.andThen(endWith('could-not-run')),
   );
 

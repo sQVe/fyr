@@ -9,31 +9,7 @@ import { withGit } from '../../../../tests/gitService.ts';
 import { makeRebase } from '../../../../tests/rebaseRepository.ts';
 import { GitCommandError, runGitProcess } from '../../git.ts';
 import type { RunGit } from '../../git.ts';
-import { findLockFolder, isAncestor, readRemoteHead, resolveCommit } from './git.ts';
-
-describe('findLockFolder', () => {
-  it.effect('names a folder in the git folder that all worktrees share', () =>
-    Effect.gen(function* () {
-      const { repository } = makeRebase();
-
-      repository.runGit(['worktree', 'add', '--quiet', '--detach', 'other']);
-
-      const fromWorktree = yield* findLockFolder.pipe(
-        withGit((gitArguments) => repository.runGit(['-C', 'other', ...gitArguments])),
-      );
-
-      expect(fromWorktree).toBe(join(repository.folder, '.git/fyr/pr-feedback'));
-    }),
-  );
-
-  it.effect('drops only the line feed that ends the answer of git', () =>
-    Effect.gen(function* () {
-      const folder = yield* findLockFolder.pipe(withGit(() => '/tmp/odd\nname/.git\n'));
-
-      expect(folder).toBe('/tmp/odd\nname/.git/fyr/pr-feedback');
-    }),
-  );
-});
+import { isAncestor, readRemoteHead, resolveCommit } from './git.ts';
 
 describe('resolveCommit', () => {
   it.effect('gives the full SHA of a commit that a short SHA names', () =>

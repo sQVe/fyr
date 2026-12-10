@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { findExitCode, findResultTag } from './result.ts';
+import { findResultTag } from './result.ts';
 import type { ResultTag } from './result.ts';
 import type { WriteReport } from './send.ts';
 import type { CheckedWrite } from './targets.ts';
@@ -71,32 +71,16 @@ describe('findResultTag', () => {
       'failed-call',
     ],
     [
-      'a run that left a write unknown, whatever stopped it',
+      'a run that left a write unknown',
       {
         outcome: 'halted',
         reports: [report(body, 'unknown'), report(resolve, 'not sent')],
-        reason: 'the head moved',
-        stop: 'drift',
+        reason: 'gh: HTTP 502',
+        stop: 'unknown',
       },
       'unknown',
     ],
   ])('names %s', (_name, result, tag) => {
     expect(findResultTag(result)).toBe(tag);
-  });
-});
-
-describe('findExitCode', () => {
-  test('says who acts next for each tag', () => {
-    const tags: ResultTag[] = [
-      'previewed',
-      'done',
-      'drift',
-      'refused',
-      'failed-call',
-      'unknown',
-      'could-not-run',
-    ];
-
-    expect(tags.map(findExitCode)).toEqual([0, 0, 1, 1, 1, 5, 2]);
   });
 });

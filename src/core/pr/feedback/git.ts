@@ -2,7 +2,7 @@ import { devNull } from 'node:os';
 
 import { Effect } from 'effect';
 
-import { Git, joinStateFolder } from '../../git.ts';
+import { Git } from '../../git.ts';
 import type { GitCommandError } from '../../git.ts';
 
 type GitRead<Value> = Effect.Effect<Value, GitCommandError, Git>;
@@ -22,11 +22,6 @@ const answerStatusOne =
   <Answer>(answer: Answer) =>
   <Value>(read: GitRead<Value>): GitRead<Value | Answer> =>
     read.pipe(Effect.catchIf(isAnswerStatus, () => Effect.succeed(answer)));
-
-export const findLockFolder: GitRead<string> = Effect.map(
-  readGit(['rev-parse', '--path-format=absolute', '--git-common-dir']),
-  (output) => joinStateFolder(output, 'pr-feedback'),
-);
 
 const resolveObject = (revision: string): GitRead<string | undefined> =>
   readGit(['rev-parse', '--verify', '--quiet', '--end-of-options', revision]).pipe(

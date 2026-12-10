@@ -1,12 +1,12 @@
 import { Effect, FileSystem, Schema } from 'effect';
 import type { PlatformError } from 'effect';
 
+import { findStateFolder } from '../../git.ts';
 import type { Git } from '../../git.ts';
 import { holdLock } from '../../lock.ts';
 import type { Lock } from '../../lock.ts';
 import type { Gh } from '../gh/gh.ts';
 import { parseBaseline } from './baseline.ts';
-import { findLockFolder } from './git.ts';
 import { inputError, readInput, toJsonFile } from './json.ts';
 import type { JsonFile } from './json.ts';
 import { parsePlan } from './plan.ts';
@@ -115,7 +115,7 @@ export const publishFeedback: (
 > = Effect.fn('publishFeedback')(function* (planPath: string, digest: string) {
   const writes = yield* loadPreviewedWrites(planPath, digest);
   const { id, url } = writes.pullRequest;
-  const folder = yield* findLockFolder;
+  const folder = yield* findStateFolder('pr-feedback');
 
   yield* holdLock(
     folder,
