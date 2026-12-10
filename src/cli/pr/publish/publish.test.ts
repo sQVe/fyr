@@ -218,6 +218,33 @@ describe('fyr pr publish --sha256 refusals', () => {
 const pushUrlWithToken = 'https://x-access-token:abc123@github.com/sQVe/fyr.git';
 
 describe('fyr pr publish credentials', () => {
+  it.effect('previews a push URL without its user, and keeps an e-mail address of the body', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const { runGit } = world;
+      const sshUrl = 'alice@github.com:sQVe/fyr.git';
+
+      world.git(['remote', 'set-url', 'origin', sshUrl]);
+
+      // The remote of the test answers for its HTTPS URL.
+      world.runGit = (gitArguments, environment) => {
+        const local = gitArguments.map((argument) =>
+          argument === sshUrl ? 'https://github.com/sQVe/fyr.git' : argument,
+        );
+
+        return runGit(local, environment);
+      };
+
+      const files = yield* writePublishPlan(world, { body: 'Ask alice@example.com.\n' });
+
+      const result = yield* preview(world, files);
+
+      expect(result.stdout).toContain(` github.com:sQVe/fyr.git ${world.head}:refs/heads/`);
+      expect(result.stdout).not.toContain('alice@github.com');
+      expect(result.stdout).toContain('  Ask alice@example.com.\n');
+    }),
+  );
+
   it.effect('hides the user part of a URL in the message of a command that could not run', () =>
     Effect.gen(function* () {
       const world = makePublishWorld();

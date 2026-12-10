@@ -635,8 +635,9 @@ listed here.
   the owner, or stops. Drift wins over `needs-approval`, and `needs-approval` over `refused`,
   because a fixed plan would still need the grant.
 - **Credentials:** a push URL may hold a token, so the command removes the user part of every URL
-  from what it prints and from its stop messages. A URL with a user part in a title or body is
-  printed without it, and is sent as the plan has it.
+  from what it prints and from its stop messages. That includes the SSH form `<user>@<host>:<path>`,
+  so an email address stays only when no `:` and path follow it. A URL with a user part in a title
+  or body is printed without it, and is sent as the plan has it.
 - **GH_REPO:** the command reads the local repository, so it exits 2 when `GH_REPO` is set.
 - **Limits:**
   - The writes were tested against an in-memory GitHub, not the live one. The replay assumes that
