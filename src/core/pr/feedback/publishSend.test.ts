@@ -60,6 +60,12 @@ const changeDetails = (fake: GitHubFake, details: Record<string, unknown>): void
   fake.state.details = { ...fake.state.details, ...details };
 };
 
+const isDetailsRead = (ghArguments: string[]): boolean =>
+  ghArguments.some((argument) => argument.includes('viewer { login }'));
+
+const hasPushed = (fake: GitHubFake): boolean =>
+  fake.applied.some((write) => write.startsWith('push '));
+
 const removeLastThreadComment = (fake: GitHubFake): void => {
   threadCommentsOf(fake).pop();
 };
@@ -154,9 +160,7 @@ const failReadsAfterPush = (fake: GitHubFake, failure: string, reads: number) =>
   };
 
   const runGh: RunGh = (ghArguments) => {
-    const isDetailsRead = ghArguments.some((argument) => argument.includes('viewer { login }'));
-
-    if (isDetailsRead && failsLeft > 0) {
+    if (isDetailsRead(ghArguments) && failsLeft > 0) {
       failsLeft -= 1;
 
       throw new GhCommandError({ message: failure, exitStatus: 1 });
@@ -672,9 +676,7 @@ describe('publishFeedback', () => {
 
       // The pull request shows the pushed commit only at the fourth read that follows the push.
       const runGh: RunGh = (ghArguments) => {
-        const isDetailsRead = ghArguments.some((argument) => argument.includes('viewer { login }'));
-
-        if (isDetailsRead && readsAfterPush !== undefined) {
+        if (isDetailsRead(ghArguments) && readsAfterPush !== undefined) {
           readsAfterPush += 1;
           events.push('read');
 
