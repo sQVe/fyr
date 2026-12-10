@@ -80,8 +80,8 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
     verdict: 'Ready: not ready: changes requested by alice',
   },
   {
-    name: 'the branch is behind its base',
-    changes: { mergeState: 'BEHIND' },
+    name: 'the branch is behind a base that requires an up-to-date branch',
+    changes: { mergeState: 'BEHIND', requiresUpToDateBranch: true },
     verdict: 'Ready: not ready: merge state is BEHIND',
   },
   {
@@ -123,6 +123,13 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
 ];
 
 describe('describeStatus', () => {
+  test('is ready when the branch is behind a base that requires no up-to-date branch', () => {
+    const report = describeStatus({ ...readyFacts, mergeState: 'BEHIND' });
+
+    expect(report.isReady).toBe(true);
+    expect(report.text.split('\n')).toContain('Ready: ready');
+  });
+
   test('prints one fact per line and the verdict when every condition holds', () => {
     const report = describeStatus(readyFacts);
 

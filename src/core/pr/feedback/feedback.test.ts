@@ -141,6 +141,15 @@ describe('readFeedback', () => {
     }),
   );
 
+  it.effect('is ready when no rule asks to update a branch that is behind its base', () =>
+    Effect.gen(function* () {
+      const document = yield* read({ pullRequest: { mergeStateStatus: 'BEHIND' } });
+
+      expect(document.ready).toBe(true);
+      expect(document.blockers).toEqual([]);
+    }),
+  );
+
   it.effect('keeps the document when the verdict read refuses a second page', () =>
     Effect.gen(function* () {
       const document = yield* read({

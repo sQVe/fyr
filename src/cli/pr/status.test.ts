@@ -12,9 +12,12 @@ import {
 } from '../../../tests/cliHarness.ts';
 import { withGh } from '../../../tests/ghService.ts';
 import {
+  baseTarget,
+  connection,
   head,
   makeBranchResponse,
   makePullRequestResponse,
+  upToDateRule,
 } from '../../../tests/pullRequestResponse.ts';
 import { GhCommandError } from '../../core/pr/gh/gh.ts';
 import { runPrCommand } from './pr.ts';
@@ -77,8 +80,14 @@ describe('fyr pr status', () => {
   });
 
   test('prints the status and exits 1 when the pull request is not ready', () => {
+    const baseRef = {
+      target: baseTarget,
+      branchProtectionRule: null,
+      rules: connection([upToDateRule]),
+    };
+
     const result = run(['pr', 'status', '30'], unusedPaths, () =>
-      makePullRequestResponse({ mergeStateStatus: 'BEHIND' }),
+      makePullRequestResponse({ mergeStateStatus: 'BEHIND', baseRef }),
     );
 
     expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({

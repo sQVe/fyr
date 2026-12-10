@@ -262,7 +262,9 @@ that no check has seen yet, so a check that has not reported never counts as pas
   or starts a thread.
 - **Verdict:** the PR is ready when it is not a draft, every counted check passed, no bot review is
   pending, no review thread is unresolved, no human's latest review requests changes, and GitHub
-  reports the merge state `CLEAN` or `HAS_HOOKS`.
+  reports the merge state `CLEAN` or `HAS_HOOKS`. `BEHIND` does not block when the command sees no
+  ruleset or branch protection that requires an up-to-date branch. A rule requires one only when it
+  also names at least one check, as on GitHub.
 - **Exit codes:** 0 when ready, 1 when not ready, and 2 for bad input, an unknown PR or a failed
   `gh` call. The command prints the message of `gh` and never reports such a failure as not ready.
 - **Limits:** the command reads one page of 100 checks, reviews, review requests, threads, branch

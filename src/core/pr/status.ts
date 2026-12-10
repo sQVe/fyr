@@ -81,8 +81,12 @@ const listThreadReasons = (unresolvedThreads: number): string[] => {
   return [`${unresolvedThreads} unresolved ${noun}`];
 };
 
-const listMergeReasons = (mergeState: string): string[] =>
-  cleanMergeStates.has(mergeState) ? [] : [`merge state is ${mergeState}`];
+const listMergeReasons = ({ mergeState, requiresUpToDateBranch }: PullRequestFacts): string[] => {
+  const isOptionallyBehind = mergeState === 'BEHIND' && !requiresUpToDateBranch;
+  const allowsMerge = cleanMergeStates.has(mergeState) || isOptionallyBehind;
+
+  return allowsMerge ? [] : [`merge state is ${mergeState}`];
+};
 
 // A reader splits the output on line feeds, so a name must not start a line of its own.
 export const onOneLine = (line: string): string => line.replaceAll(/[\r\n]+/gu, ' ');
@@ -106,7 +110,7 @@ const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
     ...sortLines(pendingBotReasons),
     ...listThreadReasons(facts.unresolvedThreads),
     ...sortLines(changeRequestReasons),
-    ...listMergeReasons(facts.mergeState),
+    ...listMergeReasons(facts),
   ];
 };
 
