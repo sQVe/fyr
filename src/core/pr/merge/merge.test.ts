@@ -442,7 +442,14 @@ describe('the merge of mergePullRequest', () => {
       expect(result).toEqual({ outcome: 'merged', commit: mergeCommit });
       expect(compareRead).toEqual(['api', `repos/sQVe/fyr/compare/main...${head}?per_page=1`]);
 
-      expect(methodsRead?.slice(2, 6)).toEqual(named);
+      expect(methodsRead).toEqual([
+        'api',
+        'graphql',
+        ...named,
+        '-f',
+        expect.stringContaining('squashMergeAllowed'),
+      ]);
+
       expect(stateRead?.slice(2, 6)).toEqual(named);
 
       expect(mergeCalls).toEqual([

@@ -81,7 +81,9 @@ const findGrantRefusal = Effect.fn('findGrantRefusal')(function* (
 
 // Neither part of `owner/name` holds a `/`.
 const splitRepository = (nameWithOwner: string): Repository => {
-  const [owner = '', name = ''] = nameWithOwner.split('/');
+  const separator = nameWithOwner.indexOf('/');
+  const owner = nameWithOwner.slice(0, separator);
+  const name = nameWithOwner.slice(separator + 1);
 
   return { owner, name };
 };
