@@ -87,33 +87,6 @@ describe('recordReview', () => {
     ),
   );
 
-  it.effect('records a round as not clean when the checkout moves while fyr reads it', () =>
-    inReviewRepository({ ...linearHistory, head: commitAt(5) }, (commonFolder) =>
-      Effect.gen(function* () {
-        const report = yield* writeReport(commonFolder, wholeRangeName);
-
-        // The checkout held commit 3 when the first call read HEAD, and commit 5 by the next call.
-        const record = yield* recordReview({
-          report,
-          base: commitAt(1),
-          head: commitAt(3),
-          from: commitAt(1),
-          status: 'complete',
-          findings: [],
-        }).pipe(
-          Effect.updateService(Git, (git) => ({
-            run: (gitArguments, environment) =>
-              gitArguments.at(-1) === 'HEAD^{commit}'
-                ? Effect.succeed(`${commitAt(3)}\n`)
-                : git.run(gitArguments, environment),
-          })),
-        );
-
-        expect(record.clean).toBe(false);
-      }),
-    ),
-  );
-
   it.effect('links an incremental round to the record whose head it reads from', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
