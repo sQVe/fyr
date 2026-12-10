@@ -61,7 +61,7 @@ export {
 } from './runs.ts';
 
 export type { RunJob, WorkflowRun } from './runs.ts';
-export { readOpenPullRequestsSync, readPullRequestSummarySync } from './stack.ts';
+export { readOpenPullRequests, readPullRequestSummary } from './stack.ts';
 export type { PullRequestSummary } from './stack.ts';
 export { readReviewThreads } from './threads.ts';
 export type { ReviewThread } from './threads.ts';

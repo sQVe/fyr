@@ -70,10 +70,6 @@ const runSynchronousPrCommand = (
 ): number => {
   const { rejectArguments } = argumentHandling;
 
-  if (command === 'stack') {
-    return runPrStackCommand(commandArguments, output, effects, argumentHandling);
-  }
-
   if (command === 'parent') {
     return runPrParentCommand(commandArguments, output, effects, rejectArguments);
   }
@@ -106,6 +102,10 @@ export const runPrCommand = (
 
   if (command === 'status') {
     return runPrStatusCommand(commandArguments, argumentHandling);
+  }
+
+  if (command === 'stack') {
+    return runPrStackCommand(commandArguments, effects.ghRepository, argumentHandling);
   }
 
   if (command === 'feedback') {

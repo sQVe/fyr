@@ -1,5 +1,7 @@
+import { Effect } from 'effect';
+
 import { findDigestProblem } from '../../core/digest.ts';
-import { readCurrentBranch } from '../../core/git.ts';
+import { Git, readCurrentBranch, runGitWith } from '../../core/git.ts';
 import type { BranchPullRequest } from '../../core/pr/gh/gh.ts';
 import { checkParent, compareWithApproved } from '../../core/pr/parent/parent.ts';
 import type { ParentReport } from '../../core/pr/parent/parent.ts';
@@ -132,7 +134,11 @@ const runPrParent = (
   effects: CliEffects,
 ): number => {
   try {
-    const head = request.head ?? readCurrentBranch(effects.runGit);
+    const currentBranch = readCurrentBranch.pipe(
+      Effect.provideService(Git, { run: runGitWith(effects.runGit) }),
+    );
+
+    const head = request.head ?? Effect.runSync(currentBranch);
 
     if (head === undefined) {
       output.stderr('fyr: pr parent needs --head when no branch is checked out\n');

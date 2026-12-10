@@ -1,8 +1,6 @@
 import { Result, Schema } from 'effect';
 
 import { firstPageAnswer, readFirstPage } from './pages.ts';
-import { runOnRunGh } from './process.ts';
-import type { RunGh } from './process.ts';
 import { toPullRequestState } from './pullRequest.ts';
 import type { PullRequestState } from './pullRequest.ts';
 import { repositoryOfGh } from './repository.ts';
@@ -170,9 +168,3 @@ export const readPullRequestSummary = (number: number): GhRead<PullRequestSummar
     ],
     parsePullRequestSummary,
   );
-
-export const readOpenPullRequestsSync = (runGh: RunGh): RepositoryPullRequests =>
-  runOnRunGh(readOpenPullRequests, runGh);
-
-export const readPullRequestSummarySync = (number: number, runGh: RunGh): PullRequestSummary =>
-  runOnRunGh(readPullRequestSummary(number), runGh);

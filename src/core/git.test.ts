@@ -49,39 +49,49 @@ const makeGitThatEndsBySignal = Effect.fn('makeGitThatEndsBySignal')(function* (
 });
 
 describe('readCurrentBranch', () => {
-  test('reads the branch that is checked out', () => {
-    const calls: string[][] = [];
+  it.effect('reads the branch that is checked out', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
 
-    const branch = readCurrentBranch((gitArguments) => {
-      calls.push(gitArguments);
+      const branch = yield* readCurrentBranch.pipe(
+        withGit((gitArguments) => {
+          calls.push(gitArguments);
 
-      return gitArguments[0] === 'rev-parse' ? 'false\n' : 'feat/pr-stack\n';
-    });
+          return gitArguments[0] === 'rev-parse' ? 'false\n' : 'feat/pr-stack\n';
+        }),
+      );
 
-    expect(calls).toEqual([
-      ['rev-parse', '--is-bare-repository'],
-      ['branch', '--show-current'],
-    ]);
+      expect(calls).toEqual([
+        ['rev-parse', '--is-bare-repository'],
+        ['branch', '--show-current'],
+      ]);
 
-    expect(branch).toBe('feat/pr-stack');
-  });
+      expect(branch).toBe('feat/pr-stack');
+    }),
+  );
 
-  test('keeps trailing whitespace that is part of the branch name', () => {
-    expect(readCurrentBranch(() => 'topic\u00A0\n')).toBe('topic\u00A0');
-    expect(readCurrentBranch(() => 'topic')).toBe('topic');
-  });
+  it.effect('keeps trailing whitespace that is part of the branch name', () =>
+    Effect.gen(function* () {
+      expect(yield* readCurrentBranch.pipe(withGit(() => 'topic\u00A0\n'))).toBe('topic\u00A0');
+      expect(yield* readCurrentBranch.pipe(withGit(() => 'topic'))).toBe('topic');
+    }),
+  );
 
-  test('reads a bare repository as no branch, whatever its HEAD names', () => {
-    const branch = readCurrentBranch((gitArguments) =>
-      gitArguments[0] === 'rev-parse' ? 'true\n' : 'topic\n',
-    );
+  it.effect('reads a bare repository as no branch, whatever its HEAD names', () =>
+    Effect.gen(function* () {
+      const branch = yield* readCurrentBranch.pipe(
+        withGit((gitArguments) => (gitArguments[0] === 'rev-parse' ? 'true\n' : 'topic\n')),
+      );
 
-    expect(branch).toBeUndefined();
-  });
+      expect(branch).toBeUndefined();
+    }),
+  );
 
-  test('reads a detached head as no branch', () => {
-    expect(readCurrentBranch(() => '\n')).toBeUndefined();
-  });
+  it.effect('reads a detached head as no branch', () =>
+    Effect.gen(function* () {
+      expect(yield* readCurrentBranch.pipe(withGit(() => '\n'))).toBeUndefined();
+    }),
+  );
 });
 
 describe('runGitProcess', () => {

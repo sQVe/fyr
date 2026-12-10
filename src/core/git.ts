@@ -38,18 +38,6 @@ export const joinStateFolder = (commonFolderAnswer: string, name: string): strin
   // git ends its answer with one line feed. Any other space at an end belongs to the name.
   join(commonFolderAnswer.replace(/\n$/u, ''), 'fyr', name);
 
-// A bare repository's HEAD names a branch that no checkout holds.
-export const readCurrentBranch = (runGit: RunGit): string | undefined => {
-  if (runGit(['rev-parse', '--is-bare-repository']) === 'true\n') {
-    return undefined;
-  }
-
-  const output = runGit(['branch', '--show-current']);
-  const branch = output.endsWith('\n') ? output.slice(0, -1) : output;
-
-  return branch === '' ? undefined : branch;
-};
-
 export class GitCommandError extends Schema.TaggedError<
   GitCommandError,
   { readonly brand: unique symbol }
@@ -125,6 +113,21 @@ export const ignoreReplacements = Effect.updateService(Git, (git) => ({
       GIT_GRAFT_FILE: devNull,
     }),
 }));
+
+// A bare repository's HEAD names a branch that no checkout holds.
+export const readCurrentBranch: Effect.Effect<string | undefined, GitCommandError, Git> =
+  Effect.gen(function* () {
+    const git = yield* Git;
+
+    if ((yield* git.run(['rev-parse', '--is-bare-repository'])) === 'true\n') {
+      return undefined;
+    }
+
+    const output = yield* git.run(['branch', '--show-current']);
+    const branch = output.endsWith('\n') ? output.slice(0, -1) : output;
+
+    return branch === '' ? undefined : branch;
+  });
 
 export const findStateFolder = Effect.fn('findStateFolder')(function* (
   name: string,
