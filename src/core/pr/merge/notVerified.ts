@@ -1,11 +1,14 @@
-const marker = '**Not verified:**';
+// The marker may be indented by up to three spaces or start a list item, with its colon inside or
+// after the bold.
+const markerPattern = /^ {0,3}(?:(?:[-*+]|\d+[.)])[ \t]+)?\*\*not verified(?::\*\*|\*\*:)/iu;
 
 // A heading, or a line that holds only a bold label, opens the next section of the body. A line
 // with text after its bold start is an item, such as `**Windows** is untested.`
 const sectionStartPattern = /^(?: {0,3}#{1,6}(?:\s|$)|\*\*(?!\s)[^*]+(?<!\s)\*\*:?\s*$)/u;
 
-const hasItems = (line: string, below: readonly string[]): boolean => {
-  if (line.slice(marker.length).trim() !== '') {
+// `rest` is what the marker line holds after the marker.
+const hasItems = (rest: string, below: readonly string[]): boolean => {
+  if (rest.trim() !== '') {
     return true;
   }
 
@@ -14,12 +17,15 @@ const hasItems = (line: string, below: readonly string[]): boolean => {
   return next !== undefined && !sectionStartPattern.test(next);
 };
 
-// Whether a pull request body lists something under a line that starts with `**Not verified:**`,
-// after the colon or in the section that the line opens.
+// Whether a pull request body lists something under a `**Not verified:**` line, after the marker or
+// in the section that the line opens.
 export const listsUnverified = (body: string): boolean => {
   const lines = body.split(/\r?\n/u);
 
-  return lines.some(
-    (line, index) => line.startsWith(marker) && hasItems(line, lines.slice(index + 1)),
-  );
+  return lines.some((line, index) => {
+    const marker = markerPattern.exec(line)?.[0];
+    const below = lines.slice(index + 1);
+
+    return marker !== undefined && hasItems(line.slice(marker.length), below);
+  });
 };

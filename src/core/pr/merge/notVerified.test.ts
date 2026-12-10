@@ -29,6 +29,14 @@ describe('listsUnverified', () => {
     { case: 'stars before a space', body: '**Not verified:**\n** Windows was never tested **' },
     { case: 'stars with a space before the closing', body: '**Not verified:**\n**Windows **' },
     { case: 'a number sign indented as code', body: '**Not verified:**\n\n    ## Windows' },
+    { case: 'a marker in another letter case', body: '**NOT Verified:** Windows.' },
+    { case: 'a marker with its colon outside', body: '**Not verified**: Windows.' },
+    { case: 'a marker after three spaces', body: '   **Not verified:** Windows.' },
+    { case: 'a marker in a dash item', body: '- **Not verified:** Windows.' },
+    { case: 'a marker in a star item', body: '* **Not verified**:\nWindows' },
+    { case: 'a marker in a plus item', body: '+ **Not verified:** Windows.' },
+    { case: 'a marker in a numbered item', body: '1. **Not verified:** Windows.' },
+    { case: 'a marker in an item numbered with a bracket', body: '12) **Not verified:** x' },
   ])('finds items in $case', ({ body }) => {
     expect(listsUnverified(body)).toBe(true);
   });
@@ -42,6 +50,8 @@ describe('listsUnverified', () => {
     { case: 'a line followed by a bold label', body: '**Not verified:**\n\n**Next:**\n- x' },
     { case: 'a line followed by a bold line', body: '**Not verified:**\n\n**Proof**:\n- x' },
     { case: 'the words inside a sentence', body: 'The **Not verified:** line lists gaps.' },
+    { case: 'an empty marker with its colon outside', body: '**Not verified**:\n\n## Proof' },
+    { case: 'a marker indented as code', body: '    **Not verified:** Windows.' },
   ])('finds no item in $case', ({ body }) => {
     expect(listsUnverified(body)).toBe(false);
   });
