@@ -8,6 +8,7 @@ import { describeStack, planStack } from '../../core/pr/stack/stack.ts';
 import type { StackInput, StackPlan } from '../../core/pr/stack/stack.ts';
 import { printLines } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
+import { isRepositoryOverridden } from './repositoryOverride.ts';
 import { catchPrStops } from './stop.ts';
 
 const readStackInput = Effect.fn('readStackInput')(function* (
@@ -69,9 +70,7 @@ export const runPrStackCommand = (
     return reportArgumentProblem('pr stack --only needs a pull request number');
   }
 
-  const isRepositoryOverridden = ghRepository !== undefined && ghRepository !== '';
-
-  if (!isOnly && isRepositoryOverridden) {
+  if (!isOnly && isRepositoryOverridden(ghRepository)) {
     return Console.error('fyr: pr stack needs --only when GH_REPO names the repository').pipe(
       Effect.as(2),
     );

@@ -102,11 +102,13 @@ path = "src/core/pr/parent"
 imports = ["git", "pr/gh"]
 
 [modules."pr/restack"]
-path = "src/core/pr/restack.ts"
+path = "src/core/pr/restack"
+public = ["src/core/pr/restack/compare.ts"]
 imports = ["git"]
 
 [modules."pr/stack"]
 path = "src/core/pr/stack"
+public = ["src/core/pr/stack/chain.ts"]
 imports = ["pr/gh"]
 
 [modules."pr/status"]

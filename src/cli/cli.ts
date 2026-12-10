@@ -29,6 +29,8 @@ export const usage = [
   '       fyr pr parent <base> [--head <branch>] [--sha256 <digest>] [--json]',
   '         exits 4 when stack work cannot run',
   '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
+  '       fyr pr restack <pr> [--until <layer>] [--continue]',
+  '         exits 1 when a layer is held or in conflict, and 2 when it cannot run',
   '       fyr pr feedback <pr> --json',
   '       fyr pr feedback publish <plan> (--dry-run | --sha256 <digest>)',
   '         exits 5 when the outcome of a write is unknown',

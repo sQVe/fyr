@@ -41,10 +41,10 @@ export const gitEnvironment = {
 
 export const runGitIn =
   (folder: string): RunGit =>
-  (gitArguments) => {
+  (gitArguments, environment) => {
     const result = spawnSync('git', gitArguments, {
       cwd: folder,
-      env: gitEnvironment,
+      env: { ...gitEnvironment, ...environment },
       encoding: 'utf8',
     });
 

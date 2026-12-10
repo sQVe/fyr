@@ -10,9 +10,10 @@ import {
 } from '../../../tests/cliHarness.ts';
 import { withGit } from '../../../tests/gitService.ts';
 import {
+  answerPullRequests,
   makeOpenPullRequestsResponse,
-  makeSummaryResponse,
   pullRequestNode,
+  readNumberArgument,
 } from '../../../tests/stackResponse.ts';
 import { GitCommandError } from '../../core/git.ts';
 import type { RunGit } from '../../core/git.ts';
@@ -26,29 +27,6 @@ const run = (cliArguments: string[], runGh: RunGh, runGit = refuseGit, ghReposit
   );
 
   return Effect.runSync(command);
-};
-
-const readNumberArgument = (ghArguments: string[]): number | undefined => {
-  const numberArgument = ghArguments.find((argument) => argument.startsWith('number='));
-
-  return numberArgument === undefined ? undefined : Number(numberArgument.slice('number='.length));
-};
-
-// Answers a summary for each number query from `nodes`, and the open list for the other query.
-const fakeGh = (nodes: Record<string, unknown>[], calls: string[][] = []): RunGh => {
-  return (ghArguments) => {
-    calls.push(ghArguments);
-
-    const number = readNumberArgument(ghArguments);
-
-    if (number === undefined) {
-      return makeOpenPullRequestsResponse(nodes.filter((node) => node.state === 'OPEN'));
-    }
-
-    const node = nodes.find((candidate) => candidate.number === number);
-
-    return makeSummaryResponse(node ?? pullRequestNode(number));
-  };
 };
 
 const fakeGit = (currentBranch: string): RunGit => {
@@ -84,7 +62,10 @@ describe('fyr pr stack', () => {
   test('prints only the named pull requests with --only and runs no git', () => {
     const calls: string[][] = [];
 
-    const result = run(['pr', 'stack', '--only', '89'], fakeGh(pickerAndTutor, calls));
+    const result = run(
+      ['pr', 'stack', '--only', '89'],
+      answerPullRequests(pickerAndTutor, { calls }),
+    );
 
     expect(result).toEqual({
       exitCode: 0,
@@ -96,7 +77,7 @@ describe('fyr pr stack', () => {
   });
 
   test('prints every named pull request', () => {
-    const result = run(['pr', 'stack', '--only', '90', '89'], fakeGh(pickerAndTutor));
+    const result = run(['pr', 'stack', '--only', '90', '89'], answerPullRequests(pickerAndTutor));
 
     expect(result.stdout).toBe(
       [
@@ -108,7 +89,11 @@ describe('fyr pr stack', () => {
   });
 
   test('adds the current branch and its stack to the given pull requests', () => {
-    const result = run(['pr', 'stack', '89'], fakeGh(pickerAndTutor), fakeGit('picker'));
+    const result = run(
+      ['pr', 'stack', '89'],
+      answerPullRequests(pickerAndTutor),
+      fakeGit('picker'),
+    );
 
     expect(result).toEqual({
       exitCode: 0,
@@ -124,7 +109,11 @@ describe('fyr pr stack', () => {
   test('prints only the given pull requests and reads no open list without a current branch', () => {
     const calls: string[][] = [];
 
-    const result = run(['pr', 'stack', '89'], fakeGh(pickerAndTutor, calls), fakeGit(''));
+    const result = run(
+      ['pr', 'stack', '89'],
+      answerPullRequests(pickerAndTutor, { calls }),
+      fakeGit(''),
+    );
 
     expect(result).toEqual({
       exitCode: 0,
@@ -138,7 +127,12 @@ describe('fyr pr stack', () => {
   test('exits 2 and runs nothing when GH_REPO is set without --only', () => {
     const calls: string[][] = [];
 
-    const result = run(['pr', 'stack', '89'], fakeGh(pickerAndTutor, calls), refuseGit, 'o/r');
+    const result = run(
+      ['pr', 'stack', '89'],
+      answerPullRequests(pickerAndTutor, { calls }),
+      refuseGit,
+      'o/r',
+    );
 
     expect(result).toEqual({
       exitCode: 2,
@@ -150,7 +144,12 @@ describe('fyr pr stack', () => {
   });
 
   test('prints the named pull requests with --only when GH_REPO is set', () => {
-    const result = run(['pr', 'stack', '--only', '89'], fakeGh(pickerAndTutor), refuseGit, 'o/r');
+    const result = run(
+      ['pr', 'stack', '--only', '89'],
+      answerPullRequests(pickerAndTutor),
+      refuseGit,
+      'o/r',
+    );
 
     expect(result).toEqual({
       exitCode: 0,
@@ -162,7 +161,7 @@ describe('fyr pr stack', () => {
   test('exits 1 when no open pull request is printed', () => {
     const merged = [pullRequestNode(7, { state: 'MERGED', headRefName: 'gone' })];
 
-    const result = run(['pr', 'stack', '--only', '7'], fakeGh(merged));
+    const result = run(['pr', 'stack', '--only', '7'], answerPullRequests(merged));
 
     expect(result).toEqual({
       exitCode: 1,
@@ -177,7 +176,7 @@ describe('fyr pr stack', () => {
       pullRequestNode(2, { baseRefName: 'one', headRefName: 'two' }),
     ];
 
-    const result = run(['pr', 'stack'], fakeGh(cycle), fakeGit('two'));
+    const result = run(['pr', 'stack'], answerPullRequests(cycle), fakeGit('two'));
 
     expect(result).toEqual({
       exitCode: 2,
@@ -201,7 +200,7 @@ describe('fyr pr stack', () => {
   });
 
   test('reports a failed git call and exits 2', () => {
-    const result = run(['pr', 'stack'], fakeGh([]), failingGit);
+    const result = run(['pr', 'stack'], answerPullRequests([]), failingGit);
 
     expect(result).toEqual({
       exitCode: 2,
@@ -222,7 +221,7 @@ describe('fyr pr stack', () => {
   });
 
   test('rejects --only without a pull request number', () => {
-    const result = run(['pr', 'stack', '--only'], fakeGh([]));
+    const result = run(['pr', 'stack', '--only'], answerPullRequests([]));
 
     expect(result).toEqual({
       exitCode: 2,
@@ -232,7 +231,7 @@ describe('fyr pr stack', () => {
   });
 
   test('rejects an argument that is not a pull request number', () => {
-    const result = run(['pr', 'stack', '89', 'x9'], fakeGh([]));
+    const result = run(['pr', 'stack', '89', 'x9'], answerPullRequests([]));
 
     expect(result).toEqual({
       exitCode: 2,
@@ -242,7 +241,7 @@ describe('fyr pr stack', () => {
   });
 
   test('rejects --only after a pull request number', () => {
-    const result = run(['pr', 'stack', '89', '--only'], fakeGh([]));
+    const result = run(['pr', 'stack', '89', '--only'], answerPullRequests([]));
 
     expect(result).toEqual({
       exitCode: 2,

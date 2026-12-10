@@ -9,6 +9,7 @@ import type { ParentReport } from '../../core/pr/parent/parent.ts';
 import { parseOptions } from '../options.ts';
 import { printLines } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
+import { isRepositoryOverridden } from './repositoryOverride.ts';
 import { catchPrStops } from './stop.ts';
 
 interface ParentRequest {
@@ -197,9 +198,7 @@ export const runPrParentCommand = (
     return reportArgumentProblem('pr parent needs a base branch, not an empty name');
   }
 
-  const isRepositoryOverridden = ghRepository !== undefined && ghRepository !== '';
-
-  if (isRepositoryOverridden) {
+  if (isRepositoryOverridden(ghRepository)) {
     return Console.error(
       'fyr: pr parent reads the local repository, so it cannot run when GH_REPO is set',
     ).pipe(Effect.as(2));

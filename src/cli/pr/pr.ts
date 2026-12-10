@@ -9,6 +9,7 @@ import { runPrFeedbackCommand } from './feedback/feedback.ts';
 import { runPrMergeCommand } from './merge.ts';
 import { runPrParentCommand } from './parent.ts';
 import { runPrRebasedCommand } from './rebased.ts';
+import { runPrRestackCommand } from './restack.ts';
 import { runPrStackCommand } from './stack.ts';
 import { runPrStatusCommand } from './status.ts';
 import { runPrWaitCommand } from './wait.ts';
@@ -94,6 +95,10 @@ export const runPrCommand = (
 
   if (command === 'merge') {
     return runPrMergeCommand(commandArguments, argumentHandling);
+  }
+
+  if (command === 'restack') {
+    return runPrRestackCommand(commandArguments, effects.ghRepository, argumentHandling);
   }
 
   return reportProblem(`unknown pr command '${command}'`);

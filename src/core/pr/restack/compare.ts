@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 
-import { catchStatusOne, commitIdPattern, Git, ignoreReplacements } from '../git.ts';
-import type { GitCommandError } from '../git.ts';
+import { catchStatusOne, commitIdPattern, Git, ignoreReplacements } from '../../git.ts';
+import type { GitCommandError } from '../../git.ts';
 
 export interface RebaseRanges {
   oldBase: string;
