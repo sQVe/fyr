@@ -1,4 +1,4 @@
-import { Console, Effect } from 'effect';
+import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
 
 import type { Git } from '../../../core/git.ts';
@@ -9,17 +9,11 @@ import {
   previewPublish,
   publishFeedback,
 } from '../../../core/pr/feedback/feedback.ts';
-import type { PreviewResult, PublishResult } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
-import { describeProblems, findResultTag } from '../../../core/publish/publish.ts';
-import type { Problem, PublishReleaseError } from '../../../core/publish/publish.ts';
 import { parseDigestChoice } from '../../digest.ts';
 import { parseOptions } from '../../options.ts';
-import { findLastDefect, printLines } from '../../output.ts';
 import type { PrArgumentHandling } from '../pr.ts';
-import { reportPrStop } from '../stop.ts';
-import { findExitCode } from './exitCode.ts';
-import type { PublishTag } from './exitCode.ts';
+import { endWith, explain, runDryRun, runPublish } from '../publish/run.ts';
 
 // `digest` names the plan file that a dry run printed. Without it the run is a dry run.
 interface PublishRequest {
@@ -69,85 +63,7 @@ const parsePublishArguments = (publishArguments: string[]): ParsedRequest => {
   return { planPath, digest: digestChoice.digest };
 };
 
-// A line on stderr only explains the result, so a stderr that cannot be written must not take the
-// result line and its exit code with it.
-const explain = (line: Effect.Effect<unknown>): Effect.Effect<void> =>
-  line.pipe(
-    Effect.asVoid,
-    Effect.catchDefect(() => Effect.void),
-  );
-
-// The last line names what acts next, and the exit code says who acts.
-const endWith = (tag: PublishTag): Effect.Effect<number> =>
-  Console.log(`Result: ${tag}`).pipe(Effect.as(findExitCode(tag)));
-
-const reportProblems = (problems: Problem[]): Effect.Effect<void> =>
-  Effect.gen(function* () {
-    yield* printLines(describeProblems(problems));
-    yield* explain(Console.error('fyr: pr feedback publish wrote nothing'));
-  });
-
-const reportPreview = (preview: PreviewResult): Effect.Effect<number> =>
-  Effect.gen(function* () {
-    if (preview.outcome === 'stopped') {
-      yield* reportProblems(preview.problems);
-    } else {
-      yield* printLines(`Dry run: wrote nothing.\n${describePreview(preview)}`);
-    }
-
-    return yield* endWith(findResultTag(preview));
-  });
-
-const reportPublish = (result: PublishResult): Effect.Effect<number> =>
-  Effect.gen(function* () {
-    if (result.outcome === 'stopped') {
-      yield* reportProblems(result.problems);
-    } else {
-      yield* printLines(describeReports(result));
-    }
-
-    if (result.outcome === 'halted') {
-      yield* explain(Console.error('fyr: pr feedback publish stopped before it sent every write'));
-    }
-
-    return yield* endWith(findResultTag(result));
-  });
-
-const stopPublish = (error: unknown): Effect.Effect<number> =>
-  explain(reportPrStop('feedback publish', error)).pipe(Effect.andThen(endWith('could-not-run')));
-
-// A failure or a defect ends the command with exit 2 and its message. A lock that is not given back
-// dies after the failure that ended the command, so the last defect says why it remains.
-const stopOnFailure = <Services>(
-  effect: Effect.Effect<number, { readonly message: string }, Services>,
-): Effect.Effect<number, never, Services> =>
-  effect.pipe(Effect.catch(stopPublish), Effect.catchCauseFilter(findLastDefect, stopPublish));
-
-const runDryRun = (planPath: string): Effect.Effect<number, never, PublishServices> =>
-  stopOnFailure(Effect.flatMap(previewPublish(planPath), reportPreview));
-
-// The writes went out, but the lock stayed. An unknown write still goes to the owner.
-const reportStayedLock = (error: PublishReleaseError): Effect.Effect<number> =>
-  Effect.gen(function* () {
-    yield* printLines(error.reports);
-    yield* explain(reportPrStop('feedback publish', error));
-
-    const tag = error.tag === 'unknown' ? 'unknown' : 'could-not-run';
-
-    return yield* endWith(tag);
-  });
-
-const runPublish = (
-  planPath: string,
-  digest: string,
-): Effect.Effect<number, never, PublishServices | Lock> => {
-  const reported = publishFeedback(planPath, digest).pipe(
-    Effect.flatMap(reportPublish),
-    Effect.catchTag('PublishReleaseError', reportStayedLock),
-  );
-
-  return stopOnFailure(reported);
-};
+const feedbackOutput = { command: 'feedback publish', describePreview, describeReports };
 
 export const runPrFeedbackPublishCommand = (
   publishArguments: string[],
@@ -163,5 +79,7 @@ export const runPrFeedbackPublishCommand = (
 
   const { planPath, digest } = request;
 
-  return digest === undefined ? runDryRun(planPath) : runPublish(planPath, digest);
+  return digest === undefined
+    ? runDryRun(feedbackOutput, previewPublish(planPath))
+    : runPublish(feedbackOutput, publishFeedback(planPath, digest));
 };

@@ -24,7 +24,7 @@ import type { CheckedWrite } from './targets.ts';
 import { planWrites } from './writes.ts';
 import type { PlannedWrites } from './writes.ts';
 
-export type PreviewResult = EnginePreviewResult<CheckedWrite>;
+type PreviewResult = EnginePreviewResult<CheckedWrite>;
 
 export type PublishResult = EnginePublishResult<CheckedWrite>;
 

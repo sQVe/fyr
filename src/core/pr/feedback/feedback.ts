@@ -21,7 +21,7 @@ import type { FeedbackDocument, FeedbackPullRequest } from './document.ts';
 export type { FeedbackDocument } from './document.ts';
 export { describePreview, describeReports } from './preview.ts';
 export { previewPublish, publishFeedback } from './publish.ts';
-export type { PreviewResult, PublishResult } from './publish.ts';
+export type { PublishResult } from './publish.ts';
 
 interface Verdict {
   mergeState: string | null;
