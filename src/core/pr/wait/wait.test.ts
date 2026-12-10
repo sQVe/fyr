@@ -599,6 +599,21 @@ describe('waitForPullRequest', () => {
       }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
+  it.effect('stops with needs action for a branch that is behind and cannot merge', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const behindAndConflicting = makePullRequestResponse({
+        mergeStateStatus: 'BEHIND',
+        mergeable: 'CONFLICTING',
+      });
+
+      const run = yield* wait(folder, 'ready', [behindAndConflicting, ready], ['timeout']);
+
+      expect(run.outcome).toBe('needs-action');
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
   it.effect('names at the first read each app whose check of one name failed', () =>
     Effect.gen(function* () {
       const folder = makeStateFolder();

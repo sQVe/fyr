@@ -90,6 +90,10 @@ const judgeWithoutFacts = (details: PullRequestDetails, blocker: string): Verdic
 // A pull request that ended may have lost its base branch, and with it the rules that `pr status`
 // judges, so it gets no verdict.
 const judgeFacts = (details: PullRequestDetails, facts: PullRequestFacts): Verdict => {
+  if (facts.state !== details.state) {
+    return judgeWithoutFacts(details, `state changed during the read: ${facts.state}`);
+  }
+
   if (facts.state !== 'open') {
     return {
       mergeState: facts.mergeState,

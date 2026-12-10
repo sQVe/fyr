@@ -221,6 +221,18 @@ describe('readFeedback', () => {
     }),
   );
 
+  it.effect('gives no verdict for a pull request that reopened during the read', () =>
+    Effect.gen(function* () {
+      const document = yield* read({ details: { state: 'CLOSED' } });
+
+      expect(document).toMatchObject({
+        ready: false,
+        blockers: ['state changed during the read: open'],
+        pullRequest: { rebase: null, checks: null },
+      });
+    }),
+  );
+
   it.effect('keeps only the submitted reviews that have a summary', () =>
     Effect.gen(function* () {
       const document = yield* read({

@@ -140,6 +140,12 @@ describe('describeStatus', () => {
     expect(report.isReady).toBe(false);
   });
 
+  test('is not ready when GitHub cannot merge a branch it calls clean', () => {
+    const report = describeStatus({ ...readyFacts, mergeable: 'CONFLICTING' });
+
+    expect(report.isReady).toBe(false);
+  });
+
   test('prints one fact per line and the verdict when every condition holds', () => {
     const report = describeStatus(readyFacts);
 

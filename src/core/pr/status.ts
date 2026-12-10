@@ -102,11 +102,12 @@ const listThreadReasons = (unresolvedThreads: number): string[] => {
 export const needsBaseUpdate = (facts: PullRequestFacts): boolean =>
   facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
 
+export const isConflicting = (facts: PullRequestFacts): boolean =>
+  facts.mergeable === 'CONFLICTING' || facts.mergeState === 'DIRTY';
+
 // Why the head must move onto the base branch before it can merge.
 export const findRebase = (facts: PullRequestFacts): Rebase => {
-  const isConflicting = facts.mergeable === 'CONFLICTING' || facts.mergeState === 'DIRTY';
-
-  if (isConflicting) {
+  if (isConflicting(facts)) {
     return 'conflict';
   }
 
@@ -115,13 +116,14 @@ export const findRebase = (facts: PullRequestFacts): Rebase => {
 
 const listMergeReasons = (facts: PullRequestFacts): string[] => {
   const { mergeState } = facts;
-
-  const isOptionallyBehind =
-    mergeState === 'BEHIND' && facts.mergeable !== 'CONFLICTING' && !needsBaseUpdate(facts);
-
+  const isOptionallyBehind = mergeState === 'BEHIND' && !needsBaseUpdate(facts);
   const allowsMerge = cleanMergeStates.has(mergeState) || isOptionallyBehind;
 
-  return allowsMerge ? [] : [`merge state is ${mergeState}`];
+  if (!allowsMerge) {
+    return [`merge state is ${mergeState}`];
+  }
+
+  return facts.mergeable === 'CONFLICTING' ? ['GitHub cannot merge the branch'] : [];
 };
 
 // A reader splits the output on line feeds, so a name must not start a line of its own.

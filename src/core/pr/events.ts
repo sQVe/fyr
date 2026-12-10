@@ -7,7 +7,7 @@ import type {
   PullRequestFacts,
   PullRequestState,
 } from './gh/gh.ts';
-import { listCountedChecks, needsBaseUpdate, onOneLine } from './status.ts';
+import { isConflicting, listCountedChecks, needsBaseUpdate, onOneLine } from './status.ts';
 import type { CheckRow } from './status.ts';
 
 export interface Snapshot {
@@ -198,7 +198,7 @@ const listBaseEvents = <Failure, Services>(
 };
 
 const hasMergeProblem = (facts: PullRequestFacts): boolean =>
-  facts.mergeState === 'DIRTY' || needsBaseUpdate(facts);
+  isConflicting(facts) || needsBaseUpdate(facts);
 
 const describeMergeState = (facts: PullRequestFacts): string => `Merge state: ${facts.mergeState}`;
 

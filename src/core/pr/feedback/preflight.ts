@@ -191,7 +191,8 @@ export const checkPlan = Effect.fn('checkPlan')(function* (
     checked.push(pushCheck, ...(yield* findPushRewrite(pushCheck.push)));
   }
 
-  const reruns = yield* Effect.forEach(writes.reruns, (check) => checkRerun(check, live));
+  const rerunsToCheck = baseDrift.length === 0 ? writes.reruns : [];
+  const reruns = yield* Effect.forEach(rerunsToCheck, (check) => checkRerun(check, live));
 
   checked.push(
     ...checkBody(writes, live),

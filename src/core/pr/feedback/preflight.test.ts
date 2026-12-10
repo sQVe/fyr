@@ -867,6 +867,24 @@ describe('checkPlan, when it cannot check', () => {
     }),
   );
 
+  it.effect('checks no rerun once the base branch changed', () =>
+    Effect.gen(function* () {
+      const reruns = [{ runId: 47_669_376_169, jobId: 146_144_666_842 }];
+
+      const failing: FeedbackGitHub = {
+        checks: [actionsCheckRun('Check', 'FAILURE')],
+        jobs: { [146_144_666_842]: { id: 146_144_666_842, run_attempt: 1 } },
+        runAttempts: { [47_669_376_169]: 1 },
+      };
+
+      const after = { ...failing, details: { baseRefName: 'release/1.x' }, runAttempts: {} };
+
+      expect(yield* check({ reruns }, failing, after)).toMatchObject(
+        drift('the base branch is release/1.x, and the document has main'),
+      );
+    }),
+  );
+
   it.effect('refuses to push when the repository lacks the head of the document', () =>
     Effect.gen(function* () {
       const { runGit, fix } = makeHistory();
