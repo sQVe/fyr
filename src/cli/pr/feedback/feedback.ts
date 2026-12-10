@@ -1,11 +1,11 @@
 import { Console, Effect } from 'effect';
 import type { FileSystem } from 'effect';
 
+import type { Git } from '../../../core/git.ts';
 import type { Lock } from '../../../core/lock.ts';
 import { readFeedback } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
 import { describeError } from '../../output.ts';
-import type { CliOutput } from '../../output.ts';
 import type { CliEffects, ParsedNumber, PrArgumentHandling } from '../pr.ts';
 import { reportStop, stopOnGhFailure } from '../stop.ts';
 import { runPrFeedbackPublishCommand } from './publish.ts';
@@ -56,15 +56,14 @@ const parseFeedbackArguments = (
 
 export const runPrFeedbackCommand = (
   feedbackArguments: string[],
-  output: CliOutput,
   effects: CliEffects,
   argumentHandling: PrArgumentHandling,
-): Effect.Effect<number, never, Gh | FileSystem.FileSystem | Lock> => {
-  const { parsePullRequestNumber, rejectArguments, reportArgumentProblem } = argumentHandling;
+): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem | Lock> => {
+  const { parsePullRequestNumber, reportArgumentProblem } = argumentHandling;
   const [command, ...publishArguments] = feedbackArguments;
 
   if (command === 'publish') {
-    return runPrFeedbackPublishCommand(publishArguments, output, effects, rejectArguments);
+    return runPrFeedbackPublishCommand(publishArguments, reportArgumentProblem);
   }
 
   const parsed = parseFeedbackArguments(feedbackArguments, parsePullRequestNumber);

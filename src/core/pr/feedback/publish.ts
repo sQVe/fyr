@@ -1,30 +1,24 @@
-import { Effect, Schema } from 'effect';
+import { Effect, FileSystem, Schema } from 'effect';
 import type { PlatformError } from 'effect';
 
-import type { RunGit } from '../../git.ts';
+import type { Git } from '../../git.ts';
 import { holdLock } from '../../lock.ts';
 import type { Lock } from '../../lock.ts';
-import type { RunGh } from '../gh/gh.ts';
+import type { Gh } from '../gh/gh.ts';
 import { parseBaseline } from './baseline.ts';
 import { findLockFolder } from './git.ts';
-import { readJsonFile } from './json.ts';
-import type { ReadFile } from './json.ts';
+import { inputError, readInput, toJsonFile } from './json.ts';
+import type { JsonFile } from './json.ts';
 import { parsePlan } from './plan.ts';
 import type { PublishPlan } from './plan.ts';
 import { checkPlan } from './preflight.ts';
+import type { PreflightError } from './preflight.ts';
 import type { Preview } from './preview.ts';
 import { sendWrites } from './send.ts';
 import type { SendResult } from './send.ts';
 import type { Problem } from './targets.ts';
 import { planWrites } from './writes.ts';
 import type { PlannedWrites } from './writes.ts';
-
-export interface PublishEffects {
-  runGh: RunGh;
-  runGit: RunGit;
-  readFile: ReadFile;
-  sleep: (milliseconds: number) => void;
-}
 
 interface Stopped {
   outcome: 'stopped';
@@ -36,32 +30,47 @@ export type PreviewResult = ({ outcome: 'clear' } & Preview) | Stopped;
 // `stopped` sent nothing. A publish that sent a write reports every write of the plan.
 export type PublishResult = Stopped | SendResult;
 
+type PublishError = PreflightError | PlatformError.PlatformError;
+
 export class PublishLockError extends Schema.TaggedError<
   PublishLockError,
   { readonly brand: unique symbol }
 >()('PublishLockError', { message: Schema.String }) {}
 
+const readJsonFile = (
+  path: string,
+  name: string,
+): Effect.Effect<JsonFile, PlatformError.PlatformError, FileSystem.FileSystem> =>
+  Effect.flatMap(Effect.service(FileSystem.FileSystem), (files) =>
+    Effect.map(files.readFile(path), (bytes) => toJsonFile(bytes, path, name)),
+  );
+
 // The plan names the digest of the document it was judged from. A document that changed since is
 // another baseline, so the plan no longer says what was judged.
-const loadWrites = (plan: PublishPlan, readFile: ReadFile): PlannedWrites => {
+const loadWrites = Effect.fn('loadWrites')(function* (
+  plan: PublishPlan,
+): Effect.fn.Return<PlannedWrites, PublishError, FileSystem.FileSystem> {
   const { path, sha256 } = plan.document;
-  const file = readJsonFile(path, 'the document', readFile);
+  const file = yield* readJsonFile(path, 'the document');
 
   if (file.digest !== sha256) {
-    throw new Error(
+    return yield* inputError(
       `the document ${path} has the digest ${file.digest}, and the plan names ${sha256}`,
     );
   }
 
-  return planWrites(plan, parseBaseline(file.parse()));
-};
+  return yield* readInput(() => planWrites(plan, parseBaseline(file.parse())));
+});
 
 // Checks a plan against the pull request and writes nothing. The digest in its answer names this
 // exact plan file to a later publish.
-export const previewPublish = (planPath: string, effects: PublishEffects): PreviewResult => {
-  const file = readJsonFile(planPath, 'the plan', effects.readFile);
-  const writes = loadWrites(parsePlan(file.parse()), effects.readFile);
-  const preflight = checkPlan(writes, effects);
+export const previewPublish = Effect.fn('previewPublish')(function* (
+  planPath: string,
+): Effect.fn.Return<PreviewResult, PublishError, Gh | Git | FileSystem.FileSystem> {
+  const file = yield* readJsonFile(planPath, 'the plan');
+  const plan = yield* readInput(() => parsePlan(file.parse()));
+  const writes = yield* loadWrites(plan);
+  const preflight = yield* checkPlan(writes);
 
   if (preflight.outcome === 'stopped') {
     return preflight;
@@ -73,49 +82,40 @@ export const previewPublish = (planPath: string, effects: PublishEffects): Previ
     writes: preflight.writes,
     digest: file.digest,
   };
-};
+});
 
 // The plan file must have `digest`, which is the plan file that was previewed.
-const loadPreviewedWrites = (
+const loadPreviewedWrites = Effect.fn('loadPreviewedWrites')(function* (
   planPath: string,
   digest: string,
-  effects: PublishEffects,
-): PlannedWrites => {
-  const file = readJsonFile(planPath, 'the plan', effects.readFile);
+): Effect.fn.Return<PlannedWrites, PublishError, FileSystem.FileSystem> {
+  const file = yield* readJsonFile(planPath, 'the plan');
 
   if (file.digest !== digest) {
-    throw new Error(
+    return yield* inputError(
       `the plan ${planPath} has the digest ${file.digest}, and the given digest is ${digest}; ` +
         'preview the plan again',
     );
   }
 
-  return loadWrites(parsePlan(file.parse()), effects.readFile);
-};
+  const plan = yield* readInput(() => parsePlan(file.parse()));
 
-const sendPlannedWrites = (writes: PlannedWrites, effects: PublishEffects): PublishResult => {
-  const preflight = checkPlan(writes, effects);
-
-  if (preflight.outcome === 'stopped') {
-    return preflight;
-  }
-
-  return sendWrites(preflight.writes, writes, preflight.live, effects);
-};
+  return yield* loadWrites(plan);
+});
 
 // Publishes the plan file that has `digest`, which is the one that was previewed. The lock allows
-// one publish per pull request among checkouts that share the same Git common folder. The steps
-// around the lock throw, so their failures are defects.
+// one publish per pull request among checkouts that share the same Git common folder.
 export const publishFeedback: (
   planPath: string,
   digest: string,
-  effects: PublishEffects,
-) => Effect.Effect<PublishResult, PlatformError.PlatformError | PublishLockError, Lock> = Effect.fn(
-  'publishFeedback',
-)(function* (planPath: string, digest: string, effects: PublishEffects) {
-  const writes = yield* Effect.sync(() => loadPreviewedWrites(planPath, digest, effects));
+) => Effect.Effect<
+  PublishResult,
+  PublishError | PublishLockError,
+  Gh | Git | FileSystem.FileSystem | Lock
+> = Effect.fn('publishFeedback')(function* (planPath: string, digest: string) {
+  const writes = yield* loadPreviewedWrites(planPath, digest);
   const { id, url } = writes.pullRequest;
-  const folder = yield* Effect.sync(() => findLockFolder(effects.runGit));
+  const folder = yield* findLockFolder;
 
   yield* holdLock(
     folder,
@@ -124,5 +124,11 @@ export const publishFeedback: (
       new PublishLockError({ message: `process ${holder} already publishes feedback on ${url}` }),
   );
 
-  return yield* Effect.sync(() => sendPlannedWrites(writes, effects));
+  const preflight = yield* checkPlan(writes);
+
+  if (preflight.outcome === 'stopped') {
+    return preflight;
+  }
+
+  return yield* sendWrites(preflight.writes, writes, preflight.live);
 }, Effect.scoped);

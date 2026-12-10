@@ -10,8 +10,8 @@ import {
   readLaterPages,
 } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
-import { hasGhExitStatus, runOnRunGh } from './process.ts';
-import type { GhCommandError, RunGh } from './process.ts';
+import { hasGhExitStatus } from './process.ts';
+import type { GhCommandError } from './process.ts';
 import { decodeGhResponse } from './response.ts';
 import type { GhRead } from './response.ts';
 
@@ -151,6 +151,3 @@ export const readReviewThreads = (target: PullRequestTarget): GhRead<ReviewThrea
     Effect.flatMap((threads) => Effect.forEach(threads, readThread)),
     Effect.map((threads) => threads.filter(isThread)),
   );
-
-export const readReviewThreadsSync = (target: PullRequestTarget, runGh: RunGh): ReviewThread[] =>
-  runOnRunGh(readReviewThreads(target), runGh);

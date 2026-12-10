@@ -1,23 +1,33 @@
 import { createHash } from 'node:crypto';
 
+import { Effect, Schema } from 'effect';
+
 export type JsonRecord = Record<string, unknown>;
 
-export type ReadFile = (path: string) => Uint8Array;
-
 // A JSON file that publish was handed, with the SHA-256 digest of its bytes.
-interface JsonFile {
+export interface JsonFile {
   digest: string;
   parse: () => unknown;
 }
 
+// A plan, a document or a call that publish cannot run, as it was given.
+export class PublishInputError extends Schema.TaggedError<
+  PublishInputError,
+  { readonly brand: unique symbol }
+>()('PublishInputError', { message: Schema.String }) {}
+
+export const inputError = (message: string): PublishInputError =>
+  new PublishInputError({ message });
+
 const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const mismatch = (name: string, expected: string): Error => new Error(`${name} is not ${expected}`);
+const mismatch = (name: string, expected: string): PublishInputError =>
+  inputError(`${name} is not ${expected}`);
 
 const rejectMissing = (value: unknown, name: string): void => {
   if (value === undefined) {
-    throw new Error(`${name} is missing`);
+    throw inputError(`${name} is missing`);
   }
 };
 
@@ -84,7 +94,7 @@ export const rejectUnknownKeys = (record: JsonRecord, knownKeys: string[], name:
   const unknownKey = Object.keys(record).find((key) => !knownKeys.includes(key));
 
   if (unknownKey !== undefined) {
-    throw new Error(`${name} has the unknown key ${unknownKey}`);
+    throw inputError(`${name} has the unknown key ${unknownKey}`);
   }
 };
 
@@ -101,13 +111,13 @@ export const rejectOtherVersion = (
   fix: string,
 ): void => {
   if (record.version === undefined) {
-    throw new Error(`${name} has no version; ${fix}`);
+    throw inputError(`${name} has no version; ${fix}`);
   }
 
   if (record.version !== version) {
     const found = describeVersion(record.version);
 
-    throw new Error(`${name} has ${found}, and this fyr reads only version ${version}; ${fix}`);
+    throw inputError(`${name} has ${found}, and this fyr reads only version ${version}; ${fix}`);
   }
 };
 
@@ -117,7 +127,7 @@ const decodeText = (bytes: Uint8Array, name: string): string => {
   try {
     return decoder.decode(bytes);
   } catch {
-    throw new Error(`${name} is not UTF-8 text`);
+    throw inputError(`${name} is not UTF-8 text`);
   }
 };
 
@@ -125,13 +135,12 @@ const parseJson = (text: string, name: string): unknown => {
   try {
     return JSON.parse(text);
   } catch {
-    throw new Error(`${name} is not JSON`);
+    throw inputError(`${name} is not JSON`);
   }
 };
 
 // The digest covers the bytes of the file, so any change to the file changes it.
-export const readJsonFile = (path: string, name: string, readFile: ReadFile): JsonFile => {
-  const bytes = readFile(path);
+export const toJsonFile = (bytes: Uint8Array, path: string, name: string): JsonFile => {
   const label = `${name} ${path}`;
 
   return {
@@ -139,3 +148,18 @@ export const readJsonFile = (path: string, name: string, readFile: ReadFile): Js
     parse: () => parseJson(decodeText(bytes, label), label),
   };
 };
+
+// Runs a reader of the plan or the document. Its refusal fails the effect, and any other throw is a
+// bug.
+export const readInput = <Value>(read: () => Value): Effect.Effect<Value, PublishInputError> =>
+  Effect.suspend(() => {
+    try {
+      return Effect.succeed(read());
+    } catch (error) {
+      if (error instanceof PublishInputError) {
+        return Effect.fail(error);
+      }
+
+      return Effect.die(error);
+    }
+  });

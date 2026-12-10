@@ -7,7 +7,7 @@ import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import type { GitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import {
   effectsWith,
-  findPublishDefect,
+  findPublishFailure,
   makeHistory,
   publishThreadFixture,
   publishWithLock,
@@ -23,6 +23,7 @@ import {
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
 import { pullRequestId } from '../../../../tests/pullRequestResponse.ts';
+import { GitCommandError } from '../../git.ts';
 import type { RunGit } from '../../git.ts';
 import { GhCommandError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
@@ -473,10 +474,11 @@ describe('publishFeedback', () => {
       const fake = makeGitHubFake(gitHub, runGit);
       const runGh = failThreadReadAfter(1, fake);
 
-      const defect = yield* findPublishDefect(planPath, digest, effectsWith(runGh, fake.runGit));
-      const message = defect instanceof Error ? defect.message : defect;
+      const failure = yield* findPublishFailure(planPath, digest, effectsWith(runGh, fake.runGit));
 
-      expect(message).toMatch(/^gh: HTTP 502: Bad Gateway$/u);
+      expect(failure).toEqual(
+        new GhCommandError({ message: 'gh: HTTP 502: Bad Gateway', exitStatus: 1 }),
+      );
 
       expect(fake.writeCalls).toBe(0);
     }),
@@ -809,7 +811,7 @@ describe('publishFeedback', () => {
         if (gitArguments[0] === 'push') {
           remoteHead = fix;
 
-          throw new Error(lostAnswer);
+          throw new GitCommandError({ message: lostAnswer, exitStatus: 128, isToolMissing: false });
         }
 
         if (gitArguments[0] === 'ls-remote') {
@@ -848,7 +850,11 @@ describe('publishFeedback', () => {
 
         changeDetails(fake, { headRefOid: rebasedHead });
 
-        throw new Error(`To https://github.com/sQVe/fyr\n${refusal}`);
+        throw new GitCommandError({
+          message: `To https://github.com/sQVe/fyr\n${refusal}`,
+          exitStatus: 1,
+          isToolMissing: false,
+        });
       };
 
       const result = yield* publishWithLock(

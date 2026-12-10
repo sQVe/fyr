@@ -1,6 +1,6 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import {
   account,
@@ -13,12 +13,7 @@ import {
 import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { repository } from '../../../../tests/pullRequestResponse.ts';
-import {
-  readConversationComments,
-  readConversationCommentsSync,
-  readReviews,
-  readReviewsSync,
-} from './conversation.ts';
+import { readConversationComments, readReviews } from './conversation.ts';
 import { GhResponseError } from './response.ts';
 
 const target = { repository, number: 30 };
@@ -126,38 +121,4 @@ describe('readConversationComments', () => {
       });
     }),
   );
-});
-
-describe('readReviewsSync', () => {
-  test('reads the reviews through runGh', () => {
-    const calls: string[][] = [];
-
-    const reviews = readReviewsSync(target, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return makeListResponse('reviews', page([reviewSummary('review-1', null, '')]));
-    });
-
-    expect({ calls: calls.length, ids: reviews.map((review) => review.id) }).toEqual({
-      calls: 1,
-      ids: ['review-1'],
-    });
-  });
-});
-
-describe('readConversationCommentsSync', () => {
-  test('reads the comments through runGh', () => {
-    const calls: string[][] = [];
-
-    const comments = readConversationCommentsSync(target, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return makeListResponse('comments', page([conversationComment('comment-1', null)]));
-    });
-
-    expect({ calls: calls.length, ids: comments.map((comment) => comment.id) }).toEqual({
-      calls: 1,
-      ids: ['comment-1'],
-    });
-  });
 });

@@ -3,18 +3,20 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { Effect, FileSystem } from 'effect';
+import { describe, expect } from 'vitest';
 
 import { refuseGh } from '../../../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import {
   effectsWith,
-  findPublishDefect,
+  findPublishFailure,
   isReadCall,
   makeHistory,
+  previewWith,
   publishThreadFixture,
   publishWithLock,
+  withPublishFakes,
   writePlan,
 } from '../../../../tests/feedbackPublish.ts';
 import { actionsCheckRun } from '../../../../tests/feedbackResponse.ts';
@@ -24,8 +26,10 @@ import {
   pullRequestId,
   pullRequestUrl,
 } from '../../../../tests/pullRequestResponse.ts';
+import { Lock } from '../../lock.ts';
 import type { RunGh } from '../gh/gh.ts';
-import { previewPublish, PublishLockError } from './publish.ts';
+import { PublishInputError } from './json.ts';
+import { publishFeedback, PublishLockError } from './publish.ts';
 
 interface SavedPlan {
   document: { path: string; sha256: string };
@@ -41,101 +45,122 @@ const readPlan = (planPath: string): SavedPlan =>
   JSON.parse(readFileSync(planPath, 'utf8')) as SavedPlan;
 
 describe('previewPublish', () => {
-  test('gives the writes of a plan whose targets hold, with the digest of the plan file', () => {
-    const gitHub = { threads: [thread] };
-    const { planPath, digest } = writePlan({ replies: [reply], body: 'New body.' }, gitHub);
+  it.effect('gives the writes of a plan whose targets hold, with the digest of the plan file', () =>
+    Effect.gen(function* () {
+      const gitHub = { threads: [thread] };
+      const { planPath, digest } = writePlan({ replies: [reply], body: 'New body.' }, gitHub);
 
-    const preview = previewPublish(planPath, effectsWith(makeFeedbackGh(gitHub)));
+      const preview = yield* previewWith(planPath, effectsWith(makeFeedbackGh(gitHub)));
 
-    expect(preview).toMatchObject({
-      outcome: 'clear',
-      url: pullRequestUrl,
-      digest,
-      writes: [
-        { kind: 'body', state: 'planned', from: 'Adds the read.', to: 'New body.' },
-        { kind: 'reply', state: 'planned', body: 'Not worth changing.' },
-      ],
-    });
-  });
+      expect(preview).toMatchObject({
+        outcome: 'clear',
+        url: pullRequestUrl,
+        digest,
+        writes: [
+          { kind: 'body', state: 'planned', from: 'Adds the read.', to: 'New body.' },
+          { kind: 'reply', state: 'planned', body: 'Not worth changing.' },
+        ],
+      });
+    }),
+  );
 
-  test('gives another digest after any change to the plan file', () => {
-    const { planPath, digest } = writePlan({}, {});
+  it.effect('gives another digest after any change to the plan file', () =>
+    Effect.gen(function* () {
+      const { planPath, digest } = writePlan({}, {});
 
-    writeFileSync(planPath, `${readFileSync(planPath, 'utf8')}\n`);
+      writeFileSync(planPath, `${readFileSync(planPath, 'utf8')}\n`);
 
-    const preview = previewPublish(planPath, effectsWith(makeFeedbackGh({})));
+      const preview = yield* previewWith(planPath, effectsWith(makeFeedbackGh({})));
 
-    expect(preview).toMatchObject({ outcome: 'clear' });
-    expect(preview).not.toMatchObject({ digest });
-  });
+      expect(preview).toMatchObject({ outcome: 'clear' });
+      expect(preview).not.toMatchObject({ digest });
+    }),
+  );
 
-  test('stops with the drift when a target changed since the document was read', () => {
-    const { planPath } = writePlan({ replies: [reply] }, { threads: [thread] });
-    const after = { threads: [thread], details: { headRefOid: earlierHead } };
+  it.effect('stops with the drift when a target changed since the document was read', () =>
+    Effect.gen(function* () {
+      const { planPath } = writePlan({ replies: [reply] }, { threads: [thread] });
+      const after = { threads: [thread], details: { headRefOid: earlierHead } };
 
-    expect(previewPublish(planPath, effectsWith(makeFeedbackGh(after)))).toEqual({
-      outcome: 'stopped',
-      problems: [
-        { kind: 'drift', text: `the head is ${earlierHead}, and the document has ${head}` },
-      ],
-    });
-  });
+      expect(yield* previewWith(planPath, effectsWith(makeFeedbackGh(after)))).toEqual({
+        outcome: 'stopped',
+        problems: [
+          { kind: 'drift', text: `the head is ${earlierHead}, and the document has ${head}` },
+        ],
+      });
+    }),
+  );
 
-  test('refuses a document that changed after the plan named its digest', () => {
-    const { planPath, documentPath } = writePlan({}, {});
-    const named = readPlan(planPath).document.sha256;
+  it.effect('refuses a document that changed after the plan named its digest', () =>
+    Effect.gen(function* () {
+      const { planPath, documentPath } = writePlan({}, {});
+      const named = readPlan(planPath).document.sha256;
 
-    writeFileSync(documentPath, '{}');
+      writeFileSync(documentPath, '{}');
 
-    expect(() => previewPublish(planPath, effectsWith(refuseGh))).toThrow(
-      new Error(
-        `the document ${documentPath} has the digest ` +
-          '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a, ' +
-          `and the plan names ${named}`,
-      ),
-    );
-  });
+      expect(yield* Effect.flip(previewWith(planPath, effectsWith(refuseGh)))).toEqual(
+        new PublishInputError({
+          message:
+            `the document ${documentPath} has the digest ` +
+            '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a, ' +
+            `and the plan names ${named}`,
+        }),
+      );
+    }),
+  );
 
-  test.each([
+  it.effect.each([
     ['is no JSON', Buffer.from('{"mode":'), 'is not JSON'],
     ['is no UTF-8 text', Buffer.from([0x7b, 0xff, 0x7d]), 'is not UTF-8 text'],
-  ])('refuses a plan file that %s', (_name, content, problem) => {
-    const { planPath } = writePlan({}, {});
+  ] as const)('refuses a plan file that %s', ([_name, content, problem]) =>
+    Effect.gen(function* () {
+      const { planPath } = writePlan({}, {});
 
-    writeFileSync(planPath, content);
+      writeFileSync(planPath, content);
 
-    expect(() => previewPublish(planPath, effectsWith(refuseGh))).toThrow(
-      new Error(`the plan ${planPath} ${problem}`),
-    );
-  });
+      expect(yield* Effect.flip(previewWith(planPath, effectsWith(refuseGh)))).toEqual(
+        new PublishInputError({ message: `the plan ${planPath} ${problem}` }),
+      );
+    }),
+  );
 
-  test('refuses a plan that its document cannot carry, before it reads the pull request', () => {
-    const { planPath } = writePlan({ resolves: ['thread-9'] }, {});
+  it.effect('refuses a plan that its document cannot carry, before it reads the pull request', () =>
+    Effect.gen(function* () {
+      const { planPath } = writePlan({ resolves: ['thread-9'] }, {});
 
-    expect(() => previewPublish(planPath, effectsWith(refuseGh))).toThrow(
-      new Error('plan.resolves[0] names the thread thread-9, which the document does not hold'),
-    );
-  });
+      expect(yield* Effect.flip(previewWith(planPath, effectsWith(refuseGh)))).toEqual(
+        new PublishInputError({
+          message: 'plan.resolves[0] names the thread thread-9, which the document does not hold',
+        }),
+      );
+    }),
+  );
 
-  test('passes on the failure to read a plan file that does not exist', () => {
-    expect(() => previewPublish('/nonexistent/plan.json', effectsWith(refuseGh))).toThrow(
-      /^ENOENT: no such file or directory, open '\/nonexistent\/plan.json'$/u,
-    );
-  });
+  it.effect('passes on the failure to read a plan file that does not exist', () =>
+    Effect.gen(function* () {
+      const failure = yield* Effect.flip(
+        previewWith('/nonexistent/plan.json', effectsWith(refuseGh)),
+      );
 
-  test('refuses a document file that is no JSON', () => {
-    const { planPath, documentPath } = writePlan({}, {});
-    const plan = readPlan(planPath);
-    const broken = '{"pullRequest":';
+      expect(failure).toMatchObject({ _tag: 'PlatformError', reason: { _tag: 'NotFound' } });
+    }),
+  );
 
-    writeFileSync(documentPath, broken);
-    plan.document.sha256 = createHash('sha256').update(broken).digest('hex');
-    writeFileSync(planPath, JSON.stringify(plan));
+  it.effect('refuses a document file that is no JSON', () =>
+    Effect.gen(function* () {
+      const { planPath, documentPath } = writePlan({}, {});
+      const plan = readPlan(planPath);
+      const broken = '{"pullRequest":';
 
-    expect(() => previewPublish(planPath, effectsWith(refuseGh))).toThrow(
-      new Error(`the document ${documentPath} is not JSON`),
-    );
-  });
+      writeFileSync(documentPath, broken);
+      plan.document.sha256 = createHash('sha256').update(broken).digest('hex');
+      writeFileSync(planPath, JSON.stringify(plan));
+
+      expect(yield* Effect.flip(previewWith(planPath, effectsWith(refuseGh)))).toEqual(
+        new PublishInputError({ message: `the document ${documentPath} is not JSON` }),
+      );
+    }),
+  );
 });
 
 describe('publishFeedback', () => {
@@ -149,8 +174,7 @@ describe('publishFeedback', () => {
       writeFileSync(planPath, edited);
       writeFileSync(documentPath, '{}');
 
-      const defect = yield* findPublishDefect(planPath, digest, effectsWith(refuseGh));
-      const message = defect instanceof Error ? defect.message : defect;
+      const { message } = yield* findPublishFailure(planPath, digest, effectsWith(refuseGh));
 
       expect(message).toMatch(
         /^the plan .*plan\.json has the digest [0-9a-f]{64}, and the given digest is [0-9a-f]{64}; preview the plan again$/u,
@@ -166,11 +190,12 @@ describe('publishFeedback', () => {
 
       writeFileSync(planPath, broken);
 
-      expect(yield* findPublishDefect(planPath, digest, effectsWith(refuseGh))).toEqual(
-        new Error(
-          `the plan ${planPath} has the digest ${editedDigest}, and the given digest is ${digest}; ` +
-            'preview the plan again',
-        ),
+      expect(yield* findPublishFailure(planPath, digest, effectsWith(refuseGh))).toEqual(
+        new PublishInputError({
+          message:
+            `the plan ${planPath} has the digest ${editedDigest}, ` +
+            `and the given digest is ${digest}; preview the plan again`,
+        }),
       );
     }),
   );
@@ -181,8 +206,7 @@ describe('publishFeedback', () => {
 
       writeFileSync(documentPath, '{}');
 
-      const defect = yield* findPublishDefect(planPath, digest, effectsWith(refuseGh));
-      const message = defect instanceof Error ? defect.message : defect;
+      const { message } = yield* findPublishFailure(planPath, digest, effectsWith(refuseGh));
 
       expect(message).toMatch(/^the document .*feedback\.json has the digest /u);
     }),
@@ -199,10 +223,10 @@ describe('publishFeedback', () => {
 
       writeFileSync(documentPath, broken);
 
-      expect(yield* findPublishDefect(planPath, digest, effectsWith(refuseGh))).toEqual(
-        new Error(
-          `the document ${documentPath} has the digest ${editedDigest}, and the plan names ${named}`,
-        ),
+      expect(yield* findPublishFailure(planPath, digest, effectsWith(refuseGh))).toEqual(
+        new PublishInputError({
+          message: `the document ${documentPath} has the digest ${editedDigest}, and the plan names ${named}`,
+        }),
       );
     }),
   );
@@ -226,16 +250,23 @@ describe('publishFeedback', () => {
         const { planPath, digest } = writePlan(changes, gitHub);
         const readPaths: string[] = [];
 
-        const effects = {
-          ...effectsWith(refuseGh),
-          readFile: (path: string): Uint8Array => {
+        const recordReads = (files: FileSystem.FileSystem): FileSystem.FileSystem => ({
+          ...files,
+          readFile: (path) => {
             readPaths.push(path);
 
-            return readFileSync(path);
+            return files.readFile(path);
           },
-        };
+        });
 
-        expect(yield* findPublishDefect(planPath, digest, effects)).toEqual(new Error(message));
+        const failure = yield* publishFeedback(planPath, digest).pipe(
+          Effect.updateService(FileSystem.FileSystem, recordReads),
+          Effect.provide(Lock.layer),
+          withPublishFakes(effectsWith(refuseGh)),
+          Effect.flip,
+        );
+
+        expect(failure).toEqual(new PublishInputError({ message }));
         expect(readPaths).toEqual([planPath]);
       }),
   );
@@ -255,11 +286,12 @@ describe('publishFeedback', () => {
       writeFileSync(documentPath, documentText);
       writeFileSync(planPath, planText);
 
-      expect(yield* findPublishDefect(planPath, digest, effectsWith(refuseGh))).toEqual(
-        new Error(
-          'document has no version; ' +
+      expect(yield* findPublishFailure(planPath, digest, effectsWith(refuseGh))).toEqual(
+        new PublishInputError({
+          message:
+            'document has no version; ' +
             'run fyr pr feedback <pr> --json again, and write the plan from the new document',
-        ),
+        }),
       );
     }),
   );
@@ -304,7 +336,7 @@ describe('publishFeedback', () => {
         ],
       };
 
-      expect(previewPublish(planPath, effects)).toEqual(refusal);
+      expect(yield* previewWith(planPath, effects)).toEqual(refusal);
       expect(yield* publishWithLock(planPath, digest, effects)).toEqual(refusal);
       expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
       expect(readdirSync(findLockFolder(repository.folder))).toEqual([]);
@@ -343,9 +375,7 @@ describe('publishFeedback', () => {
         mkdirSync(lockFolder, { recursive: true });
         writeFileSync(join(lockFolder, lockName), '1');
 
-        const failure = yield* Effect.flip(
-          publishWithLock(planPath, digest, effectsWith(refuseGh, runGit)),
-        );
+        const failure = yield* findPublishFailure(planPath, digest, effectsWith(refuseGh, runGit));
 
         expect(failure).toEqual(
           new PublishLockError({

@@ -1,19 +1,22 @@
-import type { RunGit } from '../../git.ts';
+import { Duration, Effect, Result } from 'effect';
+
+import { Git, GitCommandError } from '../../git.ts';
+import type { Gh, GhCommandError, PullRequestDetails } from '../gh/gh.ts';
 import {
   addPullRequestComment,
   isRefusedByGitHub,
-  readConversationCommentsSync,
-  readReviewsSync,
-  readReviewThreadsSync,
+  readConversationComments,
+  readReviews,
+  readReviewThreads,
   replyToThread,
   rerunJob,
   resolveThread,
   updatePullRequestBody,
 } from '../gh/gh.ts';
-import type { PullRequestDetails, RunGh } from '../gh/gh.ts';
 import { readRemoteHead } from './git.ts';
+import type { PublishInputError } from './json.ts';
 import { readLiveDetails } from './live.ts';
-import type { LivePullRequest } from './live.ts';
+import type { GhFailure, LivePullRequest } from './live.ts';
 import {
   checkBodyTarget,
   checkHeadTarget,
@@ -38,16 +41,14 @@ export type SendResult =
   | { outcome: 'published'; reports: WriteReport[] }
   | { outcome: 'halted'; reports: WriteReport[]; reason: string };
 
-export interface SendEffects {
-  runGh: RunGh;
-  runGit: RunGit;
-  sleep: (milliseconds: number) => void;
-}
+// A failed read of a target or of the pull request.
+type ReadError = GhFailure | GitCommandError | PublishInputError;
+
+type CallError = GhCommandError | GitCommandError;
 
 interface SendContext {
   writes: PlannedWrites;
   live: LivePullRequest;
-  effects: SendEffects;
 }
 
 type SendCall =
@@ -58,24 +59,28 @@ type SendCall =
 type WriteStep = { kind: 'report'; report: WriteReport } | { kind: 'end'; result: SendResult };
 
 // GitHub asks for at least one second between writes, to stay under its secondary rate limit.
-const writePauseMilliseconds = 1000;
+const writePauseSeconds = 1;
+
+const writePause = Effect.sleep(Duration.seconds(writePauseSeconds));
 
 const toState = (checked: Checked): WriteState | Problem =>
   'state' in checked ? checked.state : checked;
 
-const recheckPush = (push: PlannedPush, context: SendContext): WriteState | Problem => {
-  const { runGit } = context.effects;
-  const [rewrite] = findPushRewrite(push, runGit);
+const recheckPush = Effect.fn('recheckPush')(function* (
+  push: PlannedPush,
+  context: SendContext,
+): Effect.fn.Return<WriteState | Problem, GitCommandError, Git> {
+  const [rewrite] = yield* findPushRewrite(push);
 
   if (rewrite !== undefined) {
     return rewrite;
   }
 
-  const remoteHead = readRemoteHead(push.url, push.branch, runGit);
+  const remoteHead = yield* readRemoteHead(push.url, push.branch);
   const baselineHead = context.writes.pullRequest.headRefOid;
 
   return checkHeadTarget(baselineHead, push.sha, remoteHead);
-};
+});
 
 // The push goes first, so every later write expects the head that the plan pushes.
 const checkPullRequest = (
@@ -96,70 +101,87 @@ const checkPullRequest = (
 
 // Reads the target of one write again and says whether it still holds the state of the document,
 // or the state that the write leaves.
-const readTarget = (write: CheckedWrite, context: SendContext): WriteState | Problem => {
-  const { writes, live, effects } = context;
-  const { runGh } = effects;
+const readTarget = Effect.fn('readTarget')(function* (
+  write: CheckedWrite,
+  context: SendContext,
+): Effect.fn.Return<WriteState | Problem, ReadError, Gh | Git> {
+  const { writes, live } = context;
   const target = { repository: live.details.repository, number: writes.pullRequest.number };
 
   if (write.kind === 'push') {
-    return recheckPush(write.push, context);
+    return yield* recheckPush(write.push, context);
   }
 
   if (write.kind === 'body') {
-    const { body } = readLiveDetails(writes, runGh);
+    const { body } = yield* readLiveDetails(writes);
 
     return toState(checkBodyTarget(write.from, write.to, body));
   }
 
   if (write.kind === 'rerun') {
-    return toState(checkRerun(write.check, live, runGh));
+    return toState(yield* checkRerun(write.check, live));
   }
 
   if (write.kind === 'summaryComment') {
-    const comments = readConversationCommentsSync(target, runGh);
-    const reviews = readReviewsSync(target, runGh);
+    const comments = yield* readConversationComments(target);
+    const reviews = yield* readReviews(target);
 
     return toState(checkSummaryTarget(write, { ...live, comments, reviews }));
   }
 
-  const threads = readReviewThreadsSync(target, runGh);
+  const threads = yield* readReviewThreads(target);
 
   return toState(recheckThread(write, writes, { ...live, threads }));
-};
+});
 
 // A write also needs the pull request open, and a GitHub write needs it at the head that the plan
 // expects. The pull request is read after the target, so that read stays right before the write.
-const recheck = (write: CheckedWrite, context: SendContext): WriteState | Problem => {
-  const state = readTarget(write, context);
+const recheck = Effect.fn('recheck')(function* (
+  write: CheckedWrite,
+  context: SendContext,
+): Effect.fn.Return<WriteState | Problem, ReadError, Gh | Git> {
+  const state = yield* readTarget(write, context);
 
   if (typeof state !== 'string') {
     return state;
   }
 
-  const details = readLiveDetails(context.writes, context.effects.runGh);
+  const details = yield* readLiveDetails(context.writes);
   const headProblem = write.kind === 'push' ? undefined : checkPullRequest(details, context.writes);
 
   return checkOpen(details) ?? headProblem ?? state;
-};
+});
 
-const send = (write: CheckedWrite, context: SendContext): void => {
-  const { writes, live, effects } = context;
-  const { runGh } = effects;
+const send = (
+  write: CheckedWrite,
+  context: SendContext,
+): Effect.Effect<void, CallError, Gh | Git> => {
+  const { writes, live } = context;
   const pullRequestId = writes.pullRequest.id;
 
   if (write.kind === 'push') {
-    effects.runGit(write.push.gitArguments);
-  } else if (write.kind === 'body') {
-    updatePullRequestBody(pullRequestId, write.to, runGh);
-  } else if (write.kind === 'rerun') {
-    rerunJob(live.details.repository, write.check.jobId, runGh);
-  } else if (write.kind === 'reply') {
-    replyToThread(write.thread.id, write.body, runGh);
-  } else if (write.kind === 'summaryComment') {
-    addPullRequestComment(pullRequestId, write.body, runGh);
-  } else {
-    resolveThread(write.thread.id, runGh);
+    const { gitArguments } = write.push;
+
+    return Effect.flatMap(Effect.service(Git), (git) => Effect.asVoid(git.run(gitArguments)));
   }
+
+  if (write.kind === 'body') {
+    return updatePullRequestBody(pullRequestId, write.to);
+  }
+
+  if (write.kind === 'rerun') {
+    return rerunJob(live.details.repository, write.check.jobId);
+  }
+
+  if (write.kind === 'reply') {
+    return replyToThread(write.thread.id, write.body);
+  }
+
+  if (write.kind === 'summaryComment') {
+    return addPullRequestComment(pullRequestId, write.body);
+  }
+
+  return resolveThread(write.thread.id);
 };
 
 // After a failed call, only the target tells whether a write is in place. The pull request may have
@@ -167,13 +189,8 @@ const send = (write: CheckedWrite, context: SendContext): void => {
 const readTargetAfterFailure = (
   write: CheckedWrite,
   context: SendContext,
-): WriteState | Problem | undefined => {
-  try {
-    return readTarget(write, context);
-  } catch {
-    return undefined;
-  }
-};
+): Effect.Effect<WriteState | Problem | undefined, never, Gh | Git> =>
+  readTarget(write, context).pipe(Effect.orElseSucceed(() => undefined));
 
 // A rerun, a reply or a summary comment that GitHub applies after a lost answer would be sent twice
 // by a second run. Sending a body, a resolve or a leased push again changes nothing.
@@ -183,21 +200,23 @@ const isUnsafeToRepeat = (write: CheckedWrite): boolean =>
 // git prints this status, untranslated, when it refuses a push because its lease does not hold.
 const staleLeasePattern = /\[rejected\].*\(stale info\)/u;
 
-const isRefusedLease = (write: CheckedWrite, error: unknown): boolean =>
-  write.kind === 'push' && error instanceof Error && staleLeasePattern.test(error.message);
+const isRefusedLease = (write: CheckedWrite, error: CallError): boolean =>
+  write.kind === 'push' &&
+  error instanceof GitCommandError &&
+  staleLeasePattern.test(error.message);
 
 // A write whose call failed may still have landed, so its target is read again. GitHub may apply a
 // write after the answer is lost, so a target that lacks it does not prove that it is absent.
-const settleFailedWrite = (
+const settleFailedWrite = Effect.fn('settleFailedWrite')(function* (
   write: CheckedWrite,
-  error: unknown,
+  error: CallError,
   context: SendContext,
-): WriteOutcome => {
+): Effect.fn.Return<WriteOutcome, never, Gh | Git> {
   if (isRefusedLease(write, error) || isRefusedByGitHub(error)) {
     return 'not sent';
   }
 
-  const state = readTargetAfterFailure(write, context);
+  const state = yield* readTargetAfterFailure(write, context);
 
   if (state === 'already') {
     return 'landed';
@@ -209,10 +228,7 @@ const settleFailedWrite = (
   }
 
   return isUnsafeToRepeat(write) ? 'unknown' : 'not sent';
-};
-
-const describeError = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+});
 
 const halt = (
   reports: WriteReport[],
@@ -232,51 +248,51 @@ const halt = (
 // The pauses before each read of that head add up to 15 seconds.
 const pushConfirmReads = 4;
 
-const pushConfirmPausesMilliseconds = Array.from(
-  { length: pushConfirmReads },
-  (_, index) => writePauseMilliseconds * 2 ** index,
+const pushConfirmPauses = Array.from({ length: pushConfirmReads }, (_, index) =>
+  Duration.seconds(writePauseSeconds * 2 ** index),
 );
 
 // git reports on the branch that it pushed to, so a push counts as landed only once the pull request
 // shows its commit. A failed read is read again after the next pause, because a rate limit or a lost
 // answer can pass. It returns the reason that the push is unknown, if any.
-const confirmPush = (push: PlannedPush, context: SendContext): string | undefined => {
-  const { writes, effects } = context;
+const confirmPush = Effect.fn('confirmPush')(function* (
+  push: PlannedPush,
+  context: SendContext,
+): Effect.fn.Return<string | undefined, never, Gh> {
   let reason = '';
 
-  for (const pause of pushConfirmPausesMilliseconds) {
-    effects.sleep(pause);
+  for (const pause of pushConfirmPauses) {
+    yield* Effect.sleep(pause);
 
-    try {
-      const { headRefOid } = readLiveDetails(writes, effects.runGh);
+    const read = yield* Effect.result(readLiveDetails(context.writes));
 
-      if (headRefOid === push.sha) {
-        return undefined;
-      }
-
-      reason = `the head of the pull request is ${headRefOid} after the push of ${push.sha}`;
-    } catch (error) {
-      reason = describeError(error);
+    if (Result.isFailure(read)) {
+      reason = read.failure.message;
+    } else if (read.success.headRefOid === push.sha) {
+      return undefined;
+    } else {
+      reason = `the head of the pull request is ${read.success.headRefOid} after the push of ${push.sha}`;
     }
   }
 
   return reason;
-};
+});
 
 // After a write call that failed but landed, the run sends nothing more. Each later write that is
 // in place already is `already`, and the run ends as published when every one of them is.
-const settleRest = (
+const settleRest = Effect.fn('settleRest')(function* (
   reports: WriteReport[],
   rest: CheckedWrite[],
   reason: string,
   context: SendContext,
-): SendResult => {
-  const restReports = rest.map((write): WriteReport => {
-    const isInPlace = readTargetAfterFailure(write, context) === 'already';
-    const outcome = isInPlace ? 'already' : 'not sent';
+): Effect.fn.Return<SendResult, never, Gh | Git> {
+  const restReports = yield* Effect.forEach(rest, (write) =>
+    Effect.map(readTargetAfterFailure(write, context), (state): WriteReport => {
+      const outcome = state === 'already' ? 'already' : 'not sent';
 
-    return { write, outcome };
-  });
+      return { write, outcome };
+    }),
+  );
 
   const allReports = [...reports, ...restReports];
   const isAllInPlace = restReports.every(({ outcome }) => outcome === 'already');
@@ -284,22 +300,26 @@ const settleRest = (
   return isAllInPlace
     ? { outcome: 'published', reports: allReports }
     : { outcome: 'halted', reports: allReports, reason };
-};
+});
 
-const sendOne = (write: CheckedWrite, context: SendContext): SendCall => {
-  try {
-    send(write, context);
+const sendOne = Effect.fn('sendOne')(function* (
+  write: CheckedWrite,
+  context: SendContext,
+): Effect.fn.Return<SendCall, never, Gh | Git> {
+  const call = yield* Effect.result(send(write, context));
 
+  if (Result.isSuccess(call)) {
     return { kind: 'sent' };
-  } catch (error) {
-    const outcome = settleFailedWrite(write, error, context);
-    const reason = describeError(error);
-
-    return outcome === 'landed'
-      ? { kind: 'landedAfterFailure', reason }
-      : { kind: 'failed', outcome, reason };
   }
-};
+
+  const error = call.failure;
+  const outcome = yield* settleFailedWrite(write, error, context);
+  const reason = error.message;
+
+  return outcome === 'landed'
+    ? { kind: 'landedAfterFailure', reason }
+    : { kind: 'failed', outcome, reason };
+});
 
 const hasSent = (reports: WriteReport[]): boolean =>
   reports.some(({ outcome }) => outcome === 'landed');
@@ -313,23 +333,23 @@ const isPauseDue = (reports: WriteReport[]): boolean => {
 
 // Reads the target of one write again and sends the write when it is still planned. A failed read
 // before the first write call is passed on, because nothing was sent then.
-const recheckAndSend = (
+const recheckAndSend = Effect.fn('recheckAndSend')(function* (
   write: CheckedWrite,
   rest: CheckedWrite[],
   reports: WriteReport[],
   context: SendContext,
-): WriteStep => {
-  let state: WriteState | Problem;
+): Effect.fn.Return<WriteStep, ReadError, Gh | Git> {
+  const checked = yield* Effect.result(recheck(write, context));
 
-  try {
-    state = recheck(write, context);
-  } catch (error) {
+  if (Result.isFailure(checked)) {
     if (!hasSent(reports)) {
-      throw error;
+      return yield* checked.failure;
     }
 
-    return halt(reports, { write, outcome: 'not sent' }, rest, describeError(error));
+    return halt(reports, { write, outcome: 'not sent' }, rest, checked.failure.message);
   }
+
+  const state = checked.success;
 
   if (state === 'already') {
     return { kind: 'report', report: { write, outcome: 'already' } };
@@ -339,13 +359,13 @@ const recheckAndSend = (
     return halt(reports, { write, outcome: 'not sent' }, rest, state.text);
   }
 
-  const call = sendOne(write, context);
+  const call = yield* sendOne(write, context);
 
   if (call.kind === 'failed') {
     return halt(reports, { write, outcome: call.outcome }, rest, call.reason);
   }
 
-  const pushProblem = write.kind === 'push' ? confirmPush(write.push, context) : undefined;
+  const pushProblem = write.kind === 'push' ? yield* confirmPush(write.push, context) : undefined;
 
   if (pushProblem !== undefined) {
     return halt(reports, { write, outcome: 'unknown' }, rest, pushProblem);
@@ -354,30 +374,31 @@ const recheckAndSend = (
   const report: WriteReport = { write, outcome: 'landed' };
 
   if (call.kind === 'landedAfterFailure') {
-    return { kind: 'end', result: settleRest([...reports, report], rest, call.reason, context) };
+    const result = yield* settleRest([...reports, report], rest, call.reason, context);
+
+    return { kind: 'end', result };
   }
 
   return { kind: 'report', report };
-};
+});
 
 // Sends the writes in their order and stops at the first one that drifted or failed.
-export const sendWrites = (
+export const sendWrites = Effect.fn('sendWrites')(function* (
   checkedWrites: CheckedWrite[],
   writes: PlannedWrites,
   live: LivePullRequest,
-  effects: SendEffects,
-): SendResult => {
-  const context = { writes, live, effects };
+): Effect.fn.Return<SendResult, ReadError, Gh | Git> {
+  const context = { writes, live };
   const reports: WriteReport[] = [];
 
   for (const [index, write] of checkedWrites.entries()) {
     // The pause comes before the read, so the read stays right before the write.
     if (isPauseDue(reports)) {
-      effects.sleep(writePauseMilliseconds);
+      yield* writePause;
     }
 
     const rest = checkedWrites.slice(index + 1);
-    const step = recheckAndSend(write, rest, reports, context);
+    const step = yield* recheckAndSend(write, rest, reports, context);
 
     if (step.kind === 'end') {
       return step.result;
@@ -387,4 +408,4 @@ export const sendWrites = (
   }
 
   return { outcome: 'published', reports };
-};
+});

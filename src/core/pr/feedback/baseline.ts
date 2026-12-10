@@ -1,5 +1,6 @@
 import type { FeedbackDocument } from './feedback.ts';
 import {
+  inputError,
   readBoolean,
   readList,
   readNumber,
@@ -210,7 +211,7 @@ const rejectUnknownVariantKeys = (
     const variants = [...keysByVariant.keys()];
     const choices = `${variants.slice(0, -1).join(', ')} or ${String(variants.at(-1))}`;
 
-    throw new Error(`${name}.${field} is not ${choices}`);
+    throw inputError(`${name}.${field} is not ${choices}`);
   }
 
   rejectUnknownKeys(record, keys, name);

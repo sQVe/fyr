@@ -3,13 +3,12 @@ import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import {
   refuseGh,
   refuseGit,
   runCliEffect,
-  runCliWith,
   unusedPaths,
   usage,
   withCliServices,
@@ -19,38 +18,26 @@ import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
 import { account, page, reviewComment, reviewThread } from '../../../../tests/feedbackResponse.ts';
+import { withGit } from '../../../../tests/gitService.ts';
 import { failFileCall, failLockRemoval } from '../../../../tests/lockFiles.ts';
 import type { ChangeFiles } from '../../../../tests/lockFiles.ts';
 import { pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
+import { withTime } from '../../../../tests/waitServices.ts';
 import type { RunGit } from '../../../core/git.ts';
-import type { RunGh } from '../../../core/pr/gh/gh.ts';
 
-const publishEffects = (runGh: RunGh, runGit: RunGit) => ({
-  runGh,
-  runGit,
-  sleep: () => undefined,
-});
-
-const run = (publishArguments: string[], runGh = refuseGh, runGit = refuseGit) =>
-  runCliWith(
-    ['pr', 'feedback', 'publish', ...publishArguments],
-    unusedPaths,
-    publishEffects(runGh, runGit),
-  );
-
-// Runs a publish that may take the lock, whose file calls do not return at once, on the files that
-// `changeFiles` makes of the real ones.
+// Runs a publish on the files that `changeFiles` makes of the real ones. Its pauses return at once.
 const runPublish = (
   publishArguments: string[],
   runGh = refuseGh,
   runGit = refuseGit,
   changeFiles: ChangeFiles = (files) => files,
 ) =>
-  runCliEffect(
-    ['pr', 'feedback', 'publish', ...publishArguments],
-    unusedPaths,
-    publishEffects(runGh, runGit),
-  ).pipe(Effect.updateService(FileSystem.FileSystem, changeFiles), withCliServices);
+  runCliEffect(['pr', 'feedback', 'publish', ...publishArguments], unusedPaths, { runGh }).pipe(
+    Effect.updateService(FileSystem.FileSystem, changeFiles),
+    withGit(runGit),
+    withTime({ now: () => 0, sleep: () => undefined }),
+    withCliServices,
+  );
 
 const gitReadCommands = new Set(['rev-parse', 'merge-base', 'config']);
 
@@ -81,54 +68,60 @@ const unlinkable: ChangeFiles = (files) => ({
 });
 
 describe('fyr pr feedback publish --dry-run', () => {
-  test('prints each write and the digest of the plan, sends nothing and exits 0', () => {
-    const { planPath, digest: planDigest } = writePlan(
-      { replies: [reply], resolves: ['thread-1'] },
-      gitHub,
-    );
+  it.effect('prints each write and the digest of the plan, sends nothing and exits 0', () =>
+    Effect.gen(function* () {
+      const { planPath, digest: planDigest } = writePlan(
+        { replies: [reply], resolves: ['thread-1'] },
+        gitHub,
+      );
 
-    const calls: string[][] = [];
+      const calls: string[][] = [];
 
-    const result = run([planPath, '--dry-run'], makeFeedbackGh(gitHub, calls));
+      const result = yield* runPublish([planPath, '--dry-run'], makeFeedbackGh(gitHub, calls));
 
-    expect(result).toEqual({
-      exitCode: 0,
-      stdout: [
-        'Dry run: wrote nothing.',
-        `Pull request: ${pullRequestUrl}`,
-        'Reply: planned thread-1 src/cli.ts:12',
-        '  Not worth changing.',
-        'Resolve: planned thread-1 src/cli.ts:12',
-        `Digest: ${planDigest}`,
-        '',
-      ].join('\n'),
-      stderr: '',
-    });
+      expect(result).toEqual({
+        exitCode: 0,
+        stdout: [
+          'Dry run: wrote nothing.',
+          `Pull request: ${pullRequestUrl}`,
+          'Reply: planned thread-1 src/cli.ts:12',
+          '  Not worth changing.',
+          'Resolve: planned thread-1 src/cli.ts:12',
+          `Digest: ${planDigest}`,
+          '',
+        ].join('\n'),
+        stderr: '',
+      });
 
-    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
-  });
+      expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+    }),
+  );
 
-  test('prints the drift and exits 1 when a target changed', () => {
-    const { planPath } = writePlan({ replies: [reply] }, gitHub);
+  it.effect('prints the drift and exits 1 when a target changed', () =>
+    Effect.gen(function* () {
+      const { planPath } = writePlan({ replies: [reply] }, gitHub);
 
-    const result = run(['--dry-run', planPath], makeFeedbackGh({ threads: [] }));
+      const result = yield* runPublish(['--dry-run', planPath], makeFeedbackGh({ threads: [] }));
 
-    expect(result).toEqual({
-      exitCode: 1,
-      stdout: 'Drift: the thread thread-1 is gone\n',
-      stderr: 'fyr: pr feedback publish wrote nothing\n',
-    });
-  });
+      expect(result).toEqual({
+        exitCode: 1,
+        stdout: 'Drift: the thread thread-1 is gone\n',
+        stderr: 'fyr: pr feedback publish wrote nothing\n',
+      });
+    }),
+  );
 
-  test('names what is wrong with a plan and exits 2', () => {
-    const { planPath } = writePlan({ mode: 'approved' }, gitHub);
+  it.effect('names what is wrong with a plan and exits 2', () =>
+    Effect.gen(function* () {
+      const { planPath } = writePlan({ mode: 'approved' }, gitHub);
 
-    expect(run([planPath, '--dry-run'])).toEqual({
-      exitCode: 2,
-      stdout: '',
-      stderr: 'fyr: pr feedback publish stopped: plan has the unknown key mode\n',
-    });
-  });
+      expect(yield* runPublish([planPath, '--dry-run'])).toEqual({
+        exitCode: 2,
+        stdout: '',
+        stderr: 'fyr: pr feedback publish stopped: plan has the unknown key mode\n',
+      });
+    }),
+  );
 });
 
 describe('fyr pr feedback publish --sha256', () => {
@@ -348,7 +341,7 @@ describe('fyr pr feedback publish --sha256', () => {
 });
 
 describe('fyr pr feedback publish, with arguments it cannot use', () => {
-  test.each([
+  it.effect.each([
     [[], 'pr feedback publish needs a plan file'],
     [['--dry-run'], 'pr feedback publish needs a plan file'],
     [['plan.json'], 'pr feedback publish needs --dry-run or --sha256 <digest>'],
@@ -368,19 +361,23 @@ describe('fyr pr feedback publish, with arguments it cannot use', () => {
       ['plan.json', '--sha256', 'D'.repeat(64)],
       `'${'D'.repeat(64)}' is not a SHA-256 digest of 64 lowercase hex digits`,
     ],
-  ])('rejects %j without reading a file or running gh', (publishArguments, problem) => {
-    expect(run(publishArguments)).toEqual({
-      exitCode: 2,
-      stdout: '',
-      stderr: `fyr: ${problem}\n${usage}`,
-    });
-  });
+  ] as const)('rejects %j without reading a file or running gh', ([publishArguments, problem]) =>
+    Effect.gen(function* () {
+      expect(yield* runPublish([...publishArguments])).toEqual({
+        exitCode: 2,
+        stdout: '',
+        stderr: `fyr: ${problem}\n${usage}`,
+      });
+    }),
+  );
 
-  test('takes a plan file whose name is the digest that follows --sha256', () => {
-    const result = run([digest, '--sha256', digest]);
+  it.effect('takes a plan file whose name is the digest that follows --sha256', () =>
+    Effect.gen(function* () {
+      const result = yield* runPublish([digest, '--sha256', digest]);
 
-    expect(result.stderr).toMatch(
-      new RegExp(`^fyr: pr feedback publish stopped: ENOENT: .*'${digest}'\\n$`, 'u'),
-    );
-  });
+      expect(result.stderr).toMatch(
+        new RegExp(`^fyr: pr feedback publish stopped: ENOENT: .*'${digest}'\\n$`, 'u'),
+      );
+    }),
+  );
 });

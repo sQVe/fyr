@@ -7,6 +7,7 @@ import {
   pullRequestUrl,
 } from '../../../../tests/pullRequestResponse.ts';
 import type { Baseline, BaselineThread } from './baseline.ts';
+import { inputError } from './json.ts';
 import type { PublishPlan } from './plan.ts';
 import { planWrites } from './writes.ts';
 
@@ -163,6 +164,8 @@ describe('planWrites', () => {
       pullRequest: { ...baseline.pullRequest, ...pullRequestChanges },
     };
 
-    expect(() => planWrites({ ...emptyPlan, ...planChanges }, changed)).toThrow(new Error(message));
+    expect(() => planWrites({ ...emptyPlan, ...planChanges }, changed)).toThrow(
+      inputError(message),
+    );
   });
 });

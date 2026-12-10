@@ -1,9 +1,13 @@
-import type { RunGit } from '../../git.ts';
-import type { RunGh } from '../gh/gh.ts';
+import { Effect } from 'effect';
+
+import type { Git, GitCommandError } from '../../git.ts';
+import type { Gh } from '../gh/gh.ts';
 import type { BaselineThread } from './baseline.ts';
 import { isAncestor, isTagObject, resolveCommit } from './git.ts';
+import { inputError } from './json.ts';
+import type { PublishInputError } from './json.ts';
 import { readLive } from './live.ts';
-import type { LivePullRequest } from './live.ts';
+import type { GhFailure, LivePullRequest } from './live.ts';
 import {
   checkBodyTarget,
   checkHeadTarget,
@@ -31,10 +35,7 @@ export type Preflight =
   | { outcome: 'clear'; writes: CheckedWrite[]; live: LivePullRequest }
   | { outcome: 'stopped'; problems: Problem[] };
 
-export interface PreflightEffects {
-  runGh: RunGh;
-  runGit: RunGit;
-}
+export type PreflightError = GhFailure | GitCommandError | PublishInputError;
 
 const checkHead = (writes: PlannedWrites, live: LivePullRequest) => {
   const { push, pullRequest } = writes;
@@ -69,11 +70,10 @@ const checkHead = (writes: PlannedWrites, live: LivePullRequest) => {
 
 // The lease of the push names the head of the document, so git needs both commits to tell whether
 // the push only adds commits.
-const checkPush = (
+const checkPush = Effect.fn('checkPush')(function* (
   writes: PlannedWrites,
   state: WriteState,
-  runGit: RunGit,
-): CheckedPush | undefined => {
+): Effect.fn.Return<CheckedPush | undefined, GitCommandError | PublishInputError, Git> {
   const { push, pullRequest } = writes;
   const baselineHead = pullRequest.headRefOid;
 
@@ -81,27 +81,26 @@ const checkPush = (
     return undefined;
   }
 
-  if (resolveCommit(push.sha, runGit) !== push.sha) {
-    if (isTagObject(push.sha, runGit)) {
-      throw new Error(`plan.push names ${push.sha}, which is a tag object; name the commit itself`);
+  if ((yield* resolveCommit(push.sha)) !== push.sha) {
+    if (yield* isTagObject(push.sha)) {
+      return yield* inputError(
+        `plan.push names ${push.sha}, which is a tag object; name the commit itself`,
+      );
     }
 
-    throw new Error(`plan.push names ${push.sha}, which is no commit in this repository`);
+    return yield* inputError(`plan.push names ${push.sha}, which is no commit in this repository`);
   }
 
-  if (resolveCommit(baselineHead, runGit) === undefined) {
-    throw new Error(
+  if ((yield* resolveCommit(baselineHead)) === undefined) {
+    return yield* inputError(
       `this repository lacks ${baselineHead}, the head in the document; fetch it first`,
     );
   }
 
-  return {
-    kind: 'push',
-    state,
-    push,
-    isForcePush: !isAncestor(baselineHead, push.sha, runGit),
-  };
-};
+  const isFastForward = yield* isAncestor(baselineHead, push.sha);
+
+  return { kind: 'push', state, push, isForcePush: !isFastForward };
+});
 
 const checkBody = (writes: PlannedWrites, live: LivePullRequest): Checked[] => {
   const to = writes.body;
@@ -159,9 +158,10 @@ const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Chec
 
 // Reads the pull request and checks every target of the plan before anything is written. A target
 // must hold the state of the document, or the state that its planned write leaves.
-export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Preflight => {
-  const { runGh, runGit } = effects;
-  const live = readLive(writes, runGh);
+export const checkPlan = Effect.fn('checkPlan')(function* (
+  writes: PlannedWrites,
+): Effect.fn.Return<Preflight, PreflightError, Gh | Git> {
+  const live = yield* readLive(writes);
   const openProblem = checkOpen(live.details);
 
   if (openProblem !== undefined) {
@@ -169,18 +169,19 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
   }
 
   const { state: headState, problems: headDrift } = checkHead(writes, live);
-  const holdsHead = headState !== undefined;
-  const pushCheck = holdsHead ? checkPush(writes, headState, runGit) : undefined;
+  const pushCheck = headState === undefined ? undefined : yield* checkPush(writes, headState);
   const threads = checkThreads(writes, live);
   const checked: Checked[] = [...headDrift];
 
   if (pushCheck !== undefined) {
-    checked.push(pushCheck, ...findPushRewrite(writes.push, runGit));
+    checked.push(pushCheck, ...(yield* findPushRewrite(writes.push)));
   }
+
+  const reruns = yield* Effect.forEach(writes.reruns, (check) => checkRerun(check, live));
 
   checked.push(
     ...checkBody(writes, live),
-    ...writes.reruns.map((check) => checkRerun(check, live, runGh)),
+    ...reruns,
     ...threads.replies,
     ...checkSummaryComment(writes, live),
     ...threads.resolves,
@@ -202,4 +203,4 @@ export const checkPlan = (writes: PlannedWrites, effects: PreflightEffects): Pre
   }
 
   return { outcome: 'clear', writes: ready, live };
-};
+});

@@ -1,5 +1,7 @@
-import { Effect } from 'effect';
+import { Console, Effect } from 'effect';
+import type { FileSystem } from 'effect';
 
+import type { Git } from '../../../core/git.ts';
 import type { Lock } from '../../../core/lock.ts';
 import {
   describePreview,
@@ -8,15 +10,11 @@ import {
   previewPublish,
   publishFeedback,
 } from '../../../core/pr/feedback/feedback.ts';
-import type {
-  PublishEffects,
-  PublishProblem,
-  PublishResult,
-} from '../../../core/pr/feedback/feedback.ts';
+import type { PublishProblem, PublishResult } from '../../../core/pr/feedback/feedback.ts';
+import type { Gh } from '../../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../../digest.ts';
 import { describeError, findLastDefect } from '../../output.ts';
-import type { CliOutput } from '../../output.ts';
-import type { CliEffects, RejectPrArguments } from '../pr.ts';
+import type { PrArgumentHandling } from '../pr.ts';
 
 // `digest` names the plan file that a dry run printed. Without it the run is a dry run.
 interface PublishRequest {
@@ -27,6 +25,8 @@ interface PublishRequest {
 type ParsedRequest = PublishRequest | { problem: string };
 
 type ParsedDigest = { digest: string | undefined } | { problem: string };
+
+type PublishServices = Gh | Git | FileSystem.FileSystem;
 
 const isDigestAt = (publishArguments: string[], index: number): boolean =>
   publishArguments[index - 1] === '--sha256';
@@ -94,86 +94,76 @@ const parsePublishArguments = (publishArguments: string[]): ParsedRequest => {
   return { planPath, digest: digestChoice.digest };
 };
 
-const reportStop = (problems: PublishProblem[], output: CliOutput): number => {
-  output.stdout(describeProblems(problems));
-  output.stderr('fyr: pr feedback publish wrote nothing\n');
+// Each text ends with a line feed, and the console adds its own.
+const printLines = (text: string): Effect.Effect<void> => Console.log(text.replace(/\n$/u, ''));
 
-  return 1;
-};
-
-const reportPublish = (result: PublishResult, output: CliOutput): number => {
-  if (result.outcome === 'stopped') {
-    return reportStop(result.problems, output);
-  }
-
-  output.stdout(describeReports(result));
-
-  if (result.outcome === 'halted') {
-    output.stderr('fyr: pr feedback publish stopped before it sent every write\n');
+const reportStop = (problems: PublishProblem[]): Effect.Effect<number> =>
+  Effect.gen(function* () {
+    yield* printLines(describeProblems(problems));
+    yield* Console.error('fyr: pr feedback publish wrote nothing');
 
     return 1;
-  }
+  });
 
-  return 0;
-};
-
-const stopPublish = (message: string, output: CliOutput): number => {
-  output.stderr(`fyr: pr feedback publish stopped: ${message}\n`);
-
-  return 2;
-};
-
-const runDryRun = (planPath: string, output: CliOutput, effects: PublishEffects): number => {
-  try {
-    const preview = previewPublish(planPath, effects);
-
-    if (preview.outcome === 'stopped') {
-      return reportStop(preview.problems, output);
+const reportPublish = (result: PublishResult): Effect.Effect<number> =>
+  Effect.gen(function* () {
+    if (result.outcome === 'stopped') {
+      return yield* reportStop(result.problems);
     }
 
-    output.stdout(`Dry run: wrote nothing.\n${describePreview(preview)}`);
+    yield* printLines(describeReports(result));
+
+    if (result.outcome === 'halted') {
+      yield* Console.error('fyr: pr feedback publish stopped before it sent every write');
+
+      return 1;
+    }
 
     return 0;
-  } catch (error) {
-    return stopPublish(describeError(error), output);
-  }
-};
+  });
+
+const stopPublish = (error: unknown): Effect.Effect<number> =>
+  Console.error(`fyr: pr feedback publish stopped: ${describeError(error)}`).pipe(Effect.as(2));
+
+// A failure or a defect ends the command with exit 2 and its message. A lock that is not given back
+// dies after the failure that ended the command, so the last defect says why it remains.
+const stopOnFailure = <Services>(
+  effect: Effect.Effect<number, { readonly message: string }, Services>,
+): Effect.Effect<number, never, Services> =>
+  effect.pipe(Effect.catch(stopPublish), Effect.catchCauseFilter(findLastDefect, stopPublish));
+
+const runDryRun = (planPath: string): Effect.Effect<number, never, PublishServices> =>
+  stopOnFailure(
+    Effect.gen(function* () {
+      const preview = yield* previewPublish(planPath);
+
+      if (preview.outcome === 'stopped') {
+        return yield* reportStop(preview.problems);
+      }
+
+      yield* printLines(`Dry run: wrote nothing.\n${describePreview(preview)}`);
+
+      return 0;
+    }),
+  );
 
 const runPublish = (
   planPath: string,
   digest: string,
-  output: CliOutput,
-  effects: PublishEffects,
-): Effect.Effect<number, never, Lock> => {
-  const stop = (error: { message: string }) =>
-    Effect.sync(() => stopPublish(describeError(error), output));
-
-  return publishFeedback(planPath, digest, effects).pipe(
-    Effect.flatMap((result) => Effect.sync(() => reportPublish(result, output))),
-    Effect.catchTags({ PlatformError: stop, PublishLockError: stop }),
-    Effect.catchCauseFilter(findLastDefect, (defect) =>
-      Effect.sync(() => stopPublish(describeError(defect), output)),
-    ),
-  );
-};
+): Effect.Effect<number, never, PublishServices | Lock> =>
+  stopOnFailure(Effect.flatMap(publishFeedback(planPath, digest), reportPublish));
 
 export const runPrFeedbackPublishCommand = (
   publishArguments: string[],
-  output: CliOutput,
-  effects: CliEffects,
-  rejectArguments: RejectPrArguments,
-): Effect.Effect<number, never, Lock> => {
+  reportArgumentProblem: PrArgumentHandling['reportArgumentProblem'],
+): Effect.Effect<number, never, PublishServices | Lock> => {
   const request = parsePublishArguments(publishArguments);
 
   if ('problem' in request) {
-    return Effect.sync(() => rejectArguments(request.problem));
+    return reportArgumentProblem(request.problem);
   }
 
   const { planPath, digest } = request;
-  const { runGh, runGit, readFile, sleep } = effects;
-  const publishEffects = { runGh, runGit, readFile, sleep };
 
-  return digest === undefined
-    ? Effect.sync(() => runDryRun(planPath, output, publishEffects))
-    : runPublish(planPath, digest, output, publishEffects);
+  return digest === undefined ? runDryRun(planPath) : runPublish(planPath, digest);
 };

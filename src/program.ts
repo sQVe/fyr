@@ -1,4 +1,4 @@
-import { readFileSync, writeSync } from 'node:fs';
+import { writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
@@ -50,8 +50,6 @@ const runCommandLine = (
       runGit: runGitProcess,
       ghRepository: process.env.GH_REPO,
       temporaryFolder: tmpdir(),
-      sleep: sleepProcess,
-      readFile: (path) => readFileSync(path),
     },
   );
 };

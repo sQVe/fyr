@@ -1,7 +1,5 @@
 import { Result, Schema } from 'effect';
 
-import { runOnRunGh } from './process.ts';
-import type { RunGh } from './process.ts';
 import { toPullRequestState } from './pullRequest.ts';
 import type { PullRequestState } from './pullRequest.ts';
 import { repositoryOfGh } from './repository.ts';
@@ -123,6 +121,3 @@ const parseDetails = (output: string): Result.Result<PullRequestDetails, GhRespo
 
 export const readPullRequestDetails = (number: number): GhRead<PullRequestDetails> =>
   runAndParse(askForDetails(number), parseDetails);
-
-export const readPullRequestDetailsSync = (number: number, runGh: RunGh): PullRequestDetails =>
-  runOnRunGh(readPullRequestDetails(number), runGh);

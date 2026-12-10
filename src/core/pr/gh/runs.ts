@@ -1,7 +1,7 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { hasGhExitStatus, runGhCommand, runOnRunGh } from './process.ts';
-import type { Gh, GhCommandError, RunGh } from './process.ts';
+import { hasGhExitStatus, runGhCommand } from './process.ts';
+import type { Gh, GhCommandError } from './process.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, runAndParse } from './response.ts';
 import type { GhRead, GhResponseError } from './response.ts';
@@ -67,9 +67,6 @@ const parseJob = (output: string): Result.Result<Job, GhResponseError> =>
 export const readJob = (repository: Repository, jobId: number): GhRead<Job> =>
   runAndParse(askForJob(repository, jobId), parseJob);
 
-export const readJobSync = (repository: Repository, jobId: number, runGh: RunGh): Job =>
-  runOnRunGh(readJob(repository, jobId), runGh);
-
 const decodeRun = decodeGhResponse(Schema.Struct({ run_attempt: Schema.Int }));
 
 const askForRun = (repository: Repository, runId: number): string[] => [
@@ -83,12 +80,6 @@ const parseLatestAttempt = (output: string): Result.Result<number, GhResponseErr
 // A rerun of a job starts a new attempt of its run.
 export const readLatestAttempt = (repository: Repository, runId: number): GhRead<number> =>
   runAndParse(askForRun(repository, runId), parseLatestAttempt);
-
-export const readLatestAttemptSync = (
-  repository: Repository,
-  runId: number,
-  runGh: RunGh,
-): number => runOnRunGh(readLatestAttempt(repository, runId), runGh);
 
 const decodeRuns = decodeGhResponse(
   Schema.Struct({
@@ -186,12 +177,6 @@ const parseRunJobs = (output: string): Result.Result<RunJob[], GhResponseError> 
 // Reads the jobs of one attempt of a run. gh follows the pages of the answer to the end.
 export const readRunJobs = (repository: Repository, attempt: RunAttempt): GhRead<RunJob[]> =>
   runAndParse(askForRunJobs(repository, attempt), parseRunJobs);
-
-export const readRunJobsSync = (
-  repository: Repository,
-  attempt: RunAttempt,
-  runGh: RunGh,
-): RunJob[] => runOnRunGh(readRunJobs(repository, attempt), runGh);
 
 // gh prints the failed steps of a job that failed, timed out, needs action or did not start. For
 // any other job, such as one that was cancelled, it prints nothing and exits 0.

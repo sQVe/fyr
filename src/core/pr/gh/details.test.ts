@@ -1,6 +1,6 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import { makeDetailsResponse } from '../../../../tests/feedbackResponse.ts';
 import { failureOf } from '../../../../tests/ghFailure.ts';
@@ -12,7 +12,7 @@ import {
   pullRequestUrl,
   repository,
 } from '../../../../tests/pullRequestResponse.ts';
-import { readPullRequestDetails, readPullRequestDetailsSync } from './details.ts';
+import { readPullRequestDetails } from './details.ts';
 import { GhResponseError } from './response.ts';
 
 const detailsCall = [
@@ -115,22 +115,4 @@ describe('readPullRequestDetails', () => {
       expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
-});
-
-describe('readPullRequestDetailsSync', () => {
-  test('reads the details through runGh', () => {
-    const calls: string[][] = [];
-
-    const details = readPullRequestDetailsSync(30, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return makeDetailsResponse();
-    });
-
-    expect({ calls, number: details.number, body: details.body }).toEqual({
-      calls: [detailsCall],
-      number: 30,
-      body: 'Adds the read.',
-    });
-  });
 });
