@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest';
 
 import {
   findSkillDocumentProblems,
+  joinUsageEntries,
   maximumDescriptionWords,
   maximumSkillLines,
   readRoleNames,
@@ -206,6 +207,44 @@ describe('findSkillDocumentProblems', () => {
         ),
       ),
     ).toEqual([]);
+  });
+
+  test('accepts wrapped flags of fyr review record and fyr grant start', () => {
+    expect(
+      findSkillDocumentProblems(
+        roleNames,
+        skillNames,
+        skillDocument(
+          'Run `fyr review record --report <file> --base <base> --head <head> --from <from> --status complete --findings <file>`, ' +
+            '`fyr grant start full-stop --branch b --task t --words w --source owner --dry-run`, ' +
+            'and `fyr grant start full-stop --branch b --task t --words w --source owner --sha256 <digest>`.',
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  test('ignores prose notes when joining wrapped usage entries', () => {
+    const entries = joinUsageEntries(
+      [
+        'Usage: fyr pr parent <base> [--json]',
+        '         --sha256 <digest>',
+        '         exits 4 when --check is unavailable',
+        '       fyr pr status [<pr>]',
+        '         - See --json in the example below',
+        '       fyr pr stack [<pr>...]',
+        '',
+        '         --json',
+        '       fyr grant start full-stop (--dry-run',
+        '         | --sha256 <digest>)',
+      ].join('\n'),
+    );
+
+    expect(entries).toEqual([
+      'fyr pr parent <base> [--json] --sha256 <digest>',
+      'fyr pr status [<pr>]',
+      'fyr pr stack [<pr>...]',
+      'fyr grant start full-stop (--dry-run | --sha256 <digest>)',
+    ]);
   });
 
   test('rejects a flag that fyr pr feedback publish does not take', () => {

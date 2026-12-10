@@ -15,16 +15,12 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
 
 ## Hard rules
 
-- Make Linear writes without asking the owner for approval. The report in step 8 is how the owner
-  sees them.
 - Change a ticket's status only when the owner asks. Linear moves a ticket to Done when the PR that
   says `Fixes <id>` merges.
 - Never guess a team, project, parent or label. For a new ticket, take each one from the owner's
   words, the parent ticket, or the repository's `.linear.toml`, and ask if one is still missing. For
   an existing ticket, keep its current values unless the owner asks to change one.
 - Never create a label.
-- In a PR body, write `Fixes <id>` only for the ticket the PR completes, and `References <id>` for
-  every other ticket it touches, such as a parent ticket.
 
 ## Procedure
 
@@ -33,11 +29,11 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
    For each new ticket, settle its team, project, parent and labels as the hard rules say. A
    sub-ticket takes its team and project from its parent unless the owner says otherwise.
 
-2. Search for duplicates with `linear issue query --search "<keywords>" --team <team>`, using two or
-   three distinct words from the title. Read each likely match as step 1 does. When an open ticket
-   in the settled project already covers a new ticket, skip the create and use that ticket's ID
-   wherever the writes name it. Change that ticket only when the owner asked for the change. Note
-   each near match you still create a ticket next to.
+2. Search for duplicates with `linear issue query --search "<keywords>" --team <team> --limit all`
+   (add `--project <project>` when settled), using two or three distinct words from the title. Read
+   each likely match as step 1 does. When an open ticket in the settled project already covers a new
+   ticket, skip the create and use that ticket's ID wherever the writes name it. Change that ticket
+   only when the owner asked for the change. Note each near match you still create a ticket next to.
 
 3. Check relations after settling reuse. Read existing links with `linear issue relation list <id>`
    and leave out relations already present. Before proposing `A blocks B`, check whether `B` already
@@ -63,9 +59,8 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
    `--description-file` and a comment with `--body-file`. A relation or status change has no body.
    The CLI treats an empty description file as no change. To clear a description, pass
    `--description ""` and read the ticket back to see that it is empty. On an edit, change labels
-   with `--add-label` and `--remove-label`, because `--label` replaces them all. Record the ID each
-   create returns. Use that ID wherever a later write names the plan reference, including the
-   `--parent` on a child create.
+   with `--add-label` and `--remove-label`. Record the ID each create returns. Use that ID wherever
+   a later write names the plan reference, including the `--parent` on a child create.
 
 7. If a write fails or its result is lost, stop and report what was written and what was not. Before
    you retry, find out which writes landed. For a create, search by the title and body with

@@ -1,15 +1,15 @@
 {
   "rules": 4707,
-  "skills/brainstorm": 979,
-  "skills/delegate": 751,
-  "skills/fix-bug": 337,
-  "skills/huddle": 499,
-  "skills/pr-feedback": 1401,
-  "skills/pr": 2230,
-  "skills/review": 2785,
-  "skills/slice": 708,
+  "skills/brainstorm": 1044,
+  "skills/delegate": 772,
+  "skills/fix-bug": 326,
+  "skills/huddle": 503,
+  "skills/pr-feedback": 1381,
+  "skills/pr": 2219,
+  "skills/review": 2603,
+  "skills/slice": 697,
   "skills/structure": 617,
-  "skills/tdd": 681,
-  "skills/tickets": 1082,
-  "skills/triage": 924
+  "skills/tdd": 673,
+  "skills/tickets": 1034,
+  "skills/triage": 928
 }
