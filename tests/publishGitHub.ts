@@ -52,6 +52,20 @@ const firstNumber = 30;
 const readField = (ghArguments: string[], name: string): string | undefined =>
   ghArguments.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
 
+// gh reads a `-F` value that starts with `@` from the file that it names.
+const readTypedField = (ghArguments: string[], name: string): string | undefined => {
+  const value = readField(ghArguments, name);
+
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const flag = ghArguments[ghArguments.indexOf(`${name}=${value}`) - 1];
+  const isFromFile = flag === '-F' && value.startsWith('@');
+
+  return isFromFile ? readFileSync(value.slice(1), 'utf8') : value;
+};
+
 const readOption = (ghArguments: string[], name: string): string => {
   const index = ghArguments.indexOf(name);
 
@@ -145,7 +159,7 @@ const editFromArguments = (gitHub: PublishGitHub, ghArguments: string[]): void =
   const pullRequest = findPullRequest(gitHub, number);
 
   pullRequest.title = readField(ghArguments, 'title') ?? pullRequest.title;
-  pullRequest.body = readField(ghArguments, 'body') ?? pullRequest.body;
+  pullRequest.body = readTypedField(ghArguments, 'body') ?? pullRequest.body;
 };
 
 const readyFromArguments = (gitHub: PublishGitHub, ghArguments: string[]): void => {

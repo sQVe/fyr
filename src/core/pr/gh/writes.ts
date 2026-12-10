@@ -17,8 +17,9 @@ export interface NewPullRequest {
   isDraft: boolean;
 }
 
-// At least one part is there, and a part that is left out keeps its value on GitHub.
-export type PullRequestText = { title: string; body?: string } | { title?: never; body: string };
+// At least one part is there, and a part that is left out keeps its value on GitHub. `bodyPath`
+// names a file that holds the body, because a long body does not fit in one argument.
+type PullRequestText = { title: string; bodyPath?: string } | { title?: never; bodyPath: string };
 
 const updateBodyMutation = `mutation($id: ID!, $body: String!) {
   updatePullRequest(input: { pullRequestId: $id, body: $body }) { pullRequest { id } }
@@ -46,9 +47,12 @@ const resolveMutation = `mutation($id: ID!) {
   resolveReviewThread(input: { threadId: $id }) { thread { id } }
 }`;
 
-// `-f` sends each value as text, so a body that starts with `@` is never read as a file name.
-const runMutation = (mutation: string, fields: string[]): GhWrite => {
-  const fieldArguments = fields.flatMap((field) => ['-f', field]);
+// `-f` sends each value as text, so a body that starts with `@` is never read as a file name. `-F`
+// reads each of `fileFields` from the file after its `@`.
+const runMutation = (mutation: string, fields: string[], fileFields: string[] = []): GhWrite => {
+  const textArguments = fields.flatMap((field) => ['-f', field]);
+  const fileArguments = fileFields.flatMap((field) => ['-F', field]);
+  const fieldArguments = [...textArguments, ...fileArguments];
 
   return Effect.asVoid(
     runGhCommand(['api', 'graphql', ...fieldArguments, '-f', `query=${mutation}`]),
@@ -62,14 +66,14 @@ export const updatePullRequestText = (pullRequestId: string, text: PullRequestTe
   const id = `id=${pullRequestId}`;
 
   if (text.title === undefined) {
-    return updatePullRequestBody(pullRequestId, text.body);
+    return runMutation(updateBodyMutation, [id], [`body=@${text.bodyPath}`]);
   }
 
   const title = `title=${text.title}`;
 
-  return text.body === undefined
+  return text.bodyPath === undefined
     ? runMutation(updateTitleMutation, [id, title])
-    : runMutation(updateTextMutation, [id, title, `body=${text.body}`]);
+    : runMutation(updateTextMutation, [id, title], [`body=@${text.bodyPath}`]);
 };
 
 export const createPullRequest = (pullRequest: NewPullRequest): GhWrite => {

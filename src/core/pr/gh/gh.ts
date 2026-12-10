@@ -68,8 +68,6 @@ export type { PullRequestSummary } from './stack.ts';
 export { readReviewThreads } from './threads.ts';
 export type { ReviewThread } from './threads.ts';
 
-export type { PullRequestText } from './writes.ts';
-
 export {
   addPullRequestComment,
   createPullRequest,

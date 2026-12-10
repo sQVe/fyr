@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect } from 'vitest';
@@ -27,10 +29,10 @@ const wanted = (changes: Partial<FakePullRequest> = {}): FakePullRequest =>
   existingPullRequest({ body: 'Reads the thing.\n', isDraft: false, ...changes });
 
 describe('the edit of a pull request', () => {
-  it.effect.each<[string, string, Record<string, string>, string]>([
-    ['title', 'body', { body: 'New body.\n' }, 'body=New body.\n'],
-    ['body', 'title', { title: 'feat: read all' }, 'title=feat: read all'],
-  ])('sends no %s with an edit of the %s alone', ([_left, _changed, changes, sentField]) =>
+  it.effect.each<[string, string, Record<string, string>]>([
+    ['title', 'body', { body: 'New body.\n' }],
+    ['body', 'title', { title: 'feat: read all' }],
+  ])('sends no %s with an edit of the %s alone', ([_left, changed, changes]) =>
     Effect.gen(function* () {
       const pullRequest = existingPullRequest();
       const world = makePublishWorld([pullRequest]);
@@ -52,8 +54,44 @@ describe('the edit of a pull request', () => {
         ghArguments.filter((argument) => textFields.test(argument)),
       );
 
+      const sentNames = sent.map((field) => field.slice(0, field.indexOf('=')));
+
       expect(result.outcome).toBe('published');
-      expect(sent).toEqual([sentField]);
+      expect(sentNames).toEqual([changed]);
+      expect(world.gitHub.pullRequests[0]).toMatchObject(changes);
+    }),
+  );
+
+  it.effect.each<[string, string]>([
+    ['the body', 'feat: read'],
+    ['the title and body', 'feat: read all'],
+  ])('sends a body of 200,000 bytes from a file in an edit of %s', ([_parts, title]) =>
+    Effect.gen(function* () {
+      const pullRequest = existingPullRequest();
+      const world = makePublishWorld([pullRequest]);
+      const body = 'long '.repeat(40_000);
+
+      world.pushToRemote(world.head);
+
+      const files = yield* writePublishPlan(world, {
+        lease: world.head,
+        pullRequest: asRead(pullRequest),
+        title,
+        body,
+        draft: pullRequest.isDraft,
+      });
+
+      const result = yield* publishInWorld(world, files);
+
+      const sent = world.gitHub.writes.flat();
+      const bodyFields = sent.filter((argument) => argument.startsWith('body='));
+      const bodyPath = bodyFields[0]?.slice('body=@'.length) ?? '';
+
+      expect(findResultTag(result)).toBe('done');
+      expect(sent.filter((argument) => argument.includes('long long'))).toHaveLength(0);
+      expect(world.gitHub.pullRequests[0]?.body === body).toBe(true);
+      expect(bodyFields).toHaveLength(1);
+      expect(existsSync(bodyPath)).toBe(false);
     }),
   );
 

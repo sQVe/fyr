@@ -25,7 +25,7 @@ import {
   setPullRequestDraft,
   updatePullRequestText,
 } from '../gh/gh.ts';
-import type { Gh, HeadPullRequest, HeadPullRequests, PullRequestText } from '../gh/gh.ts';
+import type { Gh, HeadPullRequest, HeadPullRequests } from '../gh/gh.ts';
 import { findApproval } from './approval.ts';
 import { findRepositoryProblem, holdsWanted, judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
@@ -210,19 +210,23 @@ const confirmCreate = (context: SendContext) => {
   return confirmRead(context, (live) => (keepCreated(context, live) ? undefined : reason));
 };
 
-// gh reads the body from a file, which only has to last for the call.
-const sendCreate = (write: CreateWrite, { target }: SendContext) =>
+// gh reads a body from a file, which only has to last for the call.
+const writeBodyFile = (body: string) =>
   Effect.gen(function* () {
     const files = yield* FileSystem.FileSystem;
 
-    const bodyPath = yield* files.makeTempFileScoped({ prefix: 'fyr-pr-body-' }).pipe(
-      Effect.tap((path) => files.writeFileString(path, write.body)),
+    return yield* files.makeTempFileScoped({ prefix: 'fyr-pr-body-' }).pipe(
+      Effect.tap((path) => files.writeFileString(path, body)),
       Effect.mapError(
         (error) =>
           new WriteNotSentError({ message: describePlatformError(error), stop: 'failed-call' }),
       ),
     );
+  });
 
+const sendCreate = (write: CreateWrite, { target }: SendContext) =>
+  Effect.gen(function* () {
+    const bodyPath = yield* writeBodyFile(write.body);
     const { title, base, head, isDraft } = write;
     const { repositoryUrl } = target;
 
@@ -245,15 +249,24 @@ const makePush = (context: SendContext): Writer => {
 };
 
 // Only a changed part goes out, so an edit never overwrites the part that the plan left alone.
-const findEditText = (write: EditWrite): PullRequestText => {
-  const { title, body, isTitleChanged, isBodyChanged } = write;
+const findEditText = (write: EditWrite) =>
+  Effect.gen(function* () {
+    const { title, body, isTitleChanged, isBodyChanged } = write;
 
-  if (!isTitleChanged) {
-    return { body };
-  }
+    if (!isBodyChanged) {
+      return { title };
+    }
 
-  return isBodyChanged ? { title, body } : { title };
-};
+    const bodyPath = yield* writeBodyFile(body);
+
+    return isTitleChanged ? { title, bodyPath } : { bodyPath };
+  });
+
+const sendEdit = (write: EditWrite) =>
+  findEditText(write).pipe(
+    Effect.flatMap((text) => updatePullRequestText(write.id, text)),
+    Effect.scoped,
+  );
 
 // A create that GitHub applies after a lost answer would be opened twice by a second run. Sending
 // any other write again changes nothing.
@@ -277,9 +290,7 @@ const makeWriter = (write: PublishWrite, context: SendContext): Writer => {
         : `#${number} does not show the sent edit`,
     );
 
-    const send = updatePullRequestText(write.id, findEditText(write));
-
-    return { send, confirm, isUnsafeToRepeat: false };
+    return { send: sendEdit(write), confirm, isUnsafeToRepeat: false };
   }
 
   const confirm = confirmRead(context, (live) =>
