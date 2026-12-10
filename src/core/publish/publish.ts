@@ -171,7 +171,7 @@ export const publishPlan: <Plan, Planned, Write, Live>(
     (holder) => new PublishLockError({ message: describeHolder(holder) }),
   );
 
-  // The preview checked the plan before the lock, so the targets are checked again under it.
+  // Nothing checked the targets under this lock yet, so they are checked before any write.
   const preflight = yield* command.preflight(planned);
 
   const result: PublishResult<Write> =
