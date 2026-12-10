@@ -308,9 +308,11 @@ describe('fyr pr feedback publish --sha256', () => {
       );
 
       expect(result.exitCode).toBe(5);
+
       expect(result.stdout).toMatch(
         /^Reply: unknown thread-1 .*\nStopped: .*\nResult: unknown\n$/u,
       );
+
       expect(result.stderr).toContain(`unlink '${lockFile}'`);
     }),
   );

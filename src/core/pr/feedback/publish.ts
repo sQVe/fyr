@@ -141,6 +141,7 @@ export const publishFeedback: (
   );
 
   const preflight = yield* checkPlan(writes);
+
   const result: PublishResult =
     preflight.outcome === 'stopped'
       ? preflight

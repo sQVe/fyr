@@ -96,7 +96,7 @@ imports = ["pr/gh", "pr/status"]
 
 [modules."pr/feedback"]
 path = "src/core/pr/feedback"
-imports = ["digest", "git", "lock", "pr/gh", "pr/status"]
+imports = ["digest", "git", "lock", "platformError", "pr/gh", "pr/status"]
 
 [modules."pr/gh"]
 path = "src/core/pr/gh"

@@ -163,19 +163,22 @@ const reportStayedLock = (error: PublishReleaseError): Effect.Effect<number> =>
     yield* printLines(error.reports);
     yield* reportStop('feedback publish', error.message);
 
-    return yield* endWith(error.tag === 'unknown' ? 'unknown' : 'could-not-run');
+    const tag = error.tag === 'unknown' ? 'unknown' : 'could-not-run';
+
+    return yield* endWith(tag);
   });
 
 const runPublish = (
   planPath: string,
   digest: string,
-): Effect.Effect<number, never, PublishServices | Lock> =>
-  stopOnFailure(
-    publishFeedback(planPath, digest).pipe(
-      Effect.flatMap(reportPublish),
-      Effect.catchTag('PublishReleaseError', reportStayedLock),
-    ),
+): Effect.Effect<number, never, PublishServices | Lock> => {
+  const reported = publishFeedback(planPath, digest).pipe(
+    Effect.flatMap(reportPublish),
+    Effect.catchTag('PublishReleaseError', reportStayedLock),
   );
+
+  return stopOnFailure(reported);
+};
 
 export const runPrFeedbackPublishCommand = (
   publishArguments: string[],
