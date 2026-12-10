@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
-
 import type { Effect } from 'effect';
 
+import { sha256Of } from '../../digest.ts';
 import type { Lock } from '../../lock.ts';
 import { previewPlan, publishPlan, readInput } from '../../publish/publish.ts';
 import type {
@@ -38,7 +37,7 @@ const makeCommand = (token: string | undefined): Command => ({
   lockFolder: 'pr-publish',
   // A create has no pull request ID yet, so the branch names the lock. A branch name can hold `/`.
   findLock: ({ plan }) => ({
-    id: createHash('sha256').update(plan.branch).digest('hex'),
+    id: sha256Of(plan.branch),
     describeHolder: (holder) => `process ${holder} already publishes ${plan.branch}`,
   }),
   preflight: checkPublish,

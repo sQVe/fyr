@@ -114,7 +114,7 @@ imports = ["git", "pr/gh"]
 
 [modules."pr/publish"]
 path = "src/core/pr/publish"
-imports = ["git", "grant", "lock", "platformError", "pr/gh", "pr/parent", "publish"]
+imports = ["digest", "git", "grant", "lock", "platformError", "pr/gh", "pr/parent", "publish"]
 
 [modules."pr/restack"]
 path = "src/core/pr/restack"

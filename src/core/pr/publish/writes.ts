@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-
+import { sha256Of } from '../../digest.ts';
 import { findState } from '../../publish/publish.ts';
 import type { CheckedPush, WriteState } from '../../publish/publish.ts';
 import type { HeadPullRequest } from '../gh/gh.ts';
@@ -37,12 +36,10 @@ interface DraftWrite {
 
 export type PublishWrite = CheckedPush | CreateWrite | EditWrite | DraftWrite;
 
-export const digestBody = (body: string): string => createHash('sha256').update(body).digest('hex');
-
 const planEdit = (plan: PublishPlan, live: HeadPullRequest): EditWrite[] => {
   const { pullRequest: read, title, body } = plan;
   const isTitleChanged = read?.title !== title;
-  const isBodyChanged = read?.bodySha256 !== digestBody(body);
+  const isBodyChanged = read?.bodySha256 !== sha256Of(body);
 
   if (!isTitleChanged && !isBodyChanged) {
     return [];

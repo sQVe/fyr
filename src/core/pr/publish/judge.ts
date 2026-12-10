@@ -1,8 +1,8 @@
+import { sha256Of } from '../../digest.ts';
 import { drift } from '../../publish/publish.ts';
 import type { Drift } from '../../publish/publish.ts';
 import type { HeadPullRequest } from '../gh/gh.ts';
 import type { PublishPlan } from './plan.ts';
-import { digestBody } from './writes.ts';
 
 export interface Judged {
   // The open pull request of the branch, when there is one.
@@ -16,7 +16,7 @@ export const holdsText = (plan: PublishPlan, live: HeadPullRequest): boolean =>
   live.title === plan.title && live.body === plan.body;
 
 export const holdsRead = (plan: PublishPlan, live: HeadPullRequest): boolean =>
-  live.title === plan.pullRequest?.title && digestBody(live.body) === plan.pullRequest.bodySha256;
+  live.title === plan.pullRequest?.title && sha256Of(live.body) === plan.pullRequest.bodySha256;
 
 const holdsWanted = (plan: PublishPlan, live: HeadPullRequest): boolean =>
   holdsText(plan, live) && live.isDraft === plan.draft && live.baseRefName === plan.base;
@@ -24,7 +24,7 @@ const holdsWanted = (plan: PublishPlan, live: HeadPullRequest): boolean =>
 // Each part holds what was read, or what the plan wants, which a write of this plan leaves.
 const findChanges = (plan: PublishPlan, read: ReadPullRequest, live: HeadPullRequest): Drift[] => {
   const isTitleKnown = live.title === read.title || live.title === plan.title;
-  const isBodyKnown = live.body === plan.body || digestBody(live.body) === read.bodySha256;
+  const isBodyKnown = live.body === plan.body || sha256Of(live.body) === read.bodySha256;
   const isDraftKnown = live.isDraft === read.isDraft || live.isDraft === plan.draft;
 
   const parts = [
