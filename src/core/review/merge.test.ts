@@ -354,6 +354,22 @@ describe('findMergeRefusal', () => {
     }),
   );
 
+  it.effect('refuses a blocked finding of a round that names itself as its previous round', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        {
+          ...firstRound,
+          previous: wholeRangeName,
+          findings: ['1'],
+          verdicts: { '1': { verdict: 'blocked' } },
+        },
+        wholeRound,
+      ]);
+
+      expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+    }),
+  );
+
   it.effect('ignores a blocked finding of a round of another base', () =>
     Effect.gen(function* () {
       const refusal = yield* checkRounds([
