@@ -1,6 +1,6 @@
 import { exitedWithStatusOne } from '../../git.ts';
 import type { RunGit } from '../../git.ts';
-import type { Repository } from './reads.ts';
+import type { BranchRepository } from '../gh/gh.ts';
 
 export type PushRemote =
   | { outcome: 'named'; name: string }
@@ -89,7 +89,7 @@ const scpPattern = /^(?:[^@/:]+@)?([^/:]+):([^/:]+)\/([^/]+?)(?:\.git)?\/*$/u;
 // GitHub serves SSH over port 443 at this host.
 const sshOverHttpsHost = 'ssh.github.com';
 
-const readUrlRepository = (url: string): Repository | undefined => {
+const readUrlRepository = (url: string): BranchRepository | undefined => {
   const match = urlPattern.exec(url) ?? scpPattern.exec(url);
 
   if (match === null) {
@@ -106,7 +106,7 @@ const readUrlRepository = (url: string): Repository | undefined => {
 };
 
 // Returns `host/owner/name` in lower case, as GitHub ignores case in each.
-export const describeAddress = ({ host, owner, name }: Repository): string =>
+export const describeAddress = ({ host, owner, name }: BranchRepository): string =>
   `${host}/${owner}/${name}`.toLowerCase();
 
 const readUrlAddress = (url: string): string | undefined => {
@@ -152,7 +152,7 @@ export const readPushAddresses = (urls: string[]): string[] =>
 export const checkPushRemote = (
   branch: string,
   remote: string,
-  repository: Repository,
+  repository: BranchRepository,
   runGit: RunGit,
 ): string | undefined => {
   const urls = readPushUrls(remote, runGit);

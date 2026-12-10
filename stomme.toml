@@ -90,7 +90,6 @@ imports = ["digest", "git", "lock", "platformError", "pr/gh", "pr/status"]
 
 [modules."pr/gh"]
 path = "src/core/pr/gh"
-public = ["src/core/pr/gh/json.ts"]
 imports = ["process"]
 
 [modules."pr/merge"]

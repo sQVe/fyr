@@ -1,24 +1,29 @@
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
+import { failureOf } from '../../../../tests/ghFailure.ts';
+import { withGh } from '../../../../tests/ghService.ts';
 import {
   branchNode,
   makeBranchesResponse,
   makeHeadsResponse,
   stackNode,
 } from '../../../../tests/parentFakes.ts';
-import { readBranches, readOpenHeads } from './reads.ts';
+import { readBranches, readBranchesSync, readOpenHeads, readOpenHeadsSync } from './branches.ts';
+import { GhResponseError } from './response.ts';
 
 const readSecondPage = () =>
-  readBranches('feat/b', 'feat/a', () => makeBranchesResponse({ hasNextPage: true }));
+  readBranchesSync('feat/b', 'feat/a', () => makeBranchesResponse({ hasNextPage: true }));
 
 const readSecondHeadPage = () =>
-  readBranches('feat/b', 'feat/a', () => makeBranchesResponse({ hasNextHeadPage: true }));
+  readBranchesSync('feat/b', 'feat/a', () => makeBranchesResponse({ hasNextHeadPage: true }));
 
-describe('readBranches', () => {
+describe('readBranchesSync', () => {
   test('passes both branches as text fields, so a branch with a plus sign reaches GitHub whole', () => {
     const calls: string[][] = [];
 
-    readBranches('feat/a+b', '@parent', (ghArguments) => {
+    readBranchesSync('feat/a+b', '@parent', (ghArguments) => {
       calls.push(ghArguments);
 
       return makeBranchesResponse({});
@@ -45,7 +50,7 @@ describe('readBranches', () => {
   });
 
   test('reads the repository, the default branch and each pull request with its stack', () => {
-    const result = readBranches('feat/b', 'feat/a', () =>
+    const result = readBranchesSync('feat/b', 'feat/a', () =>
       makeBranchesResponse({
         head: [branchNode(78, { baseRefName: 'feat/a', headRefName: 'feat/b' })],
         base: [branchNode(77, { headRefName: 'feat/a', ...stackNode(46, 2, 3) })],
@@ -82,7 +87,7 @@ describe('readBranches', () => {
   test('keeps pull requests from a fork on the head with their repository, but no fork parent', () => {
     const fork = { isCrossRepository: true, headRepository: { nameWithOwner: 'someone/fyr' } };
 
-    const result = readBranches('feat/b', 'feat/a', () =>
+    const result = readBranchesSync('feat/b', 'feat/a', () =>
       makeBranchesResponse({
         head: [branchNode(78, fork), branchNode(79, { headRepository: null })],
         base: [branchNode(5, fork), branchNode(6)],
@@ -100,7 +105,7 @@ describe('readBranches', () => {
   });
 
   test('reads auto-merge and a merge queue entry', () => {
-    const result = readBranches('feat/b', 'feat/a', () =>
+    const result = readBranchesSync('feat/b', 'feat/a', () =>
       makeBranchesResponse({
         head: [branchNode(78, { autoMergeRequest: { enabledAt: 'now' } })],
         base: [branchNode(77, { mergeQueueEntry: { id: 'entry' } })],
@@ -114,7 +119,7 @@ describe('readBranches', () => {
   });
 
   test('reads no parent for the default branch, so many pull requests from main do not fail', () => {
-    const result = readBranches('feat/b', 'main', () =>
+    const result = readBranchesSync('feat/b', 'main', () =>
       makeBranchesResponse({ base: [branchNode(5)], hasNextPage: true }),
     );
 
@@ -130,11 +135,11 @@ describe('readBranches', () => {
   });
 });
 
-describe('readOpenHeads', () => {
+describe('readOpenHeadsSync', () => {
   test('returns the open pull requests of this repository with the branch as head', () => {
     const calls: string[][] = [];
 
-    const numbers = readOpenHeads('feat/a+b', (ghArguments) => {
+    const numbers = readOpenHeadsSync('feat/a+b', (ghArguments) => {
       calls.push(ghArguments);
 
       return makeHeadsResponse([branchNode(3), branchNode(4, { isCrossRepository: true })]);
@@ -145,4 +150,68 @@ describe('readOpenHeads', () => {
 
     expect(calls[0]?.[9]).toContain('pullRequests(headRefName: $branch, states: OPEN, first: 100)');
   });
+});
+
+const readThroughService = (response: string) =>
+  readBranches('feat/b', 'feat/a').pipe(withGh(() => response));
+
+describe('readBranches', () => {
+  it.effect('reads both branches through the Gh service', () =>
+    Effect.gen(function* () {
+      const response = makeBranchesResponse({ head: [branchNode(78)], base: [branchNode(77)] });
+      const branches = yield* readThroughService(response);
+      const numbers = [...branches.pullRequests, ...branches.parents].map(({ number }) => number);
+
+      expect(numbers).toEqual([78, 77]);
+    }),
+  );
+
+  it.effect.each([1.5, Number.MAX_SAFE_INTEGER + 1])(
+    'fails on the pull request number %s, which is no safe integer',
+    (number) =>
+      Effect.gen(function* () {
+        const response = makeBranchesResponse({ head: [branchNode(number)] });
+        const failure = yield* failureOf(readThroughService(response));
+
+        expect(failure).toEqual(
+          new GhResponseError({
+            message:
+              'gh returned an unexpected response at data.repository.head.nodes[0].number: ' +
+              'Expected an integer',
+          }),
+        );
+      }),
+  );
+
+  it.effect('fails on a pull request in a stack without its stack entry', () =>
+    Effect.gen(function* () {
+      const node = branchNode(78, { ...stackNode(46, 2, 3), stackEntry: null });
+      const response = makeBranchesResponse({ head: [node] });
+      const failure = yield* failureOf(readThroughService(response));
+
+      expect(failure).toEqual(
+        new GhResponseError({
+          message: 'gh returned an unexpected response: #78 is in a stack but has no stack entry',
+        }),
+      );
+    }),
+  );
+});
+
+describe('readOpenHeads', () => {
+  it.effect('fails on a second page of pull requests', () =>
+    Effect.gen(function* () {
+      const pullRequests = { pageInfo: { hasNextPage: true }, nodes: [] };
+      const response = JSON.stringify({ data: { repository: { pullRequests } } });
+      const reading = readOpenHeads('feat/a').pipe(withGh(() => response));
+      const failure = yield* failureOf(reading);
+
+      expect(failure).toEqual(
+        new GhResponseError({
+          message:
+            "gh returned more than 100 entries in 'pullRequests', and fyr reads only the first 100",
+        }),
+      );
+    }),
+  );
 });

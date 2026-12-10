@@ -1,5 +1,6 @@
 import type { RunGit } from '../../git.ts';
-import type { RunGh } from '../gh/gh.ts';
+import { readBranchesSync, readOpenHeadsSync } from '../gh/gh.ts';
+import type { BranchPullRequest, Branches, RunGh } from '../gh/gh.ts';
 import { digestApprovedState } from './digest.ts';
 import {
   checkPushRemote,
@@ -11,11 +12,9 @@ import {
   readPushUrls,
 } from './git.ts';
 import type { PushRemote } from './git.ts';
-import { readBranches, readOpenHeads } from './reads.ts';
-import type { BranchPullRequest, Branches } from './reads.ts';
 import { checkStackTools } from './tools.ts';
 
-export type { BranchPullRequest } from './reads.ts';
+export type { BranchPullRequest } from '../gh/gh.ts';
 
 export interface ParentEffects {
   runGh: RunGh;
@@ -112,7 +111,7 @@ const findPullRequestBelow = (parent: BranchPullRequest, branches: Branches, run
     return undefined;
   }
 
-  const [below] = readOpenHeads(parent.baseRefName, runGh);
+  const [below] = readOpenHeadsSync(parent.baseRefName, runGh);
 
   return below;
 };
@@ -325,7 +324,7 @@ const findBranchPullRequests = (
 // Reads only what GitHub and the local repository say now, and writes nothing. Running it again
 // right before a write and comparing the reports shows what changed since a preview.
 export const checkParent = (head: string, base: string, effects: ParentEffects): ParentResult => {
-  const branches = readBranches(head, base, effects.runGh);
+  const branches = readBranchesSync(head, base, effects.runGh);
   const place = readPlace(head, base, branches.repository.host, effects.runGit);
   const { remote } = place;
   const pushAddresses = readPushAddresses(place.pushUrls);
