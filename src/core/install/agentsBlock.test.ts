@@ -20,6 +20,16 @@ describe('renderBlock with a rule that lacks a final newline', () => {
   });
 });
 
+describe('renderBlock with a rule that has frontmatter', () => {
+  test('leaves out the leading frontmatter and keeps a later horizontal rule', () => {
+    const rule = '---\ntrigger: always_on\n---\n\n# Coding\n\n---\n\nTail.\n';
+
+    expect(renderBlock([rule, '# Writing\n'])).toBe(
+      '<!-- fyr:start -->\n# Coding\n\n---\n\nTail.\n\n# Writing\n<!-- fyr:end -->',
+    );
+  });
+});
+
 describe('placeBlock', () => {
   const block = '<!-- fyr:start -->\nnew\n<!-- fyr:end -->';
 

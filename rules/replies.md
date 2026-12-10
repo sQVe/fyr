@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Reply rules
 
 Apply these rules to every reply to the owner. The writing rules shape the text itself. Follow

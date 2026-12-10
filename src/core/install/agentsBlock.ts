@@ -11,8 +11,15 @@ export const holdsMarker = (text: string): boolean => {
 
 const endWithNewline = (text: string): string => (text.endsWith('\n') ? text : `${text}\n`);
 
+// The frontmatter is for harnesses that load rule files, such as Antigravity's `trigger`.
+const leadingFrontmatter = /^---\n[\s\S]*?\n---\n+/;
+
+const dropFrontmatter = (rule: string): string => rule.replace(leadingFrontmatter, '');
+
 export const renderBlock = (rules: string[]): string => {
-  return `${startMarker}\n${rules.map(endWithNewline).join('\n')}${endMarker}`;
+  const bodies = rules.map(dropFrontmatter).map(endWithNewline);
+
+  return `${startMarker}\n${bodies.join('\n')}${endMarker}`;
 };
 
 export const placeBlock = (fileText: string | undefined, block: string): BlockPlacement => {

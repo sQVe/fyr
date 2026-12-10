@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Workflow rules
 
 Apply these rules to every task. A repository's own rules and the user's explicit instructions win
