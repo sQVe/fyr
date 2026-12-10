@@ -36,6 +36,12 @@ describe('renderBlock with a rule that starts with other metadata-like lines', (
 
     expect(renderBlock([rule])).toBe(`<!-- fyr:start -->\n${rule}<!-- fyr:end -->`);
   });
+
+  test('keeps an always-on header that a rule shows as a later example', () => {
+    const rule = '# Rules\n\n---\ntrigger: always_on\n---\n\nTail.\n';
+
+    expect(renderBlock([rule])).toBe(`<!-- fyr:start -->\n${rule}<!-- fyr:end -->`);
+  });
 });
 
 describe('renderBlock with a rule saved with CRLF line endings', () => {

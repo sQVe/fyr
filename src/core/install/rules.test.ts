@@ -1,4 +1,4 @@
-import { symlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
@@ -214,5 +214,17 @@ describe('planInstall with folders that share one real location', () => {
       blockWritePaths: blockWrites.map((action) => action.path),
       next: planInstall(paths).actions,
     }).toEqual({ blockWritePaths: [join(home, '.codex/AGENTS.md')], next: [] });
+  });
+});
+
+describe('planInstall with rules that carry always-on frontmatter', () => {
+  test('writes the rules into the Codex block without their frontmatter', () => {
+    const source = makeSource();
+    const home = makeHome(['.codex']);
+    writeFileSync(join(source, 'rules', 'coding.md'), '---\ntrigger: always_on\n---\n\n# Coding\n');
+
+    applyInstall(planInstall(pathsFor(home, source)));
+
+    expect(readFileSync(join(home, '.codex/AGENTS.md'), 'utf8')).toBe(`${expectedBlock}\n`);
   });
 });
