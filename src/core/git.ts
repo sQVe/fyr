@@ -142,13 +142,14 @@ const isStatusAt = (status: string, head: string): boolean => {
   return checkedOut === head && !hasChange;
 };
 
-// `git ls-files -v` marks a file that git assumes unchanged with a lowercase letter.
-const assumedUnchangedPattern = /^[a-z] /u;
+// `git ls-files -v` marks a file that git assumes unchanged with a lowercase letter, and one that git
+// skips with `S`. `git status` shows a change of neither.
+const hiddenFilePattern = /^(?:[a-z]|S) /u;
 
 // The checkout holds exactly `head`, with no change and no untracked file. One `git status` call
 // reads both, so a checkout between two reads cannot pass as clean. A submodule counts with every
-// change, whatever its `ignore` setting. `git status` skips a file that git assumes unchanged, so
-// such a file counts as a change. The listing runs after the status, so a file marked between the
+// change, whatever its `ignore` setting. `git status` skips a file that git assumes unchanged or
+// skips, so such a file counts as a change. The listing runs after the status, so a file marked between the
 // two calls still counts: the status saw its edit, or the listing sees its mark.
 export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
   head: string,
@@ -167,8 +168,9 @@ export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
     return false;
   }
 
-  const listing = yield* git.run(['ls-files', '-v', '-z']);
+  // The `:/` pathspec lists the whole tree, not only the folder fyr runs in.
+  const listing = yield* git.run(['ls-files', '-v', '-z', '--', ':/']);
   const entries = listing.split('\0');
 
-  return !entries.some((entry) => assumedUnchangedPattern.test(entry));
+  return !entries.some((entry) => hiddenFilePattern.test(entry));
 });

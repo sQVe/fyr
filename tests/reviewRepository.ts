@@ -87,7 +87,7 @@ const answerGit = (
   }
 
   // No file of the fake index is assumed unchanged.
-  if (call === 'ls-files -v -z') {
+  if (call === 'ls-files -v -z -- :/') {
     return Effect.succeed('H base.txt\0');
   }
 

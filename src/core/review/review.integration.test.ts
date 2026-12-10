@@ -150,6 +150,40 @@ describe('review records in a real repository', () => {
     }),
   );
 
+  it.effect.each([
+    { case: 'git skips an edited file', flag: '--skip-worktree', runIn: '.' },
+    {
+      case: 'git assumes an edited file above the folder fyr runs in unchanged',
+      flag: '--assume-unchanged',
+      runIn: 'sub',
+    },
+  ])('records a round as not clean while $case', ({ flag, runIn }) =>
+    Effect.gen(function* () {
+      const repository = makeRepository();
+      const base = runGitIn(repository.worktree)(['rev-parse', 'HEAD']).trim();
+
+      mkdirSync(join(repository.worktree, 'sub'));
+      commitFile(repository.worktree, 'sub/two.txt', 'two');
+
+      const head = commitFile(repository.worktree, 'one.txt', 'one');
+      const report = writeReport(repository, `${base}..${head}.md`);
+
+      runGitIn(repository.worktree)(['update-index', flag, 'one.txt']);
+      writeFileSync(join(repository.worktree, 'one.txt'), 'edited\n');
+
+      const record = yield* recordReview({
+        report,
+        base,
+        head,
+        from: base,
+        status: 'complete',
+        findings: [],
+      }).pipe(inFolder(join(repository.worktree, runIn)));
+
+      expect(record.clean).toBe(false);
+    }),
+  );
+
   it.effect('records a round as not clean while a submodule that status ignores has a change', () =>
     Effect.gen(function* () {
       const repository = makeRepository();
