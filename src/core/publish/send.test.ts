@@ -101,6 +101,36 @@ describe('sendWrites', () => {
     }),
   );
 
+  it.effect('leaves a failed write unknown when its target changed in another way', () =>
+    Effect.gen(function* () {
+      const { findSender } = makeTargets();
+      const moved = Effect.succeed({ kind: 'drift', text: 'the target moved' } as const);
+
+      const result = yield* send([failing], (write) => ({
+        ...findSender(write),
+        readTarget: moved,
+      }));
+
+      expect(result).toMatchObject({ reports: [{ outcome: 'unknown' }], stop: 'unknown' });
+    }),
+  );
+
+  it.effect('passes on a failed read before the first write call, and sends nothing', () =>
+    Effect.gen(function* () {
+      const { calls, findSender } = makeTargets();
+      const inPlace = Effect.succeed('already' as const);
+      const lostRead = Effect.fail(lostAnswer);
+
+      const failure = yield* send([first, last], (write) => ({
+        ...findSender(write),
+        recheck: write === first ? inPlace : lostRead,
+      })).pipe(Effect.flip);
+
+      expect(failure).toBe(lostAnswer);
+      expect(calls).toEqual([]);
+    }),
+  );
+
   it.effect.prop(
     'reports every write in order and calls none after the first call that fails',
     [behaviorList],
