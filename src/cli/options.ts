@@ -138,22 +138,20 @@ const findGroupProblem = (
   parsed: ParsedCommand,
   commandArguments: readonly string[],
 ): string | undefined => {
-  const names = new Set(group.oneOf.map(({ name }) => name));
-
-  // No value starts with `--`, so each word that is a name was given as that option.
-  const [first, second] = commandArguments.filter((word) => names.has(word));
+  // No value starts with `--`, so each word that names an option was given as that option.
+  const [first, second] = commandArguments.flatMap((word) =>
+    group.oneOf.filter(({ name }) => name === word),
+  );
 
   if (first === undefined) {
     return group.missing;
   }
 
   if (second !== undefined) {
-    return group.conflict(second);
+    return group.conflict(second.name);
   }
 
-  const given = group.oneOf.find(({ name }) => name === first);
-
-  return given === undefined ? undefined : findOptionProblem(given, parsed);
+  return findOptionProblem(first, parsed);
 };
 
 // Walks the options in the order of the spec, so that order says which problem is reported.
