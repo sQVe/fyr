@@ -94,7 +94,7 @@ export const runCliEffect = (
   return run.pipe(withGh(cliEffects.runGh), Effect.provide(layers));
 };
 
-export const runCliWith = (
+const runCliWith = (
   cliArguments: string[],
   paths: InstallPaths,
   effects: Partial<CliTestEffects>,

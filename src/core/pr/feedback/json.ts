@@ -9,6 +9,13 @@ export interface JsonFile {
   parse: () => unknown;
 }
 
+interface VersionedSchema<Decoded extends Schema.Decoder<unknown>> {
+  schema: Decoded;
+  version: number;
+  root: string;
+  fix: string;
+}
+
 // A plan, a document or a call that publish cannot run, as it was given.
 export class PublishInputError extends Schema.TaggedError<
   PublishInputError,
@@ -17,13 +24,6 @@ export class PublishInputError extends Schema.TaggedError<
 
 export const inputError = (message: string): PublishInputError =>
   new PublishInputError({ message });
-
-interface VersionedSchema<Decoded extends Schema.Decoder<unknown>> {
-  schema: Decoded;
-  version: number;
-  root: string;
-  fix: string;
-}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

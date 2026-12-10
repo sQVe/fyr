@@ -12,26 +12,17 @@ import { withGit } from '../../tests/gitService.ts';
 import { makeRebase } from '../../tests/rebaseRepository.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import {
-<<<<<<< HEAD
+  findStateFolder,
   Git,
   GitCommandError,
-  findStateFolder,
   ignoreReplacements,
   isAncestor,
   readCurrentBranch,
   runGitProcess,
-} from './git.ts';
-import type { RunGit } from './git.ts';
-=======
-  findStateFolder,
-  Git,
-  GitCommandError,
-  readCurrentBranch,
-  runGitProcess,
   runGitWith,
 } from './git.ts';
+import type { RunGit } from './git.ts';
 import { CommandFailureError } from './process.ts';
->>>>>>> 73d293a (refactor: share runGitWith failure mapping between Git.layer and test harness)
 
 const makeGitThatEndsBySignal = Effect.fn('makeGitThatEndsBySignal')(function* (): Effect.fn.Return<
   string,
