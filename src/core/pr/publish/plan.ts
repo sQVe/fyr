@@ -1,7 +1,7 @@
 import { Effect, Schema } from 'effect';
 
-import { Git } from '../../git.ts';
-import type { GitCommandError } from '../../git.ts';
+import { isBranchName } from '../../git.ts';
+import type { Git, GitCommandError } from '../../git.ts';
 import {
   absolutePath,
   argumentText,
@@ -84,24 +84,11 @@ export const parsePlan: (value: unknown) => PublishPlan = decodeVersionedJson({
   fix: `write the plan again with version ${planVersion}, and run fyr pr publish <plan> --dry-run again`,
 });
 
-// git exits 128 for a name that no branch can have.
-const refusedNameStatus = 128;
-
 const checkBranchName = Effect.fn('checkBranchName')(function* (
   field: string,
   name: string,
 ): Effect.fn.Return<string, GitCommandError | PublishInputError, Git> {
-  const git = yield* Git;
-
-  const output = yield* git.run(['check-ref-format', '--branch', name]).pipe(
-    Effect.catchIf(
-      (error) => error.exitStatus === refusedNameStatus,
-      () => Effect.undefined,
-    ),
-  );
-
-  // git prints the name that it checked, and expands a name such as `@{-1}` to another branch.
-  if (output !== `${name}\n`) {
+  if (!(yield* isBranchName(name))) {
     return yield* inputError(`${field} is no branch name that git accepts`);
   }
 

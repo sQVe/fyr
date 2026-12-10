@@ -2,8 +2,8 @@ import { Clock, Effect, Order, Schema } from 'effect';
 import type { FileSystem, PlatformError, Scope } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 
-import { Git } from '../git.ts';
-import type { GitCommandError } from '../git.ts';
+import { isBranchName } from '../git.ts';
+import type { Git, GitCommandError } from '../git.ts';
 import { holdLock } from '../lock.ts';
 import type { Lock, TakenLock } from '../lock.ts';
 import { readCurrentRepository } from '../pr/gh/gh.ts';
@@ -139,23 +139,10 @@ const runLocked = <Value, Failure, Services>(
     (value, releaseProblem) => ({ value, releaseProblem }),
   );
 
-const refusedNameExitStatus = 128;
-
-// git prints the name it checked, and expands a name such as `@{-1}` to another branch, so only a
-// name that comes back as given is the branch the grant names.
 const checkBranchName = Effect.fn('checkBranchName')(function* (
   branch: string,
 ): Effect.fn.Return<string, GitCommandError | GrantBranchError, Git> {
-  const git = yield* Git;
-
-  const output = yield* git.run(['check-ref-format', '--branch', branch]).pipe(
-    Effect.catchIf(
-      (error) => error.exitStatus === refusedNameExitStatus,
-      () => Effect.undefined,
-    ),
-  );
-
-  if (output !== `${branch}\n`) {
+  if (!(yield* isBranchName(branch))) {
     return yield* new GrantBranchError({ message: `'${branch}' is not a valid branch name` });
   }
 
