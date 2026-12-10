@@ -136,16 +136,11 @@ const recheck = Effect.fn('recheck')(function* (
   return (yield* findApproval(context, live, judged.pullRequest)) ?? state;
 });
 
-const readCreateTarget = (context: SendContext): Read<WriteState | StopProblem> =>
-  Effect.map(readPullRequests(context), (live) => {
-    if (findCreated(context, live) !== undefined) {
-      return 'already';
-    }
-
-    return live.pullRequests.length === 0
-      ? 'planned'
-      : drift(`another pull request is open for ${describeHead(context)}`);
-  });
+// A create is unsafe to repeat, so a pull request that does not show it settles nothing.
+const readCreateTarget = (context: SendContext): Read<WriteState> =>
+  Effect.map(readPullRequests(context), (live) =>
+    findState(findCreated(context, live) !== undefined),
+  );
 
 // Reads the target of one write alone, which settles a write after a failed call.
 const readTarget = (write: PublishWrite, context: SendContext): Read<WriteState | StopProblem> => {

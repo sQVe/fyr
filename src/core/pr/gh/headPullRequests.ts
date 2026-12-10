@@ -14,7 +14,6 @@ export interface HeadPullRequest {
   isDraft: boolean;
   author: string | undefined;
   baseRefName: string;
-  isCrossRepository: boolean;
   // `owner/name` of the repository that holds the head, unless GitHub no longer has it.
   headRepository: string | undefined;
 }
@@ -43,7 +42,6 @@ const headPullRequestsQuery = `query($owner: String!, $name: String!, $branch: S
         isDraft
         author { login }
         baseRefName
-        isCrossRepository
         headRepository { nameWithOwner }
       }
     }
@@ -60,7 +58,6 @@ const pullRequestAnswer = Schema.Struct({
   isDraft: Schema.Boolean,
   author: Schema.NullOr(Schema.Struct({ login: Schema.String })),
   baseRefName: Schema.String,
-  isCrossRepository: Schema.Boolean,
   headRepository: Schema.NullOr(Schema.Struct({ nameWithOwner: Schema.String })),
 });
 
@@ -78,7 +75,7 @@ const decodeHeadPullRequests = decodeGhResponse(
 );
 
 const toHeadPullRequest = (pullRequest: typeof pullRequestAnswer.Type): HeadPullRequest => {
-  const { number, id, url, title, body, isDraft, baseRefName, isCrossRepository } = pullRequest;
+  const { number, id, url, title, body, isDraft, baseRefName } = pullRequest;
 
   return {
     number,
@@ -88,7 +85,6 @@ const toHeadPullRequest = (pullRequest: typeof pullRequestAnswer.Type): HeadPull
     body,
     isDraft,
     baseRefName,
-    isCrossRepository,
     author: pullRequest.author?.login,
     headRepository: pullRequest.headRepository?.nameWithOwner,
   };

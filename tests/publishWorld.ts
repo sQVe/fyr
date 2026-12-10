@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
+import { expect } from 'vitest';
 
 import type { RunGit } from '../src/core/git.ts';
 import { CommandFailureError } from '../src/core/process.ts';
@@ -129,6 +130,23 @@ export const runFyr = (world: PublishWorld, cliArguments: string[]): Effect.Effe
 
   return Effect.promise(() => Effect.runPromise(run));
 };
+
+export const publishPreviewed = (
+  world: PublishWorld,
+  { planPath, digest }: { planPath: string; digest: string },
+): Effect.Effect<CliResult> => runFyr(world, ['pr', 'publish', planPath, '--sha256', digest]);
+
+export const expectNoWrite = (world: PublishWorld, remoteHead: string | undefined): void => {
+  expect(world.pushes).toEqual([]);
+  expect(world.gitHub.writes).toEqual([]);
+  expect(world.remoteHead()).toBe(remoteHead);
+};
+
+// Each write call of gh, by name.
+export const writeNames = (world: PublishWorld): string[] =>
+  world.gitHub.writes.map((ghArguments) =>
+    ghArguments[0] === 'pr' ? ghArguments.slice(0, 2).join(' ') : 'edit',
+  );
 
 // Writes a file and gives its digest.
 const writeJson = (path: string, value: unknown): string => {

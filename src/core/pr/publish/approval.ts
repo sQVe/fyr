@@ -29,7 +29,7 @@ const findScopeProblem = ({
   const { nameWithOwner, viewer } = live;
   const isOtherRepository = headRepository.toLowerCase() !== nameWithOwner.toLowerCase();
 
-  if (isOtherRepository || pullRequest?.isCrossRepository === true) {
+  if (isOtherRepository) {
     return needsApproval(
       `the head is in ${headRepository}, and a grant covers a branch of ${nameWithOwner}`,
     );

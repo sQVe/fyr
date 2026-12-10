@@ -11,9 +11,10 @@ export interface FakePullRequest {
   title: string;
   body: string;
   isDraft: boolean;
-  author: string;
+  // `null` for a deleted account, and for a deleted fork.
+  author: string | null;
   base: string;
-  headRepository: string;
+  headRepository: string | null;
 }
 
 type GhWriteKind = 'create' | 'edit' | 'ready';
@@ -61,6 +62,9 @@ const findPullRequest = (gitHub: PublishGitHub, number: number): FakePullRequest
   return found;
 };
 
+const toHeadRepository = ({ headRepository }: FakePullRequest) =>
+  headRepository === null ? null : { nameWithOwner: headRepository };
+
 const toHeadNode = (pullRequest: FakePullRequest) => ({
   number: pullRequest.number,
   id: `PR_${pullRequest.number}`,
@@ -68,10 +72,9 @@ const toHeadNode = (pullRequest: FakePullRequest) => ({
   title: pullRequest.title,
   body: pullRequest.body,
   isDraft: pullRequest.isDraft,
-  author: { login: pullRequest.author },
+  author: pullRequest.author === null ? null : { login: pullRequest.author },
   baseRefName: pullRequest.base,
-  isCrossRepository: pullRequest.headRepository !== 'sQVe/fyr',
-  headRepository: { nameWithOwner: pullRequest.headRepository },
+  headRepository: toHeadRepository(pullRequest),
 });
 
 const answerHeads = (gitHub: PublishGitHub): string => {
@@ -87,7 +90,7 @@ const answerBranches = (gitHub: PublishGitHub): string =>
     head: gitHub.pullRequests.map((pullRequest) =>
       branchNode(pullRequest.number, {
         baseRefName: pullRequest.base,
-        headRepository: { nameWithOwner: pullRequest.headRepository },
+        headRepository: toHeadRepository(pullRequest),
       }),
     ),
   });

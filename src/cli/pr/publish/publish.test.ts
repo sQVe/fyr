@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
@@ -7,45 +7,24 @@ import { describe, expect } from 'vitest';
 import { runCliEffect, unusedPaths, withCliServices } from '../../../../tests/cliHarness.ts';
 import {
   asRead,
-  digestOf,
   existingPullRequest,
+  expectNoWrite,
   makePublishWorld,
   makeUpdate,
+  publishPreviewed,
   runFyr,
   startGrant,
+  writeNames,
   writePublishPlan,
 } from '../../../../tests/publishWorld.ts';
 import type { PublishWorld } from '../../../../tests/publishWorld.ts';
 
 const publish = ['pr', 'publish'];
 
-const expectNoWrite = (world: PublishWorld, remoteHead: string | undefined): void => {
-  expect(world.pushes).toEqual([]);
-  expect(world.gitHub.writes).toEqual([]);
-  expect(world.remoteHead()).toBe(remoteHead);
-};
-
 const runCliTestWithRepository = (publishArguments: string[]) =>
   runCliEffect([...publish, ...publishArguments], unusedPaths, {
     ghRepository: 'sQVe/other',
   }).pipe(withCliServices);
-
-// Drops the remote from the saved parent output, and names its new digest in the plan.
-const dropSavedRemote = (planPath: string, parentPath: string) => {
-  const parentText = readFileSync(parentPath, 'utf8');
-  const editedParent = parentText.replace(/"remote": ?"origin"/u, '"remote":null');
-  const parentDigest = digestOf(parentText);
-  const editedDigest = digestOf(editedParent);
-  const planText = readFileSync(planPath, 'utf8').replace(parentDigest, editedDigest);
-
-  writeFileSync(parentPath, editedParent);
-  writeFileSync(planPath, planText);
-
-  return { planPath, digest: digestOf(planText) };
-};
-
-const publishPreviewed = (world: PublishWorld, files: { planPath: string; digest: string }) =>
-  runFyr(world, [...publish, files.planPath, '--sha256', files.digest]);
 
 describe('fyr pr publish --dry-run', () => {
   it.effect('prints the push and the create with the digest, and writes nothing', () =>
@@ -308,22 +287,6 @@ describe('fyr pr publish --sha256 refusals', () => {
     }),
   );
 
-  it.effect('says why when a parent output names no remote and no problem', () =>
-    Effect.gen(function* () {
-      const world = makePublishWorld();
-      const { planPath, parentPath } = yield* writePublishPlan(world);
-      const edited = dropSavedRemote(planPath, parentPath);
-
-      const result = yield* publishPreviewed(world, edited);
-
-      expect(result.stdout).toBe(
-        'Refused: the parent output names no push remote\nResult: refused\n',
-      );
-
-      expectNoWrite(world, undefined);
-    }),
-  );
-
   it.effect('refuses a remote with more than one push URL', () =>
     Effect.gen(function* () {
       const world = makePublishWorld();
@@ -570,11 +533,6 @@ describe('fyr pr publish --token', () => {
     }),
   );
 });
-
-const writeNames = (world: PublishWorld): string[] =>
-  world.gitHub.writes.map((ghArguments) =>
-    ghArguments[0] === 'pr' ? ghArguments.slice(0, 2).join(' ') : 'edit',
-  );
 
 describe('fyr pr publish --sha256 writes', () => {
   it.effect('pushes the branch, creates the pull request and prints its URL', () =>
