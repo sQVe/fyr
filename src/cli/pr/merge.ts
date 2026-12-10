@@ -10,7 +10,7 @@ import type { PrArgumentHandling } from './pr.ts';
 
 const unknownOutcomeExitCode = 5;
 
-const reportResult = Effect.fn('reportResult')(function* (
+export const reportResult = Effect.fn('reportResult')(function* (
   result: MergeResult,
 ): Effect.fn.Return<number> {
   if (result.outcome === 'merged') {
@@ -43,7 +43,7 @@ const reportResult = Effect.fn('reportResult')(function* (
 const runPrMerge = (request: MergeRequest): Effect.Effect<number, never, MergeServices> =>
   mergePullRequest(request).pipe(Effect.flatMap(reportResult), catchStops('pr merge'));
 
-const parseMergeArguments = (
+export const parseMergeArguments = (
   mergeArguments: string[],
   parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
 ): MergeRequest | { problem: string } => {
