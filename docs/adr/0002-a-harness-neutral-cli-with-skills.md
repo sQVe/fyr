@@ -314,8 +314,9 @@ people can become the default.
   unjudged. Only its verdicts, `ready`, `rebase` and `checks`, come from the one-page read of
   `fyr pr status`: past one page, or when the head moved since the first read, `ready` is false and
   `blockers` says why, and `mergeState` and `checks` are `null`. `rebase` is then `conflict` when
-  `mergeable` is `CONFLICTING`, and `null` otherwise. A thread deleted before its later comments are
-  read is left out, because nobody can answer it.
+  `mergeable` is `CONFLICTING`, and `null` otherwise. A pull request that merged or closed gets
+  `null` for both, because its base branch and rules may be gone. A thread deleted before its later
+  comments are read is left out, because nobody can answer it.
 - **Rebase:** `rebase` is `conflict` when `mergeable` is `CONFLICTING` or the merge state is
   `DIRTY`. It is `behind` when the merge state is `BEHIND` and a rule requires an up-to-date branch,
   by the rule of `fyr pr wait`, and `none` otherwise.

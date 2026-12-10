@@ -358,7 +358,7 @@ describe('readFeedback', () => {
 
 describe('readFeedback, for the rebase', () => {
   it.effect.each<[string, string | null, FeedbackGitHub]>([
-    ['GitHub cannot merge the branch', 'conflict', { details: { mergeable: 'CONFLICTING' } }],
+    ['GitHub cannot merge the branch', 'conflict', { pullRequest: { mergeable: 'CONFLICTING' } }],
     ['the merge state is DIRTY', 'conflict', { pullRequest: { mergeStateStatus: 'DIRTY' } }],
     [
       'a rule asks to update a branch that is behind',
@@ -371,6 +371,14 @@ describe('readFeedback, for the rebase', () => {
       { pullRequest: { mergeStateStatus: 'BEHIND' } },
     ],
     ['the branch is clean', 'none', {}],
+    [
+      'the pull request merged',
+      null,
+      {
+        details: { state: 'MERGED' },
+        pullRequest: { state: 'MERGED', baseRef: null, mergeStateStatus: 'DIRTY' },
+      },
+    ],
     ['the verdict read is refused', null, { pullRequest: refusedVerdict }],
     [
       'the verdict read is refused and GitHub cannot merge the branch',

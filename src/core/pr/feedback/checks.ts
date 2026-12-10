@@ -21,7 +21,7 @@ import type {
 } from '../gh/gh.ts';
 import { makeLogReader } from './log.ts';
 import type { FeedbackLog, ReadLog } from './log.ts';
-import { allowsRerun } from './targets.ts';
+import { judgeRerun } from './rerun.ts';
 
 type BaseRun =
   | { state: 'no-run' }
@@ -156,19 +156,19 @@ const makeRunAttemptReader = (repository: Repository): ReadRunAttempt => {
     });
 };
 
-// A job of an earlier attempt than the latest one of its run is out of date.
 const isRerunnable = Effect.fn('isRerunnable')(function* (
   runId: number,
   attempt: number,
   reads: CheckReads,
 ): Effect.fn.Return<boolean, GhCommandError | GhResponseError, Gh> {
-  if (!allowsRerun(attempt)) {
+  // A job past the first attempt is refused at any latest attempt, so its run needs no read.
+  if (judgeRerun(attempt, attempt) === 'refused') {
     return false;
   }
 
   const latest = yield* reads.readRunAttempt(runId);
 
-  return latest === attempt;
+  return judgeRerun(attempt, latest) === 'allowed';
 });
 
 // Finds what the check does on the base branch: the job of the same name in the base run. A

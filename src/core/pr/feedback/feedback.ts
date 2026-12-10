@@ -11,17 +11,14 @@ import type {
   PullRequestFacts,
   PullRequestState,
 } from '../gh/gh.ts';
-import { listBlockers, needsBaseUpdate, summarizeChecks } from '../status.ts';
-import type { ChecksState } from '../status.ts';
+import { findRebase, listBlockers, summarizeChecks } from '../status.ts';
+import type { ChecksState, Rebase } from '../status.ts';
 import { makeAuthorKinds } from './authors.ts';
 import { documentVersion } from './baseline.ts';
 import { readFeedbackChecks } from './checks.ts';
 import type { FeedbackCheck } from './checks.ts';
 import { readFeedbackComments, readFeedbackReviews, readFeedbackThreads } from './discussion.ts';
 import type { FeedbackComment, FeedbackReview, FeedbackThread } from './discussion.ts';
-
-// Why the head must move onto the base branch before it can merge.
-type Rebase = 'conflict' | 'behind' | 'none';
 
 interface FeedbackPullRequest {
   number: number;
@@ -86,32 +83,27 @@ const judgeWithoutFacts = (details: PullRequestDetails, blocker: string): Verdic
   blockers: [blocker],
 });
 
-const findRebase = (details: PullRequestDetails, facts: PullRequestFacts): Rebase => {
-  const isConflicting = details.mergeable === 'CONFLICTING' || facts.mergeState === 'DIRTY';
-
-  if (isConflicting) {
-    return 'conflict';
+// A pull request that ended may have lost its base branch, and with it the rules that `pr status`
+// judges, so it gets no verdict.
+const judgeFacts = (details: PullRequestDetails, facts: PullRequestFacts): Verdict => {
+  if (facts.state !== 'open') {
+    return {
+      mergeState: facts.mergeState,
+      rebase: null,
+      checks: null,
+      blockers: [`pull request is ${facts.state}`],
+    };
   }
 
-  return needsBaseUpdate(facts) ? 'behind' : 'none';
-};
-
-// A pull request that ended may have lost its base branch, and with it the rules that `pr status`
-// judges, so it gets no `ready` verdict.
-const judgeFacts = (details: PullRequestDetails, facts: PullRequestFacts): Verdict => {
-  const isOpen = facts.state === 'open';
-
-  if (isOpen && facts.head !== details.headRefOid) {
+  if (facts.head !== details.headRefOid) {
     return judgeWithoutFacts(details, `head moved during the read: ${facts.head}`);
   }
 
-  const blockers = isOpen ? listBlockers(facts) : [`pull request is ${facts.state}`];
-
   return {
     mergeState: facts.mergeState,
-    rebase: findRebase(details, facts),
+    rebase: findRebase(facts),
     checks: summarizeChecks(facts),
-    blockers,
+    blockers: listBlockers(facts),
   };
 };
 

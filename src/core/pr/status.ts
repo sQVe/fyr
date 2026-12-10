@@ -7,6 +7,8 @@ export interface StatusReport {
 
 export type ChecksState = 'none' | 'failed' | 'pending' | 'passed';
 
+export type Rebase = 'conflict' | 'behind' | 'none';
+
 export interface CheckRow {
   name: string;
   state: CheckState | 'missing';
@@ -68,11 +70,7 @@ export const summarizeChecks = (facts: PullRequestFacts): ChecksState => {
   return allPassed ? 'passed' : 'pending';
 };
 
-export const isGreen = (facts: PullRequestFacts): boolean => {
-  const reasons = listCheckReasons(listCountedChecks(facts));
-
-  return reasons.length === 0;
-};
+export const isGreen = (facts: PullRequestFacts): boolean => summarizeChecks(facts) === 'passed';
 
 const listBotLines = (botReviews: BotReview[]): string[] => {
   if (botReviews.length === 0) {
@@ -103,6 +101,17 @@ const listThreadReasons = (unresolvedThreads: number): string[] => {
 // A branch that is behind its base needs an update only when a rule asks for one.
 export const needsBaseUpdate = (facts: PullRequestFacts): boolean =>
   facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
+
+// Why the head must move onto the base branch before it can merge.
+export const findRebase = (facts: PullRequestFacts): Rebase => {
+  const isConflicting = facts.mergeable === 'CONFLICTING' || facts.mergeState === 'DIRTY';
+
+  if (isConflicting) {
+    return 'conflict';
+  }
+
+  return needsBaseUpdate(facts) ? 'behind' : 'none';
+};
 
 const listMergeReasons = (facts: PullRequestFacts): string[] => {
   const { mergeState } = facts;
