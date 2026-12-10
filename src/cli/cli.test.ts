@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'vitest';
 
 import { runCliTest as run, usage } from '../../tests/cliHarness.ts';
+import { usage as exportedUsage } from './cli.ts';
 
 describe('runCli', () => {
+  test('exports the whole usage text', () => {
+    expect(exportedUsage).toBe(usage);
+  });
+
   test('prints the usage for --help', () => {
     const result = run(['--help']);
 
@@ -95,5 +100,36 @@ describe('fyr pr', () => {
       stdout: '',
       stderr: `fyr: unknown pr command 'close'\n${usage}`,
     });
+  });
+});
+
+describe('fyr argument errors', () => {
+  test.each([
+    {
+      cliArguments: ['install', '--help', '--check'],
+      problem: "unknown option '--check' for install",
+    },
+    {
+      cliArguments: ['grant', 'start', 'full-stop', '--source', 'owner'],
+      problem: 'grant start needs --branch <branch>',
+    },
+    {
+      cliArguments: ['pr', 'status', '--json'],
+      problem: "'--json' is not a pull request number",
+    },
+    {
+      cliArguments: ['pr', 'stack', '--only', '--only'],
+      problem: "'--only' is not a pull request number",
+    },
+    {
+      cliArguments: ['pr', 'stack', '-x'],
+      problem: "'-x' is not a pull request number",
+    },
+    { cliArguments: ['pr', 'feedback', 'abc'], problem: 'pr feedback needs --json' },
+    { cliArguments: ['pr', '--help'], problem: "unknown pr command '--help'" },
+  ])('reports the problem and the usage for $cliArguments', ({ cliArguments, problem }) => {
+    const result = run(cliArguments);
+
+    expect(result).toEqual({ exitCode: 2, stdout: '', stderr: `fyr: ${problem}\n${usage}` });
   });
 });
