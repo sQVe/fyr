@@ -164,10 +164,10 @@ describe('recordReview', () => {
   );
 
   it.effect.each([
-    { case: 'a repeat', suffix: '-2' },
-    { case: 'a round with uncommitted changes', suffix: '-dirty' },
-    { case: 'a repeat of a round with uncommitted changes', suffix: '-dirty-3' },
-  ])('records the report of $case of the range', ({ suffix }) =>
+    { case: 'a repeat', suffix: '-2', clean: true },
+    { case: 'a round with uncommitted changes', suffix: '-dirty', clean: false },
+    { case: 'a repeat of a round with uncommitted changes', suffix: '-dirty-3', clean: false },
+  ])('records the report of $case of the range', ({ suffix, clean }) =>
     inReviewRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
       Effect.gen(function* () {
         const name = `${commitAt(1)}..${commitAt(3)}${suffix}.md`;
@@ -182,7 +182,7 @@ describe('recordReview', () => {
           findings: [],
         });
 
-        expect(record.report).toBe(name);
+        expect(record).toMatchObject({ report: name, clean });
       }),
     ),
   );

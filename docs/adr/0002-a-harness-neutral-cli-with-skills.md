@@ -912,7 +912,8 @@ ADR 0003 decides why the records exist and what they hold.
   `git status --porcelain=v2 --branch` call reads both, so a checkout between two reads cannot pass
   as clean. `git status` skips a file that git assumes unchanged or skips, so such a file, which
   `git ls-files -v` shows for the whole tree, counts as a change, also in a sparse checkout. The
-  merge check ignores a record that is not clean.
+  merge check ignores a record that is not clean. A `-dirty` report reviewed changes no commit
+  holds, so its record is never clean.
 - **Previous:** a round continues only a record of its own `base` whose head is `from`. When several
   records match, a clean, complete one wins over the others, then the latest round at that head, by
   the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the first report

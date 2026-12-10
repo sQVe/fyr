@@ -25,12 +25,12 @@ and why.>
 
 ## Existing problems
 
-<Confirmed findings the change did not add, in the same shape.>
+<Confirmed findings the change did not add, in the same shape, numbered on from the Findings.>
 
 ## Unsure
 
-- <Candidate in one sentence> `<file:line>`: <what would settle it. For someone else's change, a
-  question to the author.>
+<n>. <Candidate in one sentence> `<file:line>`: <what would settle it. For someone else's change, a
+question to the author. Numbered on from the Existing problems.>
 
 ## Refuted
 
@@ -38,7 +38,7 @@ and why.>
 
 ## Triage
 
-- <The entry's ledger number, or its section and number, such as "Unsure 2">: <the `triage`
+- <The entry's ID>: <the `triage`
   verdict, its evidence, and the commit of a fix>.
 
 ## Rounds
@@ -49,9 +49,10 @@ Diff size: <changed lines in round 1, uncommitted changes included>, now <change
 Reviewed: <the whole range, or the previous report's head to this head>.\
 Previous: <a link to the previous report, from round 2 on>.
 
-1. <Earlier finding in one sentence> `<file:line>`, round <number>.
-   - Triage: <the verdict, its evidence and the fix commit, or "not triaged">.
-   - Now: <resolved in round <number>, or still open with the checker's reason>.
+<ID>. <Earlier finding in one sentence> `<file:line>`, round <number>.
+
+- Triage: <the verdict, its evidence and the fix commit, or "not triaged">.
+- Now: <resolved in round <number>, or still open with the checker's reason>.
 
 ## Not read
 

@@ -98,11 +98,12 @@ const resolveRange = Effect.fn('resolveRange')(function* (
   return { base, head, from };
 });
 
-// A record vouches for the range it names, so the report must be the review of that range.
+// A record vouches for the range it names, so the report must be the review of that range. Returns
+// whether the report reviewed uncommitted changes, which no commit holds.
 const checkReportRange = (
   report: string,
   { base, head }: CommitRange,
-): Effect.Effect<void, ReviewRefusedError> => {
+): Effect.Effect<boolean, ReviewRefusedError> => {
   const named = readReportRange(report);
 
   if (named === undefined) {
@@ -121,7 +122,7 @@ const checkReportRange = (
     });
   }
 
-  return Effect.void;
+  return Effect.succeed(named.isDirty);
 };
 
 const checkAncestry = Effect.fn('checkAncestry')(function* ({
@@ -199,7 +200,8 @@ export const recordReview: (
     const report = yield* findReportName(folder, request.report);
     const range = yield* resolveRange(request);
 
-    yield* checkReportRange(report, range);
+    const isDirtyReport = yield* checkReportRange(report, range);
+
     yield* checkAncestry(range);
     yield* holdRecordLock(folder, report);
 
@@ -215,7 +217,7 @@ export const recordReview: (
       ...range,
       previous: yield* findPrevious(folder, range),
       status: request.status,
-      clean: yield* isCheckoutAt(range.head),
+      clean: !isDirtyReport && (yield* isCheckoutAt(range.head)),
       findings: request.findings,
       verdicts: {},
     };
