@@ -44,6 +44,11 @@ share, the rules that `fyr grant` checks before it writes one, and the check tha
 grant runs. It reads the repository and its default branch through `pr/gh`, the ceiling through
 `git`, and takes the lock of a branch from `lock`.
 
+`src/core/review/` owns the review records of a clone: their store beside the reports in the git
+folder that the worktrees share, the checks of `fyr review`, and the merge check, which says whether
+the records cover a head and settle every finding. The merge check asks `pr/restack` whether a
+rebase only moved a reviewed range.
+
 `src/core/process.ts` holds what a command needs from its own process and from others. It says
 whether a process has exited, which the `lock` module asks to find the holder of a lock. It runs a
 command and returns its output, which the `git` module uses. It also writes output that is whole

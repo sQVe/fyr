@@ -118,7 +118,7 @@ imports = ["cli", "git", "lock", "pr/gh", "process"]
 
 [modules.review]
 path = "src/core/review"
-imports = ["git", "lock", "platformError"]
+imports = ["git", "lock", "platformError", "pr/restack"]
 
 [modules.process]
 path = "src/core/process.ts"
