@@ -13,7 +13,7 @@ import {
   writeReport,
 } from '../../../tests/reviewRepository.ts';
 import type { RunGit } from '../git.ts';
-import { findReviewRefusal } from './merge.ts';
+import { findMergeRefusal } from './merge.ts';
 import type { ReviewRecord } from './record.ts';
 import { writeRecord } from './store.ts';
 
@@ -56,9 +56,56 @@ const writeRounds = (commonFolder: string, rounds: readonly ReviewRecord[]) =>
 const checkRounds = (rounds: readonly ReviewRecord[], checked = range) =>
   inReviewRepository(linearHistory, (commonFolder) =>
     writeRounds(commonFolder, rounds).pipe(
-      Effect.andThen(findReviewRefusal(checked, refuseRebaseComparison)),
+      Effect.andThen(findMergeRefusal(checked, refuseRebaseComparison)),
     ),
   );
+
+const uncovered = `no clean, complete review record covers ${range.base}..${range.head}`;
+
+const broken = `the chain of "${nextName}" does not reach a first round`;
+
+const unusable = `the round "${wholeRangeName}" is incomplete or not clean`;
+
+const otherBase = `the first round "${wholeRangeName}" starts at ${commitAt(2)}, not at ${commitAt(1)}`;
+
+const unreviewedCases: readonly {
+  case: string;
+  rounds: readonly ReviewRecord[];
+  message: string;
+}[] = [
+  { case: 'the clone has no review folder', rounds: [], message: uncovered },
+  {
+    case: 'the only round at the head is incomplete',
+    rounds: [{ ...nextRound, status: 'incomplete' }],
+    message: uncovered,
+  },
+  { case: 'a round before the head is missing', rounds: [nextRound], message: broken },
+  {
+    case: 'a whole-range round names a previous round that is missing',
+    rounds: [{ ...nextRound, from: commitAt(1) }],
+    message: broken,
+  },
+  {
+    case: 'an earlier round is incomplete',
+    rounds: [{ ...firstRound, status: 'incomplete' }, nextRound],
+    message: unusable,
+  },
+  {
+    case: 'an earlier round is not clean',
+    rounds: [{ ...firstRound, clean: false }, nextRound],
+    message: unusable,
+  },
+  {
+    case: 'the first round does not read from its base',
+    rounds: [{ ...nextRound, previous: null }],
+    message: `the first round "${nextName}" does not read from its base`,
+  },
+  {
+    case: 'the first round starts at another base',
+    rounds: [{ ...firstRound, base: commitAt(2), from: commitAt(2) }, nextRound],
+    message: otherBase,
+  },
+];
 
 const findingCases: readonly {
   case: string;
@@ -87,33 +134,15 @@ const findingCases: readonly {
   },
 ];
 
-describe('findReviewRefusal', () => {
-  it.effect.each([
-    { case: 'the clone has no review folder', rounds: [] },
-    {
-      case: 'the only round at the head is incomplete',
-      rounds: [{ ...nextRound, status: 'incomplete' as const }],
-    },
-    { case: 'a round before the head is missing', rounds: [nextRound] },
-    {
-      case: 'an earlier round is incomplete',
-      rounds: [{ ...firstRound, status: 'incomplete' as const }, nextRound],
-    },
-    { case: 'an earlier round is not clean', rounds: [{ ...firstRound, clean: false }, nextRound] },
-    {
-      case: 'the first round does not read from its base',
-      rounds: [{ ...nextRound, previous: null }],
-    },
-    {
-      case: 'the first round starts at another base',
-      rounds: [{ ...firstRound, base: commitAt(2), from: commitAt(2) }, nextRound],
-    },
-  ])('refuses the head as unreviewed when $case', ({ rounds }) =>
-    Effect.gen(function* () {
-      const refusal = yield* checkRounds(rounds);
+describe('findMergeRefusal', () => {
+  it.effect.each(unreviewedCases)(
+    'refuses the head as unreviewed when $case',
+    ({ rounds, message }) =>
+      Effect.gen(function* () {
+        const refusal = yield* checkRounds(rounds);
 
-      expect(refusal?.tag).toBe('unreviewed-head');
-    }),
+        expect(refusal).toEqual({ tag: 'unreviewed-head', message });
+      }),
   );
 
   it.effect.each([
@@ -194,6 +223,31 @@ describe('findReviewRefusal', () => {
 
         expect(refusal?.tag).toBe('blocked-finding');
       }),
+  );
+
+  it.effect('accepts a chain of three rounds', () =>
+    Effect.gen(function* () {
+      const startName = `${commitAt(1)}..${commitAt(2)}.md`;
+
+      const refusal = yield* checkRounds([
+        { ...firstRound, report: startName, head: commitAt(2) },
+        { ...firstRound, from: commitAt(2), previous: startName },
+        nextRound,
+      ]);
+
+      expect(refusal).toBeUndefined();
+    }),
+  );
+
+  it.effect('names the fix commit that the head does not hold', () =>
+    Effect.gen(function* () {
+      const verdicts = { '1': { verdict: 'fixed' as const, commit: outsideCommit } };
+      const refusal = yield* checkRounds([{ ...firstRound, findings: ['1'], verdicts }, nextRound]);
+
+      expect(refusal?.message).toBe(
+        `finding "1" was fixed in ${outsideCommit}, which ${commitAt(5)} does not hold`,
+      );
+    }),
   );
 
   it.effect('checks the chain of the latest repeat of the round at the head', () =>

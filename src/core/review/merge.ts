@@ -16,7 +16,7 @@ export interface MergeRange {
   head: string;
 }
 
-export interface ReviewRefusal {
+export interface MergeRefusal {
   tag: 'unreviewed-head' | 'untriaged-finding' | 'blocked-finding';
   message: string;
 }
@@ -34,7 +34,7 @@ class RebaseComparisonError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('RebaseComparisonError', { message: Schema.String }) {}
 
-const refuseHead = (message: string): ReviewRefusal => ({ tag: 'unreviewed-head', message });
+const refuseHead = (message: string): MergeRefusal => ({ tag: 'unreviewed-head', message });
 
 const isWalkable = (record: ReviewRecord): boolean => record.clean && record.status === 'complete';
 
@@ -58,6 +58,12 @@ const readRecords = (folder: string) =>
     ),
   );
 
+const describeFailedComparison = (error: unknown): RebaseComparisonError => {
+  const message = error instanceof Error ? error.message : String(error);
+
+  return new RebaseComparisonError({ message });
+};
+
 // A round of other commits covers the merged range when a rebase only moved those commits.
 const carryRecord = Effect.fn('carryRecord')(function* (
   record: ReviewRecord,
@@ -77,7 +83,7 @@ const carryRecord = Effect.fn('carryRecord')(function* (
 
   const comparison = yield* Effect.try({
     try: () => compareRebase(ranges, runGit),
-    catch: (error) => new RebaseComparisonError({ message: String(error) }),
+    catch: describeFailedComparison,
   });
 
   if (!comparison.isBaseOnly) {
@@ -164,7 +170,7 @@ const findFindingRefusal = Effect.fn('findFindingRefusal')(function* (
   records: readonly ReviewRecord[],
   head: string,
   replayed: Covering['replayed'],
-): Effect.fn.Return<ReviewRefusal | undefined, GitCommandError, Git> {
+): Effect.fn.Return<MergeRefusal | undefined, GitCommandError, Git> {
   const ids = [...new Set(records.flatMap((record) => record.findings))];
   const blocked: string[] = [];
 
@@ -201,11 +207,11 @@ const findFindingRefusal = Effect.fn('findFindingRefusal')(function* (
 
 // Says why the review records do not allow the merge of `range.head` onto `range.base`, the merge
 // base of the pull request.
-export const findReviewRefusal = Effect.fn('findReviewRefusal')(function* (
+export const findMergeRefusal = Effect.fn('findMergeRefusal')(function* (
   range: MergeRange,
   runGit: RunGit,
 ): Effect.fn.Return<
-  ReviewRefusal | undefined,
+  MergeRefusal | undefined,
   GitCommandError | ReviewFileError | RebaseComparisonError | PlatformError.PlatformError,
   Git | FileSystem.FileSystem
 > {

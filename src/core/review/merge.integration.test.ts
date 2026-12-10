@@ -9,7 +9,7 @@ import { describe, expect } from 'vitest';
 
 import { gitEnvironment, makeRebase, runGitIn, twoLines } from '../../../tests/rebaseRepository.ts';
 import { Git } from '../git.ts';
-import { findReviewRefusal } from './merge.ts';
+import { findMergeRefusal } from './merge.ts';
 import type { MergeRange } from './merge.ts';
 import type { ReviewRecord } from './record.ts';
 import { writeRecord } from './store.ts';
@@ -72,7 +72,7 @@ const checkRounds = (
 
     const rebased = { base: branch.newBase, head: branch.newHead };
 
-    return yield* findReviewRefusal(range ?? rebased, runGitIn(folder));
+    return yield* findMergeRefusal(range ?? rebased, runGitIn(folder));
   });
 
   return check.pipe(
@@ -153,6 +153,19 @@ describe('the merge check after a rebase', () => {
       }),
   );
 
+  it.effect('counts a finding as untriaged when the repository lacks its fix commit', () =>
+    Effect.gen(function* () {
+      const branch = makeRebasedBranch();
+      const verdicts = { '1': { verdict: 'fixed' as const, commit: 'f'.repeat(40) } };
+
+      const refusal = yield* checkRounds(branch, [
+        round(branch.oldBase, branch.oldHead, { findings: ['1'], verdicts }),
+      ]);
+
+      expect(refusal?.tag).toBe('untriaged-finding');
+    }),
+  );
+
   it.effect('refuses a carried record whose chain misses a round', () =>
     Effect.gen(function* () {
       const branch = makeRebasedBranch();
@@ -174,12 +187,14 @@ describe('the merge check after a rebase', () => {
       const branch = makeRebasedBranch();
       const { oldBase, oldHead } = branch;
 
-      const repeat = round(oldBase, oldHead, {
-        report: `${oldBase}..${oldHead}-2.md`,
+      const earlier = round(oldBase, oldHead, { report: `${oldBase}..${oldHead}-2.md` });
+
+      const latest = round(oldBase, oldHead, {
+        report: `${oldBase}..${oldHead}-3.md`,
         findings: ['1'],
       });
 
-      const refusal = yield* checkRounds(branch, [round(oldBase, oldHead), repeat]);
+      const refusal = yield* checkRounds(branch, [earlier, latest]);
 
       expect(refusal?.tag).toBe('untriaged-finding');
     }),
