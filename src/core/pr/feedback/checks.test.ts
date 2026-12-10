@@ -405,6 +405,24 @@ describe('readFeedbackChecks, for a rerun', () => {
       }),
   );
 
+  it.effect('reads no run for a job past its first attempt', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
+
+      const checks = yield* readChecks(
+        { ...failingCheck, jobs: { [jobId]: { run_attempt: 2 } }, runAttempts: { [runId]: 2 } },
+        calls,
+      );
+
+      const runCalls = calls.filter((ghArguments) =>
+        ghArguments.includes(`repos/sQVe/fyr/actions/runs/${runId}`),
+      );
+
+      expect(checks).toMatchObject([{ rerunnable: false }]);
+      expect(runCalls).toEqual([]);
+    }),
+  );
+
   it.effect('asks for the latest attempt of a run once for its jobs', () =>
     Effect.gen(function* () {
       const calls: string[][] = [];
