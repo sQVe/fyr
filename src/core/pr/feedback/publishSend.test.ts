@@ -951,6 +951,37 @@ describe('publishFeedback', () => {
     }),
   );
 
+  it.effect('reports a push as unknown when a read after it dies', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+      const fake = makeGitHubFake(live, runGit);
+      const defect = 'gh printed no JSON';
+
+      const dieOnReadAfterPush: RunGh = (ghArguments) => {
+        if (isDetailsRead(ghArguments) && hasPushed(fake)) {
+          throw new Error(defect);
+        }
+
+        return fake.runGh(ghArguments);
+      };
+
+      const result = yield* publishWithLock(
+        planPath,
+        digest,
+        effectsWith(dieOnReadAfterPush, fake.runGit),
+      );
+
+      expect(summarize(result)).toEqual({
+        outcome: 'halted',
+        reports: ['push unknown', 'resolve not sent'],
+        reason: defect,
+        stop: 'unknown',
+      });
+    }),
+  );
+
   it.effect('sends no push after the pull request closed', () =>
     Effect.gen(function* () {
       const { runGit, head: pullRequestHead, fix } = makeHistory();

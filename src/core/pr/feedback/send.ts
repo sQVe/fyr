@@ -258,6 +258,16 @@ const halt = (
   };
 };
 
+// A read that dies after the push gives a reason like a failed read, so the push stays unknown
+// instead of ending the run.
+const readThatDied = (
+  defect: unknown,
+): Effect.Effect<Result.Result<never, { message: string }>> => {
+  const message = defect instanceof Error ? defect.message : String(defect);
+
+  return Effect.succeed(Result.fail({ message }));
+};
+
 // GitHub moves the head of the pull request a moment after a push, and at times only seconds later.
 // The pauses before each read of that head add up to 15 seconds.
 const pushConfirmReads = 4;
@@ -267,8 +277,8 @@ const pushConfirmPauses = Array.from({ length: pushConfirmReads }, (_, index) =>
 );
 
 // git reports on the branch that it pushed to, so a push counts as landed only once the pull request
-// shows its commit. A failed read is read again after the next pause, because a rate limit or a lost
-// answer can pass. It returns the reason that the push is unknown, if any.
+// shows its commit. A read that fails or dies is read again after the next pause, because a rate
+// limit or a lost answer can pass. It returns the reason that the push is unknown, if any.
 const confirmPush = Effect.fn('confirmPush')(function* (
   push: PlannedPush,
   context: SendContext,
@@ -278,7 +288,9 @@ const confirmPush = Effect.fn('confirmPush')(function* (
   for (const pause of pushConfirmPauses) {
     yield* Effect.sleep(pause);
 
-    const read = yield* Effect.result(readLiveDetails(context.writes));
+    const read = yield* Effect.result(readLiveDetails(context.writes)).pipe(
+      Effect.catchDefect(readThatDied),
+    );
 
     if (Result.isFailure(read)) {
       reason = read.failure.message;
