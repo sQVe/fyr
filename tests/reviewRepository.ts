@@ -74,7 +74,8 @@ const answerGit = (
   history: FakeHistory,
   receivedArguments: readonly string[],
 ): Effect.Effect<string, GitCommandError> => {
-  // The fake history has no replacement, so the option that turns them off changes nothing.
+  // The fake history has no replacement or graft, so the option that turns them off changes
+  // nothing.
   const gitArguments = receivedArguments.filter((argument) => argument !== '--no-replace-objects');
   const call = gitArguments.join(' ');
 
@@ -86,6 +87,11 @@ const answerGit = (
     const checkedOut = history.head ?? '(initial)';
 
     return Effect.succeed(`# branch.oid ${checkedOut}\n# branch.head topic\n${history.changes}`);
+  }
+
+  // The fake history has no replacement ref.
+  if (call === 'for-each-ref --count=1 refs/replace/') {
+    return Effect.succeed('');
   }
 
   // No file of the fake index is assumed unchanged.

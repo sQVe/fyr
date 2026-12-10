@@ -1,3 +1,4 @@
+import { devNull } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Layer, Result, Schema } from 'effect';
@@ -84,11 +85,14 @@ export class Git extends Context.Service<
   });
 }
 
-// A push sends the objects themselves, so a check of what a push sends must not read their
-// replacements.
+// A push sends the objects themselves and their own history, so a check of what a push sends must
+// read neither replacements nor grafts.
 export const ignoreReplacements = Effect.updateService(Git, (git) => ({
   run: (gitArguments, environment) =>
-    git.run(['--no-replace-objects', ...gitArguments], environment),
+    git.run(['--no-replace-objects', ...gitArguments], {
+      ...environment,
+      GIT_GRAFT_FILE: devNull,
+    }),
 }));
 
 export const findStateFolder = Effect.fn('findStateFolder')(function* (

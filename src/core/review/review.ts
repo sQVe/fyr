@@ -1,9 +1,11 @@
-import { Effect, Schema } from 'effect';
-import type { FileSystem, PlatformError } from 'effect';
+import { join } from 'node:path';
+
+import { Effect, FileSystem, Schema } from 'effect';
+import type { PlatformError } from 'effect';
 import type { SecureRandom } from 'effect/crypto';
 
-import { ignoreReplacements, isAncestor, isCheckoutAt, resolveCommit } from '../git.ts';
-import type { Git, GitCommandError } from '../git.ts';
+import { Git, ignoreReplacements, isAncestor, isCheckoutAt, resolveCommit } from '../git.ts';
+import type { GitCommandError } from '../git.ts';
 import { holdLock } from '../lock.ts';
 import type { Lock } from '../lock.ts';
 import { choosePrevious, listWalkableAt } from './record.ts';
@@ -195,6 +197,26 @@ const findPrevious = Effect.fn('findPrevious')(function* (
   return previous.report;
 });
 
+// fyr reads commits without replacements or grafts, but a review helper's plain git reads follow
+// them, so the helper may have read another history than the one a push sends.
+const hasReplacedHistory = Effect.fn('hasReplacedHistory')(function* (): Effect.fn.Return<
+  boolean,
+  GitCommandError | PlatformError.PlatformError,
+  Git | FileSystem.FileSystem
+> {
+  const git = yield* Git;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const replacements = yield* git.run(['for-each-ref', '--count=1', 'refs/replace/']);
+
+  if (replacements !== '') {
+    return true;
+  }
+
+  const commonFolder = yield* git.run(['rev-parse', '--path-format=absolute', '--git-common-dir']);
+
+  return yield* fileSystem.exists(join(commonFolder.trimEnd(), 'info', 'grafts'));
+});
+
 export const recordReview: (
   request: RecordRequest,
 ) => Effect.Effect<ReviewRecord, ReviewError, ReviewServices> = Effect.fn('recordReview')(
@@ -220,7 +242,7 @@ export const recordReview: (
       ...range,
       previous: yield* findPrevious(folder, range),
       status: request.status,
-      clean: !isDirtyReport && (yield* isCheckoutAt(range.head)),
+      clean: !isDirtyReport && (yield* isCheckoutAt(range.head)) && !(yield* hasReplacedHistory()),
       findings: request.findings,
       verdicts: {},
     };

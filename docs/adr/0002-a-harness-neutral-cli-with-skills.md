@@ -692,8 +692,9 @@ before the rebase moves any ref: the old head is the remote head the push will r
   message match, and its tree is what `git merge-tree` gives for a clean replay of the old commit
   onto the new commit's parent. A replay that conflicts makes the commit changed. A linear range
   whose base and head did not move is base-only too, because the push then changes nothing.
-- **Objects:** the comparison reads the objects a push sends, so it ignores replacement refs. Git
-  prints the author and message in UTF-8, and text that does not decode makes the commit changed.
+- **Objects:** the comparison reads the objects a push sends, so it ignores replacement refs and
+  grafts. Git prints the author and message in UTF-8, and text that does not decode makes the commit
+  changed.
 - **Why not `git range-diff`:** it compares text patches. It ignores file modes, binary contents,
   the position of a hunk and the order of the commits, so a rebase that changed any of them would
   pass. Commits are paired by position for the same reason: a reorder is a change.
@@ -1002,8 +1003,9 @@ ADR 0003 decides why the records exist and what they hold.
   `git ls-files -v` shows for the whole tree, counts as a change, also in a sparse checkout. The
   merge check ignores a record that is not clean. A `-dirty` report reviewed changes no commit
   holds, so its record is never clean.
-- **Objects:** `record` and `verdicts` read commits and the checkout without replacement refs, which
-  a push does not send.
+- **Objects:** `record` and `verdicts` read commits and the checkout without replacement refs or
+  grafts, which a push does not send. A clone that holds a replacement ref or a graft file makes the
+  record not clean, since a review helper's plain git reads follow them.
 - **Previous:** a round continues only a record of its own `base` whose head is `from`. When several
   records match, a clean, complete one wins over the others, then the latest round at that head, by
   the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the first report
@@ -1076,7 +1078,7 @@ triaged review saw the exact head.
 
 - **Merge check:** it takes the merge base from GitHub's compare of the base and the head, and the
   head that the status read judged. Both must be in the local repository, and the command fetches
-  nothing. It reads commits without their replacements, which a push does not send.
+  nothing. It reads commits without replacements or grafts, which a push does not send.
   - It takes the clean, complete review record of that merge base and head, by the order of
     **Previous** under Review records. Without one, it compares each clean, complete record whose
     commits are local with the merged range, as `fyr pr rebased` does. A `base-only` result carries

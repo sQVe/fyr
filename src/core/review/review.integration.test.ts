@@ -258,6 +258,47 @@ describe('review records in a real repository', () => {
     }),
   );
 
+  it.effect.each([
+    {
+      case: 'a replacement ref',
+      replace: (runGit: (gitArguments: string[]) => string, base: string, head: string) => {
+        runGit(['replace', '--graft', base, head]);
+      },
+    },
+    {
+      case: 'a graft file',
+      replace: (runGit: (gitArguments: string[]) => string, base: string, head: string) => {
+        const gitFolder = runGit(['rev-parse', '--path-format=absolute', '--git-common-dir']);
+        const info = join(gitFolder.trim(), 'info');
+
+        mkdirSync(info, { recursive: true });
+        writeFileSync(join(info, 'grafts'), `${base} ${head}\n`);
+      },
+    },
+  ])('records a round as not clean when the clone has $case, which a plain read follows', (row) =>
+    Effect.gen(function* () {
+      const repository = makeRepository();
+      const runGit = runGitIn(repository.worktree);
+      const base = runGit(['rev-parse', 'HEAD']).trim();
+      const head = commitFile(repository.worktree, 'one.txt', 'one');
+      const report = writeReport(repository, `${base}..${head}.md`);
+      const other = commitFile(repository.main, 'main.txt', 'move main');
+
+      row.replace(runGit, other, head);
+
+      const record = yield* recordReview({
+        report,
+        base,
+        head,
+        from: base,
+        status: 'complete',
+        findings: [],
+      }).pipe(inFolder(repository.worktree));
+
+      expect(record.clean).toBe(false);
+    }),
+  );
+
   it.effect('refuses a base that only a replacement ref makes an ancestor', () =>
     Effect.gen(function* () {
       const repository = makeRepository();
