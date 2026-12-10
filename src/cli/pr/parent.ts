@@ -51,6 +51,10 @@ const parseRequest = (parentArguments: string[]): ParsedRequest => {
     return { problem: 'pr parent --head needs a branch, not an empty name' };
   }
 
+  if (head?.startsWith('-') === true) {
+    return { problem: 'pr parent --head needs a branch' };
+  }
+
   const sha256 = parsed.values.get('--sha256');
 
   if (sha256 !== undefined) {

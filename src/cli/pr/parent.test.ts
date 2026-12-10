@@ -336,6 +336,7 @@ describe('fyr pr parent', () => {
     [['feat/a', 'feat/c'], "unexpected argument 'feat/c' for pr parent"],
     [['feat/a', '--head'], 'pr parent --head needs a branch'],
     [['feat/a', '--head', '--json'], 'pr parent --head needs a branch'],
+    [['feat/a', '--head', '-x'], 'pr parent --head needs a branch'],
     [['feat/a', '--head', 'x', '--head', 'y'], '--head was given twice'],
     [['--draft'], "unknown option '--draft' for pr parent"],
     [['feat/a', '--json', '--json'], '--json was given twice'],
