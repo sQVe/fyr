@@ -37,6 +37,13 @@ describe('listsUnverified', () => {
     { case: 'a marker in a plus item', body: '+ **Not verified:** Windows.' },
     { case: 'a marker in a numbered item', body: '1. **Not verified:** Windows.' },
     { case: 'a marker in an item numbered with a bracket', body: '12) **Not verified:** x' },
+    { case: 'a marker in a nested item', body: '- Checks:\n    - **Not verified:** Windows.' },
+    { case: 'a marker in a task item', body: '- [ ] **Not verified:** Windows.' },
+    { case: 'a marker in a quote', body: '> **Not verified:** Windows.' },
+    { case: 'a marker in a heading', body: '## **Not verified:**\n- Windows.' },
+    { case: 'a no-break space inside the marker', body: '**Not\u00a0verified:** Windows.' },
+    { case: 'a tab inside the marker', body: '**Not\tverified:** Windows.' },
+    { case: 'a no-break space after number signs', body: '**Not verified:**\n\n##\u00a0Windows' },
   ])('finds items in $case', ({ body }) => {
     expect(listsUnverified(body)).toBe(true);
   });

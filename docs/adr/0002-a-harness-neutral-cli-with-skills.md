@@ -1066,9 +1066,11 @@ triaged review saw the exact head.
     branch in this repository. A fork can have a branch of the same name as a granted one.
   - `stacked`: the base is not the default branch.
   - `not-verified`: a line of the body holds the marker `**Not verified:**` or `**Not verified**:`,
-    with an item. The marker counts in any letter case, after up to three spaces, and at the start
-    of a list item. Text after it is an item. So is the first line below it that is not blank,
-    unless that line is a heading or holds only a bold label.
+    with an item. The marker counts in any letter case and with any space between its words, after
+    up to three spaces or heading signs, and at the start of a list item, a task item or a quote at
+    any depth. Text after it is an item. So is the first line below it that is not blank, unless
+    that line is a heading or holds only a bold label. Only a space or a tab after number signs
+    makes a heading.
   - `merge-method`: the repository allows no merge method, or more than one while
     `git config fyr.merge.method` names none of them as `merge`, `squash` or `rebase`.
   - `unreviewed-head`, `untriaged-finding` or `blocked-finding`: the merge check refuses.
