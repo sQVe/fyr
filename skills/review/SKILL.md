@@ -76,14 +76,15 @@ the change is not independent.
    - The status: incomplete when a helper failed or either helper left a file in the scope unread,
      else complete.
    - The round, the budget, and the diff size with uncommitted changes, for a follow-up round.
-   - The IDs: number Existing problems on from the Findings, name each Unsure entry `Unsure <n>`,
-     and each ledger entry listed again `Ledger <n>`.
+   - The IDs: number Findings, Existing problems and Unsure in one sequence. In a follow-up round,
+     start past the highest ID of the previous report, and keep the ID of each ledger entry listed
+     again, so no ID names two findings.
 
    For a range report, then run `fyr review record` with the report, the full base and head IDs,
    `--from` set to the base for a whole-range round or the previous report's head, the status, and
-   `--findings`: a JSON file outside `fyr/reviews/` with every ID, such as
-   `["1", "Ledger 13", "Unsure 1"]`. On a refusal, fix what it names and run it again. When it
-   refuses the `from`, run the round on the whole range.
+   `--findings`: a JSON array of every ID, such as `["14", "15", "9"]`, in a file outside the
+   worktree. On a refusal or a stop, fix what it names and run it again. When it refuses the `from`,
+   run the round on the whole range.
 
 7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
    neither, say that no defects were found in what was read. Never say the change is correct.
@@ -118,8 +119,8 @@ the change is not independent.
      report shows no round left, or when the changed lines, uncommitted changes included, grew by
      more than half since round 1 and the owner has not lifted the growth stop. Then say what grew
      it: fixes or new work.
-   - Ledger: the previous report's ledger, then its entries with no ledger number, numbered on, each
-     with its saved triage verdict or "not triaged". A resolved entry is open again when its fix
-     commit is not in the range. Each helper gets the ledger, with that report's intent.
+   - Ledger: the previous report's ledger, then its entries that are not in it, each by its ID, with
+     its saved triage verdict or "not triaged". A resolved entry is open again when its fix commit
+     is not in the range. Each helper gets the ledger, with that report's intent.
    - Report: link the previous report, and say which commits this round read. List an entry that is
-     still open again, in the section it came from, with its ledger number.
+     still open again, in the section it came from, with its ID.
