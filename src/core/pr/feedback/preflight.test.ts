@@ -1,4 +1,9 @@
-import { describe, expect, test } from 'vitest';
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
+import { describe, expect } from 'vitest';
 
 import { refuseGit } from '../../../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
@@ -14,8 +19,11 @@ import {
   reviewThread,
   runJob,
 } from '../../../../tests/feedbackResponse.ts';
+import { withGh } from '../../../../tests/ghService.ts';
+import { withGit } from '../../../../tests/gitService.ts';
 import { earlierHead, head } from '../../../../tests/pullRequestResponse.ts';
 import { parseBaseline } from './baseline.ts';
+import { inputError } from './json.ts';
 import type { PublishPlan } from './plan.ts';
 import { checkPlan } from './preflight.ts';
 import { planWrites } from './writes.ts';
@@ -42,11 +50,15 @@ const check = (
   const baseline = parseBaseline(JSON.parse(readDocumentText(before)));
   const writes = planWrites({ ...emptyPlan, ...planChanges }, baseline);
 
-  const preflight = checkPlan(writes, { runGh: makeFeedbackGh(after), runGit });
-
-  return preflight.outcome === 'clear'
-    ? { outcome: preflight.outcome, writes: preflight.writes }
-    : preflight;
+  return checkPlan(writes).pipe(
+    Effect.map((preflight) =>
+      preflight.outcome === 'clear'
+        ? { outcome: preflight.outcome, writes: preflight.writes }
+        : preflight,
+    ),
+    withGh(makeFeedbackGh(after)),
+    withGit(runGit),
+  );
 };
 
 const point = reviewComment('comment-1', account('octocat'));
@@ -67,113 +79,125 @@ const resolves = ['thread-1'];
 const drift = (text: string) => ({ outcome: 'stopped', problems: [{ kind: 'drift', text }] });
 
 describe('checkPlan', () => {
-  test('lists every write of a plan in the order publish sends them', () => {
-    const { runGit, head: pullRequestHead, fix } = makeHistory();
+  it.effect('lists every write of a plan in the order publish sends them', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
 
-    const gitHub: FeedbackGitHub = {
-      ...open,
-      details: { headRefOid: pullRequestHead },
-      comments: [conversationComment('comment-4', account('octocat'))],
-    };
+      const gitHub: FeedbackGitHub = {
+        ...open,
+        details: { headRefOid: pullRequestHead },
+        comments: [conversationComment('comment-4', account('octocat'))],
+      };
 
-    const plan = {
-      push: fix,
-      body: 'Adds the read and the publish.',
-      replies,
-      summaryComment: 'Both points are fixed.',
-      resolves,
-    };
+      const plan = {
+        push: fix,
+        body: 'Adds the read and the publish.',
+        replies,
+        summaryComment: 'Both points are fixed.',
+        resolves,
+      };
 
-    expect(check(plan, gitHub, gitHub, runGit)).toEqual({
-      outcome: 'clear',
-      writes: [
-        {
-          kind: 'push',
-          state: 'planned',
-          isForcePush: false,
-          push: {
-            sha: fix,
-            url: 'https://github.com/sQVe/fyr',
-            branch: 'feat/read',
-            gitArguments: [
-              'push',
-              '--no-follow-tags',
-              '--no-recurse-submodules',
-              `--force-with-lease=refs/heads/feat/read:${pullRequestHead}`,
-              'https://github.com/sQVe/fyr',
-              `${fix}:refs/heads/feat/read`,
-            ],
+      expect(yield* check(plan, gitHub, gitHub, runGit)).toEqual({
+        outcome: 'clear',
+        writes: [
+          {
+            kind: 'push',
+            state: 'planned',
+            isForcePush: false,
+            push: {
+              sha: fix,
+              url: 'https://github.com/sQVe/fyr',
+              branch: 'feat/read',
+              gitArguments: [
+                'push',
+                '--no-follow-tags',
+                '--no-recurse-submodules',
+                `--force-with-lease=refs/heads/feat/read:${pullRequestHead}`,
+                'https://github.com/sQVe/fyr',
+                `${fix}:refs/heads/feat/read`,
+              ],
+            },
           },
-        },
-        {
-          kind: 'body',
-          state: 'planned',
-          from: 'Adds the read.',
-          to: 'Adds the read and the publish.',
-        },
-        { kind: 'reply', state: 'planned', thread: baselineThread, body: reply },
-        {
-          kind: 'summaryComment',
-          state: 'planned',
-          body: 'Both points are fixed.',
-          sources: {
-            comments: [{ id: 'comment-4', body: 'Body of comment-4', lastEditedAt: null }],
-            reviews: [],
+          {
+            kind: 'body',
+            state: 'planned',
+            from: 'Adds the read.',
+            to: 'Adds the read and the publish.',
           },
-        },
-        { kind: 'resolve', state: 'planned', thread: baselineThread },
-      ],
-    });
-  });
+          { kind: 'reply', state: 'planned', thread: baselineThread, body: reply },
+          {
+            kind: 'summaryComment',
+            state: 'planned',
+            body: 'Both points are fixed.',
+            sources: {
+              comments: [{ id: 'comment-4', body: 'Body of comment-4', lastEditedAt: null }],
+              reviews: [],
+            },
+          },
+          { kind: 'resolve', state: 'planned', thread: baselineThread },
+        ],
+      });
+    }),
+  );
 
-  test('says that each write is in place already after a run that sent them all', () => {
-    const { runGit, head: pullRequestHead, fix } = makeHistory();
+  it.effect('says that each write is in place already after a run that sent them all', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
 
-    const before: FeedbackGitHub = { ...open, details: { headRefOid: pullRequestHead } };
+      const before: FeedbackGitHub = { ...open, details: { headRefOid: pullRequestHead } };
 
-    const after: FeedbackGitHub = {
-      ...threadWith([point, ownReply], { isResolved: true }),
-      details: { headRefOid: fix, body: 'Adds the read and the publish.' },
-      comments: [
-        { ...conversationComment('comment-8', account('sQVe')), body: 'Both points are fixed.' },
-      ],
-    };
+      const after: FeedbackGitHub = {
+        ...threadWith([point, ownReply], { isResolved: true }),
+        details: { headRefOid: fix, body: 'Adds the read and the publish.' },
+        comments: [
+          { ...conversationComment('comment-8', account('sQVe')), body: 'Both points are fixed.' },
+        ],
+      };
 
-    const plan = {
-      push: fix,
-      body: 'Adds the read and the publish.',
-      replies,
-      summaryComment: 'Both points are fixed.',
-      resolves,
-    };
+      const plan = {
+        push: fix,
+        body: 'Adds the read and the publish.',
+        replies,
+        summaryComment: 'Both points are fixed.',
+        resolves,
+      };
 
-    const result = check(plan, before, after, runGit);
-    const states = result.outcome === 'clear' ? result.writes.map((write) => write.state) : result;
+      const result = yield* check(plan, before, after, runGit);
 
-    expect(states).toEqual(['already', 'already', 'already', 'already', 'already']);
-  });
+      const states =
+        result.outcome === 'clear' ? result.writes.map((write) => write.state) : result;
 
-  test('plans a force-push for a commit that the head is no ancestor of', () => {
-    const { runGit, head: pullRequestHead, rebasedHead } = makeHistory();
-    const gitHub = { details: { headRefOid: pullRequestHead } };
+      expect(states).toEqual(['already', 'already', 'already', 'already', 'already']);
+    }),
+  );
 
-    expect(check({ push: rebasedHead }, gitHub, gitHub, runGit)).toMatchObject({
-      outcome: 'clear',
-      writes: [{ kind: 'push', state: 'planned', isForcePush: true }],
-    });
-  });
+  it.effect('plans a force-push for a commit that the head is no ancestor of', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, rebasedHead } = makeHistory();
+      const gitHub = { details: { headRefOid: pullRequestHead } };
 
-  test.each([
+      expect(yield* check({ push: rebasedHead }, gitHub, gitHub, runGit)).toMatchObject({
+        outcome: 'clear',
+        writes: [{ kind: 'push', state: 'planned', isForcePush: true }],
+      });
+    }),
+  );
+
+  it.effect.each([
     ['merged', { state: 'MERGED' }, 'the pull request is merged'],
     ['closed', { state: 'CLOSED' }, 'the pull request is closed'],
-  ])('stops for a pull request that is %s, and names nothing else', (_name, details, text) => {
-    const after = { ...threadWith([]), details: { ...details, body: 'Another body.' } };
+  ] as const)(
+    'stops for a pull request that is %s, and names nothing else',
+    ([_name, details, text]) =>
+      Effect.gen(function* () {
+        const after = { ...threadWith([]), details: { ...details, body: 'Another body.' } };
 
-    expect(check({ body: 'New body.', replies }, open, after)).toEqual(drift(text));
-  });
+        expect(yield* check({ body: 'New body.', replies }, open, after)).toEqual(drift(text));
+      }),
+  );
 
   // git prints the key of a rule with its last part in lowercase.
-  test.each([
+  it.effect.each([
     [
       'pushInsteadOf',
       'url.https://github.com/octocat/fyr',
@@ -182,100 +206,157 @@ describe('checkPlan', () => {
     ],
     ['insteadOf', 'url.git@example.com:fyr', 'insteadOf', 'https://github.com/sQVe/fyr'],
     ['insteadOf with an empty value', 'url.https://example.com/', 'insteadOf', ''],
-  ])('refuses a push whose URL a %s rule rewrites', (_name, base, variable, prefix) => {
-    const { runGit, head: pullRequestHead, fix } = makeHistory();
-    const gitHub = { details: { headRefOid: pullRequestHead } };
-    const rule = `${base}.${variable.toLowerCase()}`;
+  ] as const)('refuses a push whose URL a %s rule rewrites', ([_name, base, variable, prefix]) =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const gitHub = { details: { headRefOid: pullRequestHead } };
+      const rule = `${base}.${variable.toLowerCase()}`;
 
-    runGit(['config', `${base}.${variable}`, prefix]);
+      runGit(['config', `${base}.${variable}`, prefix]);
 
-    expect(check({ push: fix }, gitHub, gitHub, runGit)).toEqual({
-      outcome: 'stopped',
-      problems: [
-        {
-          kind: 'refused',
-          text: `git rewrites the URL https://github.com/sQVe/fyr by ${rule}, so the push could reach another repository`,
+      expect(yield* check({ push: fix }, gitHub, gitHub, runGit)).toEqual({
+        outcome: 'stopped',
+        problems: [
+          {
+            kind: 'refused',
+            text: `git rewrites the URL https://github.com/sQVe/fyr by ${rule}, so the push could reach another repository`,
+          },
+        ],
+      });
+    }),
+  );
+
+  it.effect('pushes when a URL rule rewrites only other URLs', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const gitHub = { details: { headRefOid: pullRequestHead } };
+
+      runGit(['config', 'url.git@example.com:.pushInsteadOf', 'https://github.com/sQVe/fyr-other']);
+
+      expect(yield* check({ push: fix }, gitHub, gitHub, runGit)).toMatchObject({
+        outcome: 'clear',
+      });
+    }),
+  );
+
+  it.effect('pushes when only a setting that is no URL rule holds the URL', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const gitHub = { details: { headRefOid: pullRequestHead } };
+
+      runGit(['config', 'remote.origin.url', 'https://github.com/sQVe/fyr']);
+
+      expect(yield* check({ push: fix }, gitHub, gitHub, runGit)).toMatchObject({
+        outcome: 'clear',
+      });
+    }),
+  );
+
+  it.effect('refuses a push when a URL rule has no value', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const gitHub = { details: { headRefOid: pullRequestHead } };
+      const gitFolder = runGit(['rev-parse', '--absolute-git-dir']).trim();
+
+      appendFileSync(join(gitFolder, 'config'), '[url "https://example.com/"]\n\tinsteadOf\n');
+
+      expect(yield* check({ push: fix }, gitHub, gitHub, runGit)).toEqual({
+        outcome: 'stopped',
+        problems: [
+          {
+            kind: 'refused',
+            text: 'git rewrites the URL https://github.com/sQVe/fyr by url.https://example.com/.insteadof, so the push could reach another repository',
+          },
+        ],
+      });
+    }),
+  );
+
+  it.effect('stops when the head moved and the plan pushes nothing', () =>
+    Effect.gen(function* () {
+      const after = { ...open, details: { headRefOid: earlierHead } };
+
+      expect(yield* check({ replies }, open, after)).toEqual(
+        drift(`the head is ${earlierHead}, and the document has ${head}`),
+      );
+    }),
+  );
+
+  it.effect('stops when the head is neither the one of the document nor the pushed one', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix, rebasedHead } = makeHistory();
+      const before = { details: { headRefOid: pullRequestHead } };
+      const after = { details: { headRefOid: rebasedHead } };
+
+      expect(yield* check({ push: fix }, before, after, runGit)).toEqual(
+        drift(`the head is ${rebasedHead}, and the document has ${pullRequestHead}`),
+      );
+    }),
+  );
+
+  it.effect('stops a push when the head branch and repository changed at the same commit', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const before = { details: { headRefOid: pullRequestHead } };
+
+      const after = {
+        details: {
+          headRefOid: pullRequestHead,
+          headRefName: 'feat/renamed',
+          headRepository: { url: 'https://github.com/octocat/fyr' },
         },
-      ],
-    });
-  });
+      };
 
-  test('pushes when a URL rule rewrites only other URLs', () => {
-    const { runGit, head: pullRequestHead, fix } = makeHistory();
-    const gitHub = { details: { headRefOid: pullRequestHead } };
+      expect(yield* check({ push: fix }, before, after, runGit)).toEqual({
+        outcome: 'stopped',
+        problems: [
+          {
+            kind: 'drift',
+            text: 'the head branch is feat/renamed, and the document has feat/read',
+          },
+          {
+            kind: 'drift',
+            text: 'the head repository is https://github.com/octocat/fyr, and the document has https://github.com/sQVe/fyr',
+          },
+        ],
+      });
+    }),
+  );
 
-    runGit(['config', 'url.git@example.com:.pushInsteadOf', 'https://github.com/sQVe/fyr-other']);
+  it.effect('stops when the body is neither the one of the document nor the planned one', () =>
+    Effect.gen(function* () {
+      const after = { details: { body: 'Adds the read. Closes #1.' } };
 
-    expect(check({ push: fix }, gitHub, gitHub, runGit)).toMatchObject({ outcome: 'clear' });
-  });
+      expect(yield* check({ body: 'Adds the read and the publish.' }, {}, after)).toEqual(
+        drift('the body of the pull request changed since the document was read'),
+      );
+    }),
+  );
 
-  test('stops when the head moved and the plan pushes nothing', () => {
-    const after = { ...open, details: { headRefOid: earlierHead } };
+  it.effect('names each target that changed', () =>
+    Effect.gen(function* () {
+      const after = { details: { headRefOid: earlierHead, body: 'Adds the read. Closes #1.' } };
 
-    expect(check({ replies }, open, after)).toEqual(
-      drift(`the head is ${earlierHead}, and the document has ${head}`),
-    );
-  });
+      expect(yield* check({ body: 'Adds the read and the publish.' }, {}, after)).toEqual({
+        outcome: 'stopped',
+        problems: [
+          { kind: 'drift', text: `the head is ${earlierHead}, and the document has ${head}` },
+          {
+            kind: 'drift',
+            text: 'the body of the pull request changed since the document was read',
+          },
+        ],
+      });
+    }),
+  );
 
-  test('stops when the head is neither the one of the document nor the pushed one', () => {
-    const { runGit, head: pullRequestHead, fix, rebasedHead } = makeHistory();
-    const before = { details: { headRefOid: pullRequestHead } };
-    const after = { details: { headRefOid: rebasedHead } };
+  it.effect('leaves a changed body alone when the plan does not edit it', () =>
+    Effect.gen(function* () {
+      const after = { ...open, details: { body: 'Adds the read. Closes #1.' } };
 
-    expect(check({ push: fix }, before, after, runGit)).toEqual(
-      drift(`the head is ${rebasedHead}, and the document has ${pullRequestHead}`),
-    );
-  });
-
-  test('stops a push when the head branch and repository changed at the same commit', () => {
-    const { runGit, head: pullRequestHead, fix } = makeHistory();
-    const before = { details: { headRefOid: pullRequestHead } };
-
-    const after = {
-      details: {
-        headRefOid: pullRequestHead,
-        headRefName: 'feat/renamed',
-        headRepository: { url: 'https://github.com/octocat/fyr' },
-      },
-    };
-
-    expect(check({ push: fix }, before, after, runGit)).toEqual({
-      outcome: 'stopped',
-      problems: [
-        { kind: 'drift', text: 'the head branch is feat/renamed, and the document has feat/read' },
-        {
-          kind: 'drift',
-          text: 'the head repository is https://github.com/octocat/fyr, and the document has https://github.com/sQVe/fyr',
-        },
-      ],
-    });
-  });
-
-  test('stops when the body is neither the one of the document nor the planned one', () => {
-    const after = { details: { body: 'Adds the read. Closes #1.' } };
-
-    expect(check({ body: 'Adds the read and the publish.' }, {}, after)).toEqual(
-      drift('the body of the pull request changed since the document was read'),
-    );
-  });
-
-  test('names each target that changed', () => {
-    const after = { details: { headRefOid: earlierHead, body: 'Adds the read. Closes #1.' } };
-
-    expect(check({ body: 'Adds the read and the publish.' }, {}, after)).toEqual({
-      outcome: 'stopped',
-      problems: [
-        { kind: 'drift', text: `the head is ${earlierHead}, and the document has ${head}` },
-        { kind: 'drift', text: 'the body of the pull request changed since the document was read' },
-      ],
-    });
-  });
-
-  test('leaves a changed body alone when the plan does not edit it', () => {
-    const after = { ...open, details: { body: 'Adds the read. Closes #1.' } };
-
-    expect(check({ replies }, open, after).outcome).toBe('clear');
-  });
+      expect((yield* check({ replies }, open, after)).outcome).toBe('clear');
+    }),
+  );
 });
 
 describe('checkPlan, for a thread', () => {
@@ -285,7 +366,7 @@ describe('checkPlan, for a thread', () => {
   const nowResolved = 'the thread thread-1 is resolved now, and the document has it open';
   const nowOpen = 'the thread thread-1 is open now, and the document has it resolved';
 
-  test.each<[string, Partial<PublishPlan>, FeedbackGitHub, FeedbackGitHub, string]>([
+  it.effect.each<[string, Partial<PublishPlan>, FeedbackGitHub, FeedbackGitHub, string]>([
     ['the thread is gone', { replies }, open, { threads: [] }, gone],
     ['a resolved thread is gone', { resolves }, open, { threads: [] }, gone],
     [
@@ -388,15 +469,19 @@ describe('checkPlan, for a thread', () => {
       open,
       nowOpen,
     ],
-  ])('stops when %s', (_name, plan, before, after, text) => {
-    expect(check(plan, before, after)).toEqual(drift(text));
-  });
+  ])('stops when %s', ([_name, plan, before, after, text]) =>
+    Effect.gen(function* () {
+      expect(yield* check(plan, before, after)).toEqual(drift(text));
+    }),
+  );
 
-  test('names a thread once when the plan answers and resolves it', () => {
-    expect(check({ replies, resolves }, open, { threads: [] })).toEqual(drift(gone));
-  });
+  it.effect('names a thread once when the plan answers and resolves it', () =>
+    Effect.gen(function* () {
+      expect(yield* check({ replies, resolves }, open, { threads: [] })).toEqual(drift(gone));
+    }),
+  );
 
-  test.each<[string, Partial<PublishPlan>, FeedbackGitHub, FeedbackGitHub, string[]]>([
+  it.effect.each<[string, Partial<PublishPlan>, FeedbackGitHub, FeedbackGitHub, string[]]>([
     ['nothing landed', { replies, resolves }, open, open, ['planned', 'planned']],
     [
       'the reply landed',
@@ -426,29 +511,33 @@ describe('checkPlan, for a thread', () => {
       threadWith([point], { isResolved: true }),
       ['planned', 'already'],
     ],
-  ])('gives each write of a thread its state when %s', (_name, plan, before, after, states) => {
-    const result = check(plan, before, after);
-    const found = result.outcome === 'clear' ? result.writes.map((write) => write.state) : result;
+  ])('gives each write of a thread its state when %s', ([_name, plan, before, after, states]) =>
+    Effect.gen(function* () {
+      const result = yield* check(plan, before, after);
+      const found = result.outcome === 'clear' ? result.writes.map((write) => write.state) : result;
 
-    expect(found).toEqual(states);
-  });
+      expect(found).toEqual(states);
+    }),
+  );
 
-  test('checks each thread against its own comments', () => {
-    const second = reviewThread('thread-2', page([other]));
-    const before = { threads: [reviewThread('thread-1', page([point])), second] };
-    const after = { threads: [reviewThread('thread-1', page([point, ownReply])), second] };
+  it.effect('checks each thread against its own comments', () =>
+    Effect.gen(function* () {
+      const second = reviewThread('thread-2', page([other]));
+      const before = { threads: [reviewThread('thread-1', page([point])), second] };
+      const after = { threads: [reviewThread('thread-1', page([point, ownReply])), second] };
 
-    const plan = { replies: [...replies, { threadId: 'thread-2', body: 'Not worth changing.' }] };
-    const result = check(plan, before, after);
+      const plan = { replies: [...replies, { threadId: 'thread-2', body: 'Not worth changing.' }] };
+      const result = yield* check(plan, before, after);
 
-    expect(result).toMatchObject({
-      outcome: 'clear',
-      writes: [
-        { kind: 'reply', state: 'already', thread: { id: 'thread-1' } },
-        { kind: 'reply', state: 'planned', thread: { id: 'thread-2' } },
-      ],
-    });
-  });
+      expect(result).toMatchObject({
+        outcome: 'clear',
+        writes: [
+          { kind: 'reply', state: 'already', thread: { id: 'thread-1' } },
+          { kind: 'reply', state: 'planned', thread: { id: 'thread-2' } },
+        ],
+      });
+    }),
+  );
 });
 
 describe('checkPlan, for two threads', () => {
@@ -456,37 +545,41 @@ describe('checkPlan, for two threads', () => {
   const second = reviewThread('thread-2', page([other]));
   const before = { threads: [reviewThread('thread-1', page([point])), second] };
 
-  test('knows the reply in each thread as the one that the plan holds for that thread', () => {
-    const otherReply = 'Not worth changing.';
-    const landed = { ...reviewComment('comment-8', account('sQVe')), body: otherReply };
+  it.effect('knows the reply in each thread as the one that the plan holds for that thread', () =>
+    Effect.gen(function* () {
+      const otherReply = 'Not worth changing.';
+      const landed = { ...reviewComment('comment-8', account('sQVe')), body: otherReply };
 
-    const after = {
-      threads: [
-        reviewThread('thread-1', page([point])),
-        reviewThread('thread-2', page([other, landed])),
-      ],
-    };
+      const after = {
+        threads: [
+          reviewThread('thread-1', page([point])),
+          reviewThread('thread-2', page([other, landed])),
+        ],
+      };
 
-    const plan = { replies: [...replies, { threadId: 'thread-2', body: otherReply }] };
+      const plan = { replies: [...replies, { threadId: 'thread-2', body: otherReply }] };
 
-    expect(check(plan, before, after)).toMatchObject({
-      outcome: 'clear',
-      writes: [
-        { kind: 'reply', state: 'planned', thread: { id: 'thread-1' } },
-        { kind: 'reply', state: 'already', thread: { id: 'thread-2' } },
-      ],
-    });
-  });
+      expect(yield* check(plan, before, after)).toMatchObject({
+        outcome: 'clear',
+        writes: [
+          { kind: 'reply', state: 'planned', thread: { id: 'thread-1' } },
+          { kind: 'reply', state: 'already', thread: { id: 'thread-2' } },
+        ],
+      });
+    }),
+  );
 
-  test('stops for a resolved thread that the plan answers and does not resolve', () => {
-    const after = {
-      threads: [reviewThread('thread-1', page([point, ownReply]), { isResolved: true }), second],
-    };
+  it.effect('stops for a resolved thread that the plan answers and does not resolve', () =>
+    Effect.gen(function* () {
+      const after = {
+        threads: [reviewThread('thread-1', page([point, ownReply]), { isResolved: true }), second],
+      };
 
-    expect(check({ replies, resolves: ['thread-2'] }, before, after)).toEqual(
-      drift('the thread thread-1 is resolved now, and the document has it open'),
-    );
-  });
+      expect(yield* check({ replies, resolves: ['thread-2'] }, before, after)).toEqual(
+        drift('the thread thread-1 is resolved now, and the document has it open'),
+      );
+    }),
+  );
 });
 
 describe('checkPlan, for the summary comment', () => {
@@ -495,15 +588,17 @@ describe('checkPlan, for the summary comment', () => {
   const knownSource = { id: 'comment-4', body: summaryComment, lastEditedAt: null };
   const before = { comments: [known] };
 
-  test('stops when another account posted the planned summary comment', () => {
-    const comments = [known, { ...known, id: 'comment-8', author: account('octocat') }];
+  it.effect('stops when another account posted the planned summary comment', () =>
+    Effect.gen(function* () {
+      const comments = [known, { ...known, id: 'comment-8', author: account('octocat') }];
 
-    expect(check({ summaryComment }, before, { comments })).toEqual(
-      drift('the planned summary matches a new comment by another account (comment-8)'),
-    );
-  });
+      expect(yield* check({ summaryComment }, before, { comments })).toEqual(
+        drift('the planned summary matches a new comment by another account (comment-8)'),
+      );
+    }),
+  );
 
-  test.each<[string, JsonRecord[], string]>([
+  it.effect.each<[string, JsonRecord[], string]>([
     ['no comment is new', [known], 'planned'],
     [
       'someone else wrote another text',
@@ -521,19 +616,21 @@ describe('checkPlan, for the summary comment', () => {
       [known, conversationComment('comment-7', account('octocat')), { ...known, id: 'comment-8' }],
       'already',
     ],
-  ])('says %s: %s', (_name, comments, state) => {
-    expect(check({ summaryComment }, before, { comments })).toEqual({
-      outcome: 'clear',
-      writes: [
-        {
-          kind: 'summaryComment',
-          state,
-          body: summaryComment,
-          sources: { comments: [knownSource], reviews: [] },
-        },
-      ],
-    });
-  });
+  ])('says %s: %s', ([_name, comments, state]) =>
+    Effect.gen(function* () {
+      expect(yield* check({ summaryComment }, before, { comments })).toEqual({
+        outcome: 'clear',
+        writes: [
+          {
+            kind: 'summaryComment',
+            state,
+            body: summaryComment,
+            sources: { comments: [knownSource], reviews: [] },
+          },
+        ],
+      });
+    }),
+  );
 });
 
 describe('checkPlan, for the sources of the summary comment', () => {
@@ -543,7 +640,7 @@ describe('checkPlan, for the sources of the summary comment', () => {
   const before = { comments: [comment], reviews: [review] };
   const editedAt = '2026-12-07T11:00:00Z';
 
-  test.each<[string, FeedbackGitHub, string]>([
+  it.effect.each<[string, FeedbackGitHub, string]>([
     [
       'a top-level comment was edited',
       { reviews: [review], comments: [{ ...comment, body: 'Edited.', lastEditedAt: editedAt }] },
@@ -564,43 +661,53 @@ describe('checkPlan, for the sources of the summary comment', () => {
       { comments: [comment], reviews: [] },
       'the review review-1 is gone',
     ],
-  ])('stops when %s', (_name, after, text) => {
-    expect(check({ summaryComment }, before, after)).toEqual(drift(text));
-  });
+  ])('stops when %s', ([_name, after, text]) =>
+    Effect.gen(function* () {
+      expect(yield* check({ summaryComment }, before, after)).toEqual(drift(text));
+    }),
+  );
 
-  test('lets a new review summary stay', () => {
-    const newReview = reviewSummary('review-2', account('octocat'), 'One more point.');
-    const after = { ...before, reviews: [review, newReview] };
+  it.effect('lets a new review summary stay', () =>
+    Effect.gen(function* () {
+      const newReview = reviewSummary('review-2', account('octocat'), 'One more point.');
+      const after = { ...before, reviews: [review, newReview] };
 
-    expect(check({ summaryComment }, before, after)).toMatchObject({ outcome: 'clear' });
-  });
+      expect(yield* check({ summaryComment }, before, after)).toMatchObject({ outcome: 'clear' });
+    }),
+  );
 
-  test('leaves the sources alone when the plan posts no summary comment', () => {
-    const after = { comments: [], reviews: [] };
+  it.effect('leaves the sources alone when the plan posts no summary comment', () =>
+    Effect.gen(function* () {
+      const after = { comments: [], reviews: [] };
 
-    expect(check({ body: 'New body.' }, before, after)).toMatchObject({ outcome: 'clear' });
-  });
+      expect(yield* check({ body: 'New body.' }, before, after)).toMatchObject({
+        outcome: 'clear',
+      });
+    }),
+  );
 });
 
 describe('checkPlan, for a first rerun', () => {
-  test('plans a rerun while the run is at the attempt of the document', () => {
-    const runId = 47_669_376_169;
-    const jobId = 146_144_666_842;
-    const reruns = [{ runId, jobId }];
+  it.effect('plans a rerun while the run is at the attempt of the document', () =>
+    Effect.gen(function* () {
+      const runId = 47_669_376_169;
+      const jobId = 146_144_666_842;
+      const reruns = [{ runId, jobId }];
 
-    const failing: FeedbackGitHub = {
-      checks: [actionsCheckRun('Check', 'FAILURE')],
-      jobs: { [jobId]: { id: jobId, run_attempt: 1 } },
-      runAttempts: { [runId]: 1 },
-    };
+      const failing: FeedbackGitHub = {
+        checks: [actionsCheckRun('Check', 'FAILURE')],
+        jobs: { [jobId]: { id: jobId, run_attempt: 1 } },
+        runAttempts: { [runId]: 1 },
+      };
 
-    const rerun = { name: 'Check', runId, jobId, attempt: 1, headSha: head };
+      const rerun = { name: 'Check', runId, jobId, attempt: 1, headSha: head };
 
-    expect(check({ reruns }, failing)).toEqual({
-      outcome: 'clear',
-      writes: [{ kind: 'rerun', state: 'planned', check: rerun }],
-    });
-  });
+      expect(yield* check({ reruns }, failing)).toEqual({
+        outcome: 'clear',
+        writes: [{ kind: 'rerun', state: 'planned', check: rerun }],
+      });
+    }),
+  );
 });
 
 describe('checkPlan, for a rerun', () => {
@@ -620,27 +727,31 @@ describe('checkPlan, for a rerun', () => {
     jobs: { [laterJobId]: { id: laterJobId, run_attempt: attempt } },
   });
 
-  test('says that a rerun is in place when the job ran in the next attempt', () => {
-    const after = rerunWith([runJob(1, 'Lint', 'success'), runJob(laterJobId, 'Check', null)], 3);
+  it.effect('says that a rerun is in place when the job ran in the next attempt', () =>
+    Effect.gen(function* () {
+      const after = rerunWith([runJob(1, 'Lint', 'success'), runJob(laterJobId, 'Check', null)], 3);
 
-    expect(check({ reruns }, failing, after)).toEqual({
-      outcome: 'clear',
-      writes: [{ kind: 'rerun', state: 'already', check: rerun }],
-    });
-  });
+      expect(yield* check({ reruns }, failing, after)).toEqual({
+        outcome: 'clear',
+        writes: [{ kind: 'rerun', state: 'already', check: rerun }],
+      });
+    }),
+  );
 
-  test('reports drift when the next attempt has two jobs of the planned job name', () => {
-    const after = rerunWith(
-      [runJob(laterJobId, 'Check', null), runJob(jobId, 'Check', 'failure')],
-      3,
-    );
+  it.effect('reports drift when the next attempt has two jobs of the planned job name', () =>
+    Effect.gen(function* () {
+      const after = rerunWith(
+        [runJob(laterJobId, 'Check', null), runJob(jobId, 'Check', 'failure')],
+        3,
+      );
 
-    expect(check({ reruns }, failing, after)).toEqual(
-      drift(`the run ${runId} has more than one job named Check in attempt 3`),
-    );
-  });
+      expect(yield* check({ reruns }, failing, after)).toEqual(
+        drift(`the run ${runId} has more than one job named Check in attempt 3`),
+      );
+    }),
+  );
 
-  test.each<[string, FeedbackGitHub, number]>([
+  it.effect.each<[string, FeedbackGitHub, number]>([
     ['the run is two attempts on', { ...failing, runAttempts: { [runId]: 4 } }, 4],
     [
       'the run is two attempts on, and the job ran in the last one',
@@ -654,68 +765,80 @@ describe('checkPlan, for a rerun', () => {
       rerunWith([runJob(laterJobId, 'Check', 'failure')], 2),
       3,
     ],
-  ])('stops when %s', (_name, after, attempt) => {
-    expect(check({ reruns }, failing, after)).toEqual(
-      drift(`the run ${runId} is at attempt ${attempt}, and the document has attempt 2`),
-    );
-  });
+  ])('stops when %s', ([_name, after, attempt]) =>
+    Effect.gen(function* () {
+      expect(yield* check({ reruns }, failing, after)).toEqual(
+        drift(`the run ${runId} is at attempt ${attempt}, and the document has attempt 2`),
+      );
+    }),
+  );
 });
 
 describe('checkPlan, when it cannot check', () => {
-  test('refuses a document about another pull request than the one gh reads', () => {
-    const after = {
-      details: { id: 'PR_kwDOWDyK-M6otHer', url: 'https://github.com/sQVe/other/pull/30' },
-    };
+  it.effect('refuses a document about another pull request than the one gh reads', () =>
+    Effect.gen(function* () {
+      const after = {
+        details: { id: 'PR_kwDOWDyK-M6otHer', url: 'https://github.com/sQVe/other/pull/30' },
+      };
 
-    expect(() => check({ body: 'New body.' }, {}, after)).toThrow(
-      new Error(
-        'gh reads https://github.com/sQVe/other/pull/30 as #30, and the document is about ' +
-          'https://github.com/sQVe/fyr/pull/30; run publish in the repository of the document',
-      ),
-    );
-  });
+      expect(yield* Effect.flip(check({ body: 'New body.' }, {}, after))).toEqual(
+        inputError(
+          'gh reads https://github.com/sQVe/other/pull/30 as #30, and the document is about ' +
+            'https://github.com/sQVe/fyr/pull/30; run publish in the repository of the document',
+        ),
+      );
+    }),
+  );
 
-  test('refuses an annotated tag object as a push target', () => {
-    const { repository, runGit, head: pullRequestHead } = makeHistory();
+  it.effect('refuses an annotated tag object as a push target', () =>
+    Effect.gen(function* () {
+      const { repository, runGit, head: pullRequestHead } = makeHistory();
 
-    repository.runGit(['tag', '-a', 'annotated', '-m', 'annotated tag']);
+      repository.runGit(['tag', '-a', 'annotated', '-m', 'annotated tag']);
 
-    const tag = repository.runGit(['rev-parse', 'annotated']).trim();
-    const gitHub = { details: { headRefOid: pullRequestHead } };
+      const tag = repository.runGit(['rev-parse', 'annotated']).trim();
+      const gitHub = { details: { headRefOid: pullRequestHead } };
 
-    expect(() => check({ push: tag }, gitHub, gitHub, runGit)).toThrow(
-      new Error(`plan.push names ${tag}, which is a tag object; name the commit itself`),
-    );
-  });
+      expect(yield* Effect.flip(check({ push: tag }, gitHub, gitHub, runGit))).toEqual(
+        inputError(`plan.push names ${tag}, which is a tag object; name the commit itself`),
+      );
+    }),
+  );
 
-  test('names a tag object as such when it points to a tree', () => {
-    const { repository, runGit, head: pullRequestHead } = makeHistory();
+  it.effect('names a tag object as such when it points to a tree', () =>
+    Effect.gen(function* () {
+      const { repository, runGit, head: pullRequestHead } = makeHistory();
 
-    repository.runGit(['tag', '-a', 'annotated-tree', '-m', 'annotated tree', 'HEAD^{tree}']);
+      repository.runGit(['tag', '-a', 'annotated-tree', '-m', 'annotated tree', 'HEAD^{tree}']);
 
-    const tag = repository.runGit(['rev-parse', 'annotated-tree']).trim();
-    const gitHub = { details: { headRefOid: pullRequestHead } };
+      const tag = repository.runGit(['rev-parse', 'annotated-tree']).trim();
+      const gitHub = { details: { headRefOid: pullRequestHead } };
 
-    expect(() => check({ push: tag }, gitHub, gitHub, runGit)).toThrow(
-      new Error(`plan.push names ${tag}, which is a tag object; name the commit itself`),
-    );
-  });
+      expect(yield* Effect.flip(check({ push: tag }, gitHub, gitHub, runGit))).toEqual(
+        inputError(`plan.push names ${tag}, which is a tag object; name the commit itself`),
+      );
+    }),
+  );
 
-  test('refuses to push a commit that the repository lacks', () => {
-    const { runGit, head: pullRequestHead } = makeHistory();
-    const gitHub = { details: { headRefOid: pullRequestHead } };
-    const missing = '1'.repeat(40);
+  it.effect('refuses to push a commit that the repository lacks', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead } = makeHistory();
+      const gitHub = { details: { headRefOid: pullRequestHead } };
+      const missing = '1'.repeat(40);
 
-    expect(() => check({ push: missing }, gitHub, gitHub, runGit)).toThrow(
-      new Error(`plan.push names ${missing}, which is no commit in this repository`),
-    );
-  });
+      expect(yield* Effect.flip(check({ push: missing }, gitHub, gitHub, runGit))).toEqual(
+        inputError(`plan.push names ${missing}, which is no commit in this repository`),
+      );
+    }),
+  );
 
-  test('refuses to push when the repository lacks the head of the document', () => {
-    const { runGit, fix } = makeHistory();
+  it.effect('refuses to push when the repository lacks the head of the document', () =>
+    Effect.gen(function* () {
+      const { runGit, fix } = makeHistory();
 
-    expect(() => check({ push: fix }, {}, {}, runGit)).toThrow(
-      new Error(`this repository lacks ${head}, the head in the document; fetch it first`),
-    );
-  });
+      expect(yield* Effect.flip(check({ push: fix }, {}, {}, runGit))).toEqual(
+        inputError(`this repository lacks ${head}, the head in the document; fetch it first`),
+      );
+    }),
+  );
 });

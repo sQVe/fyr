@@ -1,6 +1,6 @@
 import { it } from '@effect/vitest';
 import { Effect, Exit, Result } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import {
   makeJobResponse,
@@ -18,12 +18,9 @@ import { GhResponseError } from './response.ts';
 import {
   readFailedLog,
   readJob,
-  readJobSync,
   readLatestAttempt,
-  readLatestAttemptSync,
   readLatestCompletedRun,
   readRunJobs,
-  readRunJobsSync,
 } from './runs.ts';
 
 const filter = { workflowId: 438_032_750, branch: 'release/1.x', event: 'push' };
@@ -290,28 +287,4 @@ describe('readFailedLog', () => {
       expect(Exit.findDefect(exit)).toEqual(Result.succeed(bug));
     }),
   );
-});
-
-describe('the synchronous readers of workflow runs', () => {
-  test('readJobSync reads a job through runGh', () => {
-    const { calls, runGh } = answerWith(makeJobResponse());
-    const job = readJobSync(repository, 146_144_666_842, runGh);
-
-    expect({ calls, job }).toEqual({ calls: [jobCall], job: { attempt: 2, headSha: head } });
-  });
-
-  test('readLatestAttemptSync reads the latest attempt through runGh', () => {
-    const output = JSON.stringify(workflowRun(47_669_376_169, { run_attempt: 3 }));
-    const { calls, runGh } = answerWith(output);
-    const attempt = readLatestAttemptSync(repository, 47_669_376_169, runGh);
-
-    expect({ calls, attempt }).toEqual({ calls: [latestAttemptCall], attempt: 3 });
-  });
-
-  test('readRunJobsSync reads the jobs through runGh', () => {
-    const { calls, runGh } = answerWith(makeRunJobsResponse([[runJob(1, 'Check', 'failure')]]));
-    const jobs = readRunJobsSync(repository, { runId: 47, attempt: 2 }, runGh);
-
-    expect({ calls, ids: jobs.map((job) => job.id) }).toEqual({ calls: [runJobsCall], ids: [1] });
-  });
 });

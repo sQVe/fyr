@@ -7,15 +7,10 @@ export type { BranchPullRequestError } from './branchPullRequest.ts';
 
 export type { CheckState } from './checks.ts';
 
-export {
-  readConversationComments,
-  readConversationCommentsSync,
-  readReviews,
-  readReviewsSync,
-} from './conversation.ts';
+export { readConversationComments, readReviews } from './conversation.ts';
 
 export type { ConversationComment, ReviewSummary } from './conversation.ts';
-export { readPullRequestDetails, readPullRequestDetailsSync } from './details.ts';
+export { readPullRequestDetails } from './details.ts';
 export type { PullRequestDetails } from './details.ts';
 export { readFailingChecks } from './failingChecks.ts';
 export type { FailingCheck } from './failingChecks.ts';
@@ -48,15 +43,13 @@ export type { Activity, BotReview } from './reviews.ts';
 export {
   readFailedLog,
   readJob,
-  readJobSync,
-  readLatestAttemptSync,
+  readLatestAttempt,
   readLatestCompletedRun,
   readRunJobs,
-  readRunJobsSync,
 } from './runs.ts';
 
 export type { RunJob, WorkflowRun } from './runs.ts';
-export { readReviewThreads, readReviewThreadsSync } from './threads.ts';
+export { readReviewThreads } from './threads.ts';
 export type { ReviewThread } from './threads.ts';
 
 export {

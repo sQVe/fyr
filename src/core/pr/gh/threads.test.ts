@@ -1,6 +1,6 @@
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { describe, expect } from 'vitest';
 
 import {
   account,
@@ -17,7 +17,7 @@ import { repository } from '../../../../tests/pullRequestResponse.ts';
 import { GhCommandError } from './process.ts';
 import type { RunGh } from './process.ts';
 import { GhResponseError } from './response.ts';
-import { readReviewThreads, readReviewThreadsSync } from './threads.ts';
+import { readReviewThreads } from './threads.ts';
 
 const target = { repository, number: 30 };
 
@@ -358,21 +358,4 @@ describe('readReviewThreads', () => {
       expect(failure).toEqual(new GhResponseError({ message }));
     }),
   );
-});
-
-describe('readReviewThreadsSync', () => {
-  test('reads the threads through runGh', () => {
-    const calls: string[][] = [];
-
-    const threads = readReviewThreadsSync(target, (ghArguments) => {
-      calls.push(ghArguments);
-
-      return makeThreadsResponse(page([reviewThread('thread-1', page([]))]));
-    });
-
-    expect({ calls: calls.length, ids: threads.map((thread) => thread.id) }).toEqual({
-      calls: 1,
-      ids: ['thread-1'],
-    });
-  });
 });

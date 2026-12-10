@@ -1,28 +1,30 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { Effect, FileSystem, Layer } from 'effect';
-import type { PlatformError } from 'effect';
 
-import type { RunGit } from '../src/core/git.ts';
+import type { Git, RunGit } from '../src/core/git.ts';
 import { Lock } from '../src/core/lock.ts';
-import { publishFeedback, readFeedback } from '../src/core/pr/feedback/feedback.ts';
-import type { PublishEffects, PublishResult } from '../src/core/pr/feedback/feedback.ts';
-import type { PublishLockError } from '../src/core/pr/feedback/publish.ts';
-import type { RunGh } from '../src/core/pr/gh/gh.ts';
+import { previewPublish, publishFeedback, readFeedback } from '../src/core/pr/feedback/feedback.ts';
+import type { PublishResult } from '../src/core/pr/feedback/feedback.ts';
+import type { Gh, RunGh } from '../src/core/pr/gh/gh.ts';
 import { refuseGit } from './cliHarness.ts';
 import { makeFeedbackGh } from './feedbackGh.ts';
 import type { FeedbackGitHub } from './feedbackGh.ts';
 import { account, page, reviewComment, reviewThread } from './feedbackResponse.ts';
 import { withGh } from './ghService.ts';
+import { withGit } from './gitService.ts';
 import { makeRebase } from './rebaseRepository.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
+import { withTime } from './waitServices.ts';
 
 type JsonRecord = Record<string, unknown>;
 
 type Repository = ReturnType<typeof makeRebase>['repository'];
+
+type PublishFailure = Effect.Error<ReturnType<typeof publishFeedback>>;
 
 interface History {
   repository: Repository;
@@ -39,35 +41,60 @@ interface PlanFiles {
   digest: string;
 }
 
-const readFile = (path: string): Uint8Array => readFileSync(path);
+// What a publish runs in place of gh, git and its pauses.
+export interface PublishFakes {
+  runGh: RunGh;
+  runGit: RunGit;
+  sleep: (milliseconds: number) => void;
+}
 
-export const effectsWith = (runGh: RunGh, runGit: RunGit = refuseGit): PublishEffects => ({
+export const effectsWith = (runGh: RunGh, runGit: RunGit = refuseGit): PublishFakes => ({
   runGh,
   runGit,
-  readFile,
   sleep: () => undefined,
 });
+
+// Runs `effect` with the real files, and with gh, git and pauses that `fakes` answer.
+export const withPublishFakes =
+  (fakes: PublishFakes) =>
+  <Value, Failure, Services>(
+    effect: Effect.Effect<Value, Failure, Services>,
+  ): Effect.Effect<
+    Value,
+    Failure,
+    Exclude<Exclude<Exclude<Services, Gh>, Git>, FileSystem.FileSystem>
+  > =>
+    effect.pipe(
+      withGh(fakes.runGh),
+      withGit(fakes.runGit),
+      withTime({ now: () => 0, sleep: fakes.sleep }),
+      Effect.provide(NodeFileSystem.layer),
+    );
+
+export const previewWith = (
+  planPath: string,
+  fakes: PublishFakes,
+): Effect.Effect<Effect.Success<ReturnType<typeof previewPublish>>, PublishFailure> =>
+  previewPublish(planPath).pipe(withPublishFakes(fakes));
 
 // Publishes with the lock on the real files.
 export const publishWithLock = (
   planPath: string,
   digest: string,
-  effects: PublishEffects,
-): Effect.Effect<PublishResult, PlatformError.PlatformError | PublishLockError> =>
-  publishFeedback(planPath, digest, effects).pipe(
+  fakes: PublishFakes,
+): Effect.Effect<PublishResult, PublishFailure> =>
+  publishFeedback(planPath, digest).pipe(
     Effect.provide(Lock.layer.pipe(Layer.provide(NodeFileSystem.layer))),
+    withPublishFakes(fakes),
   );
 
-// What a publish died with, as a step that is not ported threw it. A publish that ends gives its
-// result instead.
-export const findPublishDefect = (
+// What a publish failed with. A publish that ends gives its result instead.
+export const findPublishFailure = (
   planPath: string,
   digest: string,
-  effects: PublishEffects,
-): Effect.Effect<unknown, PlatformError.PlatformError | PublishLockError> =>
-  publishWithLock(planPath, digest, effects).pipe(
-    Effect.catchDefect((defect) => Effect.succeed(defect)),
-  );
+  fakes: PublishFakes,
+): Effect.Effect<PublishFailure, PublishResult> =>
+  publishWithLock(planPath, digest, fakes).pipe(Effect.flip);
 
 const threadComment = reviewComment('comment-1', account('mallory'));
 const thread = reviewThread('thread-1', page([threadComment]));

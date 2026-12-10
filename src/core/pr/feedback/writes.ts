@@ -1,4 +1,5 @@
 import type { Baseline, BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
+import { inputError } from './json.ts';
 import type { PublishPlan } from './plan.ts';
 
 // A push of one commit to the head branch of the pull request, in the head repository.
@@ -40,11 +41,11 @@ const planPush = (plan: PublishPlan, pullRequest: PullRequest): PlannedWrites['p
   }
 
   if (headRepositoryUrl === null) {
-    throw new Error('plan.push cannot go out, because the document names no head repository');
+    throw inputError('plan.push cannot go out, because the document names no head repository');
   }
 
   if (push === headRefOid) {
-    throw new Error(`plan.push is ${push}, which is the head in the document already`);
+    throw inputError(`plan.push is ${push}, which is the head in the document already`);
   }
 
   const branch = `refs/heads/${headRefName}`;
@@ -74,14 +75,14 @@ const planRerun = (
   const check = baseline.checks.find((known) => known.runId === runId && known.jobId === jobId);
 
   if (check === undefined) {
-    throw new Error(
+    throw inputError(
       `plan.reruns[${index}] names the run ${runId} and the job ${jobId}, ` +
         'which is no failing GitHub Actions check in the document',
     );
   }
 
   if (check.headSha !== headRefOid) {
-    throw new Error(
+    throw inputError(
       `plan.reruns[${index}] names a job that ran for ${check.headSha}, ` +
         `and the head in the document is ${headRefOid}`,
     );
@@ -94,7 +95,7 @@ const findThread = (id: string, baseline: Baseline, problem: string): BaselineTh
   const thread = baseline.threads.find((known) => known.id === id);
 
   if (thread === undefined) {
-    throw new Error(`${problem} the thread ${id}, which the document does not hold`);
+    throw inputError(`${problem} the thread ${id}, which the document does not hold`);
   }
 
   return thread;

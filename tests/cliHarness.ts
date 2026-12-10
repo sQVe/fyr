@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { Effect, Layer } from 'effect';
 import type { FileSystem } from 'effect';
@@ -39,10 +37,6 @@ export const refuseGh: RunGh = () => {
 // A folder that does not exist, so a command that must not write logs fails when it tries.
 const missingTemporaryFolder = '/nonexistent/tmp';
 
-const refuseSleep = (): void => {
-  throw new Error('this command must not sleep');
-};
-
 const refuseGitService = {
   run: () => Effect.die(new Error('this command must not run git')),
 };
@@ -67,8 +61,6 @@ export const refusingEffects: CliEffects = {
   runGit: refuseGit,
   ghRepository: undefined,
   temporaryFolder: missingTemporaryFolder,
-  sleep: refuseSleep,
-  readFile: (path) => readFileSync(path),
 };
 
 const joinLines = (lines: readonly unknown[]): string =>
@@ -150,6 +142,7 @@ export const usage = [
   '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
   '       fyr pr feedback <pr> --json',
   '       fyr pr feedback publish <plan> (--dry-run | --sha256 <digest>)',
+  '         exits 5 when the outcome of a write is unknown',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes> | --deadline <instant>]',
   '         exits 3 when the timeout or the deadline passes first',
   '',

@@ -1,9 +1,11 @@
-import type { RunGit } from '../../git.ts';
-import { readJobSync, readLatestAttemptSync, readRunJobsSync } from '../gh/gh.ts';
-import type { PullRequestDetails, RunGh } from '../gh/gh.ts';
+import { Effect } from 'effect';
+
+import type { Git, GitCommandError } from '../../git.ts';
+import { readJob, readLatestAttempt, readRunJobs } from '../gh/gh.ts';
+import type { Gh, PullRequestDetails } from '../gh/gh.ts';
 import type { BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
 import { findUrlRewrites } from './git.ts';
-import type { LivePullRequest } from './live.ts';
+import type { GhFailure, LivePullRequest } from './live.ts';
 import type { PlannedPush, PlannedWrites, SummarySources } from './writes.ts';
 
 // `already` says that the target holds the planned state, so publish has nothing to send for it.
@@ -86,16 +88,15 @@ export const checkHeadTarget = (
 
 // git sends a push, and reads its target, at the URL that its `insteadOf` and `pushInsteadOf` rules
 // make of the URL of the head repository. That URL can name another repository.
-export const findPushRewrite = (push: PlannedPush | undefined, runGit: RunGit): Problem[] => {
-  if (push === undefined) {
-    return [];
-  }
-
-  return findUrlRewrites(push.url, runGit).map((rule) => ({
-    kind: 'refused',
-    text: `git rewrites the URL ${push.url} by ${rule}, so the push could reach another repository`,
-  }));
-};
+export const findPushRewrite = (
+  push: PlannedPush,
+): Effect.Effect<Problem[], GitCommandError, Git> =>
+  Effect.map(findUrlRewrites(push.url), (rules) =>
+    rules.map((rule) => ({
+      kind: 'refused',
+      text: `git rewrites the URL ${push.url} by ${rule}, so the push could reach another repository`,
+    })),
+  );
 
 export const checkBodyTarget = (from: string, to: string, liveBody: string): Checked => {
   const isKnownBody = liveBody === from || liveBody === to;
@@ -113,31 +114,39 @@ const rerunDrift = (check: BaselineCheck, latest: number): Drift =>
   );
 
 // A new attempt also lists jobs that did not run again. Each job names the attempt it ran in.
-const checkRerunReplay = (
+const checkRerunReplay = Effect.fn('checkRerunReplay')(function* (
   check: BaselineCheck,
   attempt: number,
   live: LivePullRequest,
-  runGh: RunGh,
-): Checked => {
+): Effect.fn.Return<Checked, GhFailure, Gh> {
   const { repository } = live.details;
   const { runId, name } = check;
-  const jobs = readRunJobsSync(repository, { runId, attempt }, runGh);
+  const jobs = yield* readRunJobs(repository, { runId, attempt });
   const [job, sibling] = jobs.filter((candidate) => candidate.name === name);
 
   if (sibling !== undefined) {
     return drift(`the run ${runId} has more than one job named ${name} in attempt ${attempt}`);
   }
 
-  if (job !== undefined && readJobSync(repository, job.id, runGh).attempt === attempt) {
+  if (job === undefined) {
+    return rerunDrift(check, attempt);
+  }
+
+  const { attempt: jobAttempt } = yield* readJob(repository, job.id);
+
+  if (jobAttempt === attempt) {
     return { kind: 'rerun', state: 'already', check };
   }
 
   return rerunDrift(check, attempt);
-};
+});
 
-export const checkRerun = (check: BaselineCheck, live: LivePullRequest, runGh: RunGh): Checked => {
+export const checkRerun = Effect.fn('checkRerun')(function* (
+  check: BaselineCheck,
+  live: LivePullRequest,
+): Effect.fn.Return<Checked, GhFailure, Gh> {
   const { runId, attempt } = check;
-  const latest = readLatestAttemptSync(live.details.repository, runId, runGh);
+  const latest = yield* readLatestAttempt(live.details.repository, runId);
 
   if (latest === attempt) {
     if (attempt > 1) {
@@ -151,11 +160,11 @@ export const checkRerun = (check: BaselineCheck, live: LivePullRequest, runGh: R
   }
 
   if (latest === attempt + 1) {
-    return checkRerunReplay(check, latest, live, runGh);
+    return yield* checkRerunReplay(check, latest, live);
   }
 
   return rerunDrift(check, latest);
-};
+});
 
 const isSameComment = (known: BaselineComment, live: LiveComment | undefined): boolean => {
   const lastEditedAt = live?.lastEditedAt ?? null;

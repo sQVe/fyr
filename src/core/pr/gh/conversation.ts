@@ -4,8 +4,6 @@ import { authorAnswer, toAuthor } from './author.ts';
 import type { Author } from './author.ts';
 import { askForPullRequestPage, pageAnswer, readAllPages } from './pages.ts';
 import type { PullRequestTarget } from './pages.ts';
-import { runOnRunGh } from './process.ts';
-import type { RunGh } from './process.ts';
 import { decodeGhResponse } from './response.ts';
 import type { GhRead } from './response.ts';
 
@@ -69,9 +67,6 @@ export const readReviews = (target: PullRequestTarget): GhRead<ReviewSummary[]> 
     Effect.map((reviews) => reviews.map(toReview)),
   );
 
-export const readReviewsSync = (target: PullRequestTarget, runGh: RunGh): ReviewSummary[] =>
-  runOnRunGh(readReviews(target), runGh);
-
 const commentsQuery = `query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
@@ -116,8 +111,3 @@ export const readConversationComments = (
   readAllPages(askForPullRequestPage(target, commentsQuery), parseCommentsPage).pipe(
     Effect.map((comments) => comments.map(toComment)),
   );
-
-export const readConversationCommentsSync = (
-  target: PullRequestTarget,
-  runGh: RunGh,
-): ConversationComment[] => runOnRunGh(readConversationComments(target), runGh);

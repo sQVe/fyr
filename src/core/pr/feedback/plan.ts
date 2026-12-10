@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path';
 
 import { findDigestProblem } from '../../digest.ts';
 import {
+  inputError,
   listKeys,
   readList,
   readNumber,
@@ -58,11 +59,11 @@ const readArgumentText = (value: unknown, name: string): string => {
   const text = readString(value, name);
 
   if (text.includes('\0')) {
-    throw new Error(`${name} holds a NUL character, which no gh argument can carry`);
+    throw inputError(`${name} holds a NUL character, which no gh argument can carry`);
   }
 
   if (!text.isWellFormed()) {
-    throw new Error(`${name} holds a lone UTF-16 surrogate, which gh would send as U+FFFD`);
+    throw inputError(`${name} holds a lone UTF-16 surrogate, which gh would send as U+FFFD`);
   }
 
   return text;
@@ -77,13 +78,13 @@ const parseDocument = (value: unknown): PublishPlan['document'] => {
   const sha256 = readString(document.sha256, 'plan.document.sha256');
 
   if (!isAbsolute(path)) {
-    throw new Error('plan.document.path is not an absolute path');
+    throw inputError('plan.document.path is not an absolute path');
   }
 
   const problem = findDigestProblem(sha256, 'plan.document.sha256');
 
   if (problem !== undefined) {
-    throw new Error(problem);
+    throw inputError(problem);
   }
 
   return { path, sha256 };
@@ -95,7 +96,7 @@ const parsePush = (value: unknown): string | undefined => {
   const isFullCommit = push === undefined || commitPattern.test(push);
 
   if (!isFullCommit) {
-    throw new Error('plan.push is not a full commit SHA of 40 lowercase hex digits');
+    throw inputError('plan.push is not a full commit SHA of 40 lowercase hex digits');
   }
 
   return push;
@@ -106,7 +107,7 @@ const readText = (value: unknown, name: string): string => {
   const text = readArgumentText(value, name);
 
   if (text.trim() === '') {
-    throw new Error(`${name} is blank`);
+    throw inputError(`${name} is blank`);
   }
 
   return text;
@@ -137,7 +138,7 @@ const parseReruns = (value: unknown): PlannedRerun[] => {
   const repeat = findRepeat(runIds);
 
   if (repeat !== undefined) {
-    throw new Error(
+    throw inputError(
       `plan.reruns[${repeat.second}] reruns the run ${runIds[repeat.second]}, ` +
         `which plan.reruns[${repeat.first}] already reruns`,
     );
@@ -164,7 +165,7 @@ const parseReplies = (value: unknown): PlannedReply[] => {
   const repeat = findRepeat(threadIds);
 
   if (repeat !== undefined) {
-    throw new Error(
+    throw inputError(
       `plan.replies[${repeat.second}] answers the thread ${threadIds[repeat.second]}, ` +
         `which plan.replies[${repeat.first}] already answers`,
     );
@@ -181,7 +182,7 @@ const parseResolves = (value: unknown): string[] => {
   const repeat = findRepeat(resolves);
 
   if (repeat !== undefined) {
-    throw new Error(
+    throw inputError(
       `plan.resolves[${repeat.second}] names the thread ${resolves[repeat.second]}, ` +
         `which plan.resolves[${repeat.first}] already names`,
     );
@@ -195,7 +196,7 @@ const rejectPushWithReruns = (plan: PublishPlan): void => {
   const pushesAndReruns = plan.push !== undefined && plan.reruns.length > 0;
 
   if (pushesAndReruns) {
-    throw new Error(
+    throw inputError(
       'plan.reruns cannot go with plan.push, because the push replaces the head that the jobs ran for',
     );
   }

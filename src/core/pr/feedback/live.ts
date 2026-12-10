@@ -1,16 +1,22 @@
+import { Effect } from 'effect';
+
 import {
-  readConversationCommentsSync,
-  readPullRequestDetailsSync,
-  readReviewsSync,
-  readReviewThreadsSync,
+  readConversationComments,
+  readPullRequestDetails,
+  readReviews,
+  readReviewThreads,
 } from '../gh/gh.ts';
 import type {
   ConversationComment,
+  Gh,
+  GhCommandError,
+  GhResponseError,
   PullRequestDetails,
   ReviewSummary,
   ReviewThread,
-  RunGh,
 } from '../gh/gh.ts';
+import { inputError } from './json.ts';
+import type { PublishInputError } from './json.ts';
 import type { PlannedWrites } from './writes.ts';
 
 // What the pull request holds now, for the targets of a publish.
@@ -21,31 +27,35 @@ export interface LivePullRequest {
   reviews: ReviewSummary[];
 }
 
+export type GhFailure = GhCommandError | GhResponseError;
+
 // gh reads the pull request of this number in the repository that it uses now. The node ID tells
 // whether that is the pull request of the document.
-export const readLiveDetails = (writes: PlannedWrites, runGh: RunGh): PullRequestDetails => {
+export const readLiveDetails = Effect.fn('readLiveDetails')(function* (
+  writes: PlannedWrites,
+): Effect.fn.Return<PullRequestDetails, GhFailure | PublishInputError, Gh> {
   const { number, id, url } = writes.pullRequest;
-  const details = readPullRequestDetailsSync(number, runGh);
+  const details = yield* readPullRequestDetails(number);
 
   if (details.id !== id) {
-    throw new Error(
+    return yield* inputError(
       `gh reads ${details.url} as #${number}, and the document is about ${url}; ` +
         'run publish in the repository of the document',
     );
   }
 
   return details;
-};
+});
 
-export const readLive = (writes: PlannedWrites, runGh: RunGh): LivePullRequest => {
+export const readLive = Effect.fn('readLive')(function* (
+  writes: PlannedWrites,
+): Effect.fn.Return<LivePullRequest, GhFailure | PublishInputError, Gh> {
   const { number } = writes.pullRequest;
-  const details = readLiveDetails(writes, runGh);
+  const details = yield* readLiveDetails(writes);
   const target = { repository: details.repository, number };
+  const threads = yield* readReviewThreads(target);
+  const comments = yield* readConversationComments(target);
+  const reviews = yield* readReviews(target);
 
-  return {
-    details,
-    threads: readReviewThreadsSync(target, runGh),
-    comments: readConversationCommentsSync(target, runGh),
-    reviews: readReviewsSync(target, runGh),
-  };
-};
+  return { details, threads, comments, reviews };
+});

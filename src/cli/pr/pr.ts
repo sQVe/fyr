@@ -3,7 +3,6 @@ import type { FileSystem } from 'effect';
 
 import type { Git, RunGit } from '../../core/git.ts';
 import type { Lock } from '../../core/lock.ts';
-import type { PublishEffects } from '../../core/pr/feedback/feedback.ts';
 import type { Gh, RunGh } from '../../core/pr/gh/gh.ts';
 import { describeArgumentProblem, reportArgumentProblem } from '../output.ts';
 import type { CliOutput } from '../output.ts';
@@ -20,8 +19,6 @@ export interface CliEffects {
   ghRepository: string | undefined;
   // The folder in which each `pr feedback` read makes a new folder for its full logs.
   temporaryFolder: string;
-  sleep: (milliseconds: number) => void;
-  readFile: PublishEffects['readFile'];
 }
 
 export type ParsedNumber = { number: number } | { problem: string };
@@ -110,7 +107,7 @@ export const runPrCommand = (
   }
 
   if (command === 'feedback') {
-    return runPrFeedbackCommand(commandArguments, output, effects, argumentHandling);
+    return runPrFeedbackCommand(commandArguments, effects, argumentHandling);
   }
 
   if (command === 'wait') {

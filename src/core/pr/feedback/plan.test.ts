@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, test } from 'vitest';
 
+import { inputError } from './json.ts';
 import { parsePlan } from './plan.ts';
 
 type JsonRecord = Record<string, unknown>;
@@ -270,6 +271,6 @@ describe('parsePlan', () => {
       'plan.resolves[2] names the thread thread-1, which plan.resolves[1] already names',
     ],
   ])('refuses a plan that is or has %s', (_name, plan, message) => {
-    expect(() => parsePlan(plan)).toThrow(new Error(message));
+    expect(() => parsePlan(plan)).toThrow(inputError(message));
   });
 });

@@ -1,3 +1,4 @@
+import { GitCommandError } from '../src/core/git.ts';
 import type { RunGit } from '../src/core/git.ts';
 import { GhCommandError } from '../src/core/pr/gh/gh.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';
@@ -177,6 +178,10 @@ const headOf = (state: FeedbackGitHub): string =>
 const branchOf = (state: FeedbackGitHub): string =>
   readText(state.details?.headRefName, 'feat/read');
 
+// git exits 1 when the remote refuses a push.
+const pushRefusal = (message: string): GitCommandError =>
+  new GitCommandError({ message, exitStatus: 1, isToolMissing: false });
+
 // A push that names a lease is refused when the branch points elsewhere, as GitHub does.
 const applyPush = (fake: GitHubFake, gitArguments: string[]): string => {
   const lease = gitArguments.find((argument) => argument.startsWith('--force-with-lease='));
@@ -185,7 +190,7 @@ const applyPush = (fake: GitHubFake, gitArguments: string[]): string => {
   const [sha] = refspec.split(':');
 
   if (expected !== headOf(fake.state)) {
-    throw new Error('! [rejected] (stale info)');
+    throw pushRefusal('! [rejected] (stale info)');
   }
 
   fake.state.details = { ...fake.state.details, headRefOid: sha };
@@ -196,16 +201,18 @@ const applyPush = (fake: GitHubFake, gitArguments: string[]): string => {
 
 const isPush = (gitArguments: string[]): boolean => gitArguments[0] === 'push';
 
-const lostAnswer = (): GhCommandError =>
-  new GhCommandError({
-    message: 'Post "https://api.github.com/graphql": read: connection reset by peer',
-    exitStatus: 1,
-  });
+const lostAnswerMessage = 'Post "https://api.github.com/graphql": read: connection reset by peer';
+
+// git and gh each fail as themselves when the answer of a call is lost.
+const lostAnswer = (callArguments: string[]): GhCommandError | GitCommandError =>
+  isPush(callArguments)
+    ? new GitCommandError({ message: lostAnswerMessage, exitStatus: 128, isToolMissing: false })
+    : new GhCommandError({ message: lostAnswerMessage, exitStatus: 1 });
 
 // What git or gh prints when GitHub refuses the call. gh names an HTTP status only for REST calls.
 const refusal = (callArguments: string[]): Error => {
   if (callArguments[0] === 'push') {
-    return new Error('! [remote rejected] (pre-receive hook declined)');
+    return pushRefusal('! [remote rejected] (pre-receive hook declined)');
   }
 
   if (callArguments[1] === 'graphql') {
@@ -230,7 +237,7 @@ const sendWrite = (fake: GitHubFake, apply: () => string, callArguments: string[
   }
 
   if (failure === 'lost') {
-    throw lostAnswer();
+    throw lostAnswer(callArguments);
   }
 
   if (failure === 'late') {
@@ -238,7 +245,7 @@ const sendWrite = (fake: GitHubFake, apply: () => string, callArguments: string[
       apply();
     };
 
-    throw lostAnswer();
+    throw lostAnswer(callArguments);
   }
 
   const output = apply();
@@ -246,7 +253,7 @@ const sendWrite = (fake: GitHubFake, apply: () => string, callArguments: string[
   fake.afterWrite?.(index);
 
   if (failure === 'lostAfter') {
-    throw lostAnswer();
+    throw lostAnswer(callArguments);
   }
 
   return output;

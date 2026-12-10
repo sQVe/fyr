@@ -454,13 +454,30 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
   needs no marker in a reply: the document holds the comments of each thread, and a new comment by
   the signed-in account with the planned body is the reply.
 - **Output:** one line per write, with its kind, its outcome and its target, in the order of the
-  writes. A run that stopped ends with the reason.
+  writes. A run that stopped ends with the reason. The last line of stdout is `Result: <tag>`, and
+  the tag names what acts next:
+  - `previewed`: a dry run whose preflight passed. The plan goes out with `--sha256`.
+  - `done`: every write landed or was in place.
+  - `drift`: a target drifted, in the preflight or before a write. The pull request is read again.
+  - `refused`: the plan holds a write that the publish rules forbid, and no target drifted. The plan
+    is fixed.
+  - `failed-call`: a call failed after the first write call, and the outcome of each write is known.
+    The same plan runs once more.
+  - `unknown`: a write may have landed or not. The owner reads the pull request.
+  - `could-not-run`: bad arguments or input, a digest that differs, a lock that another publish
+    holds, or a failed `gh` or `git` call before the first write call. A lock that publish cannot
+    remove at its end also gives this tag, after the problems or write reports it printed, unless a
+    write is `unknown`.
+
+  A write that is `unknown` makes the tag `unknown`, whatever stopped the run, because a second run
+  could send that write twice. Drift wins over a refusal, because a new read leads to a new plan.
+
 - **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
   device. Replace refs and legacy grafts cannot change the history that the command reads.
-- **Exit codes:** 0 after a dry run whose preflight passed, and after a run whose every write landed
-  or was in place. 1 on drift or a refusal, with each problem on its own line, and on a run that
-  stopped after its first write call. 2 for bad input, a digest that differs, a lock that another
-  publish holds, and a failed `gh` or `git` call before the first write call.
+- **Exit codes:** the exit code says who acts next. 0 for `previewed` and `done`: nobody, the step
+  is done. 1 for `drift`, `refused` and `failed-call`: the agent, by the tag. 2 for `could-not-run`:
+  the agent fixes the call, or the command could not run. 5 for `unknown`: the owner, because the
+  outcome of a write is unknown.
 - **Limits:**
   - The rule for a rerun that is in place was not tested against a live rerun on GitHub.
   - GitHub may show a pushed head on the pull request only after the fourth read, which comes at

@@ -7,7 +7,7 @@ import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import type { GitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import {
   effectsWith,
-  findPublishDefect,
+  findPublishFailure,
   makeHistory,
   publishThreadFixture,
   publishWithLock,
@@ -23,6 +23,7 @@ import {
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
 import { pullRequestId } from '../../../../tests/pullRequestResponse.ts';
+import { GitCommandError } from '../../git.ts';
 import type { RunGit } from '../../git.ts';
 import { GhCommandError } from '../gh/gh.ts';
 import type { RunGh } from '../gh/gh.ts';
@@ -59,12 +60,30 @@ const changeDetails = (fake: GitHubFake, details: Record<string, unknown>): void
   fake.state.details = { ...fake.state.details, ...details };
 };
 
+const isDetailsRead = (ghArguments: string[]): boolean =>
+  ghArguments.some((argument) => argument.includes('viewer { login }'));
+
+const hasPushed = (fake: GitHubFake): boolean =>
+  fake.applied.some((write) => write.startsWith('push '));
+
 const removeLastThreadComment = (fake: GitHubFake): void => {
   threadCommentsOf(fake).pop();
 };
 
 // A gh whose reads of the review threads fail after the first `reads` of them.
-const failThreadReadAfter = (reads: number, fake: GitHubFake): RunGh => {
+const badGateway = (): never => {
+  throw new GhCommandError({ message: 'gh: HTTP 502: Bad Gateway', exitStatus: 1 });
+};
+
+const crash = (): never => {
+  throw new Error('the gh runner crashed');
+};
+
+const failThreadReadAfter = (
+  reads: number,
+  fake: GitHubFake,
+  failRead: () => never = badGateway,
+): RunGh => {
   let readsLeft = reads;
 
   return (ghArguments) => {
@@ -72,7 +91,7 @@ const failThreadReadAfter = (reads: number, fake: GitHubFake): RunGh => {
 
     if (isThreadRead) {
       if (readsLeft === 0) {
-        throw new GhCommandError({ message: 'gh: HTTP 502: Bad Gateway', exitStatus: 1 });
+        failRead();
       }
 
       readsLeft -= 1;
@@ -136,7 +155,7 @@ const summarize = (result: PublishResult) => {
   const reports = result.reports.map(({ write, outcome }) => `${write.kind} ${outcome}`);
 
   return result.outcome === 'halted'
-    ? { outcome: result.outcome, reports, reason: result.reason }
+    ? { outcome: result.outcome, reports, reason: result.reason, stop: result.stop }
     : { outcome: result.outcome, reports };
 };
 
@@ -153,9 +172,7 @@ const failReadsAfterPush = (fake: GitHubFake, failure: string, reads: number) =>
   };
 
   const runGh: RunGh = (ghArguments) => {
-    const isDetailsRead = ghArguments.some((argument) => argument.includes('viewer { login }'));
-
-    if (isDetailsRead && failsLeft > 0) {
+    if (isDetailsRead(ghArguments) && failsLeft > 0) {
       failsLeft -= 1;
 
       throw new GhCommandError({ message: failure, exitStatus: 1 });
@@ -295,6 +312,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'resolve not sent'],
         reason: 'the comments of the thread thread-1 changed since the document was read',
+        stop: 'drift',
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
@@ -317,6 +335,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['reply landed', 'resolve not sent'],
         reason: 'the thread thread-1 lacks the planned reply',
+        stop: 'drift',
       });
 
       expect(fake.applied).toEqual(['reply thread-1 Not worth changing.']);
@@ -324,12 +343,17 @@ describe('publishFeedback', () => {
   );
 
   it.effect.each([
-    ['refused', 'unknown', "gh: Could not resolve to a node with the global id of 'thread-0'"],
-    ['lost', 'unknown', lostAnswer],
-    ['lostAfter', 'landed', lostAnswer],
+    [
+      'refused',
+      'unknown',
+      "gh: Could not resolve to a node with the global id of 'thread-0'",
+      'unknown',
+    ],
+    ['lost', 'unknown', lostAnswer, 'unknown'],
+    ['lostAfter', 'landed', lostAnswer, 'failed-call'],
   ] as const)(
     'stops when a reply call fails as %s, and reports the reply as %s',
-    ([kind, outcome, reason]) =>
+    ([kind, outcome, reason, stop]) =>
       Effect.gen(function* () {
         const { runGit } = makeHistory();
         const plan = { body: 'New body.', replies: [reply], resolves: ['thread-1'] };
@@ -348,6 +372,7 @@ describe('publishFeedback', () => {
           outcome: 'halted',
           reports: ['body landed', `reply ${outcome}`, 'resolve not sent'],
           reason,
+          stop,
         });
 
         expect(fake.writeCalls).toBe(2);
@@ -364,7 +389,12 @@ describe('publishFeedback', () => {
 
       expect(
         summarize(yield* publishWithLock(planPath, digest, effectsWith(fake.runGh, fake.runGit))),
-      ).toEqual({ outcome: 'halted', reports: ['reply unknown'], reason: lostAnswer });
+      ).toEqual({
+        outcome: 'halted',
+        reports: ['reply unknown'],
+        reason: lostAnswer,
+        stop: 'unknown',
+      });
 
       fake.applyLate();
 
@@ -473,10 +503,11 @@ describe('publishFeedback', () => {
       const fake = makeGitHubFake(gitHub, runGit);
       const runGh = failThreadReadAfter(1, fake);
 
-      const defect = yield* findPublishDefect(planPath, digest, effectsWith(runGh, fake.runGit));
-      const message = defect instanceof Error ? defect.message : defect;
+      const failure = yield* findPublishFailure(planPath, digest, effectsWith(runGh, fake.runGit));
 
-      expect(message).toMatch(/^gh: HTTP 502: Bad Gateway$/u);
+      expect(failure).toEqual(
+        new GhCommandError({ message: 'gh: HTTP 502: Bad Gateway', exitStatus: 1 }),
+      );
 
       expect(fake.writeCalls).toBe(0);
     }),
@@ -495,9 +526,28 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'resolve not sent'],
         reason: 'gh: HTTP 502: Bad Gateway',
+        stop: 'failed-call',
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
+    }),
+  );
+
+  it.effect('stops on a read that dies after the first write call, and lists what landed', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const { planPath, digest } = writePlan({ body: 'New body.', resolves: ['thread-1'] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const runGh = failThreadReadAfter(1, fake, crash);
+
+      expect(
+        summarize(yield* publishWithLock(planPath, digest, effectsWith(runGh, fake.runGit))),
+      ).toEqual({
+        outcome: 'halted',
+        reports: ['body landed', 'resolve not sent'],
+        reason: 'the gh runner crashed',
+        stop: 'failed-call',
+      });
     }),
   );
 
@@ -526,6 +576,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['push not sent', 'resolve not sent'],
         reason: `the head is ${String(remoteHead)}, and the document has ${pullRequestHead}`,
+        stop: 'drift',
       });
 
       expect(fake.writeCalls).toBe(0);
@@ -563,6 +614,7 @@ describe('publishFeedback', () => {
         reports: ['push not sent', 'resolve not sent'],
         reason:
           'git rewrites the URL https://github.com/sQVe/fyr by url.https://github.com/octocat/fyr.pushinsteadof, so the push could reach another repository',
+        stop: 'refused',
       });
 
       expect(fake.writeCalls).toBe(0);
@@ -600,6 +652,7 @@ describe('publishFeedback', () => {
           outcome: 'halted',
           reports: ['body landed', ...reports],
           reason: 'the pull request is closed',
+          stop: 'drift',
         });
 
         expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
@@ -623,6 +676,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'reply not sent'],
         reason: `the head is ${rebasedHead}, and the plan expects ${pullRequestHead}`,
+        stop: 'drift',
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
@@ -652,9 +706,7 @@ describe('publishFeedback', () => {
 
       // The pull request shows the pushed commit only at the fourth read that follows the push.
       const runGh: RunGh = (ghArguments) => {
-        const isDetailsRead = ghArguments.some((argument) => argument.includes('viewer { login }'));
-
-        if (isDetailsRead && readsAfterPush !== undefined) {
+        if (isDetailsRead(ghArguments) && readsAfterPush !== undefined) {
           readsAfterPush += 1;
           events.push('read');
 
@@ -732,6 +784,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['push unknown', 'resolve not sent'],
         reason: `the head of the pull request is ${pullRequestHead} after the push of ${fix}`,
+        stop: 'unknown',
       });
 
       expect(fake.applied).toEqual([]);
@@ -764,6 +817,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'reply not sent', 'resolve not sent'],
         reason: 'the thread thread-1 is resolved now, and the document has it open',
+        stop: 'drift',
       });
     }),
   );
@@ -789,6 +843,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'summaryComment not sent', 'resolve not sent'],
         reason: 'the review review-1 changed since the document was read',
+        stop: 'drift',
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
@@ -809,7 +864,7 @@ describe('publishFeedback', () => {
         if (gitArguments[0] === 'push') {
           remoteHead = fix;
 
-          throw new Error(lostAnswer);
+          throw new GitCommandError({ message: lostAnswer, exitStatus: 128, isToolMissing: false });
         }
 
         if (gitArguments[0] === 'ls-remote') {
@@ -829,7 +884,30 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['push unknown', 'resolve not sent'],
         reason: `the head of the pull request is ${pullRequestHead} after the push of ${fix}`,
+        stop: 'unknown',
       });
+    }),
+  );
+
+  it.effect('pushes with the untranslated messages of git', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+      const fake = makeGitHubFake(live, runGit);
+      const pushEnvironments: (NodeJS.ProcessEnv | undefined)[] = [];
+
+      const recordPush: RunGit = (gitArguments, environment) => {
+        if (gitArguments[0] === 'push') {
+          pushEnvironments.push(environment);
+        }
+
+        return fake.runGit(gitArguments, environment);
+      };
+
+      yield* publishWithLock(planPath, digest, effectsWith(fake.runGh, recordPush));
+
+      expect(pushEnvironments).toEqual([{ LC_ALL: 'C' }]);
     }),
   );
 
@@ -848,7 +926,11 @@ describe('publishFeedback', () => {
 
         changeDetails(fake, { headRefOid: rebasedHead });
 
-        throw new Error(`To https://github.com/sQVe/fyr\n${refusal}`);
+        throw new GitCommandError({
+          message: `To https://github.com/sQVe/fyr\n${refusal}`,
+          exitStatus: 1,
+          isToolMissing: false,
+        });
       };
 
       const result = yield* publishWithLock(
@@ -860,6 +942,96 @@ describe('publishFeedback', () => {
       expect(summarize(result)).toMatchObject({
         outcome: 'halted',
         reports: ['push not sent', 'resolve not sent'],
+      });
+    }),
+  );
+
+  it.effect('reads a reply again when gh fails with the words of a refused lease', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const message = ' ! [rejected]        main -> main (stale info)';
+
+      const failReply: RunGh = (ghArguments) => {
+        if (ghArguments.some((argument) => argument.includes('addPullRequestReviewThreadReply('))) {
+          throw new GhCommandError({ message, exitStatus: 1 });
+        }
+
+        return fake.runGh(ghArguments);
+      };
+
+      const result = yield* publishWithLock(planPath, digest, effectsWith(failReply, fake.runGit));
+
+      expect(summarize(result)).toEqual({
+        outcome: 'halted',
+        reports: ['reply unknown'],
+        reason: message,
+        stop: 'unknown',
+      });
+    }),
+  );
+
+  it.effect('reports a push as unknown when the pull request cannot be read after it', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+      const fake = makeGitHubFake(live, runGit);
+      const failure = 'gh: HTTP 502: Bad Gateway';
+
+      const failReadAfterPush: RunGh = (ghArguments) => {
+        if (isDetailsRead(ghArguments) && hasPushed(fake)) {
+          throw new GhCommandError({ message: failure, exitStatus: 1 });
+        }
+
+        return fake.runGh(ghArguments);
+      };
+
+      const result = yield* publishWithLock(
+        planPath,
+        digest,
+        effectsWith(failReadAfterPush, fake.runGit),
+      );
+
+      expect(summarize(result)).toEqual({
+        outcome: 'halted',
+        reports: ['push unknown', 'resolve not sent'],
+        reason: failure,
+        stop: 'unknown',
+      });
+
+      expect(fake.applied).toEqual([`push ${fix}`]);
+    }),
+  );
+
+  it.effect('reports a push as unknown when a read after it dies', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+      const fake = makeGitHubFake(live, runGit);
+      const defect = 'gh printed no JSON';
+
+      const dieOnReadAfterPush: RunGh = (ghArguments) => {
+        if (isDetailsRead(ghArguments) && hasPushed(fake)) {
+          throw new Error(defect);
+        }
+
+        return fake.runGh(ghArguments);
+      };
+
+      const result = yield* publishWithLock(
+        planPath,
+        digest,
+        effectsWith(dieOnReadAfterPush, fake.runGit),
+      );
+
+      expect(summarize(result)).toEqual({
+        outcome: 'halted',
+        reports: ['push unknown', 'resolve not sent'],
+        reason: defect,
+        stop: 'unknown',
       });
     }),
   );
@@ -889,6 +1061,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['push not sent', 'resolve not sent'],
         reason: 'the pull request is closed',
+        stop: 'drift',
       });
 
       expect(fake.writeCalls).toBe(0);
@@ -941,6 +1114,7 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['body landed', 'reply not sent'],
         reason: lostAnswer,
+        stop: 'failed-call',
       });
     }),
   );
@@ -985,6 +1159,27 @@ describe('publishFeedback', () => {
         outcome: 'halted',
         reports: ['reply unknown'],
         reason: lostAnswer,
+        stop: 'unknown',
+      });
+    }),
+  );
+
+  it.effect('reports a failed reply as unknown when the read of its thread dies', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const runGh = failThreadReadAfter(2, fake, crash);
+
+      fake.failure = { at: 0, kind: 'lost' };
+
+      expect(
+        summarize(yield* publishWithLock(planPath, digest, effectsWith(runGh, fake.runGit))),
+      ).toEqual({
+        outcome: 'halted',
+        reports: ['reply unknown'],
+        reason: lostAnswer,
+        stop: 'unknown',
       });
     }),
   );
@@ -1003,7 +1198,12 @@ describe('publishFeedback', () => {
 
       expect(
         summarize(yield* publishWithLock(planPath, digest, effectsWith(fake.runGh, fake.runGit))),
-      ).toEqual({ outcome: 'halted', reports: ['reply unknown'], reason: lostAnswer });
+      ).toEqual({
+        outcome: 'halted',
+        reports: ['reply unknown'],
+        reason: lostAnswer,
+        stop: 'unknown',
+      });
     }),
   );
 });

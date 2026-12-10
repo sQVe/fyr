@@ -32,6 +32,7 @@ export const usage = [
   '       fyr pr rebased <old-base> <old-head> <new-base> <new-head>',
   '       fyr pr feedback <pr> --json',
   '       fyr pr feedback publish <plan> (--dry-run | --sha256 <digest>)',
+  '         exits 5 when the outcome of a write is unknown',
   '       fyr pr wait [<pr>] [--until ready|green|any-change] [--timeout <minutes> | --deadline <instant>]',
   '         exits 3 when the timeout or the deadline passes first',
   '',

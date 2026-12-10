@@ -2,14 +2,13 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
-import { Effect, FileSystem } from 'effect';
-import { describe, expect, test } from 'vitest';
+import { Console, Effect, FileSystem } from 'effect';
+import { describe, expect } from 'vitest';
 
 import {
   refuseGh,
   refuseGit,
   runCliEffect,
-  runCliWith,
   unusedPaths,
   usage,
   withCliServices,
@@ -19,38 +18,67 @@ import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPublish.ts';
 import { account, page, reviewComment, reviewThread } from '../../../../tests/feedbackResponse.ts';
-import { failFileCall, failLockRemoval } from '../../../../tests/lockFiles.ts';
+import { withGh } from '../../../../tests/ghService.ts';
+import { withGit } from '../../../../tests/gitService.ts';
+import { failFileCall, failLockRemoval, withLockFiles } from '../../../../tests/lockFiles.ts';
 import type { ChangeFiles } from '../../../../tests/lockFiles.ts';
 import { pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
+import { withTime } from '../../../../tests/waitServices.ts';
 import type { RunGit } from '../../../core/git.ts';
 import type { RunGh } from '../../../core/pr/gh/gh.ts';
+import { runPrFeedbackPublishCommand } from './publish.ts';
 
-const publishEffects = (runGh: RunGh, runGit: RunGit) => ({
-  runGh,
-  runGit,
-  sleep: () => undefined,
-});
-
-const run = (publishArguments: string[], runGh = refuseGh, runGit = refuseGit) =>
-  runCliWith(
-    ['pr', 'feedback', 'publish', ...publishArguments],
-    unusedPaths,
-    publishEffects(runGh, runGit),
-  );
-
-// Runs a publish that may take the lock, whose file calls do not return at once, on the files that
-// `changeFiles` makes of the real ones.
+// Runs a publish on the files that `changeFiles` makes of the real ones. Its pauses return at once.
 const runPublish = (
   publishArguments: string[],
   runGh = refuseGh,
   runGit = refuseGit,
   changeFiles: ChangeFiles = (files) => files,
 ) =>
-  runCliEffect(
-    ['pr', 'feedback', 'publish', ...publishArguments],
-    unusedPaths,
-    publishEffects(runGh, runGit),
-  ).pipe(Effect.updateService(FileSystem.FileSystem, changeFiles), withCliServices);
+  runCliEffect(['pr', 'feedback', 'publish', ...publishArguments], unusedPaths, { runGh }).pipe(
+    Effect.updateService(FileSystem.FileSystem, changeFiles),
+    withGit(runGit),
+    withTime({ now: () => 0, sleep: () => undefined }),
+    withCliServices,
+  );
+
+const reportArgumentProblem = (problem: string) => Console.error(problem).pipe(Effect.as(2));
+
+// Runs a publish on a console whose stderr throws, as on a full disk. The stderr report of a
+// bad argument goes there too. `stdout` joins each line that the console logged.
+const publishWithFullStderr = (
+  publishArguments: string[],
+  runGh: RunGh,
+  runGit: RunGit,
+  changeFiles: ChangeFiles = (files) => files,
+) =>
+  Effect.gen(function* () {
+    const lines: string[] = [];
+
+    const fullStderr: Console.Console = {
+      ...globalThis.console,
+      log: (text: string) => {
+        lines.push(text);
+      },
+      error: () => {
+        throw new Error('ENOSPC: no space left on device, write');
+      },
+    };
+
+    const exitCode = yield* runPrFeedbackPublishCommand(
+      publishArguments,
+      reportArgumentProblem,
+    ).pipe(
+      Effect.provideService(Console.Console, fullStderr),
+      withLockFiles(changeFiles),
+      withGh(runGh),
+      withGit(runGit),
+      withTime({ now: () => 0, sleep: () => undefined }),
+      withCliServices,
+    );
+
+    return { exitCode, stdout: lines.join('\n') };
+  });
 
 const gitReadCommands = new Set(['rev-parse', 'merge-base', 'config']);
 
@@ -81,54 +109,61 @@ const unlinkable: ChangeFiles = (files) => ({
 });
 
 describe('fyr pr feedback publish --dry-run', () => {
-  test('prints each write and the digest of the plan, sends nothing and exits 0', () => {
-    const { planPath, digest: planDigest } = writePlan(
-      { replies: [reply], resolves: ['thread-1'] },
-      gitHub,
-    );
+  it.effect('prints each write and the digest of the plan, sends nothing and exits 0', () =>
+    Effect.gen(function* () {
+      const { planPath, digest: planDigest } = writePlan(
+        { replies: [reply], resolves: ['thread-1'] },
+        gitHub,
+      );
 
-    const calls: string[][] = [];
+      const calls: string[][] = [];
 
-    const result = run([planPath, '--dry-run'], makeFeedbackGh(gitHub, calls));
+      const result = yield* runPublish([planPath, '--dry-run'], makeFeedbackGh(gitHub, calls));
 
-    expect(result).toEqual({
-      exitCode: 0,
-      stdout: [
-        'Dry run: wrote nothing.',
-        `Pull request: ${pullRequestUrl}`,
-        'Reply: planned thread-1 src/cli.ts:12',
-        '  Not worth changing.',
-        'Resolve: planned thread-1 src/cli.ts:12',
-        `Digest: ${planDigest}`,
-        '',
-      ].join('\n'),
-      stderr: '',
-    });
+      expect(result).toEqual({
+        exitCode: 0,
+        stdout: [
+          'Dry run: wrote nothing.',
+          `Pull request: ${pullRequestUrl}`,
+          'Reply: planned thread-1 src/cli.ts:12',
+          '  Not worth changing.',
+          'Resolve: planned thread-1 src/cli.ts:12',
+          `Digest: ${planDigest}`,
+          'Result: previewed',
+          '',
+        ].join('\n'),
+        stderr: '',
+      });
 
-    expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
-  });
+      expect(calls.filter((call) => !isReadCall(call))).toEqual([]);
+    }),
+  );
 
-  test('prints the drift and exits 1 when a target changed', () => {
-    const { planPath } = writePlan({ replies: [reply] }, gitHub);
+  it.effect('prints the drift and exits 1 when a target changed', () =>
+    Effect.gen(function* () {
+      const { planPath } = writePlan({ replies: [reply] }, gitHub);
 
-    const result = run(['--dry-run', planPath], makeFeedbackGh({ threads: [] }));
+      const result = yield* runPublish(['--dry-run', planPath], makeFeedbackGh({ threads: [] }));
 
-    expect(result).toEqual({
-      exitCode: 1,
-      stdout: 'Drift: the thread thread-1 is gone\n',
-      stderr: 'fyr: pr feedback publish wrote nothing\n',
-    });
-  });
+      expect(result).toEqual({
+        exitCode: 1,
+        stdout: 'Drift: the thread thread-1 is gone\nResult: drift\n',
+        stderr: 'fyr: pr feedback publish wrote nothing\n',
+      });
+    }),
+  );
 
-  test('names what is wrong with a plan and exits 2', () => {
-    const { planPath } = writePlan({ mode: 'approved' }, gitHub);
+  it.effect('names what is wrong with a plan and exits 2', () =>
+    Effect.gen(function* () {
+      const { planPath } = writePlan({ mode: 'approved' }, gitHub);
 
-    expect(run([planPath, '--dry-run'])).toEqual({
-      exitCode: 2,
-      stdout: '',
-      stderr: 'fyr: pr feedback publish stopped: plan has the unknown key mode\n',
-    });
-  });
+      expect(yield* runPublish([planPath, '--dry-run'])).toEqual({
+        exitCode: 2,
+        stdout: 'Result: could-not-run\n',
+        stderr: 'fyr: pr feedback publish stopped: plan has the unknown key mode\n',
+      });
+    }),
+  );
 });
 
 describe('fyr pr feedback publish --sha256', () => {
@@ -142,7 +177,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 2,
-        stdout: '',
+        stdout: 'Result: could-not-run\n',
         stderr:
           `fyr: pr feedback publish stopped: the plan ${planPath} has the digest ` +
           '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a, and the given digest ' +
@@ -165,7 +200,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 1,
-        stdout: 'Drift: the thread thread-1 is gone\n',
+        stdout: 'Drift: the thread thread-1 is gone\nResult: drift\n',
         stderr: 'fyr: pr feedback publish wrote nothing\n',
       });
 
@@ -197,7 +232,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 1,
-        stdout: 'Drift: the thread thread-2 is gone\n',
+        stdout: 'Drift: the thread thread-2 is gone\nResult: drift\n',
         stderr: 'fyr: pr feedback publish wrote nothing\n',
       });
 
@@ -221,7 +256,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 1,
-        stdout: `Drift: the head is ${rebasedHead}, and the document has ${head}\n`,
+        stdout: `Drift: the head is ${rebasedHead}, and the document has ${head}\nResult: drift\n`,
         stderr: 'fyr: pr feedback publish wrote nothing\n',
       });
 
@@ -244,6 +279,7 @@ describe('fyr pr feedback publish --sha256', () => {
             'Body: landed',
             'Reply: landed thread-1 src/cli.ts:12',
             'Resolve: landed thread-1 src/cli.ts:12',
+            'Result: done',
             '',
           ].join('\n'),
           stderr: '',
@@ -263,7 +299,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(yield* runPublish([planPath, '--sha256', previewed], refuseGh, runGit)).toEqual({
         exitCode: 2,
-        stdout: '',
+        stdout: 'Result: could-not-run\n',
         stderr: `fyr: pr feedback publish stopped: process 1 already publishes feedback on ${pullRequestUrl}\n`,
       });
     }),
@@ -288,11 +324,145 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 2,
-        stdout: '',
+        stdout: 'Body: landed\nResult: could-not-run\n',
         stderr: `fyr: pr feedback publish stopped: EACCES: permission denied, unlink '${lockFile}'\n`,
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
+    }),
+  );
+
+  it.effect(
+    'prints the drift and exits 2 when the lock is not given back after a preflight stop',
+    () =>
+      Effect.gen(function* () {
+        const { repository, runGit } = makeHistory();
+        const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+        const lockFile = join(repository.folder, '.git/fyr/pr-feedback', `${pullRequestId}.lock`);
+
+        const result = yield* runPublish(
+          [planPath, '--sha256', previewed],
+          makeFeedbackGh({ threads: [] }),
+          runGit,
+          failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`),
+        );
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: 'Drift: the thread thread-1 is gone\nResult: could-not-run\n',
+          stderr: `fyr: pr feedback publish stopped: EACCES: permission denied, unlink '${lockFile}'\n`,
+        });
+      }),
+  );
+
+  it.effect('exits 5 with the unknown write when stderr cannot be written', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+
+      fake.failure = { at: 0, kind: 'lost' };
+
+      const result = yield* publishWithFullStderr(
+        [planPath, '--sha256', previewed],
+        fake.runGh,
+        fake.runGit,
+      );
+
+      expect(result.exitCode).toBe(5);
+      expect(result.stdout).toMatch(/^Reply: unknown thread-1 .*\nStopped: .*\nResult: unknown$/u);
+    }),
+  );
+
+  it.effect('exits 2 with its tag on a bad argument when stderr cannot be written', () =>
+    Effect.gen(function* () {
+      const result = yield* publishWithFullStderr(['plan.json', '--sha256'], refuseGh, refuseGit);
+
+      expect(result).toEqual({ exitCode: 2, stdout: 'Result: could-not-run' });
+    }),
+  );
+
+  it.effect('exits 1 with the drift when stderr cannot be written', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+
+      const result = yield* publishWithFullStderr(
+        [planPath, '--sha256', previewed],
+        makeFeedbackGh({ threads: [] }),
+        runGit,
+      );
+
+      expect(result).toEqual({
+        exitCode: 1,
+        stdout: 'Drift: the thread thread-1 is gone\nResult: drift',
+      });
+    }),
+  );
+
+  it.effect('exits 2 with its tag on a held lock when stderr cannot be written', () =>
+    Effect.gen(function* () {
+      const { repository, runGit } = makeHistory();
+      const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+      const lockFolder = join(repository.folder, '.git/fyr/pr-feedback');
+
+      mkdirSync(lockFolder, { recursive: true });
+      writeFileSync(join(lockFolder, `${pullRequestId}.lock`), '1');
+
+      const result = yield* publishWithFullStderr(
+        [planPath, '--sha256', previewed],
+        refuseGh,
+        runGit,
+      );
+
+      expect(result).toEqual({ exitCode: 2, stdout: 'Result: could-not-run' });
+    }),
+  );
+
+  it.effect('exits 5 when the lock stays and stderr cannot be written', () =>
+    Effect.gen(function* () {
+      const { repository, runGit } = makeHistory();
+      const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const lockFile = join(repository.folder, '.git/fyr/pr-feedback', `${pullRequestId}.lock`);
+
+      fake.failure = { at: 0, kind: 'lost' };
+
+      const result = yield* publishWithFullStderr(
+        [planPath, '--sha256', previewed],
+        fake.runGh,
+        fake.runGit,
+        failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`),
+      );
+
+      expect(result.exitCode).toBe(5);
+      expect(result.stdout).toMatch(/^Reply: unknown thread-1 .*\nStopped: .*\nResult: unknown$/u);
+    }),
+  );
+
+  it.effect('exits 5 with the unknown write when the lock is not given back after it', () =>
+    Effect.gen(function* () {
+      const { repository, runGit } = makeHistory();
+      const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const lockFile = join(repository.folder, '.git/fyr/pr-feedback', `${pullRequestId}.lock`);
+
+      fake.failure = { at: 0, kind: 'lost' };
+
+      const result = yield* runPublish(
+        [planPath, '--sha256', previewed],
+        fake.runGh,
+        fake.runGit,
+        failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`),
+      );
+
+      expect(result.exitCode).toBe(5);
+
+      expect(result.stdout).toMatch(
+        /^Reply: unknown thread-1 .*\nStopped: .*\nResult: unknown\n$/u,
+      );
+
+      expect(result.stderr).toContain(`unlink '${lockFile}'`);
     }),
   );
 
@@ -313,7 +483,7 @@ describe('fyr pr feedback publish --sha256', () => {
 
         expect(result).toEqual({
           exitCode: 2,
-          stdout: '',
+          stdout: 'Result: could-not-run\n',
           stderr: 'fyr: pr feedback publish stopped: EACCES: permission denied\n',
         });
 
@@ -321,10 +491,10 @@ describe('fyr pr feedback publish --sha256', () => {
       }),
   );
 
-  it.effect('prints what landed and why it stopped, and exits 1 when a write fails', () =>
+  it.effect('prints what landed and why it stopped, and exits 1 when a call fails', () =>
     Effect.gen(function* () {
       const { runGit } = makeHistory();
-      const plan = { body: 'New body.', replies: [reply], resolves: ['thread-1'] };
+      const plan = { body: 'New body.', resolves: ['thread-1'] };
       const { planPath, digest: previewed } = writePlan(plan, gitHub);
       const fake = makeGitHubFake(gitHub, runGit);
 
@@ -335,9 +505,35 @@ describe('fyr pr feedback publish --sha256', () => {
           exitCode: 1,
           stdout: [
             'Body: landed',
+            'Resolve: not sent thread-1 src/cli.ts:12',
+            "Stopped: gh: Could not resolve to a node with the global id of 'thread-0'",
+            'Result: failed-call',
+            '',
+          ].join('\n'),
+          stderr: 'fyr: pr feedback publish stopped before it sent every write\n',
+        },
+      );
+    }),
+  );
+
+  it.effect('prints what landed and why it stopped, and exits 5 when a write is unknown', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const plan = { body: 'New body.', replies: [reply], resolves: ['thread-1'] };
+      const { planPath, digest: previewed } = writePlan(plan, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+
+      fake.failure = { at: 1, kind: 'refused' };
+
+      expect(yield* runPublish([planPath, '--sha256', previewed], fake.runGh, fake.runGit)).toEqual(
+        {
+          exitCode: 5,
+          stdout: [
+            'Body: landed',
             'Reply: unknown thread-1 src/cli.ts:12',
             'Resolve: not sent thread-1 src/cli.ts:12',
             "Stopped: gh: Could not resolve to a node with the global id of 'thread-0'",
+            'Result: unknown',
             '',
           ].join('\n'),
           stderr: 'fyr: pr feedback publish stopped before it sent every write\n',
@@ -348,7 +544,7 @@ describe('fyr pr feedback publish --sha256', () => {
 });
 
 describe('fyr pr feedback publish, with arguments it cannot use', () => {
-  test.each([
+  it.effect.each([
     [[], 'pr feedback publish needs a plan file'],
     [['--dry-run'], 'pr feedback publish needs a plan file'],
     [['plan.json'], 'pr feedback publish needs --dry-run or --sha256 <digest>'],
@@ -368,19 +564,23 @@ describe('fyr pr feedback publish, with arguments it cannot use', () => {
       ['plan.json', '--sha256', 'D'.repeat(64)],
       `'${'D'.repeat(64)}' is not a SHA-256 digest of 64 lowercase hex digits`,
     ],
-  ])('rejects %j without reading a file or running gh', (publishArguments, problem) => {
-    expect(run(publishArguments)).toEqual({
-      exitCode: 2,
-      stdout: '',
-      stderr: `fyr: ${problem}\n${usage}`,
-    });
-  });
+  ] as const)('rejects %j without reading a file or running gh', ([publishArguments, problem]) =>
+    Effect.gen(function* () {
+      expect(yield* runPublish([...publishArguments])).toEqual({
+        exitCode: 2,
+        stdout: 'Result: could-not-run\n',
+        stderr: `fyr: ${problem}\n${usage}`,
+      });
+    }),
+  );
 
-  test('takes a plan file whose name is the digest that follows --sha256', () => {
-    const result = run([digest, '--sha256', digest]);
+  it.effect('takes a plan file whose name is the digest that follows --sha256', () =>
+    Effect.gen(function* () {
+      const result = yield* runPublish([digest, '--sha256', digest]);
 
-    expect(result.stderr).toMatch(
-      new RegExp(`^fyr: pr feedback publish stopped: ENOENT: .*'${digest}'\\n$`, 'u'),
-    );
-  });
+      expect(result.stderr).toMatch(
+        new RegExp(`^fyr: pr feedback publish stopped: ENOENT: .*'${digest}'\\n$`, 'u'),
+      );
+    }),
+  );
 });

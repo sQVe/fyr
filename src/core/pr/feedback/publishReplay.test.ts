@@ -1,14 +1,16 @@
-import { readFileSync } from 'node:fs';
-
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import type { PlatformError } from 'effect';
 import { describe, expect } from 'vitest';
 
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
 import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
 import type { FailureKind, GitHubFake } from '../../../../tests/feedbackGitHub.ts';
-import { makeHistory, publishWithLock, writePlan } from '../../../../tests/feedbackPublish.ts';
+import {
+  effectsWith,
+  makeHistory,
+  publishWithLock,
+  writePlan,
+} from '../../../../tests/feedbackPublish.ts';
 import {
   account,
   actionsCheckRun,
@@ -18,7 +20,7 @@ import {
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
 import type { RunGit } from '../../git.ts';
-import type { PublishLockError, PublishResult } from './publish.ts';
+import type { PublishResult } from './publish.ts';
 
 // Each write is known by its kind and its target: the head branch, the body, the job of a run, the
 // reply in a thread, the summary comment or the resolve of a thread. A write call may repeat only
@@ -120,17 +122,8 @@ const rememberGitAnswers = (runGit: RunGit): RunGit => {
   };
 };
 
-const publishOnce = (
-  fake: GitHubFake,
-  planPath: string,
-  digest: string,
-): Effect.Effect<PublishResult, PlatformError.PlatformError | PublishLockError> =>
-  publishWithLock(planPath, digest, {
-    runGh: fake.runGh,
-    runGit: fake.runGit,
-    readFile: (path) => readFileSync(path),
-    sleep: () => undefined,
-  });
+const publishOnce = (fake: GitHubFake, planPath: string, digest: string) =>
+  publishWithLock(planPath, digest, effectsWith(fake.runGh, fake.runGit));
 
 // What GitHub holds and was sent after each publish, for one case.
 const describeRuns = (fake: GitHubFake, results: PublishResult[]) => ({

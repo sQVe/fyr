@@ -52,14 +52,14 @@ its first commit, and a change that ports a module removes it from the list.
 `check/copy`, `check/git`, `check/snapshot`, `cli`, `cli/output`, `cli/pr`, `git`, `install`,
 `pr/feedback`, `pr/gh`, `pr/parent`, `pr/restack`, `pr/stack`, `process`
 
-A listed module may already hold ported parts, such as the `pr status` and `pr wait` commands in
-`cli/pr`. The read of `pr feedback` is ported in `cli/pr` and `pr/feedback`, and
-`pr feedback publish` takes its lock through the `Lock` service and runs its other steps unported.
-In `pr/gh`, the `Gh` service and the readers of the repository, pull requests, checks, workflow
-runs, reviews, threads, permissions and base changes are ported. Its writes and the hand-written
-JSON readers in `json.ts`, which `pr/stack` and `pr/parent` use, are not. An unported command runs
-inside the Effect program as one synchronous step and keeps its output and exit codes, except for a
-failure it does not report, which the defects rule below covers.
+A listed module may already hold ported parts, such as the `pr status`, `pr wait`, `pr feedback` and
+`pr feedback publish` commands in `cli/pr`. `pr/feedback` is ported, apart from the hand-written
+readers of the publish plan and the document, which throw a `PublishInputError` that publish turns
+into a failure. In `pr/gh`, the `Gh` service, its writes and the readers of the repository, pull
+requests, checks, workflow runs, reviews, threads, permissions and base changes are ported. The
+hand-written JSON readers in its `json.ts`, which `pr/stack` and `pr/parent` use, are not. An
+unported command runs inside the Effect program as one synchronous step and keeps its output and
+exit codes, except for a failure it does not report, which the defects rule below covers.
 
 - **Output:** a ported command writes only through Effect's `Console`, its argument problems
   included. The entry provides a `Console` that writes each line in full before it returns, as the
@@ -75,11 +75,7 @@ failure it does not report, which the defects rule below covers.
   `fyr: <message>` on stderr and exit 2.
 - **Readers of `gh`:** a ported reader splits into pure steps: one that returns the arguments for
   `gh`, and one that parses the output, with Effect Schema when it is JSON, and returns a
-  `GhResponseError` for a bad response. An Effect runner runs both on the `Gh` service. Until every
-  caller of a reader is ported, a synchronous runner runs the Effect runner with `Effect.runSync`,
-  on a `Gh` built from `RunGh`. It is the edge where an unported caller enters Effect code. It
-  throws what the Effect runner fails with, and a bug as it was thrown. The change that ports the
-  last caller of a reader removes its synchronous runner.
+  `GhResponseError` for a bad response. An Effect runner runs both on the `Gh` service.
 
 ### The entry
 
