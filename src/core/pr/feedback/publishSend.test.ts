@@ -140,6 +140,33 @@ const summarize = (result: PublishResult) => {
     : { outcome: result.outcome, reports };
 };
 
+// Effects whose first `reads` reads of the pull request after the push throw `failure`.
+const failReadsAfterPush = (fake: GitHubFake, failure: string, reads: number) => {
+  let failsLeft = 0;
+
+  const runGit: RunGit = (gitArguments, environment) => {
+    if (gitArguments[0] === 'push') {
+      failsLeft = reads;
+    }
+
+    return fake.runGit(gitArguments, environment);
+  };
+
+  const runGh: RunGh = (ghArguments) => {
+    const isDetailsRead = ghArguments.some((argument) => argument.includes('viewer { login }'));
+
+    if (isDetailsRead && failsLeft > 0) {
+      failsLeft -= 1;
+
+      throw new GhCommandError({ message: failure, exitStatus: 1 });
+    }
+
+    return fake.runGh(ghArguments);
+  };
+
+  return { runGit, runGh, failsLeft: () => failsLeft };
+};
+
 describe('publishFeedback', () => {
   const { gitHub, reply, thread, threadComment } = publishThreadFixture;
 
@@ -655,38 +682,41 @@ describe('publishFeedback', () => {
       const plan = { push: fix, replies: [reply], resolves: ['thread-1'] };
       const { planPath, digest } = writePlan(plan, live);
       const fake = makeGitHubFake(live, runGit);
-      let failsLeft = 0;
+      const failing = failReadsAfterPush(fake, 'gh: HTTP 502: Bad Gateway', 1);
+      const effects = effectsWith(failing.runGh, failing.runGit);
 
-      const failFirstReadAfterPush: RunGit = (gitArguments, environment) => {
-        if (gitArguments[0] === 'push') {
-          failsLeft = 1;
-        }
-
-        return fake.runGit(gitArguments, environment);
-      };
-
-      const runGh: RunGh = (ghArguments) => {
-        const isDetailsRead = ghArguments.some((argument) => argument.includes('viewer { login }'));
-
-        if (isDetailsRead && failsLeft > 0) {
-          failsLeft -= 1;
-
-          throw new GhCommandError({ message: 'gh: HTTP 502: Bad Gateway', exitStatus: 1 });
-        }
-
-        return fake.runGh(ghArguments);
-      };
-
-      const result = yield* publishWithLock(
-        planPath,
-        digest,
-        effectsWith(runGh, failFirstReadAfterPush),
-      );
+      const result = yield* publishWithLock(planPath, digest, effects);
 
       expect(summarize(result)).toEqual({
         outcome: 'published',
         reports: ['push landed', 'reply landed', 'resolve landed'],
       });
+
+      expect(failing.failsLeft()).toBe(0);
+    }),
+  );
+
+  it.effect('reports a push as unknown at once when GitHub refuses the read that follows it', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+      const fake = makeGitHubFake(live, runGit);
+      const refusal = 'gh: Not Found (HTTP 404)';
+      const failing = failReadsAfterPush(fake, refusal, 1);
+      const pauses: number[] = [];
+      const sleep = recordPauses(pauses);
+      const effects = { ...effectsWith(failing.runGh, failing.runGit), sleep };
+
+      const result = yield* publishWithLock(planPath, digest, effects);
+
+      expect(summarize(result)).toEqual({
+        outcome: 'halted',
+        reports: ['push unknown', 'resolve not sent'],
+        reason: refusal,
+      });
+
+      expect(pauses).toEqual([1000]);
     }),
   );
 

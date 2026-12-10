@@ -238,8 +238,8 @@ const pushConfirmPausesMilliseconds = Array.from(
 );
 
 // git reports on the branch that it pushed to, so a push counts as landed only once the pull request
-// shows its commit. A failed read is read again after the next pause. It returns the reason that the
-// push is unknown, if any.
+// shows its commit. A read whose answer was lost is read again after the next pause, and a read that
+// GitHub refused ends the wait. It returns the reason that the push is unknown, if any.
 const confirmPush = (push: PlannedPush, context: SendContext): string | undefined => {
   const { writes, effects } = context;
   let reason = '';
@@ -257,6 +257,10 @@ const confirmPush = (push: PlannedPush, context: SendContext): string | undefine
       reason = `the head of the pull request is ${headRefOid} after the push of ${push.sha}`;
     } catch (error) {
       reason = describeError(error);
+
+      if (isRefusedByGitHub(error)) {
+        return reason;
+      }
     }
   }
 
