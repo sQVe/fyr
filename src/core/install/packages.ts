@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Effect, PlatformError, Result, Schema } from 'effect';
 import type { FileSystem } from 'effect';
 
-import { isNotFound } from '../platformError.ts';
+import { isMissingPath } from './paths.ts';
 import { InstallError } from './plan.ts';
 import { readUtf8Text } from './utf8.ts';
 
@@ -51,7 +51,7 @@ const readInstalledVersion = Effect.fn('readInstalledVersion')(function* (
   const text = yield* readManifestText(manifestPath).pipe(
     Effect.catchIf(
       (error): error is PlatformError.PlatformError =>
-        PlatformError.isPlatformError(error) && isNotFound(error),
+        PlatformError.isPlatformError(error) && isMissingPath(error),
       () => Effect.undefined,
     ),
   );

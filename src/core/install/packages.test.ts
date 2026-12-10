@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
 import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
-import { runInstallFailure } from './fixtures/scenario.ts';
+import { runInstall, runInstallFailure } from './fixtures/scenario.ts';
 import { listPackageProblems } from './packages.ts';
 import { InstallError } from './plan.ts';
 
@@ -35,3 +35,22 @@ test.each(['package.json', 'node_modules/example/package.json'])(
     expect(failure).toEqual(new InstallError({ message: `${path} is not valid UTF-8` }));
   },
 );
+
+test('reports a dependency whose node_modules entry is a regular file as not installed', async () => {
+  const source = makeTemporaryFolder('fyr-install-');
+  mkdirSync(join(source, 'node_modules'), { recursive: true });
+
+  writeFileSync(
+    join(source, 'package.json'),
+    JSON.stringify({ dependencies: { first: '1.0.0', second: '2.0.0' } }),
+  );
+
+  writeFileSync(join(source, 'node_modules/first'), 'not a folder\n');
+
+  const problems = await runInstall(listPackageProblems(source));
+
+  expect(problems).toEqual([
+    "the package 'first' is not installed",
+    "the package 'second' is not installed",
+  ]);
+});

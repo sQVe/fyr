@@ -28,7 +28,7 @@ export const isInside = (path: string, folder: string): boolean =>
 const hasErrorCode = (error: PlatformError.PlatformError, code: string): boolean =>
   error.cause instanceof Error && 'code' in error.cause && error.cause.code === code;
 
-const isMissingPath = (error: PlatformError.PlatformError): boolean =>
+export const isMissingPath = (error: PlatformError.PlatformError): boolean =>
   isNotFound(error) || hasErrorCode(error, 'ENOTDIR');
 
 const isLoopError = (error: PlatformError.PlatformError): boolean => hasErrorCode(error, 'ELOOP');
