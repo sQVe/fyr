@@ -10,6 +10,7 @@ import {
   pullRequestNode,
   rulesConnection,
 } from '../../../../tests/stackResponse.ts';
+import type { RunGh } from './process.ts';
 import { GhResponseError } from './response.ts';
 import {
   readOpenPullRequests,
@@ -214,5 +215,79 @@ describe('readPullRequestSummary', () => {
           }),
         );
       }),
+  );
+});
+
+const askedQueries = (read: (runGh: RunGh) => unknown, response: string): string => {
+  const calls: string[][] = [];
+
+  read((ghArguments) => {
+    calls.push(ghArguments);
+
+    return response;
+  });
+
+  return calls.flat().join(' ');
+};
+
+describe('the queries for pull request summaries', () => {
+  test('ask for each field that a summary is read from, for a list and for one number', () => {
+    const open = askedQueries(readOpenPullRequestsSync, makeOpenPullRequestsResponse([]));
+
+    const one = askedQueries(
+      (runGh) => readPullRequestSummarySync(42, runGh),
+      makeSummaryResponse(pullRequestNode(42)),
+    );
+
+    const fields = ['headRefOid', 'branchProtectionRule { id }', 'nodes { type }'];
+
+    expect(fields.filter((field) => !open.includes(field))).toEqual([]);
+    expect(fields.filter((field) => !one.includes(field))).toEqual([]);
+    expect(one).toContain('query=query($owner: String!, $name: String!, $number: Int!)');
+  });
+});
+
+const rules = rulesConnection([]);
+
+const openResponseOf = (repository: unknown) => JSON.stringify({ data: { repository } });
+
+describe('the shape of an answer for open pull requests', () => {
+  it.effect.each([
+    { path: 'data.repository', response: JSON.stringify({ data: {} }) },
+    { path: 'data.repository.defaultBranchRef', response: openResponseOf({}) },
+    {
+      path: 'data.repository.defaultBranchRef.name',
+      response: openResponseOf({ defaultBranchRef: {} }),
+    },
+    {
+      path: 'data.repository.pullRequests.nodes[0].author.login',
+      response: makeOpenPullRequestsResponse([pullRequestNode(1, { author: {} })]),
+    },
+    {
+      path: 'data.repository.pullRequests.nodes[0].headRef.branchProtectionRule',
+      response: makeOpenPullRequestsResponse([pullRequestNode(1, { headRef: {} })]),
+    },
+    {
+      path: 'data.repository.pullRequests.nodes[0].headRef.branchProtectionRule.id',
+      response: makeOpenPullRequestsResponse([
+        pullRequestNode(1, { headRef: { branchProtectionRule: {}, rules } }),
+      ]),
+    },
+    {
+      path: 'data.repository.pullRequests.nodes[0].headRef.rules.nodes[0].type',
+      response: makeOpenPullRequestsResponse([
+        pullRequestNode(1, {
+          headRef: { branchProtectionRule: null, rules: { ...rules, nodes: [{}] } },
+        }),
+      ]),
+    },
+  ])('fails on a missing key at $path', ({ path, response }) =>
+    Effect.gen(function* () {
+      const reading = readOpenPullRequests.pipe(withGh(() => response));
+      const failure = yield* failureOf(reading);
+      const message = `gh returned an unexpected response at ${path}: Missing key`;
+
+      expect(failure).toEqual(new GhResponseError({ message }));
+    }),
   );
 });

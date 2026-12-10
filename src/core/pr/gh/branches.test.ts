@@ -215,3 +215,60 @@ describe('readOpenHeads', () => {
     }),
   );
 });
+
+const answeredRepository = {
+  owner: { login: 'sQVe' },
+  name: 'fyr',
+  url: 'https://github.com/sQVe/fyr',
+  defaultBranchRef: { name: 'main' },
+  head: { pageInfo: { hasNextPage: false }, nodes: [] },
+  base: { pageInfo: { hasNextPage: false }, nodes: [] },
+};
+
+const repositoryResponse = (changes: Record<string, unknown>) =>
+  JSON.stringify({ data: { repository: { ...answeredRepository, ...changes } } });
+
+const headResponse = (changes: Record<string, unknown>) =>
+  makeBranchesResponse({ head: [branchNode(78, changes)] });
+
+describe('the shape of an answer for branches', () => {
+  it.effect.each([
+    { path: 'owner.login', response: repositoryResponse({ owner: {} }) },
+    { path: 'defaultBranchRef.name', response: repositoryResponse({ defaultBranchRef: {} }) },
+    {
+      path: 'head.nodes[0].headRepository.nameWithOwner',
+      response: headResponse({ headRepository: {} }),
+    },
+    {
+      path: 'head.nodes[0].autoMergeRequest.enabledAt',
+      response: headResponse({ autoMergeRequest: {} }),
+    },
+    { path: 'head.nodes[0].mergeQueueEntry.id', response: headResponse({ mergeQueueEntry: {} }) },
+    { path: 'head.nodes[0].stack.number', response: headResponse({ stack: {} }) },
+    { path: 'head.nodes[0].stackEntry.position', response: headResponse({ stackEntry: {} }) },
+  ])('fails on a missing key at $path', ({ path, response }) =>
+    Effect.gen(function* () {
+      const failure = yield* failureOf(readThroughService(response));
+      const message = `gh returned an unexpected response at data.repository.${path}: Missing key`;
+
+      expect(failure).toEqual(new GhResponseError({ message }));
+    }),
+  );
+});
+
+describe('the query for branches', () => {
+  test('asks for each field that a pull request and its repository are read from', () => {
+    const calls: string[][] = [];
+
+    readBranchesSync('feat/b', 'feat/a', (ghArguments) => {
+      calls.push(ghArguments);
+
+      return makeBranchesResponse({});
+    });
+
+    const query = calls.flat().join(' ');
+    const fields = ['owner { login }', 'mergeQueueEntry { id }', 'stackEntry { position }'];
+
+    expect(fields.filter((field) => !query.includes(field))).toEqual([]);
+  });
+});
