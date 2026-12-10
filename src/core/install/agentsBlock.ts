@@ -13,7 +13,7 @@ const endWithNewline = (text: string): string => (text.endsWith('\n') ? text : `
 
 // Antigravity loads a file from its rules folder only with this frontmatter. Only this exact
 // header is stripped, so a rule that opens with a horizontal rule keeps its text.
-export const alwaysOnFrontmatter = /^---\r?\ntrigger: always_on\r?\n---(?:\r?\n)+/;
+const alwaysOnFrontmatter = /^---\r?\ntrigger: always_on\r?\n---(?:\r?\n)+/;
 
 const dropFrontmatter = (rule: string): string => rule.replace(alwaysOnFrontmatter, '');
 
