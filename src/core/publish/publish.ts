@@ -30,7 +30,7 @@ export {
 } from './describe.ts';
 
 export { absolutePath, argumentText, digestOfField, fullCommit } from './fields.ts';
-export { readRemoteHead } from './git.ts';
+export { listDroppedCommits, readRemoteHead } from './git.ts';
 
 export {
   checkPushCommit,

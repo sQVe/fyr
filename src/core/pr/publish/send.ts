@@ -142,7 +142,9 @@ const recheck = Effect.fn('recheck')(function* (
 
   const { token, plan } = context.planned;
   const { headRepository } = context.target;
-  const request = { branch: plan.branch, headRepository, live, pullRequest: judged.pullRequest };
+  const { pullRequest } = judged;
+  const sentPush = write.kind === 'push' ? write : undefined;
+  const request = { branch: plan.branch, headRepository, live, pullRequest, push: sentPush };
 
   return (yield* findApproval(token, request)) ?? state;
 });

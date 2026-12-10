@@ -25,6 +25,7 @@ const requestOf = (changes: Partial<ApprovalRequest> = {}): ApprovalRequest => (
     pullRequests: [],
   },
   pullRequest: headPullRequestOf(),
+  push: undefined,
   ...changes,
 });
 

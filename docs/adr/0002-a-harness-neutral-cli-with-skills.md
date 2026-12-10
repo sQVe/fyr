@@ -622,10 +622,12 @@ listed here.
   refusal that one exists for the planned head and base is `not sent`, and the run ends with drift.
 - **Grant:** with `--token`, every write needs the active `full-stop` grant of the branch and the
   repository, as "Grant" checks it. The head must be in that repository, and the signed-in account
-  must be the author of the pull request. The preflight checks this, and so does each write right
+  must be the author of the pull request. A force push drops each commit that `lease` reaches and
+  `head` does not, and each of them must have the author email that `git config user.email` prints,
+  so an unset email covers no force push. The preflight checks this, and so does each write right
   before it is sent. A write that the grant does not cover ends the run with `needs-approval`.
-  Without `--token` the command checks no grant. The command does not attach files or link a stack,
-  so a skill reports both as blockers under a grant.
+  Without `--token` the command checks no grant and no author. The command does not attach files or
+  link a stack, so a skill reports both as blockers under a grant.
 - **Lock:** one publish at a time for a branch of a clone, in `fyr/pr-publish` in the git folder
   that the worktrees share. A create has no pull request ID yet, so the branch names the lock.
 - **Output:** one line per write, and the URL of the pull request after the last one. The result

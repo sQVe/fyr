@@ -1,11 +1,12 @@
 import type { FileSystem } from 'effect';
 import { Effect, PlatformError } from 'effect';
 
-import type { Git, GitCommandError } from '../../git.ts';
+import { catchStatusOne, Git } from '../../git.ts';
+import type { GitCommandError } from '../../git.ts';
 import { checkGrant } from '../../grant/grant.ts';
 import { describePlatformError } from '../../platformError.ts';
-import { inputError } from '../../publish/publish.ts';
-import type { PublishInputError, StopProblem } from '../../publish/publish.ts';
+import { inputError, listDroppedCommits } from '../../publish/publish.ts';
+import type { CheckedPush, PublishInputError, StopProblem } from '../../publish/publish.ts';
 import type { HeadPullRequest, HeadPullRequests } from '../gh/gh.ts';
 
 export interface ApprovalRequest {
@@ -15,6 +16,8 @@ export interface ApprovalRequest {
   live: HeadPullRequests;
   // The open pull request of the branch, or `undefined` before its create.
   pullRequest: HeadPullRequest | undefined;
+  // The push that is about to go out, or `undefined` for another write.
+  push: CheckedPush | undefined;
 }
 
 const needsApproval = (text: string): StopProblem => ({ kind: 'needs-approval', text });
@@ -45,6 +48,47 @@ const findScopeProblem = ({
   return undefined;
 };
 
+const readUserEmail: Effect.Effect<string | undefined, GitCommandError, Git> = Effect.flatMap(
+  Effect.service(Git),
+  (git) =>
+    catchStatusOne(git.run(['config', 'user.email'])).pipe(
+      Effect.map((output) => output?.replace(/\n$/u, '')),
+    ),
+);
+
+// A grant covers a force push only over commits that the owner wrote, as `user.email` names them.
+const findAuthorProblem = Effect.fn('findAuthorProblem')(function* (
+  checked: CheckedPush | undefined,
+): Effect.fn.Return<StopProblem | undefined, GitCommandError, Git> {
+  const lease = checked?.push.lease ?? null;
+  const isForcePush = checked?.isForcePush === true;
+
+  if (!isForcePush || lease === null) {
+    return undefined;
+  }
+
+  const email = yield* readUserEmail;
+
+  if (email === undefined) {
+    return needsApproval(
+      'git config user.email is unset, so no commit that the force push drops is known to be yours',
+    );
+  }
+
+  const dropped = yield* listDroppedCommits(lease, checked.push.sha);
+  const others = dropped.filter(({ authorEmail }) => authorEmail !== email);
+
+  if (others.length === 0) {
+    return undefined;
+  }
+
+  const list = others.map(({ commit, authorEmail }) => `${commit} by ${authorEmail}`).join(', ');
+
+  return needsApproval(
+    `the force push drops ${list}, and a grant covers a force push only over commits by ${email}`,
+  );
+});
+
 // What keeps a write from going out under the grant that `token` names, if anything. A publish
 // without a token goes out under no grant.
 export const findApproval = Effect.fn('findApproval')(function* (
@@ -59,10 +103,10 @@ export const findApproval = Effect.fn('findApproval')(function* (
     return undefined;
   }
 
-  const scopeProblem = findScopeProblem(request);
+  const requestProblem = findScopeProblem(request) ?? (yield* findAuthorProblem(request.push));
 
-  if (scopeProblem !== undefined) {
-    return scopeProblem;
+  if (requestProblem !== undefined) {
+    return requestProblem;
   }
 
   const { branch, live } = request;

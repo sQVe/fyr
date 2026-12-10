@@ -199,7 +199,9 @@ export const checkPublish = Effect.fn('checkPublish')(function* (
   const judged = judgePullRequest(plan, live.pullRequests, head);
   const remoteBranch = yield* checkRemoteBranch(plan, push);
   const { pullRequest } = judged;
-  const request = { branch: plan.branch, headRepository, live, pullRequest };
+  // A push that is in place already is never sent, so it needs no approval.
+  const plannedPush = remoteBranch.writes.find((write) => write.state === 'planned');
+  const request = { branch: plan.branch, headRepository, live, pullRequest, push: plannedPush };
   const approvalProblem = yield* findApproval(planned.token, request);
   const approvalProblems = approvalProblem === undefined ? [] : [approvalProblem];
   const problems = [...judged.problems, ...remoteBranch.problems, ...approvalProblems];
