@@ -1,6 +1,7 @@
 const marker = '**Not verified:**';
 
-const listItemPattern = /^\s*(?:[-*+]|\d+[.)])\s+\S/u;
+// A heading or a line that starts in bold opens the next section of the body.
+const sectionStartPattern = /^(?:#{1,6}(?:\s|$)|\*\*)/u;
 
 const hasItems = (line: string, below: readonly string[]): boolean => {
   if (line.slice(marker.length).trim() !== '') {
@@ -9,11 +10,11 @@ const hasItems = (line: string, below: readonly string[]): boolean => {
 
   const next = below.find((candidate) => candidate.trim() !== '');
 
-  return listItemPattern.test(next ?? '');
+  return next !== undefined && !sectionStartPattern.test(next);
 };
 
 // Whether a pull request body lists something under a line that starts with `**Not verified:**`,
-// after the colon or as a list below.
+// after the colon or in the section that the line opens.
 export const listsUnverified = (body: string): boolean => {
   const lines = body.split(/\r?\n/u);
 

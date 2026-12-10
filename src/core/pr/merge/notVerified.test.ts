@@ -14,6 +14,13 @@ describe('listsUnverified', () => {
       case: 'items under the second such line',
       body: '**Not verified:**\n\nFixes ME-1\n\n**Not verified:** Windows.',
     },
+    {
+      case: 'a list marker with its text on the next line',
+      body: '**Not verified:**\n\n-\n  Windows',
+    },
+    { case: 'a plain line below', body: '**Not verified:**\nWindows and macOS' },
+    { case: 'a plain line below a blank line', body: '**Not verified:**\n\nFixes ME-1\n- x' },
+    { case: 'a line below that starts with a number sign', body: '**Not verified:**\n#12 fails.' },
   ])('finds items in $case', ({ body }) => {
     expect(listsUnverified(body)).toBe(true);
   });
@@ -21,7 +28,9 @@ describe('listsUnverified', () => {
   test.each([
     { case: 'a body without the line', body: '**Lead.**\n\n- Windows.' },
     { case: 'a line with nothing after it', body: '**Not verified:**  \n' },
-    { case: 'a line followed by another section', body: '**Not verified:**\n\nFixes ME-1\n- x' },
+    { case: 'a line followed only by blank lines', body: '**Not verified:**\n\n   \n\n' },
+    { case: 'a line followed by a heading', body: '**Not verified:**\n\n## Proof\n- x' },
+    { case: 'a line followed by a bold label', body: '**Not verified:**\n\n**Next:**\n- x' },
     { case: 'a line followed by a bold line', body: '**Not verified:**\n\n**Proof**:\n- x' },
     { case: 'the words inside a sentence', body: 'The **Not verified:** line lists gaps.' },
   ])('finds no item in $case', ({ body }) => {
