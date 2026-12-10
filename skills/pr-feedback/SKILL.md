@@ -21,8 +21,9 @@ someone else's PR, and it does not wait for checks to finish.
   most once, only as step 4 allows.
 - Send every write with `fyr pr feedback publish`, and act on its last line, `Result: <tag>`. On
   exit 5, stop work on that PR: run nothing again, and report each `unknown` write so the owner
-  reads the PR and decides. On `failed-call`, run the same command once more. On `drift` or
-  `refused`, return to step 1, and keep the Fixed verdicts of pushed fixes.
+  reads the PR and decides. On `failed-call`, run the same command once more. On `drift`, return to
+  step 1, and keep the Fixed verdicts of pushed fixes. On `refused`, drop each refused write and
+  report it. On `could-not-run`, fix the call once, else stop and report its message.
 
 ## Procedure
 
