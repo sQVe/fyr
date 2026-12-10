@@ -49,8 +49,8 @@ The modules in this list do not follow the layer yet. They keep records of funct
 and their hand-written JSON readers. The list may only shrink: a new module follows the layer from
 its first commit, and a change that ports a module removes it from the list.
 
-`check/copy`, `check/git`, `check/snapshot`, `cli`, `cli/output`, `cli/pr`, `git`, `install`,
-`pr/feedback`, `pr/gh`, `pr/parent`, `pr/restack`, `pr/stack`, `process`
+`cli`, `cli/output`, `cli/pr`, `git`, `install`, `pr/feedback`, `pr/gh`, `pr/parent`, `pr/restack`,
+`pr/stack`, `process`
 
 A listed module may already hold ported parts, such as the `pr status`, `pr wait`, `pr feedback` and
 `pr feedback publish` commands in `cli/pr`. `pr/feedback` is ported, apart from the hand-written

@@ -21,8 +21,7 @@ module.
 
 Fyr lists its modules in `stomme.toml`, with one row per module and one edge per allowed import.
 
-`src/core/check/` groups the snapshot, copy, and Git modules that no command uses. Move a helper out
-of its capability when a second capability needs it.
+Move a helper out of its capability when a second capability needs it.
 
 `src/core/pr/` groups the modules that read a pull request. Every `gh` call goes through `pr/gh`,
 which also parses what `gh` prints, so the other modules get trusted values and tests pass a fake in

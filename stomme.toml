@@ -54,18 +54,6 @@ imports = ["cli/options", "cli/output", "git", "lock", "review"]
 path = "src/cli.ts"
 imports = ["program"]
 
-[modules."check/copy"]
-path = "src/core/check/copy.ts"
-imports = ["check/git", "process"]
-
-[modules."check/git"]
-path = "src/core/check/git.ts"
-imports = []
-
-[modules."check/snapshot"]
-path = "src/core/check/snapshot.ts"
-imports = ["check/git"]
-
 [modules.digest]
 path = "src/core/digest.ts"
 imports = []
