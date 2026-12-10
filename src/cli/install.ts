@@ -17,53 +17,52 @@ const installModes = new Map<string, InstallMode>([
   ['--check', 'check'],
 ]);
 
-const runInstallSteps = (
+const runInstallSteps = Effect.fn('runInstallSteps')(function* (
   mode: InstallMode,
   paths: InstallPaths,
-): Effect.Effect<number, InstallError | PlatformError.PlatformError, FileSystem.FileSystem> =>
-  Effect.gen(function* () {
-    const plan = yield* planInstall(paths);
-    const summary = `Source: ${paths.source}\n${describePlan(plan, paths.home)}`;
+): Effect.fn.Return<number, InstallError | PlatformError.PlatformError, FileSystem.FileSystem> {
+  const plan = yield* planInstall(paths);
+  const summary = `Source: ${paths.source}\n${describePlan(plan, paths.home)}`;
 
-    yield* printLines(summary);
+  yield* printLines(summary);
 
-    if (plan.conflicts.length > 0) {
-      yield* Console.error(
-        'fyr: install wrote nothing; move or remove each conflict, then run it again',
-      );
+  if (plan.conflicts.length > 0) {
+    yield* Console.error(
+      'fyr: install wrote nothing; move or remove each conflict, then run it again',
+    );
 
-      return 1;
-    }
+    return 1;
+  }
 
-    const packageProblems = mode === 'check' ? yield* listPackageProblems(paths.source) : [];
+  const packageProblems = mode === 'check' ? yield* listPackageProblems(paths.source) : [];
 
-    for (const problem of packageProblems) {
-      yield* Console.error(`fyr: ${problem}; run \`pnpm install\` in ${paths.source}`);
-    }
+  for (const problem of packageProblems) {
+    yield* Console.error(`fyr: ${problem}; run \`pnpm install\` in ${paths.source}`);
+  }
 
-    if (plan.actions.length === 0) {
-      yield* Console.log('Nothing to change.');
+  if (plan.actions.length === 0) {
+    yield* Console.log('Nothing to change.');
 
-      return packageProblems.length === 0 ? 0 : 1;
-    }
+    return packageProblems.length === 0 ? 0 : 1;
+  }
 
-    if (mode === 'check') {
-      yield* Console.error('fyr: the install is out of date; run `fyr install`');
+  if (mode === 'check') {
+    yield* Console.error('fyr: the install is out of date; run `fyr install`');
 
-      return 1;
-    }
+    return 1;
+  }
 
-    if (mode === 'dryRun') {
-      yield* Console.log('Dry run: wrote nothing.');
-
-      return 0;
-    }
-
-    yield* applyInstall(plan);
-    yield* Console.log(`Made ${plan.actions.length} changes.`);
+  if (mode === 'dryRun') {
+    yield* Console.log('Dry run: wrote nothing.');
 
     return 0;
-  });
+  }
+
+  yield* applyInstall(plan);
+  yield* Console.log(`Made ${plan.actions.length} changes.`);
+
+  return 0;
+});
 
 const runInstall = (
   mode: InstallMode,
