@@ -25,9 +25,28 @@ the workflow. Each harness gets a thin package that installs them.
 
 ### What is code
 
-Code holds only what text cannot guarantee:
+A skill owns judgment about meaning: whether a finding holds, whether two failures share a cause,
+how to resolve a conflict, what to say, when to ask the owner and which skill runs next. The CLI
+owns what two agents with the same inputs must answer the same way: complete reads, verdicts that a
+fixed rule derives, the conditions of every write that skips approval, previews with a digest,
+replay and locks. Neither owns orchestration, as "What fyr does not do" says. Text asks, and code
+refuses: fyr code refuses only fyr's own writes
+([ADR 0003](./0003-guide-agents-and-check-their-claims.md)).
 
-- PR read-back;
+Build a command when any of these holds. Cases 1 to 3 do not wait for a second failure:
+
+1. A write goes out without approval, and a condition must hold before it, such as the live state of
+   its target.
+2. A step needs several commands, a condition, a loop, a retry or paging.
+3. Prose derives a verdict from command output by a fixed rule. The command prints the verdict.
+4. Two skills repeat the same mechanic.
+
+Build none when the step is judgment, when one `gh`, `git`, `linear` or `gh stack` call does it with
+no condition to check first, when the command adds calls without removing prose, or when it needs a
+new store with no observed failure, as in ADR 0003's "Saved check records".
+
+By that test, code holds:
+
 - PR status for the ready gate;
 - the read of the feedback on a PR: its threads, review summaries and failing checks;
 - PR feedback publish: a plan of writes to a PR, checked against the live PR before any write, and
@@ -35,11 +54,41 @@ Code holds only what text cannot guarantee:
 - the PRs a task covers, with their stack;
 - the parent of a stacked PR, the stops before it joins the parent's stack, and the link command;
 - PR wait, which reports what changes on a pull request;
-- the grant of the owner for one task on one branch, which a write without a per-write approval
-  checks;
+- the grant of the owner for one task on one branch;
 - review records: the range each review round read and the triage verdicts of its findings, for the
-  merge check;
-- resumable Linear slice writes.
+  merge check.
+
+### Kinds of command
+
+One `fyr` binary groups its commands by resource, such as `fyr pr`, `fyr grant` and `fyr install`.
+Domain code lives in `src/core`, and parsing and output in `src/cli`. Each `fyr pr` command is one
+of four kinds:
+
+| Kind    | Contract                                                                                                                                  | Commands                                           |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Read    | `--json`, one document, paged to the end, facts plus verdicts. A verdict whose read cannot finish fails closed                            | `pr feedback`                                      |
+| Verdict | A verdict on stdout, exit 0 for yes and 1 for no                                                                                          | `pr status`, `pr rebased`, `pr parent`, `pr stack` |
+| Publish | A plan names its read and digest, `--dry-run` prints the exact writes, `--sha256` sends them after a preflight, under a lock, with replay | `pr feedback publish`                              |
+| Wait    | Blocks until its condition holds or the pull request needs the agent, exit 3 on timeout                                                   | `pr wait`                                          |
+
+`install`, `grant` and `review` set their own contracts in their sections below. A second publish
+command shares one engine with `pr feedback publish`: plan, digest, preflight, ordered writes,
+replay and lock.
+
+The exit code says who acts next. A command that ends with a result tag prints it as the last stdout
+line, or as `result` in its `--json` document, and the tag names the exact action.
+
+| Exit | Who acts next                                                                         |
+| ---- | ------------------------------------------------------------------------------------- |
+| 0    | The agent goes on: the verdict holds, the step is done, or a preview is ready to send |
+| 1    | The agent, by the output or the tag                                                   |
+| 2    | The agent fixes the call, or the command could not run                                |
+| 3    | The agent: the wait timed out                                                         |
+| 4    | The owner: a tool or a GitHub feature the command needs is missing                    |
+| 5    | The owner: the outcome of a write is unknown                                          |
+
+`pr parent`, `grant` and `review` use exit 4. The other `pr` commands report a missing `gh` with
+exit 2.
 
 Everything else is a skill, a rule, or a short brief per role. The brief names its model size and,
 where needed, the role keys it can run under, plus its tools, skills and required evidence. The lead
@@ -371,10 +420,10 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
   by its run and its job, and a reply or a resolve names a thread. A plan that names a target the
   document does not hold is bad input, and so is a rerun of a job that ran for another head.
 - **Digest:** the digest of a plan is the SHA-256 of the bytes of its file. `--dry-run` prints it
-  last, and `--sha256 <digest>` runs only the plan that has it, so a plan that was edited after its
-  preview is refused. The command compares the digest before it reads the plan further. It then
-  compares the SHA-256 of the document with the one that the plan names, so the writes rest on the
-  document that was judged.
+  before the result line, and `--sha256 <digest>` runs only the plan that has it, so a plan that was
+  edited after its preview is refused. The command compares the digest before it reads the plan
+  further. It then compares the SHA-256 of the document with the one that the plan names, so the
+  writes rest on the document that was judged.
 - **Dry run:** `--dry-run` reads the live pull request, runs the whole preflight and prints each
   write in the order that publish sends them: the push, the body, the reruns, the replies, the
   summary comment and the resolves. It prints the `git push` arguments with the lease and says

@@ -51,8 +51,10 @@ A harness can route a whole skill or brief to a model, but not a paragraph insid
 Shell in a skill has no tests, and each copy drifts on its own.
 
 - A step may run one command with its arguments, such as one `gh` or `git` call.
-- When a step needs several commands, conditions or retries, it belongs in a tested `fyr` command.
-  Until that command exists, give the agent the goal and the stop conditions, not the script.
+- A step belongs in a tested `fyr` command when it writes without approval behind a condition, needs
+  several commands, a condition, a loop, a retry or paging, or derives a verdict from command output
+  by a fixed rule. ADR 0002, "What is code", holds the full test. Until that command exists, give
+  the agent the goal and the stop conditions, not the script.
 - Do not explain how a command works. Its help text and errors say that.
 
 ## State each rule once
@@ -72,8 +74,8 @@ Skills grow when each new feature or mistake becomes a new paragraph. Before you
 - Prefer removing the wrong path. Next, prefer a `fyr` command that decides, or a check that fails
   with the fix. A command that only returns data still needs prose to read it. Keep prose for
   judgment.
-- After a mistake, fix a serious first failure at once. Otherwise let a second failure make the
-  case.
+- After a mistake, fix a serious first failure at once. A step that the command test in ADR 0002
+  calls for gets its command at once. Otherwise let a second failure make the case.
 
 `tests/instructionWords.json` records the words in the files Git tracks in each skill folder, briefs
 and templates included, and in the Markdown files at the top of `rules/`. A tracked link counts
