@@ -1,7 +1,16 @@
 import type { PreviewResult, PublishResult } from './publish.ts';
 
 // The last line of a publish names what acts next.
-export type ResultTag = 'previewed' | 'done' | 'drift' | 'refused' | 'failed-call' | 'unknown';
+export const resultTags = [
+  'previewed',
+  'done',
+  'drift',
+  'refused',
+  'failed-call',
+  'unknown',
+] as const;
+
+export type ResultTag = (typeof resultTags)[number];
 
 // A drift outweighs a refusal, because a new read gives a new plan anyway.
 export const findResultTag = (result: PreviewResult | PublishResult): ResultTag => {

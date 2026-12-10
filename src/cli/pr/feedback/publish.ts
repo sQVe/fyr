@@ -14,6 +14,7 @@ import {
 import type {
   PreviewResult,
   PublishProblem,
+  PublishReleaseError,
   PublishResult,
 } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
@@ -156,11 +157,25 @@ const stopOnFailure = <Services>(
 const runDryRun = (planPath: string): Effect.Effect<number, never, PublishServices> =>
   stopOnFailure(Effect.flatMap(previewPublish(planPath), reportPreview));
 
+// The writes went out, but the lock stayed. An unknown write still goes to the owner.
+const reportStayedLock = (error: PublishReleaseError): Effect.Effect<number> =>
+  Effect.gen(function* () {
+    yield* printLines(error.reports);
+    yield* reportStop('feedback publish', error.message);
+
+    return yield* endWith(error.tag === 'unknown' ? 'unknown' : 'could-not-run');
+  });
+
 const runPublish = (
   planPath: string,
   digest: string,
 ): Effect.Effect<number, never, PublishServices | Lock> =>
-  stopOnFailure(Effect.flatMap(publishFeedback(planPath, digest), reportPublish));
+  stopOnFailure(
+    publishFeedback(planPath, digest).pipe(
+      Effect.flatMap(reportPublish),
+      Effect.catchTag('PublishReleaseError', reportStayedLock),
+    ),
+  );
 
 export const runPrFeedbackPublishCommand = (
   publishArguments: string[],

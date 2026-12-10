@@ -283,11 +283,35 @@ describe('fyr pr feedback publish --sha256', () => {
 
       expect(result).toEqual({
         exitCode: 2,
-        stdout: 'Result: could-not-run\n',
+        stdout: 'Body: landed\nResult: could-not-run\n',
         stderr: `fyr: pr feedback publish stopped: EACCES: permission denied, unlink '${lockFile}'\n`,
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
+    }),
+  );
+
+  it.effect('exits 5 with the unknown write when the lock is not given back after it', () =>
+    Effect.gen(function* () {
+      const { repository, runGit } = makeHistory();
+      const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const lockFile = join(repository.folder, '.git/fyr/pr-feedback', `${pullRequestId}.lock`);
+
+      fake.failure = { at: 0, kind: 'lost' };
+
+      const result = yield* runPublish(
+        [planPath, '--sha256', previewed],
+        fake.runGh,
+        fake.runGit,
+        failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`),
+      );
+
+      expect(result.exitCode).toBe(5);
+      expect(result.stdout).toMatch(
+        /^Reply: unknown thread-1 .*\nStopped: .*\nResult: unknown\n$/u,
+      );
+      expect(result.stderr).toContain(`unlink '${lockFile}'`);
     }),
   );
 

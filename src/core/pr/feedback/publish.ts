@@ -5,6 +5,7 @@ import { findStateFolder } from '../../git.ts';
 import type { Git } from '../../git.ts';
 import { holdLock } from '../../lock.ts';
 import type { Lock } from '../../lock.ts';
+import { describePlatformError } from '../../platformError.ts';
 import type { Gh } from '../gh/gh.ts';
 import { parseBaseline } from './baseline.ts';
 import { inputError, readInput, toJsonFile } from './json.ts';
@@ -13,7 +14,9 @@ import { parsePlan } from './plan.ts';
 import type { PublishPlan } from './plan.ts';
 import { checkPlan } from './preflight.ts';
 import type { PreflightError } from './preflight.ts';
+import { describeProblems, describeReports } from './preview.ts';
 import type { Preview } from './preview.ts';
+import { findResultTag, resultTags } from './result.ts';
 import { sendWrites } from './send.ts';
 import type { SendResult } from './send.ts';
 import type { Problem } from './targets.ts';
@@ -36,6 +39,19 @@ export class PublishLockError extends Schema.TaggedError<
   PublishLockError,
   { readonly brand: unique symbol }
 >()('PublishLockError', { message: Schema.String }) {}
+
+// The lock stayed after a publish. `reports` and `tag` say what the publish did before that.
+export class PublishReleaseError extends Schema.TaggedError<
+  PublishReleaseError,
+  { readonly brand: unique symbol }
+>()('PublishReleaseError', {
+  message: Schema.String,
+  reports: Schema.String,
+  tag: Schema.Literals(resultTags),
+}) {}
+
+const describeResult = (result: PublishResult): string =>
+  result.outcome === 'stopped' ? describeProblems(result.problems) : describeReports(result);
 
 const readJsonFile = (
   path: string,
@@ -110,14 +126,14 @@ export const publishFeedback: (
   digest: string,
 ) => Effect.Effect<
   PublishResult,
-  PublishError | PublishLockError,
+  PublishError | PublishLockError | PublishReleaseError,
   Gh | Git | FileSystem.FileSystem | Lock
 > = Effect.fn('publishFeedback')(function* (planPath: string, digest: string) {
   const writes = yield* loadPreviewedWrites(planPath, digest);
   const { id, url } = writes.pullRequest;
   const folder = yield* findStateFolder('pr-feedback');
 
-  yield* holdLock(
+  const lock = yield* holdLock(
     folder,
     id,
     (holder) =>
@@ -125,10 +141,22 @@ export const publishFeedback: (
   );
 
   const preflight = yield* checkPlan(writes);
+  const result: PublishResult =
+    preflight.outcome === 'stopped'
+      ? preflight
+      : yield* sendWrites(preflight.writes, writes, preflight.live);
 
-  if (preflight.outcome === 'stopped') {
-    return preflight;
-  }
+  // A lock that stays must not hide the writes that went out before it.
+  yield* lock.release.pipe(
+    Effect.mapError(
+      (error) =>
+        new PublishReleaseError({
+          message: describePlatformError(error),
+          reports: describeResult(result),
+          tag: findResultTag(result),
+        }),
+    ),
+  );
 
-  return yield* sendWrites(preflight.writes, writes, preflight.live);
+  return result;
 }, Effect.scoped);
