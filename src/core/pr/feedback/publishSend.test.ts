@@ -636,28 +636,41 @@ describe('publishFeedback', () => {
       const plan = { push: fix, replies: [reply], resolves: ['thread-1'] };
       const { planPath, digest } = writePlan(plan, live);
       const fake = makeGitHubFake(live, runGit);
-      const pauses: number[] = [];
+      const events: string[] = [];
+      let readsAfterPush: number | undefined;
 
-      // The pull request shows the pushed commit only at the last read that follows the push.
-      const pushShownLate: RunGit = (gitArguments, environment) => {
+      const noteRemoteMove: RunGit = (gitArguments, environment) => {
         const output = fake.runGit(gitArguments, environment);
 
         if (gitArguments[0] === 'push') {
           changeDetails(fake, { headRefOid: pullRequestHead });
+          readsAfterPush = 0;
         }
 
         return output;
       };
 
-      const sleep = (milliseconds: number): void => {
-        pauses.push(milliseconds);
+      // The pull request shows the pushed commit only at the fourth read that follows the push.
+      const runGh: RunGh = (ghArguments) => {
+        const isDetailsRead = ghArguments.some((argument) => argument.includes('viewer { login }'));
 
-        if (pauses.length === 4) {
-          changeDetails(fake, { headRefOid: fix });
+        if (isDetailsRead && readsAfterPush !== undefined) {
+          readsAfterPush += 1;
+          events.push('read');
+
+          if (readsAfterPush === 4) {
+            changeDetails(fake, { headRefOid: fix });
+          }
         }
+
+        return fake.runGh(ghArguments);
       };
 
-      const effects = { ...effectsWith(fake.runGh, pushShownLate), sleep };
+      const sleep = (milliseconds: number): void => {
+        events.push(`pause ${milliseconds}`);
+      };
+
+      const effects = { ...effectsWith(runGh, noteRemoteMove), sleep };
       const result = yield* publishWithLock(planPath, digest, effects);
 
       expect(summarize(result)).toEqual({
@@ -671,7 +684,9 @@ describe('publishFeedback', () => {
         'resolve thread-1',
       ]);
 
-      expect(pauses).toEqual([1000, 2000, 4000, 8000, 1000]);
+      const confirmReads = ['pause 1000', 'read', 'pause 2000', 'read', 'pause 4000', 'read'];
+
+      expect(events.slice(0, 8)).toEqual([...confirmReads, 'pause 8000', 'read']);
     }),
   );
 
