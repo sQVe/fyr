@@ -122,11 +122,21 @@ const readUrlRepository = (url: string): BranchRepository | undefined => {
 export const describeAddress = ({ host, owner, name }: BranchRepository): string =>
   `${host}/${owner}/${name}`.toLowerCase();
 
+const namesOneRepository = (
+  repositories: readonly (BranchRepository | undefined)[],
+  address: string,
+): boolean =>
+  repositories.every(
+    (repository) => repository !== undefined && describeAddress(repository) === address,
+  );
+
 export const parsePushUrls = (urls: string[] | undefined): ParsedPushUrls => ({
   raw: urls,
   repositories: (urls ?? []).map(readUrlRepository),
 });
 
+// The owner that `gh pr create --head <owner>:<branch>` needs, when every push URL names one
+// repository on the host of this repository.
 export const findParsedPushOwner = (parsed: ParsedPushUrls, host: string): string | undefined => {
   const [first] = parsed.repositories;
 
@@ -134,19 +144,8 @@ export const findParsedPushOwner = (parsed: ParsedPushUrls, host: string): strin
     return undefined;
   }
 
-  const address = describeAddress(first);
-
-  const isOneRepository = parsed.repositories.every(
-    (repository) => repository !== undefined && describeAddress(repository) === address,
-  );
-
-  return isOneRepository ? first.owner : undefined;
+  return namesOneRepository(parsed.repositories, describeAddress(first)) ? first.owner : undefined;
 };
-
-// The owner that `gh pr create --head <owner>:<branch>` needs, when every push URL names one
-// repository on the host of this repository.
-export const findPushOwner = (urls: string[], host: string): string | undefined =>
-  findParsedPushOwner(parsePushUrls(urls), host);
 
 // Git pushes to every push URL of a remote. None means the remote does not exist.
 export const readPushUrls = Effect.fn('readPushUrls')(function* (
@@ -162,15 +161,12 @@ export const readPushUrls = Effect.fn('readPushUrls')(function* (
   return output.split('\n').filter((url) => url !== '');
 });
 
+// The repositories that push URLs name, as `host/owner/name` in lower case. A URL that names no
+// repository adds none.
 export const readParsedPushAddresses = (parsed: ParsedPushUrls): string[] =>
   parsed.repositories.flatMap((repository) =>
     repository === undefined ? [] : [describeAddress(repository)],
   );
-
-// The repositories that push URLs name, as `host/owner/name` in lower case. A URL that names no
-// repository adds none.
-export const readPushAddresses = (urls: string[]): string[] =>
-  readParsedPushAddresses(parsePushUrls(urls));
 
 // A fork's branch cannot join this repository's stack, and the pull request would open before the
 // link fails.
@@ -184,13 +180,7 @@ export const checkParsedPushRemote = (
     return `${branch} pushes to the remote '${remote}', which does not exist`;
   }
 
-  const address = describeAddress(repository);
-
-  if (
-    parsed.repositories.every(
-      (candidate) => candidate !== undefined && describeAddress(candidate) === address,
-    )
-  ) {
+  if (namesOneRepository(parsed.repositories, describeAddress(repository))) {
     return undefined;
   }
 
@@ -202,16 +192,6 @@ export const checkParsedPushRemote = (
     'GitHub stacks only branches of the same repository'
   );
 };
-
-export const checkPushRemote = Effect.fn('checkPushRemote')(function* (
-  branch: string,
-  remote: string,
-  repository: BranchRepository,
-): Effect.fn.Return<string | undefined, GitCommandError, Git> {
-  const urls = yield* readPushUrls(remote);
-
-  return checkParsedPushRemote(branch, remote, parsePushUrls(urls), repository);
-});
 
 const digitsPattern = /^\d+$/u;
 

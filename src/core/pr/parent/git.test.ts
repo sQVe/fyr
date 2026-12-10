@@ -5,11 +5,12 @@ import { withGit } from '../../../../tests/gitService.ts';
 import type { RunGit } from '../../git.ts';
 import { CommandFailureError } from '../../process.ts';
 import {
-  checkPushRemote,
-  findPushOwner,
+  checkParsedPushRemote,
+  findParsedPushOwner,
   findPushRemote,
+  parsePushUrls,
   readDigitBranches,
-  readPushAddresses,
+  readParsedPushAddresses,
   readPushUrls,
 } from './git.ts';
 
@@ -22,9 +23,9 @@ const runFindPushRemote = (branch: string, runGit: RunGit) => {
 };
 
 const runCheckPushRemote = (branch: string, remote: string, runGit: RunGit) => {
-  const effect = checkPushRemote(branch, remote, repository).pipe(withGit(runGit));
+  const urls = Effect.runSync(readPushUrls(remote).pipe(withGit(runGit)));
 
-  return Effect.runSync(effect);
+  return checkParsedPushRemote(branch, remote, parsePushUrls(urls), repository);
 };
 
 const runReadPushUrls = (remote: string, runGit: RunGit) => {
@@ -255,19 +256,22 @@ describe('readPushUrls', () => {
   });
 });
 
-describe('readPushAddresses', () => {
+describe('readParsedPushAddresses', () => {
   test('returns the host, owner and name of each push URL that names a repository', () => {
     const urls = ['git@github.com:sQVe/fyr.git', '/srv/git/fyr.git', 'https://github.com/Me/fyr'];
 
-    expect(readPushAddresses(urls)).toEqual(['github.com/sqve/fyr', 'github.com/me/fyr']);
+    expect(readParsedPushAddresses(parsePushUrls(urls))).toEqual([
+      'github.com/sqve/fyr',
+      'github.com/me/fyr',
+    ]);
   });
 });
 
-describe('findPushOwner', () => {
+describe('findParsedPushOwner', () => {
   test('returns the owner, in its case, when every push URL names one repository on the host', () => {
     const urls = ['git@github.com:Me/fyr.git', 'https://github.com/me/FYR'];
 
-    expect(findPushOwner(urls, 'github.com')).toBe('Me');
+    expect(findParsedPushOwner(parsePushUrls(urls), 'github.com')).toBe('Me');
   });
 
   test.each<[string, string[]]>([
@@ -276,7 +280,7 @@ describe('findPushOwner', () => {
     ['two repositories', ['git@github.com:me/fyr.git', 'git@github.com:other/fyr.git']],
     ['another host', ['git@gitlab.com:me/fyr.git']],
   ])('returns none for %s', (_name, urls) => {
-    expect(findPushOwner(urls, 'github.com')).toBeUndefined();
+    expect(findParsedPushOwner(parsePushUrls(urls), 'github.com')).toBeUndefined();
   });
 });
 
