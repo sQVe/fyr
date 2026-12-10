@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { describe, expect } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 import { applyInstall } from './apply.ts';
 import { commandLinkFor, makeFolder, makeHome, makeSource, pathsFor } from './fixtures/scenario.ts';
@@ -125,37 +125,34 @@ describe('planInstall', () => {
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
-  it.effect(
-    'removes links into the source whose skill or rule is gone and keeps everything else',
-    () =>
-      Effect.gen(function* () {
-        const source = makeSource();
-        const other = makeFolder();
-        const home = makeHome(['.claude']);
-        mkdirSync(join(home, '.claude/skills/own-skill'), { recursive: true });
-        mkdirSync(join(home, '.claude/rules'));
-        symlinkSync(join(source, 'skills/retired'), join(home, '.claude/skills/retired'));
-        symlinkSync(join(source, 'rules/old.md'), join(home, '.claude/rules/old.md'));
-        symlinkSync(join(other, 'skills/elsewhere'), join(home, '.claude/skills/elsewhere'));
-        writeFileSync(join(home, '.claude/rules/mine.md'), '# Mine\n');
+  test('removes links into the source whose skill or rule is gone and keeps everything else', async () => {
+    const source = makeSource();
+    const other = makeFolder();
+    const home = makeHome(['.claude']);
+    mkdirSync(join(home, '.claude/skills/own-skill'), { recursive: true });
+    mkdirSync(join(home, '.claude/rules'));
+    symlinkSync(join(source, 'skills/retired'), join(home, '.claude/skills/retired'));
+    symlinkSync(join(source, 'rules/old.md'), join(home, '.claude/rules/old.md'));
+    symlinkSync(join(other, 'skills/elsewhere'), join(home, '.claude/skills/elsewhere'));
+    writeFileSync(join(home, '.claude/rules/mine.md'), '# Mine\n');
 
-        const plan = yield* planInstall(pathsFor(home, source));
-        const removals = plan.actions.filter((action) => action.kind === 'remove');
+    const planned = planInstall(pathsFor(home, source)).pipe(Effect.provide(NodeFileSystem.layer));
+    const plan = await Effect.runPromise(planned);
+    const removals = plan.actions.filter((action) => action.kind === 'remove');
 
-        expect(removals).toEqual([
-          {
-            kind: 'remove',
-            path: join(home, '.claude/skills/retired'),
-            previousTarget: join(source, 'skills/retired'),
-          },
-          {
-            kind: 'remove',
-            path: join(home, '.claude/rules/old.md'),
-            previousTarget: join(source, 'rules/old.md'),
-          },
-        ]);
-      }).pipe(Effect.provide(NodeFileSystem.layer)),
-  );
+    expect(removals).toEqual([
+      {
+        kind: 'remove',
+        path: join(home, '.claude/skills/retired'),
+        previousTarget: join(source, 'skills/retired'),
+      },
+      {
+        kind: 'remove',
+        path: join(home, '.claude/rules/old.md'),
+        previousTarget: join(source, 'rules/old.md'),
+      },
+    ]);
+  });
 
   it.effect('reports a conflict for each path fyr does not own where a link must go', () =>
     Effect.gen(function* () {
@@ -376,39 +373,36 @@ describe('planInstall with folders that share one real location', () => {
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
-  it.effect(
-    'reports a conflict when a parent of the shared skills folder is a link that loops',
-    () =>
-      Effect.gen(function* () {
-        const source = makeSource();
-        const home = makeHome(['.claude', '.codex']);
-        symlinkSync(join(home, '.agents'), join(home, '.agents'));
+  test('reports a conflict when a parent of the shared skills folder is a link that loops', async () => {
+    const source = makeSource();
+    const home = makeHome(['.claude', '.codex']);
+    symlinkSync(join(home, '.agents'), join(home, '.agents'));
 
-        const plan = yield* planInstall(pathsFor(home, source));
+    const planned = planInstall(pathsFor(home, source)).pipe(Effect.provide(NodeFileSystem.layer));
+    const plan = await Effect.runPromise(planned);
 
-        expect(plan.conflicts).toEqual([
-          {
-            path: join(home, '.agents/skills'),
-            reason: `${join(home, '.agents')} is a link that loops`,
-          },
-        ]);
-      }).pipe(Effect.provide(NodeFileSystem.layer)),
-  );
+    expect(plan.conflicts).toEqual([
+      {
+        path: join(home, '.agents/skills'),
+        reason: `${join(home, '.agents')} is a link that loops`,
+      },
+    ]);
+  });
 
-  it.effect(
-    'links skills once when the shared folder will be made inside the Claude Code folder',
-    () =>
-      Effect.gen(function* () {
-        const source = makeSource();
-        const home = makeHome(['.claude', '.codex']);
-        symlinkSync(join(home, '.claude'), join(home, '.agents'));
+  test('links skills once when the shared folder will be made inside the Claude Code folder', async () => {
+    const source = makeSource();
+    const home = makeHome(['.claude', '.codex']);
+    symlinkSync(join(home, '.claude'), join(home, '.agents'));
 
-        yield* applyInstall(yield* planInstall(pathsFor(home, source)));
+    const program = Effect.gen(function* () {
+      yield* applyInstall(yield* planInstall(pathsFor(home, source)));
 
-        expect(yield* planInstall(pathsFor(home, source))).toMatchObject({
-          actions: [],
-          conflicts: [],
-        });
-      }).pipe(Effect.provide(NodeFileSystem.layer)),
-  );
+      return yield* planInstall(pathsFor(home, source));
+    }).pipe(Effect.provide(NodeFileSystem.layer));
+
+    expect(await Effect.runPromise(program)).toMatchObject({
+      actions: [],
+      conflicts: [],
+    });
+  });
 });

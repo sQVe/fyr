@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
-import { describe, expect } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 import { applyInstall } from './apply.ts';
 import {
@@ -18,48 +18,44 @@ import {
 import { planInstall } from './install.ts';
 
 describe('planInstall', () => {
-  it.effect(
-    'links skills once into the folder Codex and Pi share and writes a block for each',
-    () =>
-      Effect.gen(function* () {
-        const source = makeSource();
-        const home = makeHome(['.codex', '.pi/agent']);
+  test('links skills once into the folder Codex and Pi share and writes a block for each', async () => {
+    const source = makeSource();
+    const home = makeHome(['.codex', '.pi/agent']);
+    const planned = planInstall(pathsFor(home, source)).pipe(Effect.provide(NodeFileSystem.layer));
+    const plan = await Effect.runPromise(planned);
 
-        const plan = yield* planInstall(pathsFor(home, source));
-
-        expect(plan.actions).toEqual([
-          {
-            kind: 'link',
-            path: join(home, '.agents/skills/brainstorm'),
-            target: join(source, 'skills/brainstorm'),
-          },
-          {
-            kind: 'link',
-            path: join(home, '.agents/skills/tdd'),
-            target: join(source, 'skills/tdd'),
-          },
-          {
-            kind: 'writeBlock',
-            path: join(home, '.codex/AGENTS.md'),
-            destination: join(home, '.codex/AGENTS.md'),
-            text: `${expectedBlock}\n`,
-            previousText: undefined,
-            previousLineCount: undefined,
-            lineCount: 5,
-          },
-          {
-            kind: 'writeBlock',
-            path: join(home, '.pi/agent/AGENTS.md'),
-            destination: join(home, '.pi/agent/AGENTS.md'),
-            text: `${expectedBlock}\n`,
-            previousText: undefined,
-            previousLineCount: undefined,
-            lineCount: 5,
-          },
-          commandLinkFor(home, source),
-        ]);
-      }).pipe(Effect.provide(NodeFileSystem.layer)),
-  );
+    expect(plan.actions).toEqual([
+      {
+        kind: 'link',
+        path: join(home, '.agents/skills/brainstorm'),
+        target: join(source, 'skills/brainstorm'),
+      },
+      {
+        kind: 'link',
+        path: join(home, '.agents/skills/tdd'),
+        target: join(source, 'skills/tdd'),
+      },
+      {
+        kind: 'writeBlock',
+        path: join(home, '.codex/AGENTS.md'),
+        destination: join(home, '.codex/AGENTS.md'),
+        text: `${expectedBlock}\n`,
+        previousText: undefined,
+        previousLineCount: undefined,
+        lineCount: 5,
+      },
+      {
+        kind: 'writeBlock',
+        path: join(home, '.pi/agent/AGENTS.md'),
+        destination: join(home, '.pi/agent/AGENTS.md'),
+        text: `${expectedBlock}\n`,
+        previousText: undefined,
+        previousLineCount: undefined,
+        lineCount: 5,
+      },
+      commandLinkFor(home, source),
+    ]);
+  });
 
   it.effect('plans nothing when every link and block is current', () =>
     Effect.gen(function* () {

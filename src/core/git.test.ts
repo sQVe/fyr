@@ -279,7 +279,10 @@ describe('runGitWith', () => {
 
       const exitFailure = yield* Effect.flip(runFailing(['rev-parse', 'bad']));
       const runMissing = runGitWith(runGitProcess);
-      const missingFailure = yield* Effect.flip(runMissing(['--version'], { PATH: '/nonexistent' }));
+
+      const missingFailure = yield* Effect.flip(
+        runMissing(['--version'], { PATH: '/nonexistent' }),
+      );
 
       expect(exitFailure).toEqual(
         new GitCommandError({

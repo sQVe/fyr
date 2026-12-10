@@ -305,6 +305,7 @@ describe('applyInstall', () => {
       yield* applyInstall(yield* planInstall(pathsFor(home, source)));
 
       expect(readlinkSync(join(home, '.pi/agent/AGENTS.md'))).toBe(join(dotfiles, 'AGENTS.md'));
+
       expect(readFileSync(join(dotfiles, 'AGENTS.md'), 'utf8')).toBe(
         `${expectedBlock}\n\n# Mine\n`,
       );

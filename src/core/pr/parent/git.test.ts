@@ -23,7 +23,8 @@ const runFindPushRemote = (branch: string, runGit: RunGit) => {
 };
 
 const runCheckPushRemote = (branch: string, remote: string, runGit: RunGit) => {
-  const urls = Effect.runSync(readPushUrls(remote).pipe(withGit(runGit)));
+  const readUrls = readPushUrls(remote).pipe(withGit(runGit));
+  const urls = Effect.runSync(readUrls);
 
   return checkParsedPushRemote(branch, remote, parsePushUrls(urls), repository);
 };

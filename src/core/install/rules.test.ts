@@ -52,31 +52,33 @@ describe('planInstall', () => {
       '<!-- fyr:end -->\n<!-- fyr:start -->\n',
       'the fyr end marker comes before the start marker',
     ],
-  ] as const)('reports a conflict for an instructions file with %s fyr markers', ([_name, text, reason]) =>
-    Effect.gen(function* () {
-      const source = makeSource();
-      const home = makeHome(['.codex']);
-      const path = join(home, '.codex/AGENTS.md');
-      writeFileSync(path, text);
+  ] as const)(
+    'reports a conflict for an instructions file with %s fyr markers',
+    ([_name, text, reason]) =>
+      Effect.gen(function* () {
+        const source = makeSource();
+        const home = makeHome(['.codex']);
+        const path = join(home, '.codex/AGENTS.md');
+        writeFileSync(path, text);
 
-      const plan = yield* planInstall(pathsFor(home, source));
+        const plan = yield* planInstall(pathsFor(home, source));
 
-      expect(plan.conflicts).toEqual([{ path, reason }]);
+        expect(plan.conflicts).toEqual([{ path, reason }]);
 
-      expect(plan.actions).toEqual([
-        {
-          kind: 'link',
-          path: join(home, '.agents/skills/brainstorm'),
-          target: join(source, 'skills/brainstorm'),
-        },
-        {
-          kind: 'link',
-          path: join(home, '.agents/skills/tdd'),
-          target: join(source, 'skills/tdd'),
-        },
-        commandLinkFor(home, source),
-      ]);
-    }).pipe(Effect.provide(NodeFileSystem.layer)),
+        expect(plan.actions).toEqual([
+          {
+            kind: 'link',
+            path: join(home, '.agents/skills/brainstorm'),
+            target: join(source, 'skills/brainstorm'),
+          },
+          {
+            kind: 'link',
+            path: join(home, '.agents/skills/tdd'),
+            target: join(source, 'skills/tdd'),
+          },
+          commandLinkFor(home, source),
+        ]);
+      }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 });
 
@@ -254,6 +256,7 @@ describe('planInstall with rules that carry always-on frontmatter', () => {
     Effect.gen(function* () {
       const source = makeSource();
       const home = makeHome(['.codex']);
+
       writeFileSync(
         join(source, 'rules', 'coding.md'),
         '---\ntrigger: always_on\n---\n\n# Coding\n',
