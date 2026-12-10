@@ -887,6 +887,65 @@ describe('publishFeedback', () => {
     }),
   );
 
+  it.effect('reads a reply again when gh fails with the words of a refused lease', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const { planPath, digest } = writePlan({ replies: [reply] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const message = ' ! [rejected]        main -> main (stale info)';
+
+      const failReply: RunGh = (ghArguments) => {
+        if (ghArguments.some((argument) => argument.includes('addPullRequestReviewThreadReply('))) {
+          throw new GhCommandError({ message, exitStatus: 1 });
+        }
+
+        return fake.runGh(ghArguments);
+      };
+
+      const result = yield* publishWithLock(planPath, digest, effectsWith(failReply, fake.runGit));
+
+      expect(summarize(result)).toEqual({
+        outcome: 'halted',
+        reports: ['reply unknown'],
+        reason: message,
+        stop: 'failed-call',
+      });
+    }),
+  );
+
+  it.effect('reports a push as unknown when the pull request cannot be read after it', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+      const fake = makeGitHubFake(live, runGit);
+      const failure = 'gh: HTTP 502: Bad Gateway';
+
+      const failReadAfterPush: RunGh = (ghArguments) => {
+        if (isDetailsRead(ghArguments) && hasPushed(fake)) {
+          throw new GhCommandError({ message: failure, exitStatus: 1 });
+        }
+
+        return fake.runGh(ghArguments);
+      };
+
+      const result = yield* publishWithLock(
+        planPath,
+        digest,
+        effectsWith(failReadAfterPush, fake.runGit),
+      );
+
+      expect(summarize(result)).toEqual({
+        outcome: 'halted',
+        reports: ['push unknown', 'resolve not sent'],
+        reason: failure,
+        stop: 'unknown',
+      });
+
+      expect(fake.applied).toEqual([`push ${fix}`]);
+    }),
+  );
+
   it.effect('sends no push after the pull request closed', () =>
     Effect.gen(function* () {
       const { runGit, head: pullRequestHead, fix } = makeHistory();

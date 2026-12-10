@@ -89,19 +89,14 @@ export const checkHeadTarget = (
 // git sends a push, and reads its target, at the URL that its `insteadOf` and `pushInsteadOf` rules
 // make of the URL of the head repository. That URL can name another repository.
 export const findPushRewrite = (
-  push: PlannedPush | undefined,
-): Effect.Effect<Problem[], GitCommandError, Git> => {
-  if (push === undefined) {
-    return Effect.succeed([]);
-  }
-
-  return Effect.map(findUrlRewrites(push.url), (rules) =>
+  push: PlannedPush,
+): Effect.Effect<Problem[], GitCommandError, Git> =>
+  Effect.map(findUrlRewrites(push.url), (rules) =>
     rules.map((rule) => ({
       kind: 'refused',
       text: `git rewrites the URL ${push.url} by ${rule}, so the push could reach another repository`,
     })),
   );
-};
 
 export const checkBodyTarget = (from: string, to: string, liveBody: string): Checked => {
   const isKnownBody = liveBody === from || liveBody === to;

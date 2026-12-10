@@ -200,6 +200,20 @@ describe('publishFeedback', () => {
     }),
   );
 
+  it.effect('refuses a plan with the given digest that is no JSON', () =>
+    Effect.gen(function* () {
+      const { planPath } = writePlan({}, {});
+      const broken = '{"mode":';
+      const brokenDigest = createHash('sha256').update(broken).digest('hex');
+
+      writeFileSync(planPath, broken);
+
+      expect(yield* findPublishFailure(planPath, brokenDigest, effectsWith(refuseGh))).toEqual(
+        new PublishInputError({ message: `the plan ${planPath} is not JSON` }),
+      );
+    }),
+  );
+
   it.effect('refuses a plan with the given digest whose document changed', () =>
     Effect.gen(function* () {
       const { planPath, documentPath, digest } = writePlan({ replies: [reply] }, gitHub);

@@ -1,3 +1,6 @@
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect } from 'vitest';
@@ -232,6 +235,39 @@ describe('checkPlan', () => {
 
       expect(yield* check({ push: fix }, gitHub, gitHub, runGit)).toMatchObject({
         outcome: 'clear',
+      });
+    }),
+  );
+
+  it.effect('pushes when only a setting that is no URL rule holds the URL', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const gitHub = { details: { headRefOid: pullRequestHead } };
+
+      runGit(['config', 'remote.origin.url', 'https://github.com/sQVe/fyr']);
+
+      expect(yield* check({ push: fix }, gitHub, gitHub, runGit)).toMatchObject({
+        outcome: 'clear',
+      });
+    }),
+  );
+
+  it.effect('refuses a push when a URL rule has no value', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const gitHub = { details: { headRefOid: pullRequestHead } };
+      const gitFolder = runGit(['rev-parse', '--absolute-git-dir']).trim();
+
+      appendFileSync(join(gitFolder, 'config'), '[url "https://example.com/"]\n\tinsteadOf\n');
+
+      expect(yield* check({ push: fix }, gitHub, gitHub, runGit)).toEqual({
+        outcome: 'stopped',
+        problems: [
+          {
+            kind: 'refused',
+            text: 'git rewrites the URL https://github.com/sQVe/fyr by url.https://example.com/.insteadof, so the push could reach another repository',
+          },
+        ],
       });
     }),
   );

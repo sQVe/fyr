@@ -210,10 +210,9 @@ const isUnsafeToRepeat = (write: CheckedWrite): boolean =>
 // git prints this status, untranslated, when it refuses a push because its lease does not hold.
 const staleLeasePattern = /\[rejected\].*\(stale info\)/u;
 
-const isRefusedLease = (write: CheckedWrite, error: CallError): boolean =>
-  write.kind === 'push' &&
-  error instanceof GitCommandError &&
-  staleLeasePattern.test(error.message);
+// Only a push runs git.
+const isRefusedLease = (error: CallError): boolean =>
+  error instanceof GitCommandError && staleLeasePattern.test(error.message);
 
 // A write whose call failed may still have landed, so its target is read again. GitHub may apply a
 // write after the answer is lost, so a target that lacks it does not prove that it is absent.
@@ -222,7 +221,7 @@ const settleFailedWrite = Effect.fn('settleFailedWrite')(function* (
   error: CallError,
   context: SendContext,
 ): Effect.fn.Return<WriteOutcome, never, Gh | Git> {
-  if (isRefusedLease(write, error) || isRefusedByGitHub(error)) {
+  if (isRefusedLease(error) || isRefusedByGitHub(error)) {
     return 'not sent';
   }
 

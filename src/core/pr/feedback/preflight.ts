@@ -174,7 +174,7 @@ export const checkPlan = Effect.fn('checkPlan')(function* (
   const checked: Checked[] = [...headDrift];
 
   if (pushCheck !== undefined) {
-    checked.push(pushCheck, ...(yield* findPushRewrite(writes.push)));
+    checked.push(pushCheck, ...(yield* findPushRewrite(pushCheck.push)));
   }
 
   const reruns = yield* Effect.forEach(writes.reruns, (check) => checkRerun(check, live));
