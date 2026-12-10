@@ -26,6 +26,9 @@ describe('listsUnverified', () => {
       body: '**Not verified:**\n**Windows** is untested.',
     },
     { case: 'a bold label with text after it', body: '**Not verified:**\n**Windows:** untested.' },
+    { case: 'stars before a space', body: '**Not verified:**\n** Windows was never tested **' },
+    { case: 'stars with a space before the closing', body: '**Not verified:**\n**Windows **' },
+    { case: 'a number sign indented as code', body: '**Not verified:**\n\n    ## Windows' },
   ])('finds items in $case', ({ body }) => {
     expect(listsUnverified(body)).toBe(true);
   });
@@ -35,6 +38,7 @@ describe('listsUnverified', () => {
     { case: 'a line with nothing after it', body: '**Not verified:**  \n' },
     { case: 'a line followed only by blank lines', body: '**Not verified:**\n\n   \n\n' },
     { case: 'a line followed by a heading', body: '**Not verified:**\n\n## Proof\n- x' },
+    { case: 'a line followed by an indented heading', body: '**Not verified:**\n\n   ## Proof' },
     { case: 'a line followed by a bold label', body: '**Not verified:**\n\n**Next:**\n- x' },
     { case: 'a line followed by a bold line', body: '**Not verified:**\n\n**Proof**:\n- x' },
     { case: 'the words inside a sentence', body: 'The **Not verified:** line lists gaps.' },
