@@ -9,8 +9,17 @@ import { expect } from 'vitest';
 
 import type { Git, RunGit } from '../src/core/git.ts';
 import { Lock } from '../src/core/lock.ts';
-import type { Gh } from '../src/core/pr/gh/gh.ts';
+import type { Gh, HeadPullRequest } from '../src/core/pr/gh/gh.ts';
+import type { PublishPlan } from '../src/core/pr/publish/plan.ts';
+import {
+  describeReports,
+  previewPublish,
+  publishPullRequest,
+} from '../src/core/pr/publish/publish.ts';
+import type { PublishWrite } from '../src/core/pr/publish/writes.ts';
 import { CommandFailureError } from '../src/core/process.ts';
+import { describeProblems } from '../src/core/publish/publish.ts';
+import type { PreviewResult, PublishResult } from '../src/core/publish/publish.ts';
 import { runCliEffect, unusedPaths, withCliServices } from './cliHarness.ts';
 import type { CliResult } from './cliHarness.ts';
 import { withGh } from './ghService.ts';
@@ -22,6 +31,8 @@ import { makeTemporaryFolder } from './temporaryFolders.ts';
 import { withTime } from './waitServices.ts';
 
 type JsonRecord = Record<string, unknown>;
+
+type PublishFailure = Effect.Error<ReturnType<typeof publishPullRequest>>;
 
 export interface PublishWorld {
   gitHub: PublishGitHub;
@@ -57,6 +68,51 @@ const pushUrl = 'https://github.com/sQVe/fyr.git';
 const startedAt = Date.UTC(2026, 11, 10, 10, 0, 0);
 
 export const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+// A plan that creates a ready pull request.
+const createPlan = {
+  version: 1 as const,
+  branch,
+  base: 'main',
+  lease: null,
+  pullRequest: null,
+  title: 'feat: read',
+  body: 'Reads the thing.\n',
+  draft: false,
+};
+
+// That plan with `changes` laid over it, for a decision that reads no file and no commit.
+export const publishPlanOf = (changes: Partial<PublishPlan> = {}): PublishPlan => ({
+  ...createPlan,
+  parent: { path: '/parent.json', sha256: 'a'.repeat(64) },
+  head: '1'.repeat(40),
+  ...changes,
+});
+
+// An open pull request that holds every value of that plan, as gh reads it.
+export const headPullRequestOf = (changes: Partial<HeadPullRequest> = {}): HeadPullRequest => ({
+  number: 30,
+  id: 'PR_30',
+  url: 'https://github.com/sQVe/fyr/pull/30',
+  title: createPlan.title,
+  body: createPlan.body,
+  isDraft: createPlan.draft,
+  author: 'sQVe',
+  baseRefName: createPlan.base,
+  headRepository: 'sQVe/fyr',
+  isCrossRepository: false,
+  ...changes,
+});
+
+// What the plan says about `pullRequest` as it was read.
+export const asRead = ({
+  number,
+  title,
+  body,
+  isDraft,
+}: Pick<FakePullRequest, 'number' | 'title' | 'body' | 'isDraft'>): NonNullable<
+  PublishPlan['pullRequest']
+> => ({ number, title, bodySha256: digestOf(body), isDraft });
 
 // A checkout whose `origin` is the repository on GitHub, with the branch to publish. The remote
 // calls of git go to a bare repository on disk, so that git itself judges each push and its lease.
@@ -157,6 +213,24 @@ export const publishPreviewed = (
   { planPath, digest }: { planPath: string; digest: string },
 ): Effect.Effect<CliResult> => runFyr(world, ['pr', 'publish', planPath, '--sha256', digest]);
 
+export const previewInWorld = (
+  world: PublishWorld,
+  { planPath }: { planPath: string },
+  token?: string,
+): Effect.Effect<PreviewResult<PublishWrite>, PublishFailure> =>
+  previewPublish(planPath, token).pipe(withWorld(world));
+
+export const publishInWorld = (
+  world: PublishWorld,
+  { planPath, digest }: { planPath: string; digest: string },
+  token?: string,
+): Effect.Effect<PublishResult<PublishWrite>, PublishFailure> =>
+  publishPullRequest(planPath, digest, token).pipe(withWorld(world));
+
+// What a publish prints of its result, before the result line.
+export const describeResult = (result: PublishResult<PublishWrite>): string =>
+  result.outcome === 'stopped' ? describeProblems(result.problems) : describeReports(result);
+
 export const expectNoWrite = (world: PublishWorld, remoteHead: string | undefined): void => {
   expect(world.pushes).toEqual([]);
   expect(world.gitHub.writes).toEqual([]);
@@ -193,16 +267,9 @@ export const writePublishPlan = (
     writeFileSync(parentPath, parent.stdout);
 
     const digest = writeJson(planPath, {
-      version: 1,
+      ...createPlan,
       parent: { path: parentPath, sha256: digestOf(parent.stdout) },
-      branch,
-      base: 'main',
       head: world.head,
-      lease: null,
-      pullRequest: null,
-      title: 'feat: read',
-      body: 'Reads the thing.\n',
-      draft: false,
       ...changes,
     });
 
@@ -218,14 +285,6 @@ export const existingPullRequest = (changes: Partial<FakePullRequest> = {}): Fak
   base: 'main',
   headRepository: 'sQVe/fyr',
   ...changes,
-});
-
-// What the plan says about `pullRequest` as it was read.
-export const asRead = ({ number, title, body, isDraft }: FakePullRequest): JsonRecord => ({
-  number,
-  title,
-  bodySha256: digestOf(body),
-  isDraft,
 });
 
 // A world whose branch is on the remote at the earlier commit, with a draft pull request, and a plan
