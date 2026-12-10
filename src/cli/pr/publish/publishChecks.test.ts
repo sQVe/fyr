@@ -266,6 +266,19 @@ describe('the grant of fyr pr publish --token', () => {
     }),
   );
 
+  it.effect('creates a pull request that does not exist yet under an active grant', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+      const token = yield* startGrant(world);
+
+      const result = yield* publishUnderGrant(world, files, token);
+
+      expect(result.stdout).toContain('Result: done\n');
+      expect(writeNames(world)).toEqual(['pr create']);
+    }),
+  );
+
   it.effect('needs approval for the pull request of a deleted account', () =>
     Effect.gen(function* () {
       const { world, ...files } = yield* makeUpdate;
