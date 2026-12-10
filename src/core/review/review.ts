@@ -300,7 +300,8 @@ const checkVerdicts = Effect.fn('checkVerdicts')(function* (
 > {
   const known = yield* listChainFindings(folder, record);
 
-  // One read of the checkout serves every verdict, so a checkout during the call cannot mix two.
+  // One read of the checkout ends the range of every verdict, so a checkout during the call cannot
+  // end two verdicts' ranges at different commits.
   const head = yield* resolveCommit('HEAD');
   const refusals: ReviewRefusal[] = [];
   const recorded: [string, RecordedVerdict][] = [];

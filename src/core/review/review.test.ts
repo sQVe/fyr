@@ -153,6 +153,43 @@ describe('recordReview', () => {
     ),
   );
 
+  it.effect('links an incremental round to the one usable record beside an incomplete repeat', () =>
+    inReviewRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
+      Effect.gen(function* () {
+        const repeatName = `${commitAt(1)}..${commitAt(3)}-2.md`;
+        const firstReport = yield* writeReport(commonFolder, wholeRangeName);
+        const repeatReport = yield* writeReport(commonFolder, repeatName);
+        const nextReport = yield* writeReport(commonFolder, nextName);
+        const firstRound = { base: commitAt(1), head: commitAt(3), from: commitAt(1) };
+
+        yield* recordReview({
+          report: firstReport,
+          ...firstRound,
+          status: 'complete',
+          findings: ['1'],
+        });
+
+        yield* recordReview({
+          report: repeatReport,
+          ...firstRound,
+          status: 'incomplete',
+          findings: ['1'],
+        });
+
+        const record = yield* recordReview({
+          report: nextReport,
+          base: commitAt(1),
+          head: commitAt(5),
+          from: commitAt(3),
+          status: 'complete',
+          findings: ['2'],
+        });
+
+        expect(record.previous).toBe(wholeRangeName);
+      }),
+    ),
+  );
+
   it.effect.each([
     { case: 'a repeat', suffix: '-2' },
     { case: 'a round with uncommitted changes', suffix: '-dirty' },
