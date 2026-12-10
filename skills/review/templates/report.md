@@ -25,7 +25,7 @@ and why.>
 
 ## Existing problems
 
-<Confirmed findings the change did not add, in the same shape.>
+<Confirmed findings the change did not add, in the same shape, numbered on from the Findings.>
 
 ## Unsure
 
@@ -38,7 +38,7 @@ and why.>
 
 ## Triage
 
-- <The entry's ledger number, or its section and number, such as "Unsure 2">: <the `triage`
+- <The entry's ID, such as "3", "Unsure 2" or "Ledger 13">: <the `triage`
   verdict, its evidence, and the commit of a fix>.
 
 ## Rounds

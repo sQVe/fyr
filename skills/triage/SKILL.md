@@ -72,4 +72,8 @@ findings, report that and stop.
    your recommendation. When a skill started triage, hand this report back to that skill instead,
    which puts the choices to the owner. When the findings came from a `review` or `structure`
    report, also add each verdict, with its evidence and its commit, to that report's Triage section,
-   so the next round reads them.
+   so the next round reads them. When the report has a record, the JSON file of its name beside it,
+   then run `fyr review verdicts --report <report> --verdicts <json-file>`, with a file outside
+   `fyr/reviews/` that maps each ID to `{"verdict": "fixed", "commit": "<sha>"}` or to
+   `{"verdict": "not-worth-changing"}`, `"incorrect"` or `"blocked"`. On a refusal, fix what it
+   names and run it again.

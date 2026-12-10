@@ -76,6 +76,14 @@ the change is not independent.
    - The status: incomplete when a helper failed or either helper left a file in the scope unread,
      else complete.
    - The round, the budget, and the diff size with uncommitted changes, for a follow-up round.
+   - The IDs: number Existing problems on from the Findings, name each Unsure entry `Unsure <n>`,
+     and each ledger entry listed again `Ledger <n>`.
+
+   For a range report, then run `fyr review record` with the report, the full base and head IDs,
+   `--from` set to the base for a whole-range round or the previous report's head, the status, and
+   `--findings`: a JSON file outside `fyr/reviews/` with every ID, such as
+   `["1", "Ledger 13", "Unsure 1"]`. On a refusal, fix what it names and run it again. When it
+   refuses the `from`, run the round on the whole range.
 
 7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
    neither, say that no defects were found in what was read. Never say the change is correct.
