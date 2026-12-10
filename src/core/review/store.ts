@@ -9,6 +9,7 @@ import { findStateFolder } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { findingsFile, reviewRecord, verdictsFile } from './record.ts';
 import type { RequestedVerdicts, ReviewRecord } from './record.ts';
+import { quote } from './refusal.ts';
 
 // `records` runs from the record the walk started at back along `previous`. A walk that ends in a
 // `gap` or a `loop` stops at `previous`, the name that the last record holds: no record has it, its
@@ -196,6 +197,80 @@ export const readFindingsFile = Effect.fn('readFindingsFile')(function* (
   );
 });
 
+const keyEndPattern = /\s*:/uy;
+
+// `start` is the index of a string's opening quote in valid JSON.
+const findStringEnd = (text: string, start: number): number => {
+  let index = start + 1;
+
+  while (text[index] !== '"') {
+    index += text[index] === '\\' ? 2 : 1;
+  }
+
+  return index;
+};
+
+const isKeyEnd = (text: string, index: number): boolean => {
+  keyEndPattern.lastIndex = index;
+
+  return keyEndPattern.test(text);
+};
+
+// `keys` holds the keys of the object around the string from `start` to `end`, or is undefined in
+// an array. Returns the string when it is a key that `keys` holds already.
+const addKey = (
+  keys: Set<string> | undefined,
+  text: string,
+  start: number,
+  end: number,
+): string | undefined => {
+  if (keys === undefined || !isKeyEnd(text, end + 1)) {
+    return undefined;
+  }
+
+  const key = String(JSON.parse(text.slice(start, end + 1)));
+
+  if (keys.has(key)) {
+    return key;
+  }
+
+  keys.add(key);
+
+  return undefined;
+};
+
+// `JSON.parse` keeps the last of two equal keys, so this scan of valid JSON finds the first key that
+// an object holds twice. In valid JSON, only a key is followed by a colon.
+const findRepeatedKey = (text: string): string | undefined => {
+  const containers: (Set<string> | undefined)[] = [];
+  let index = 0;
+
+  while (index < text.length) {
+    const character = text[index];
+
+    if (character === '"') {
+      const end = findStringEnd(text, index);
+      const repeatedKey = addKey(containers.at(-1), text, index, end);
+
+      if (repeatedKey !== undefined) {
+        return repeatedKey;
+      }
+
+      index = end;
+    } else if (character === '{') {
+      containers.push(new Set());
+    } else if (character === '[') {
+      containers.push(undefined);
+    } else if (character === '}' || character === ']') {
+      containers.pop();
+    }
+
+    index += 1;
+  }
+
+  return undefined;
+};
+
 export const readVerdictsFile = Effect.fn('readVerdictsFile')(function* (
   file: string,
 ): Effect.fn.Return<
@@ -206,7 +281,15 @@ export const readVerdictsFile = Effect.fn('readVerdictsFile')(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const text = yield* fileSystem.readFileString(file);
 
-  return yield* decodeVerdicts(text).pipe(
+  const verdicts = yield* decodeVerdicts(text).pipe(
     Effect.mapError((error) => describeInvalid('verdicts', file, error.message)),
   );
+
+  const repeatedKey = findRepeatedKey(text);
+
+  if (repeatedKey !== undefined) {
+    return yield* describeInvalid('verdicts', file, `it holds the key ${quote(repeatedKey)} twice`);
+  }
+
+  return verdicts;
 });

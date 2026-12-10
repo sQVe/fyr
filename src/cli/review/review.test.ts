@@ -433,6 +433,43 @@ describe('fyr review, on a bad call', () => {
     ),
   );
 
+  it.effect.each([
+    {
+      case: 'gives one finding ID twice',
+      text: '{"1": {"verdict": "blocked"}, "\\u0031": {"verdict": "incorrect"}}',
+      key: '1',
+    },
+    {
+      case: 'gives one verdict twice',
+      text: '{"1": {"verdict": "blocked", "verdict": "incorrect"}}',
+      key: 'verdict',
+    },
+  ])('stops when the verdicts file $case, and records nothing', ({ text, key }) =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordFirstRound(commonFolder);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const verdicts = join(commonFolder, 'verdicts.json');
+
+        yield* fileSystem.writeFileString(verdicts, text);
+
+        const result = yield* runReview(['verdicts', '--report', report, '--verdicts', verdicts]);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr:
+            `fyr: review verdicts stopped: the verdicts file ${verdicts} is invalid: ` +
+            `it holds the key "${key}" twice\n`,
+        });
+
+        expect(yield* readRecordFile(commonFolder, firstRecordName)).toMatchObject({
+          verdicts: {},
+        });
+      }),
+    ),
+  );
+
   it.effect('stops while another process holds the lock of the record', () =>
     inRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
