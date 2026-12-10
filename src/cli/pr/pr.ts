@@ -116,7 +116,7 @@ export const runPrCommand = (
   }
 
   if (command === 'merge') {
-    return runPrMergeCommand(commandArguments, effects.runGit, argumentHandling);
+    return runPrMergeCommand(commandArguments, argumentHandling);
   }
 
   return Effect.sync(() =>

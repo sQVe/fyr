@@ -1,6 +1,5 @@
 import { Console, Effect } from 'effect';
 
-import type { RunGit } from '../../core/git.ts';
 import { mergePullRequest } from '../../core/pr/merge/merge.ts';
 import type { MergeRequest, MergeResult, MergeServices } from '../../core/pr/merge/merge.ts';
 import { onOneLine } from '../../core/pr/status.ts';
@@ -77,7 +76,6 @@ export const parseMergeArguments = (
 
 export const runPrMergeCommand = (
   mergeArguments: string[],
-  _runGit: RunGit,
   { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
 ): Effect.Effect<number, never, MergeServices> => {
   const request = parseMergeArguments(mergeArguments, parsePullRequestNumber);
