@@ -82,5 +82,7 @@ findings, report that and stop.
      worktree that maps each ID to `{"verdict": "fixed", "commit": "<sha>"}` or
      `{"verdict": "blocked" | "not-worth-changing" | "incorrect"}`. Give a split finding one
      verdict: `blocked` when any point is Blocked, else `fixed` with its last fix commit when any
-     point is Fixed, else the verdict of its first point. On a refusal or a stop, fix what it names
-     and run it again.
+     point is Fixed, else the verdict of its first point. Also map each ledger entry whose saved
+     verdict is Blocked and that the report calls resolved, as `fixed` with the commit that removed
+     its path, since the latest verdict counts. On a refusal or a stop, fix what it names and run it
+     again.
