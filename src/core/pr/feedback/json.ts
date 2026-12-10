@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
 
-import { Effect, Schema } from 'effect';
-
-export type JsonRecord = Record<string, unknown>;
+import { Effect, Predicate, Result, Schema } from 'effect';
+import type { SchemaAST, SchemaIssue } from 'effect';
 
 // A JSON file that publish was handed, with the SHA-256 digest of its bytes.
 export interface JsonFile {
@@ -19,98 +18,15 @@ export class PublishInputError extends Schema.TaggedError<
 export const inputError = (message: string): PublishInputError =>
   new PublishInputError({ message });
 
-const isRecord = (value: unknown): value is JsonRecord =>
+interface VersionedSchema<Decoded extends Schema.Decoder<unknown>> {
+  schema: Decoded;
+  version: number;
+  root: string;
+  fix: string;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const mismatch = (name: string, expected: string): PublishInputError =>
-  inputError(`${name} is not ${expected}`);
-
-const rejectMissing = (value: unknown, name: string): void => {
-  if (value === undefined) {
-    throw inputError(`${name} is missing`);
-  }
-};
-
-// Each reader takes a value and its name in the file, such as `plan.replies[0].body`, and names it
-// when the value is not what the file must hold.
-export const readRecord = (value: unknown, name: string): JsonRecord => {
-  rejectMissing(value, name);
-
-  if (!isRecord(value)) {
-    throw mismatch(name, 'an object');
-  }
-
-  return value;
-};
-
-export const readList = (value: unknown, name: string): unknown[] => {
-  rejectMissing(value, name);
-
-  if (!Array.isArray(value)) {
-    throw mismatch(name, 'a list');
-  }
-
-  return value;
-};
-
-export const readString = (value: unknown, name: string): string => {
-  rejectMissing(value, name);
-
-  if (typeof value !== 'string') {
-    throw mismatch(name, 'a string');
-  }
-
-  return value;
-};
-
-export const readNumber = (value: unknown, name: string): number => {
-  rejectMissing(value, name);
-
-  if (typeof value !== 'number') {
-    throw mismatch(name, 'a number');
-  }
-
-  if (!Number.isSafeInteger(value)) {
-    throw mismatch(name, 'a safe integer');
-  }
-
-  return value;
-};
-
-export const readBoolean = (value: unknown, name: string): boolean => {
-  rejectMissing(value, name);
-
-  if (typeof value !== 'boolean') {
-    throw mismatch(name, 'a boolean');
-  }
-
-  return value;
-};
-
-// Names the values of a field, as in `a, b or c`.
-export const describeChoices = (choices: string[]): string =>
-  `${choices.slice(0, -1).join(', ')} or ${String(choices.at(-1))}`;
-
-export const readChoice = (value: unknown, name: string, choices: string[]): string => {
-  const choice = readString(value, name);
-
-  if (!choices.includes(choice)) {
-    throw mismatch(name, describeChoices(choices));
-  }
-
-  return choice;
-};
-
-// Takes every key of `Value`, so the compiler names a key that the writer adds and the reader lacks.
-export const listKeys = <Value>(keys: Record<keyof Value, true>): string[] => Object.keys(keys);
-
-export const rejectUnknownKeys = (record: JsonRecord, knownKeys: string[], name: string): void => {
-  const unknownKey = Object.keys(record).find((key) => !knownKeys.includes(key));
-
-  if (unknownKey !== undefined) {
-    throw inputError(`${name} has the unknown key ${unknownKey}`);
-  }
-};
 
 // Prints only a number, because a version nested deep enough to stop JSON.stringify can still parse.
 const describeVersion = (version: unknown): string =>
@@ -118,21 +34,340 @@ const describeVersion = (version: unknown): string =>
 
 // A file of another format can mean something else under the same keys, so a reader takes only the
 // version that this fyr writes. `fix` says how to make a file of that version.
-export const rejectOtherVersion = (
-  record: JsonRecord,
+const checkVersion = (
+  record: Record<string, unknown>,
   version: number,
-  name: string,
+  root: string,
   fix: string,
 ): void => {
   if (record.version === undefined) {
-    throw inputError(`${name} has no version; ${fix}`);
+    throw inputError(`${root} has no version; ${fix}`);
   }
 
   if (record.version !== version) {
     const found = describeVersion(record.version);
 
-    throw inputError(`${name} has ${found}, and this fyr reads only version ${version}; ${fix}`);
+    throw inputError(`${root} has ${found}, and this fyr reads only version ${version}; ${fix}`);
   }
+};
+
+const formatPath = (root: string, segments: readonly PropertyKey[]): string => {
+  let result = root;
+
+  for (const segment of segments) {
+    result += typeof segment === 'number' ? `[${segment}]` : `.${String(segment)}`;
+  }
+
+  return result;
+};
+
+const joinChoices = (choices: readonly string[]): string =>
+  choices.length <= 1
+    ? (choices[0] ?? '')
+    : `${choices.slice(0, -1).join(', ')} or ${String(choices.at(-1))}`;
+
+const isObjectsAst = (ast: SchemaAST.AST): ast is SchemaAST.Objects =>
+  Predicate.isTagged(ast, 'Objects');
+
+const isLiteralAst = (ast: SchemaAST.AST): ast is SchemaAST.Literal =>
+  Predicate.isTagged(ast, 'Literal');
+
+const findUnionTag = (
+  members: readonly SchemaAST.AST[],
+): { tag: string; literals: string[] } | undefined => {
+  const objects = members.filter(isObjectsAst);
+
+  if (objects.length === 0 || objects.length !== members.length) {
+    return undefined;
+  }
+
+  const [first] = objects;
+
+  if (first === undefined) {
+    return undefined;
+  }
+
+  for (const signature of first.propertySignatures) {
+    if (typeof signature.name !== 'string' || !isLiteralAst(signature.type)) {
+      continue;
+    }
+
+    const literals = objects.flatMap((object) => {
+      const property = object.propertySignatures.find((item) => item.name === signature.name);
+
+      return property !== undefined && isLiteralAst(property.type)
+        ? [String(property.type.literal)]
+        : [];
+    });
+
+    if (literals.length === objects.length) {
+      return { tag: signature.name, literals };
+    }
+  }
+
+  return undefined;
+};
+
+const describeTaggedUnion = (
+  tagged: { tag: string; literals: string[] },
+  input: unknown,
+  root: string,
+  segments: readonly PropertyKey[],
+): string => {
+  if (!isRecord(input)) {
+    return `${formatPath(root, segments)} is not an object`;
+  }
+
+  const tagPath = formatPath(root, [...segments, tagged.tag]);
+  const tagValue = input[tagged.tag];
+
+  if (tagValue === undefined) {
+    return `${tagPath} is missing`;
+  }
+
+  if (typeof tagValue !== 'string') {
+    return `${tagPath} is not a string`;
+  }
+
+  return `${tagPath} is not ${joinChoices(tagged.literals)}`;
+};
+
+const describeSimpleAst = (ast: SchemaAST.AST): string => {
+  if (Predicate.isTagged(ast, 'String')) {
+    return 'a string';
+  }
+
+  if (Predicate.isTagged(ast, 'Number')) {
+    return 'a number';
+  }
+
+  if (Predicate.isTagged(ast, 'Boolean')) {
+    return 'a boolean';
+  }
+
+  if (Predicate.isTagged(ast, 'Arrays')) {
+    return 'a list';
+  }
+
+  if (isObjectsAst(ast)) {
+    return 'an object';
+  }
+
+  if (isLiteralAst(ast)) {
+    return String(ast.literal);
+  }
+
+  return 'a valid value';
+};
+
+const describeUnionType = (
+  ast: SchemaAST.Union,
+  input: unknown,
+  root: string,
+  segments: readonly PropertyKey[],
+): string => {
+  const nonNull = ast.types.filter((member) => !Predicate.isTagged(member, 'Null'));
+
+  if (nonNull.length === 1 && nonNull[0] !== undefined) {
+    return input === undefined
+      ? `${formatPath(root, segments)} is missing`
+      : `${formatPath(root, segments)} is not ${describeSimpleAst(nonNull[0])}`;
+  }
+
+  const tagged = findUnionTag(nonNull);
+
+  if (tagged !== undefined) {
+    return describeTaggedUnion(tagged, input, root, segments);
+  }
+
+  const literals = nonNull.filter(isLiteralAst).map((member) => String(member.literal));
+  const expected = literals.length > 0 ? joinChoices(literals) : 'a valid value';
+
+  return `${formatPath(root, segments)} is not ${expected}`;
+};
+
+const describeInvalidType = (
+  ast: SchemaAST.AST,
+  input: unknown,
+  root: string,
+  segments: readonly PropertyKey[],
+): string => {
+  const location = formatPath(root, segments);
+
+  if (input === undefined) {
+    return `${location} is missing`;
+  }
+
+  if (Predicate.isTagged(ast, 'Union')) {
+    return describeUnionType(ast, input, root, segments);
+  }
+
+  return `${location} is not ${describeSimpleAst(ast)}`;
+};
+
+const isNullInvalidType = (issue: SchemaIssue.Issue): boolean =>
+  Predicate.isTagged(issue, 'InvalidType') && Predicate.isTagged(issue.ast, 'Null');
+
+const isTagMismatch = (
+  issue: SchemaIssue.Issue,
+): { tag: PropertyKey; missing: boolean; literal: string | undefined } | undefined => {
+  if (Predicate.isTagged(issue, 'Composite') && issue.issues.length === 1) {
+    return isTagMismatch(issue.issues[0]);
+  }
+
+  if (!Predicate.isTagged(issue, 'Pointer') || issue.path.length !== 1) {
+    return undefined;
+  }
+
+  const [tag] = issue.path;
+
+  if (tag === undefined) {
+    return undefined;
+  }
+
+  if (Predicate.isTagged(issue.issue, 'MissingKey')) {
+    return { tag, missing: true, literal: undefined };
+  }
+
+  if (Predicate.isTagged(issue.issue, 'InvalidType') && isLiteralAst(issue.issue.ast)) {
+    return {
+      tag,
+      missing: issue.issue.input === undefined,
+      literal: String(issue.issue.ast.literal),
+    };
+  }
+
+  return undefined;
+};
+
+const describeFilter = (
+  issue: SchemaIssue.Filter,
+  root: string,
+  segments: readonly PropertyKey[],
+): string => {
+  const location = formatPath(root, segments);
+
+  if (Predicate.isTagged(issue.issue, 'InvalidValue')) {
+    const custom = issue.issue.annotations?.message;
+
+    if (typeof custom === 'string') {
+      const hasRoot = custom.startsWith(`${root}.`) || custom.startsWith(`${root} `);
+
+      return hasRoot ? custom : `${location} ${custom}`;
+    }
+  }
+
+  return `${location} is not a safe integer`;
+};
+
+const pickAnyOfMember = (
+  issue: SchemaIssue.AnyOf,
+  root: string,
+  segments: readonly PropertyKey[],
+): { message: string } | { member: SchemaIssue.Issue } => {
+  const nonNull = issue.issues.filter((member) => !isNullInvalidType(member));
+
+  if (nonNull.length === 0) {
+    return { message: describeUnionType(issue.ast, issue.input, root, segments) };
+  }
+
+  if (nonNull.length === 1 && nonNull[0] !== undefined) {
+    return { member: nonNull[0] };
+  }
+
+  const tagMismatches = nonNull.map(isTagMismatch);
+  const [first] = tagMismatches;
+
+  const allMatchSameTag =
+    first !== undefined && tagMismatches.every((match) => match?.tag === first.tag);
+
+  if (allMatchSameTag) {
+    const tagPath = formatPath(root, [...segments, first.tag]);
+
+    if (tagMismatches.some((match) => match?.missing === true)) {
+      return { message: `${tagPath} is missing` };
+    }
+
+    const literals = tagMismatches
+      .map((match) => match?.literal)
+      .filter((literal): literal is string => literal !== undefined);
+
+    return { message: `${tagPath} is not ${joinChoices(literals)}` };
+  }
+
+  const matched = nonNull.find((member) => isTagMismatch(member) === undefined) ?? nonNull[0];
+
+  return matched === undefined
+    ? { message: `${formatPath(root, segments)} is invalid` }
+    : { member: matched };
+};
+
+const describeIssue = (
+  issue: SchemaIssue.Issue,
+  root: string,
+  segments: readonly PropertyKey[],
+): string => {
+  if (Predicate.isTagged(issue, 'Pointer')) {
+    return describeIssue(issue.issue, root, [...segments, ...issue.path]);
+  }
+
+  if (Predicate.isTagged(issue, 'Composite')) {
+    return describeIssue(issue.issues[0], root, segments);
+  }
+
+  if (Predicate.isTagged(issue, 'MissingKey')) {
+    return `${formatPath(root, segments)} is missing`;
+  }
+
+  if (Predicate.isTagged(issue, 'UnexpectedKey')) {
+    const parent = formatPath(root, segments.slice(0, -1));
+    const key = String(segments.at(-1));
+
+    return `${parent} has the unknown key ${key}`;
+  }
+
+  if (Predicate.isTagged(issue, 'InvalidType')) {
+    return describeInvalidType(issue.ast, issue.input, root, segments);
+  }
+
+  if (Predicate.isTagged(issue, 'Filter')) {
+    return describeFilter(issue, root, segments);
+  }
+
+  if (Predicate.isTagged(issue, 'AnyOf')) {
+    const picked = pickAnyOfMember(issue, root, segments);
+
+    return 'message' in picked ? picked.message : describeIssue(picked.member, root, segments);
+  }
+
+  return `${formatPath(root, segments)} is invalid`;
+};
+
+// Decodes a versioned JSON object with Effect Schema, refusing unknown keys and naming the first
+// invalid path in the thrown message.
+export const decodeVersionedJson = <Decoded extends Schema.Decoder<unknown>>({
+  schema,
+  version,
+  root,
+  fix,
+}: VersionedSchema<Decoded>): ((value: unknown) => Decoded['Type']) => {
+  const decode = Schema.decodeUnknownResult(schema);
+
+  return (value) => {
+    if (!isRecord(value)) {
+      throw inputError(`${root} is not an object`);
+    }
+
+    checkVersion(value, version, root, fix);
+
+    const decoded = decode(value, { onExcessProperty: 'error', reportInput: true });
+
+    if (Result.isFailure(decoded)) {
+      throw inputError(describeIssue(decoded.failure.issue, root, []));
+    }
+
+    return decoded.success;
+  };
 };
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
