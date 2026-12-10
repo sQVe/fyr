@@ -20,11 +20,12 @@ import { isReadCall, makeHistory, writePlan } from '../../../../tests/feedbackPu
 import { account, page, reviewComment, reviewThread } from '../../../../tests/feedbackResponse.ts';
 import { withGh } from '../../../../tests/ghService.ts';
 import { withGit } from '../../../../tests/gitService.ts';
-import { failFileCall, failLockRemoval } from '../../../../tests/lockFiles.ts';
+import { failFileCall, failLockRemoval, withLockFiles } from '../../../../tests/lockFiles.ts';
 import type { ChangeFiles } from '../../../../tests/lockFiles.ts';
 import { pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResponse.ts';
 import { withTime } from '../../../../tests/waitServices.ts';
 import type { RunGit } from '../../../core/git.ts';
+import type { RunGh } from '../../../core/pr/gh/gh.ts';
 import { runPrFeedbackPublishCommand } from './publish.ts';
 
 // Runs a publish on the files that `changeFiles` makes of the real ones. Its pauses return at once.
@@ -40,6 +41,44 @@ const runPublish = (
     withTime({ now: () => 0, sleep: () => undefined }),
     withCliServices,
   );
+
+// Runs a publish on a console whose stderr throws, as on a full disk. The stderr report of a
+// bad argument goes there too. `stdout` joins each line that the console logged.
+const publishWithFullStderr = (
+  publishArguments: string[],
+  runGh: RunGh,
+  runGit: RunGit,
+  changeFiles: ChangeFiles = (files) => files,
+) =>
+  Effect.gen(function* () {
+    const lines: string[] = [];
+
+    const fullStderr: Console.Console = {
+      ...globalThis.console,
+      log: (text: string) => {
+        lines.push(text);
+      },
+      error: () => {
+        throw new Error('ENOSPC: no space left on device, write');
+      },
+    };
+
+    const reportArgumentProblem = (problem: string) => Console.error(problem).pipe(Effect.as(2));
+
+    const exitCode = yield* runPrFeedbackPublishCommand(
+      publishArguments,
+      reportArgumentProblem,
+    ).pipe(
+      Effect.provideService(Console.Console, fullStderr),
+      withLockFiles(changeFiles),
+      withGh(runGh),
+      withGit(runGit),
+      withTime({ now: () => 0, sleep: () => undefined }),
+      withCliServices,
+    );
+
+    return { exitCode, stdout: lines.join('\n') };
+  });
 
 const gitReadCommands = new Set(['rev-parse', 'merge-base', 'config']);
 
@@ -321,32 +360,83 @@ describe('fyr pr feedback publish --sha256', () => {
       const { runGit } = makeHistory();
       const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
       const fake = makeGitHubFake(gitHub, runGit);
-      const stdout: string[] = [];
-
-      const fullStderr: Console.Console = {
-        ...globalThis.console,
-        log: (text: string) => {
-          stdout.push(text);
-        },
-        error: () => {
-          throw new Error('ENOSPC: no space left on device, write');
-        },
-      };
 
       fake.failure = { at: 0, kind: 'lost' };
 
-      const exitCode = yield* runPrFeedbackPublishCommand([planPath, '--sha256', previewed], () =>
-        Effect.succeed(2),
-      ).pipe(
-        Effect.provideService(Console.Console, fullStderr),
-        withGh(fake.runGh),
-        withGit(fake.runGit),
-        withTime({ now: () => 0, sleep: () => undefined }),
-        withCliServices,
+      const result = yield* publishWithFullStderr(
+        [planPath, '--sha256', previewed],
+        fake.runGh,
+        fake.runGit,
       );
 
-      expect(exitCode).toBe(5);
-      expect(stdout.at(-1)).toBe('Result: unknown');
+      expect(result.exitCode).toBe(5);
+      expect(result.stdout).toMatch(/^Reply: unknown thread-1 .*\nStopped: .*\nResult: unknown$/u);
+    }),
+  );
+
+  it.effect('exits 2 with its tag on a bad argument when stderr cannot be written', () =>
+    Effect.gen(function* () {
+      const result = yield* publishWithFullStderr(['plan.json', '--sha256'], refuseGh, refuseGit);
+
+      expect(result).toEqual({ exitCode: 2, stdout: 'Result: could-not-run' });
+    }),
+  );
+
+  it.effect('exits 1 with the drift when stderr cannot be written', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+
+      const result = yield* publishWithFullStderr(
+        [planPath, '--sha256', previewed],
+        makeFeedbackGh({ threads: [] }),
+        runGit,
+      );
+
+      expect(result).toEqual({
+        exitCode: 1,
+        stdout: 'Drift: the thread thread-1 is gone\nResult: drift',
+      });
+    }),
+  );
+
+  it.effect('exits 2 with its tag on a held lock when stderr cannot be written', () =>
+    Effect.gen(function* () {
+      const { repository, runGit } = makeHistory();
+      const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+      const lockFolder = join(repository.folder, '.git/fyr/pr-feedback');
+
+      mkdirSync(lockFolder, { recursive: true });
+      writeFileSync(join(lockFolder, `${pullRequestId}.lock`), '1');
+
+      const result = yield* publishWithFullStderr(
+        [planPath, '--sha256', previewed],
+        refuseGh,
+        runGit,
+      );
+
+      expect(result).toEqual({ exitCode: 2, stdout: 'Result: could-not-run' });
+    }),
+  );
+
+  it.effect('exits 5 when the lock stays and stderr cannot be written', () =>
+    Effect.gen(function* () {
+      const { repository, runGit } = makeHistory();
+      const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+      const lockFile = join(repository.folder, '.git/fyr/pr-feedback', `${pullRequestId}.lock`);
+
+      fake.failure = { at: 0, kind: 'lost' };
+
+      const result = yield* publishWithFullStderr(
+        [planPath, '--sha256', previewed],
+        fake.runGh,
+        fake.runGit,
+        failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`),
+      );
+
+      expect(result.exitCode).toBe(5);
+      expect(result.stdout).toMatch(/^Reply: unknown thread-1 .*\nStopped: .*\nResult: unknown$/u);
     }),
   );
 

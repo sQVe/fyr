@@ -195,7 +195,9 @@ export const runPrFeedbackPublishCommand = (
   const request = parsePublishArguments(publishArguments);
 
   if ('problem' in request) {
-    return reportArgumentProblem(request.problem).pipe(Effect.andThen(endWith('could-not-run')));
+    return explain(reportArgumentProblem(request.problem)).pipe(
+      Effect.andThen(endWith('could-not-run')),
+    );
   }
 
   const { planPath, digest } = request;
