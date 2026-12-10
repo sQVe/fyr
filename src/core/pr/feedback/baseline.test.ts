@@ -76,6 +76,9 @@ const change = (path: (string | number)[], value: unknown): JsonRecord =>
 
 const runAgain = 'run fyr pr feedback <pr> --json again, and write the plan from the new document';
 
+const readFixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8'));
+
 describe('parseBaseline', () => {
   test('keeps what publish compares of a document that the read printed', () => {
     expect(parseBaseline(readDocument())).toEqual({
@@ -155,14 +158,23 @@ describe('parseBaseline', () => {
     },
   );
 
-  test('reads the frozen document of version 1, with every kind of check, log and base', () => {
-    const frozen: unknown = JSON.parse(
-      readFileSync(new URL('fixtures/document-1.json', import.meta.url), 'utf8'),
-    );
-
-    const checks = parseBaseline(frozen).checks.map((check) => check.name);
+  test('reads the frozen document of version 2, with every kind of check, log and base', () => {
+    const checks = parseBaseline(readFixture('document-2.json')).checks.map((check) => check.name);
 
     expect(checks).toEqual(['Check', 'Lint', 'Build', 'Docs']);
+  });
+
+  test('refuses the frozen document of version 1 and says to read the pull request again', () => {
+    expect(() => parseBaseline(readFixture('document-1.json'))).toThrow(
+      inputError(`document has the version 1, and this fyr reads only version 2; ${runAgain}`),
+    );
+  });
+
+  test.each([
+    [['pullRequest', 'rebase'], null],
+    [['pullRequest', 'checks'], null],
+  ])('reads a document whose %j is null', (path, value) => {
+    expect(() => parseBaseline(change(path, value))).not.toThrow();
   });
 
   test('reads a document whose head repository is gone', () => {
@@ -175,8 +187,8 @@ describe('parseBaseline', () => {
     [[], 'document is not an object'],
     [change(['version'], undefined), `document has no version; ${runAgain}`],
     [
-      change(['version'], 2),
-      `document has the version 2, and this fyr reads only version 1; ${runAgain}`,
+      change(['version'], 3),
+      `document has the version 3, and this fyr reads only version 2; ${runAgain}`,
     ],
     [change(['extra'], 1), 'document has the unknown key extra'],
     [change(['pullRequest', 'extra'], 1), 'document.pullRequest has the unknown key extra'],
@@ -234,6 +246,28 @@ describe('parseBaseline', () => {
       'document.pullRequest.headRepositoryUrl is not a string',
     ],
     [change(['pullRequest', 'body'], null), 'document.pullRequest.body is not a string'],
+    [change(['pullRequest', 'rebase'], undefined), 'document.pullRequest.rebase is missing'],
+    [
+      change(['pullRequest', 'rebase'], 'ahead'),
+      'document.pullRequest.rebase is not conflict, behind or none',
+    ],
+    [change(['pullRequest', 'checks'], undefined), 'document.pullRequest.checks is missing'],
+    [
+      change(['pullRequest', 'checks'], 'green'),
+      'document.pullRequest.checks is not none, failed, pending or passed',
+    ],
+    [
+      change(['failingChecks', 0, 'rerunnable'], undefined),
+      'document.failingChecks[0].rerunnable is missing',
+    ],
+    [
+      change(['failingChecks', 0, 'rerunnable'], 'yes'),
+      'document.failingChecks[0].rerunnable is not a boolean',
+    ],
+    [
+      change(['failingChecks', 1, 'rerunnable'], true),
+      'document.failingChecks[1] has the unknown key rerunnable',
+    ],
     [change(['threads'], {}), 'document.threads is not a list'],
     [change(['threads', 1], 'thread-2'), 'document.threads[1] is not an object'],
     [change(['threads', 1, 'id'], 2), 'document.threads[1].id is not a string'],

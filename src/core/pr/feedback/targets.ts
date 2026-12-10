@@ -141,6 +141,9 @@ const checkRerunReplay = Effect.fn('checkRerunReplay')(function* (
   return rerunDrift(check, attempt);
 });
 
+// A plan can start a rerun only while the run is at its first attempt.
+export const allowsRerun = (attempt: number): boolean => attempt === 1;
+
 export const checkRerun = Effect.fn('checkRerun')(function* (
   check: BaselineCheck,
   live: LivePullRequest,
@@ -149,7 +152,7 @@ export const checkRerun = Effect.fn('checkRerun')(function* (
   const latest = yield* readLatestAttempt(live.details.repository, runId);
 
   if (latest === attempt) {
-    if (attempt > 1) {
+    if (!allowsRerun(attempt)) {
       return {
         kind: 'refused',
         text: `the run ${runId} is at attempt ${attempt} and can only be rerun once`,

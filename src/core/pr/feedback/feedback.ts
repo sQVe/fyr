@@ -11,13 +11,17 @@ import type {
   PullRequestFacts,
   PullRequestState,
 } from '../gh/gh.ts';
-import { listBlockers } from '../status.ts';
+import { listBlockers, needsBaseUpdate, summarizeChecks } from '../status.ts';
+import type { ChecksState } from '../status.ts';
 import { makeAuthorKinds } from './authors.ts';
 import { documentVersion } from './baseline.ts';
 import { readFeedbackChecks } from './checks.ts';
 import type { FeedbackCheck } from './checks.ts';
 import { readFeedbackComments, readFeedbackReviews, readFeedbackThreads } from './discussion.ts';
 import type { FeedbackComment, FeedbackReview, FeedbackThread } from './discussion.ts';
+
+// Why the head must move onto the base branch before it can merge.
+type Rebase = 'conflict' | 'behind' | 'none';
 
 interface FeedbackPullRequest {
   number: number;
@@ -38,6 +42,10 @@ interface FeedbackPullRequest {
   mergeable: string;
   // `null` when the verdict read could not read the pull request.
   mergeState: string | null;
+  // `null` when the verdict read could not tell.
+  rebase: Rebase | null;
+  // The state of the checks that `fyr pr status` counts, and `null` when it could not be read.
+  checks: ChecksState | null;
   body: string;
 }
 
@@ -65,21 +73,46 @@ export type { ResultTag } from './result.ts';
 
 interface Verdict {
   mergeState: string | null;
+  rebase: Rebase | null;
+  checks: ChecksState | null;
   blockers: string[];
 }
 
+// Without the facts of the head, only `mergeable` can still say that a rebase is due.
+const judgeWithoutFacts = (details: PullRequestDetails, blocker: string): Verdict => ({
+  mergeState: null,
+  rebase: details.mergeable === 'CONFLICTING' ? 'conflict' : null,
+  checks: null,
+  blockers: [blocker],
+});
+
+const findRebase = (details: PullRequestDetails, facts: PullRequestFacts): Rebase => {
+  const isConflicting = details.mergeable === 'CONFLICTING' || facts.mergeState === 'DIRTY';
+
+  if (isConflicting) {
+    return 'conflict';
+  }
+
+  return needsBaseUpdate(facts) ? 'behind' : 'none';
+};
+
 // A pull request that ended may have lost its base branch, and with it the rules that `pr status`
-// judges, so it gets no verdict.
+// judges, so it gets no `ready` verdict.
 const judgeFacts = (details: PullRequestDetails, facts: PullRequestFacts): Verdict => {
-  if (facts.state !== 'open') {
-    return { mergeState: facts.mergeState, blockers: [`pull request is ${facts.state}`] };
+  const isOpen = facts.state === 'open';
+
+  if (isOpen && facts.head !== details.headRefOid) {
+    return judgeWithoutFacts(details, `head moved during the read: ${facts.head}`);
   }
 
-  if (facts.head !== details.headRefOid) {
-    return { mergeState: null, blockers: [`head moved during the read: ${facts.head}`] };
-  }
+  const blockers = isOpen ? listBlockers(facts) : [`pull request is ${facts.state}`];
 
-  return { mergeState: facts.mergeState, blockers: listBlockers(facts) };
+  return {
+    mergeState: facts.mergeState,
+    rebase: findRebase(details, facts),
+    checks: summarizeChecks(facts),
+    blockers,
+  };
 };
 
 // The verdict comes from a read that refuses a second page, as `fyr pr status` does. The document
@@ -88,10 +121,7 @@ const readVerdict = (details: PullRequestDetails) =>
   readWatchedPullRequest(details.repository, details.number).pipe(
     Effect.map((facts) => judgeFacts(details, facts)),
     Effect.catchTag('GhResponseError', (error) =>
-      Effect.succeed<Verdict>({
-        mergeState: null,
-        blockers: [`verdict not read: ${error.message}`],
-      }),
+      Effect.succeed(judgeWithoutFacts(details, `verdict not read: ${error.message}`)),
     ),
   );
 
@@ -114,6 +144,8 @@ const describePullRequest = (
   isCrossRepository: details.isCrossRepository,
   mergeable: details.mergeable,
   mergeState: verdict.mergeState,
+  rebase: verdict.rebase,
+  checks: verdict.checks,
   body: details.body,
 });
 

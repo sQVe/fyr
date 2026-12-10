@@ -311,10 +311,17 @@ people can become the default.
   thread, reviews, top-level comments and checks. A thread comes with its first 100 comments, and
   the command reads the rest by the node ID of the thread. `fyr pr status` exits 2 past one page.
   This command reads on instead, because a missed thread goes unanswered and a missed check goes
-  unjudged. Only its `ready` verdict comes from the one-page read of `fyr pr status`: past one page,
-  or when the head moved since the first read, `ready` is false and `blockers` says why, and
-  `mergeState` is `null`. A thread deleted before its later comments are read is left out, because
-  nobody can answer it.
+  unjudged. Only its verdicts, `ready`, `rebase` and `checks`, come from the one-page read of
+  `fyr pr status`: past one page, or when the head moved since the first read, `ready` is false and
+  `blockers` says why, and `mergeState` and `checks` are `null`. `rebase` is then `conflict` when
+  `mergeable` is `CONFLICTING`, and `null` otherwise. A thread deleted before its later comments are
+  read is left out, because nobody can answer it.
+- **Rebase:** `rebase` is `conflict` when `mergeable` is `CONFLICTING` or the merge state is
+  `DIRTY`. It is `behind` when the merge state is `BEHIND` and a rule requires an up-to-date branch,
+  by the rule of `fyr pr wait`, and `none` otherwise.
+- **Checks:** `checks` sums up the checks that `fyr pr status` counts. It is `none` when no check
+  counts, else `failed` when one failed or was cancelled, else `pending` when one still runs or a
+  required one has not reported, else `passed`.
 - **Threads and reviews:** the document holds each thread with every comment, says whether it is
   resolved, and names the author of the last comment. It keeps resolved threads, because a reviewer
   can answer in a thread that was resolved. It holds a review only when the review is submitted and
@@ -332,6 +339,9 @@ people can become the default.
   workflow and event only the run with the highest ID counts, so a passing check of another workflow
   or event never hides a failing one. A check has the kind `actions` when it is a job of a GitHub
   Actions workflow run, and `other` otherwise.
+- **Rerunnable:** an `actions` check is `rerunnable` when its job ran in attempt 1 and its run is
+  still at that attempt, which is when publish starts a rerun. The command asks for the latest
+  attempt once per run.
 - **Logs:** for an `actions` check the command reads the log of the failed steps of the job. Each
   read of a log or of a run's jobs names the attempt, because GitHub otherwise answers for the
   latest attempt, which a rerun can change between two reads. The document holds the last 200 lines,
@@ -360,23 +370,24 @@ people can become the default.
     runs makes the same choice.
 
 The `pr-feedback` skill reads these keys, so a change to them is a change to this ADR. A value that
-GitHub does not have is `null`. The document holds its format in `version`, which is 1. Publish
+GitHub does not have is `null`. The document holds its format in `version`, which is 2. Publish
 reads only that version and refuses a key that the format does not have, at every level, so it never
 judges a plan against a document whose meaning it cannot tell. A document without a version, or with
 another one, is bad input, and its message says to run `fyr pr feedback <pr> --json` again and write
 the plan from the new document. fyr does not read documents or plans of earlier formats.
 
 ```text
-version: 1
+version: 2
 pullRequest: number, id, url, state <open|merged|closed>, isDraft, author, viewer, baseRefName,
              baseHead, headRefName, headRefOid, headRepositoryUrl, isCrossRepository, mergeable,
-             mergeState, body
+             mergeState, rebase <conflict|behind|none|null>,
+             checks <none|failed|pending|passed|null>, body
 threads[]: id, path, line, isResolved, isOutdated, lastCommentAuthor,
            comments[]: id, author, authorKind <bot|admin|write|other|unknown>, body, createdAt, lastEditedAt
 reviews[]: id, author, authorKind, state, body, lastEditedAt
 comments[]: id, author, body, lastEditedAt
 failingChecks[]: kind <actions|other>, name, link
-  actions adds: workflowId, runId, jobId, attempt, headSha, event, log, base
+  actions adds: workflowId, runId, jobId, attempt, headSha, rerunnable, event, log, base
   log: state available, tail, isCut, path | state unavailable, reason
   base: state no-run | state no-job, runId, attempt, headSha, link
         | state found, runId, jobId, attempt, headSha, link, conclusion, log <log|null>

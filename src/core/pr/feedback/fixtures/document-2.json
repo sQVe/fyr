@@ -1,0 +1,175 @@
+{
+  "version": 2,
+  "pullRequest": {
+    "number": 30,
+    "id": "PR_kwDOWDyK-M6exAmple",
+    "url": "https://github.com/sQVe/fyr/pull/30",
+    "state": "open",
+    "isDraft": false,
+    "author": "sQVe",
+    "viewer": "sQVe",
+    "baseRefName": "main",
+    "baseHead": "49cce5088bc52b8af7befa26f04732c99fab4472",
+    "headRefName": "feat/read",
+    "headRefOid": "89a7a5dc001ed267bfef89bd12ad53a0875d3ae0",
+    "headRepositoryUrl": "https://github.com/sQVe/fyr",
+    "isCrossRepository": false,
+    "mergeable": "MERGEABLE",
+    "mergeState": "BLOCKED",
+    "rebase": "none",
+    "checks": "failed",
+    "body": "Adds the read."
+  },
+  "threads": [
+    {
+      "id": "thread-1",
+      "path": "src/cli.ts",
+      "line": null,
+      "isResolved": false,
+      "isOutdated": false,
+      "lastCommentAuthor": "copilot",
+      "comments": [
+        {
+          "id": "comment-1",
+          "author": "copilot",
+          "authorKind": "bot",
+          "body": "Body of comment-1",
+          "createdAt": "2026-12-06T07:53:15Z",
+          "lastEditedAt": null
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "id": "review-1",
+      "author": "octocat",
+      "authorKind": "other",
+      "state": "COMMENTED",
+      "body": "Please split the read.",
+      "lastEditedAt": null
+    }
+  ],
+  "comments": [
+    {
+      "id": "comment-2",
+      "author": "octocat",
+      "body": "Body of comment-2",
+      "lastEditedAt": null
+    }
+  ],
+  "failingChecks": [
+    {
+      "kind": "actions",
+      "name": "Check",
+      "link": "https://github.com/sQVe/fyr/actions/runs/47669376169/job/146144666842",
+      "workflowId": 438032750,
+      "runId": 47669376169,
+      "jobId": 146144666842,
+      "attempt": 2,
+      "headSha": "89a7a5dc001ed267bfef89bd12ad53a0875d3ae0",
+      "rerunnable": false,
+      "event": "pull_request",
+      "log": {
+        "state": "available",
+        "tail": "Check\tTest\tAssertionError",
+        "isCut": false,
+        "path": "/logs/job-146144666842.log"
+      },
+      "base": {
+        "state": "found",
+        "runId": 47,
+        "jobId": 2,
+        "attempt": 1,
+        "headSha": "49cce5088bc52b8af7befa26f04732c99fab4472",
+        "link": "https://github.com/sQVe/fyr/actions/runs/1/job/2",
+        "conclusion": "failure",
+        "log": {
+          "state": "available",
+          "tail": "Check\tTest\tTimeout",
+          "isCut": false,
+          "path": "/logs/job-2.log"
+        }
+      }
+    },
+    {
+      "kind": "actions",
+      "name": "Lint",
+      "link": "https://github.com/sQVe/fyr/actions/runs/47669376170/job/146144666843",
+      "workflowId": 438032751,
+      "runId": 47669376170,
+      "jobId": 146144666843,
+      "attempt": 1,
+      "headSha": "89a7a5dc001ed267bfef89bd12ad53a0875d3ae0",
+      "rerunnable": true,
+      "event": "pull_request",
+      "log": {
+        "state": "unavailable",
+        "reason": "the run is still in progress"
+      },
+      "base": {
+        "state": "no-run"
+      }
+    },
+    {
+      "kind": "actions",
+      "name": "Build",
+      "link": "https://github.com/sQVe/fyr/actions/runs/47669376171/job/146144666844",
+      "workflowId": 438032751,
+      "runId": 47669376171,
+      "jobId": 146144666844,
+      "attempt": 1,
+      "headSha": "89a7a5dc001ed267bfef89bd12ad53a0875d3ae0",
+      "rerunnable": true,
+      "event": "pull_request",
+      "log": {
+        "state": "available",
+        "tail": "Check\tTest\tAssertionError",
+        "isCut": false,
+        "path": "/logs/job-146144666844.log"
+      },
+      "base": {
+        "state": "no-job",
+        "runId": 48,
+        "attempt": 1,
+        "headSha": "49cce5088bc52b8af7befa26f04732c99fab4472",
+        "link": "https://github.com/sQVe/fyr/actions/runs/48"
+      }
+    },
+    {
+      "kind": "actions",
+      "name": "Docs",
+      "link": "https://github.com/sQVe/fyr/actions/runs/47669376172/job/146144666845",
+      "workflowId": 438032751,
+      "runId": 47669376172,
+      "jobId": 146144666845,
+      "attempt": 1,
+      "headSha": "89a7a5dc001ed267bfef89bd12ad53a0875d3ae0",
+      "rerunnable": true,
+      "event": "pull_request",
+      "log": {
+        "state": "available",
+        "tail": "Check\tTest\tAssertionError",
+        "isCut": false,
+        "path": "/logs/job-146144666845.log"
+      },
+      "base": {
+        "state": "found",
+        "runId": 49,
+        "jobId": 3,
+        "attempt": 1,
+        "headSha": "49cce5088bc52b8af7befa26f04732c99fab4472",
+        "link": "https://github.com/sQVe/fyr/actions/runs/49/job/3",
+        "conclusion": "success",
+        "log": null
+      }
+    },
+    {
+      "kind": "other",
+      "name": "Scan",
+      "link": "https://checks.example/Scan"
+    }
+  ],
+  "ready": false,
+  "blockers": ["check failed: Check"]
+}

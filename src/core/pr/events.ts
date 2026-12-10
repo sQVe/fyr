@@ -7,7 +7,7 @@ import type {
   PullRequestFacts,
   PullRequestState,
 } from './gh/gh.ts';
-import { listCountedChecks, onOneLine } from './status.ts';
+import { listCountedChecks, needsBaseUpdate, onOneLine } from './status.ts';
 import type { CheckRow } from './status.ts';
 
 export interface Snapshot {
@@ -197,12 +197,8 @@ const listBaseEvents = <Failure, Services>(
   });
 };
 
-// A branch that is behind its base needs an update only when a rule asks for one.
-const hasMergeProblem = (facts: PullRequestFacts): boolean => {
-  const needsUpdate = facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
-
-  return facts.mergeState === 'DIRTY' || needsUpdate;
-};
+const hasMergeProblem = (facts: PullRequestFacts): boolean =>
+  facts.mergeState === 'DIRTY' || needsBaseUpdate(facts);
 
 const describeMergeState = (facts: PullRequestFacts): string => `Merge state: ${facts.mergeState}`;
 

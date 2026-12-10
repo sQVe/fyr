@@ -5,6 +5,8 @@ export interface StatusReport {
   isReady: boolean;
 }
 
+export type ChecksState = 'none' | 'failed' | 'pending' | 'passed';
+
 export interface CheckRow {
   name: string;
   state: CheckState | 'missing';
@@ -49,6 +51,23 @@ const listCheckReasons = (rows: CheckRow[]): string[] => {
     .map((row) => `check ${row.state}: ${row.name}`);
 };
 
+// A failed check wins over a pending one, because it needs work whatever the others report.
+export const summarizeChecks = (facts: PullRequestFacts): ChecksState => {
+  const states = listCountedChecks(facts).map((row) => row.state);
+
+  if (states.length === 0) {
+    return 'none';
+  }
+
+  if (states.includes('failed')) {
+    return 'failed';
+  }
+
+  const allPassed = states.every((state) => passingStates.has(state));
+
+  return allPassed ? 'passed' : 'pending';
+};
+
 export const isGreen = (facts: PullRequestFacts): boolean => {
   const reasons = listCheckReasons(listCountedChecks(facts));
 
@@ -81,8 +100,13 @@ const listThreadReasons = (unresolvedThreads: number): string[] => {
   return [`${unresolvedThreads} unresolved ${noun}`];
 };
 
-const listMergeReasons = ({ mergeState, requiresUpToDateBranch }: PullRequestFacts): string[] => {
-  const isOptionallyBehind = mergeState === 'BEHIND' && !requiresUpToDateBranch;
+// A branch that is behind its base needs an update only when a rule asks for one.
+export const needsBaseUpdate = (facts: PullRequestFacts): boolean =>
+  facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
+
+const listMergeReasons = (facts: PullRequestFacts): string[] => {
+  const { mergeState } = facts;
+  const isOptionallyBehind = mergeState === 'BEHIND' && !needsBaseUpdate(facts);
   const allowsMerge = cleanMergeStates.has(mergeState) || isOptionallyBehind;
 
   return allowsMerge ? [] : [`merge state is ${mergeState}`];
