@@ -60,11 +60,11 @@ export const isReviewStatus = Schema.is(reviewStatus);
 
 export const isReportName = Schema.is(reportName);
 
-// A round continues only a round of its own base. The merge check walks only clean, complete
-// records, so one of those wins over the others. Among those, the latest round at the head wins: a
-// repeated report takes the next number, as `x.md`, `x-2.md`, `x-3.md`. Among equals, the first
-// report name in code point order wins, so the choice never depends on the order the folder lists
-// its files in.
+// A round continues only a round of its own base. The merge check starts chains only at clean,
+// complete records, so one of those wins over the others. Among those, the latest round at the
+// head wins: a repeated report takes the next number, as `x.md`, `x-2.md`, `x-3.md`. Among equals,
+// the first report name in code point order wins, so the choice never depends on the order the
+// folder lists its files in.
 export const isWalkable = (record: ReviewRecord): boolean =>
   record.clean && record.status === 'complete';
 
@@ -106,8 +106,8 @@ export const choosePrevious = (
   return choosePreferred(atHead);
 };
 
-// The merge check walks one record back from each round, so a second clean, complete record at the
-// same head would leave its findings out of the chain.
+// A round continues one chain, so a second clean, complete record at the same head leaves the round
+// it continues unclear.
 export const listWalkableAt = (
   records: readonly ReviewRecord[],
   range: { base: string; from: string },

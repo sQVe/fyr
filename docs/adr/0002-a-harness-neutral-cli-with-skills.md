@@ -1010,8 +1010,7 @@ ADR 0003 decides why the records exist and what they hold.
   records match, a clean, complete one wins over the others, then the latest round at that head, by
   the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the first report
   name in code point order, so the choice never depends on the order the folder lists its files in.
-  Only one clean, complete record may end at `from`, because the merge check walks one record back
-  from each round and would miss the findings of a second one.
+  Only one clean, complete record may end at `from`, so that each round continues one chain.
 - **Input files:** the findings file is a JSON array of distinct, non-empty IDs with no control
   character, such as `["24", "Unsure 1"]`. The verdicts file is a JSON object from finding ID to a
   verdict as the record holds it, where a fixed commit is any name git resolves that has no control
@@ -1119,6 +1118,10 @@ triaged review saw the exact head.
   - A branch rule can allow fewer merge methods than the repository does. GitHub then refuses the
     call, and the outcome reads as unknown.
   - The merge was tested against a fake `gh`, not the live GitHub.
+  - A round that ends before the head is not carried over a rebase. After a rebase, its findings are
+    read only through a later round that continues it.
+  - A record that a chain names in `previous` but never reaches, as after a hand edit, is no tip, so
+    its findings can go unread.
 
 It prints the merge commit, or the result with its reason:
 
