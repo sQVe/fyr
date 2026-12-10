@@ -25,7 +25,26 @@ the workflow. Each harness gets a thin package that installs them.
 
 ### What is code
 
-Code holds only what text cannot guarantee:
+A skill owns judgment about meaning: whether a finding holds, whether two failures share a cause,
+how to resolve a conflict, what to say, when to ask the owner and which skill runs next. The CLI
+owns what two agents with the same inputs must answer the same way: complete reads, verdicts that a
+fixed rule derives, the conditions of every write that skips approval, previews with a digest,
+replay and locks. Neither owns orchestration, as "What fyr does not do" says. Text asks, and code
+refuses: fyr code refuses only fyr's own writes
+([ADR 0003](./0003-guide-agents-and-check-their-claims.md)).
+
+Build a command when any of these holds:
+
+1. A write goes out without approval.
+2. A step needs several commands, a condition, a loop, a retry or paging.
+3. Prose derives a verdict from command output by a fixed rule. The command prints the verdict.
+4. Two skills repeat the same mechanic.
+
+Build none when the step is judgment, when one `gh`, `git`, `linear` or `gh stack` call does it,
+when the command adds calls without removing prose, or when it needs a new store with no observed
+failure, as in ADR 0003's "Saved check records".
+
+By that test, code holds:
 
 - PR read-back;
 - PR status for the ready gate;
@@ -38,8 +57,36 @@ Code holds only what text cannot guarantee:
 - the grant of the owner for one task on one branch, which a write without a per-write approval
   checks;
 - review records: the range each review round read and the triage verdicts of its findings, for the
-  merge check;
-- resumable Linear slice writes.
+  merge check.
+
+### Kinds of command
+
+One `fyr` binary groups its commands by resource, such as `fyr pr`, `fyr grant` and `fyr install`.
+Domain code lives in `src/core`, and parsing and output in `src/cli`. Each `fyr pr` command is one
+of four kinds:
+
+| Kind    | Contract                                                                                                                                  | Commands                                           |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Read    | `--json`, one document, paged to the end, facts plus verdicts                                                                             | `pr feedback`                                      |
+| Verdict | `Key: state name` lines, exit 0 for yes and 1 for no                                                                                      | `pr status`, `pr rebased`, `pr parent`, `pr stack` |
+| Publish | A plan names its read and digest, `--dry-run` prints the exact writes, `--sha256` sends them after a preflight, under a lock, with replay | `pr feedback publish`                              |
+| Wait    | Blocks until a condition holds, exit 3 on timeout                                                                                         | `pr wait`                                          |
+
+`install`, `grant` and `review` set their own contracts in their sections below. A second publish
+command shares one engine with `pr feedback publish`: plan, digest, preflight, ordered writes,
+replay and lock.
+
+The exit code names who acts next, in every command. A command that ends with a result tag prints it
+as the last stdout line, and the tag names the exact action.
+
+| Exit | Who acts next                                          |
+| ---- | ------------------------------------------------------ |
+| 0    | Nobody: the step is done                               |
+| 1    | The agent, by the output or the tag                    |
+| 2    | The agent fixes the call, or the command could not run |
+| 3    | The agent: the wait timed out                          |
+| 4    | The owner: a needed tool is missing                    |
+| 5    | The owner: the outcome of a write is unknown           |
 
 Everything else is a skill, a rule, or a short brief per role. The brief names its model size and,
 where needed, the role keys it can run under, plus its tools, skills and required evidence. The lead

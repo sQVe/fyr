@@ -51,8 +51,10 @@ A harness can route a whole skill or brief to a model, but not a paragraph insid
 Shell in a skill has no tests, and each copy drifts on its own.
 
 - A step may run one command with its arguments, such as one `gh` or `git` call.
-- When a step needs several commands, conditions or retries, it belongs in a tested `fyr` command.
-  Until that command exists, give the agent the goal and the stop conditions, not the script.
+- A step belongs in a tested `fyr` command when it writes without approval, needs several commands,
+  a condition, a loop, a retry or paging, or derives a verdict from command output by a fixed rule.
+  ADR 0002, "What is code", holds the full test. Until that command exists, give the agent the goal
+  and the stop conditions, not the script.
 - Do not explain how a command works. Its help text and errors say that.
 
 ## State each rule once
