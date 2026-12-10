@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 
-import { catchStatusOne, Git } from '../git.ts';
+import { catchStatusOne, Git, ignoreReplacements } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
 
 export interface RebaseRanges {
@@ -140,12 +140,7 @@ const compareObjects = Effect.fn('compareObjects')(function* (ranges: RebaseRang
 
 // A push sends the objects themselves, so the comparison must not read their replacements.
 export const compareRebase = (ranges: RebaseRanges): GitRead<RebaseComparison> =>
-  compareObjects(ranges).pipe(
-    Effect.updateService(Git, (git) => ({
-      run: (gitArguments, environment) =>
-        git.run(['--no-replace-objects', ...gitArguments], environment),
-    })),
-  );
+  compareObjects(ranges).pipe(ignoreReplacements);
 
 const describeMatch = (match: CommitMatch): string => {
   if (match.kind === 'dropped') {

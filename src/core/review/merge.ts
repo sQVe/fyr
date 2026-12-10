@@ -1,8 +1,8 @@
 import { Effect } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
 
-import { Git, isAncestor, resolveCommit } from '../git.ts';
-import type { GitCommandError } from '../git.ts';
+import { ignoreReplacements, isAncestor, resolveCommit } from '../git.ts';
+import type { Git, GitCommandError } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { compareRebase } from '../pr/restack.ts';
 import { choosePreferred, choosePrevious, isWalkable } from './record.ts';
@@ -30,12 +30,6 @@ interface Covering {
 }
 
 const refuseHead = (message: string): MergeRefusal => ({ tag: 'unreviewed-head', message });
-
-// A push sends the objects themselves, so a commit counts only without its replacement.
-const ignoreReplacements = Effect.updateService(Git, (git) => ({
-  run: (gitArguments, environment) =>
-    git.run(['--no-replace-objects', ...gitArguments], environment),
-}));
 
 const findMissingCommit = Effect.fn('findMissingCommit')(function* (
   commits: readonly string[],
