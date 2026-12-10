@@ -30,7 +30,7 @@ interface WalkState {
   problems: string[];
 }
 
-const listNumbers = (pullRequests: PullRequestSummary[]): string => {
+export const listNumbers = (pullRequests: PullRequestSummary[]): string => {
   const numbers = pullRequests
     .map((pullRequest) => pullRequest.number)
     .toSorted((left, right) => left - right)
@@ -75,7 +75,11 @@ const findCurrent = (
   return matches[0];
 };
 
-const isLayer = (pullRequest: PullRequestSummary, author: string, defaultBranch: string) => {
+export const isLayer = (
+  pullRequest: PullRequestSummary,
+  author: string,
+  defaultBranch: string,
+): boolean => {
   const isOwnBranch = !pullRequest.isCrossRepository && pullRequest.author === author;
   const isOpenBranch = pullRequest.headRefName !== defaultBranch && !pullRequest.isHeadProtected;
 

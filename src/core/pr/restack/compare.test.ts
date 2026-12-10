@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { describeRebase } from './restack.ts';
+import { describeRebase } from './compare.ts';
 
 describe('describeRebase', () => {
   test('prints each problem before a changed verdict', () => {

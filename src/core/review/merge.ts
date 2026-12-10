@@ -4,7 +4,7 @@ import type { FileSystem, PlatformError } from 'effect';
 import { ignoreReplacements, isAncestor, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
-import { compareRebase } from '../pr/restack.ts';
+import { compareRebase } from '../pr/restack/compare.ts';
 import { choosePreferred, isWalkable } from './record.ts';
 import type { ReviewRecord } from './record.ts';
 import { quote } from './refusal.ts';

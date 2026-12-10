@@ -172,28 +172,30 @@ export const isAncestor = Effect.fn('isAncestor')(function* (
 const checkedOutHeader = '# branch.oid ';
 
 // `status` is what `git status --porcelain=v2 --branch` prints: header lines that start with `# `,
-// then one line per change.
-const isStatusAt = (status: string, head: string): boolean => {
+// then one line per change. The answer is the commit checked out, or `undefined` with any change.
+const readUnchangedHead = (status: string): string | undefined => {
   const lines = status.split('\n').filter((line) => line !== '');
   const checkedOutLine = lines.find((line) => line.startsWith(checkedOutHeader));
-  const checkedOut = checkedOutLine?.slice(checkedOutHeader.length);
   const hasChange = lines.some((line) => !line.startsWith('# '));
 
-  return checkedOut === head && !hasChange;
+  return hasChange ? undefined : checkedOutLine?.slice(checkedOutHeader.length);
 };
 
 // `git ls-files -v` marks a file that git assumes unchanged with a lowercase letter, and one that git
 // skips with `S`. `git status` shows a change of neither.
 const hiddenFilePattern = /^(?:[a-z]|S) /u;
 
-// The checkout holds exactly `head`, with no change and no untracked file. One `git status` call
-// reads both, so a checkout between two reads cannot pass as clean. A submodule counts with every
-// change, whatever its `ignore` setting. `git status` skips a file that git assumes unchanged or
-// skips, so such a file counts as a change. The listing runs after the status, so a file marked between the
-// two calls still counts: the status saw its edit, or the listing sees its mark.
-export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
-  head: string,
-): Effect.fn.Return<boolean, GitCommandError, Git> {
+// The commit of a checkout with no change and no untracked file, or `undefined` for any other. One
+// `git status` call reads the commit and the changes, so a checkout between two reads cannot pass as
+// clean. A submodule counts with every change, whatever its `ignore` setting. `git status` skips a
+// file that git assumes unchanged or skips, so such a file counts as a change. The listing runs
+// after the status, so a file marked between the two calls still counts: the status saw its edit, or
+// the listing sees its mark.
+const readCleanHead = Effect.fn('readCleanHead')(function* (): Effect.fn.Return<
+  string | undefined,
+  GitCommandError,
+  Git
+> {
   const git = yield* Git;
 
   const status = yield* git.run([
@@ -204,13 +206,32 @@ export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
     '--ignore-submodules=none',
   ]);
 
-  if (!isStatusAt(status, head)) {
-    return false;
+  const head = readUnchangedHead(status);
+
+  if (head === undefined) {
+    return undefined;
   }
 
   // The `:/` pathspec lists the whole tree, not only the folder fyr runs in.
   const listing = yield* git.run(['ls-files', '-v', '-z', '--', ':/']);
   const entries = listing.split('\0');
+  const hasHiddenFile = entries.some((entry) => hiddenFilePattern.test(entry));
 
-  return !entries.some((entry) => hiddenFilePattern.test(entry));
+  return hasHiddenFile ? undefined : head;
 });
+
+// The checkout holds exactly `head`, with no change and no untracked file.
+export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
+  head: string,
+): Effect.fn.Return<boolean, GitCommandError, Git> {
+  return (yield* readCleanHead()) === head;
+});
+
+// The checkout in `folder` has no change and no untracked file, whatever it has checked out.
+export const isCleanCheckout = (folder: string): Effect.Effect<boolean, GitCommandError, Git> =>
+  readCleanHead().pipe(
+    Effect.map((head) => head !== undefined),
+    Effect.updateService(Git, (git) => ({
+      run: (gitArguments, environment) => git.run(['-C', folder, ...gitArguments], environment),
+    })),
+  );

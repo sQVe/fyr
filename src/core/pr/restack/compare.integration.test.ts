@@ -4,12 +4,12 @@ import { join } from 'node:path';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { makeRebase, twoLines } from '../../../tests/rebaseRepository.ts';
-import { exitedWithStatusOne, Git, GitCommandError } from '../git.ts';
-import type { RunGit } from '../git.ts';
-import { CommandFailureError } from '../process.ts';
-import { compareRebase, describeRebase } from './restack.ts';
-import type { RebaseRanges } from './restack.ts';
+import { makeRebase, twoLines } from '../../../../tests/rebaseRepository.ts';
+import { exitedWithStatusOne, Git, GitCommandError } from '../../git.ts';
+import type { RunGit } from '../../git.ts';
+import { CommandFailureError } from '../../process.ts';
+import { compareRebase, describeRebase } from './compare.ts';
+import type { RebaseRanges } from './compare.ts';
 
 type Repository = ReturnType<typeof makeRebase>['repository'];
 

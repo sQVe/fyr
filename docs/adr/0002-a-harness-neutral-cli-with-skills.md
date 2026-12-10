@@ -54,6 +54,7 @@ By that test, code holds:
 - the PRs a task covers, with their stack;
 - the parent of a stacked PR, the stops before it joins the parent's stack, and the link command;
 - PR wait, which reports what changes on a pull request;
+- the restack of the layers above a pull request;
 - the grant of the owner for one task on one branch;
 - review records: the range each review round read and the triage verdicts of its findings, for the
   merge check;
@@ -64,13 +65,14 @@ By that test, code holds:
 
 One `fyr` binary groups its commands by resource, such as `fyr pr`, `fyr grant` and `fyr install`.
 Domain code lives in `src/core`, and parsing and output in `src/cli`. Each `fyr pr` command but
-`pr merge` is one of four kinds:
+`pr merge` is one of five kinds:
 
 | Kind    | Contract                                                                                                                                                                             | Commands                                           |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
 | Read    | `--json`, one document, paged to the end, facts plus verdicts. A verdict whose read cannot finish fails closed                                                                       | `pr feedback`                                      |
 | Verdict | A verdict on stdout, exit 0 for yes and 1 for no                                                                                                                                     | `pr status`, `pr rebased`, `pr parent`, `pr stack` |
 | Publish | The engine in `src/core/publish/` runs it: a plan names its read and digest, `--dry-run` prints the exact writes, `--sha256` sends them after a preflight, under a lock, with replay | `pr feedback publish`                              |
+| Restack | Rewrites only local branches, one report line per branch, and never pushes                                                                                                           | `pr restack`                                       |
 | Wait    | Blocks until its condition holds or the pull request needs the agent, exit 3 on timeout                                                                                              | `pr wait`                                          |
 
 `install`, `grant`, `review` and `pr merge` set their own contracts in their sections below. A
@@ -716,6 +718,71 @@ Commit: dropped <old sha>
 Commit: added <new sha>
 Problem: <text>
 Rebase: <base-only|changed>
+```
+
+### PR restack
+
+`fyr pr restack <pr> [--until <layer>] [--continue]` rebases each open layer above one pull request
+of a GitHub stack onto the local head of the layer below it, the lowest first. A skill runs it after
+a lower layer changed, such as by a fix or a rebase onto the default branch, and publishes each
+layer afterwards.
+
+- **Own loop:** the command does not call `gh stack rebase`, which rebases from one checkout. fyr
+  keeps each branch in its own worktree, and git refuses to rebase a branch that another worktree
+  has checked out. So each layer is rebased in the worktree that holds its branch.
+- **No push:** the command never pushes, fetches or resets, and it moves no branch but a layer above
+  `<pr>`. A push is a write that others see, so it stays with publish. The command turns off
+  `rebase.updateRefs`, which would move other branches. It also turns off `rebase.rebaseMerges`, so
+  the rebase that it starts holds only picks.
+- **Layers:** a layer is an open PR whose base is the head of the layer below it. As in
+  `fyr pr stack`, it is by the author of `<pr>`, and its head is neither the default branch nor a
+  locked branch. A PR from another repository by that author stays in the chain, so that it is held
+  and not skipped. A `<pr>` whose own head is in another repository, is the default branch or is
+  locked has no layer. A `<pr>` that is not open, two layers on one head, a cycle, and a layer whose
+  head another open PR has stop the command before any git change.
+- **Until:** `--until` ends the chain at one layer, so the command neither reads, rebases nor
+  continues a layer above it. A number that is no layer above `<pr>` stops the command before any
+  git change.
+- **Bases:** the new base is the local head of the parent, which can hold commits that are not
+  pushed yet. The old base is the fork point that the reflog of the parent gives, so the old commits
+  of a rewritten parent are not replayed. Without one, it is the merge base. A layer that already
+  holds the new base is `current`, and the command does not touch it.
+- **Held:** the loop stops at the first layer it must not rebase, because the layers above sit on
+  it: no worktree holds its branch, its worktree has uncommitted changes or an untracked file, a
+  rebase is in progress there, or it is from another repository. A file that git assumes unchanged
+  or skips, and any change of a submodule, count as uncommitted changes. A listed worktree holds no
+  branch, also when it is locked, when its folder is gone or git there names another repository. A
+  layer that needs a rebase is also held when its branch does not hold the head of its PR, because
+  the remote then moved on its own. A `current` layer skips that check, because a layer that an
+  earlier run rebased holds the old PR head no longer until it is pushed.
+- **Conflict:** the command leaves the rebase in progress for the agent to resolve and leaves the
+  layers above. `rerere` does not stage a resolution of its own. Any other failure of a rebase stops
+  the command with exit 2 and leaves the rebase state as it is, because the command cannot tell its
+  own rebase from one that another process started there.
+- **Continue:** `--continue` continues the rebase of the lowest layer that has one, then runs the
+  loop from the start. The continued layer prints `changed`, because a resolved conflict is never
+  base-only. A failure other than a conflict keeps the rebase, because it holds the resolution. The
+  layer is held, and its rebase stays as it is, when the rebase has an update of another branch
+  queued, when a step that is left is not a pick, or when the branch does not hold the head of its
+  PR. A step such as `exec` can move any branch.
+- **Objects:** every `git` call reads the objects and the history that a push would send, so it
+  ignores replacement objects and grafts. No call lets a partial clone fetch a missing object.
+- **Verdict:** a rebased layer is `base-only` or `changed` by the rules of `fyr pr rebased`.
+- **Exit codes:** 0 when every layer is `current`, `base-only` or `changed`, also without any layer,
+  which prints nothing. 1 when a layer is `held` or in `conflict`: the agent, by the line. 2 for bad
+  input, a set `GH_REPO`, a problem with the chain, `--continue` with no rebase in progress in any
+  layer, or a failed `gh` or `git` call.
+- **Limits:**
+  - The command reads one page of 100 open pull requests, and exits 2 when GitHub holds more.
+  - A layer that was rebased and not pushed is held when its parent moves again.
+
+It prints one line per layer, and a state comes before a name:
+
+```text
+Layer: current <pr>
+Layer: <base-only|changed> <pr> old=<sha> new=<sha>
+Layer: conflict <pr> <file>, <file>
+Layer: held <pr> <reason>
 ```
 
 ### PR wait

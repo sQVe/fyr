@@ -1,7 +1,11 @@
 import { Console, Effect } from 'effect';
 
 import type { Git } from '../../core/git.ts';
-import { compareRebase, describeRebase, resolveRebaseCommits } from '../../core/pr/restack.ts';
+import {
+  compareRebase,
+  describeRebase,
+  resolveRebaseCommits,
+} from '../../core/pr/restack/compare.ts';
 import { printLines } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
 import { catchPrStops } from './stop.ts';
