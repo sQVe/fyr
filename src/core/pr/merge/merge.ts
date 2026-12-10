@@ -194,7 +194,10 @@ export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
   number,
   token,
 }: MergeRequest) {
-  const facts = yield* readPullRequest(number);
+  // gh's default repository can change between two calls, so every later call names this one.
+  const { nameWithOwner, defaultBranch } = yield* readCurrentRepository;
+  const repository = splitRepository(nameWithOwner);
+  const facts = yield* readPullRequest(number, repository);
 
   if (!describeStatus(facts).isReady) {
     const blockers = listBlockers(facts).join('; ');
@@ -202,8 +205,7 @@ export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
     return refuse('not-ready', `fyr pr status does not call ${facts.head} ready: ${blockers}`);
   }
 
-  const details = yield* readPullRequestDetails(number);
-  const { nameWithOwner, defaultBranch } = yield* readCurrentRepository;
+  const details = yield* readPullRequestDetails(number, repository);
   const grantRefusal = yield* findGrantRefusal(details, nameWithOwner, token);
 
   if (grantRefusal !== undefined) {
@@ -226,7 +228,6 @@ export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
     return chosen;
   }
 
-  const repository = splitRepository(nameWithOwner);
   const mergeBase = yield* readMergeBase(repository, details.baseRefName, facts.head);
   const recordRefusal = yield* findMergeRefusal({ base: mergeBase, head: facts.head });
 

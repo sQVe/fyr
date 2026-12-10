@@ -16,13 +16,13 @@ const mergeCommit = 'c'.repeat(40);
 
 const token = 'ab'.repeat(16);
 
-const runMergeCommand = (mergeArguments: string[], answerGh: () => string) => {
+const runMergeCommand = (mergeArguments: string[], answerGh: (call: string) => string) => {
   const ghCalls: string[][] = [];
 
   const runGh = (ghArguments: string[]): string => {
     ghCalls.push(ghArguments);
 
-    return answerGh();
+    return answerGh(ghArguments.join(' '));
   };
 
   const command = runCliEffect(['pr', 'merge', ...mergeArguments], unusedPaths, { runGh });
@@ -32,7 +32,13 @@ const runMergeCommand = (mergeArguments: string[], answerGh: () => string) => {
 
 const parseNumber = (text: string) => ({ number: Number(text) });
 
-const answerStatus = (changes: Record<string, unknown>) => () => makePullRequestResponse(changes);
+const repositoryResponse = JSON.stringify({
+  data: { repository: { nameWithOwner: 'sQVe/fyr', defaultBranchRef: { name: 'main' } } },
+});
+
+// The command reads the repository first, and then the status of the pull request.
+const answerStatus = (changes: Record<string, unknown>) => (call: string) =>
+  call.includes('statusCheckRollup') ? makePullRequestResponse(changes) : repositoryResponse;
 
 const refuseCall = (): never => {
   throw new Error('this command must not run gh');
@@ -162,7 +168,7 @@ describe('fyr pr merge output', () => {
         stderr: "fyr: pr merge stopped: gh returned an unknown pull request state: 'UNHEARD_OF'\n",
       });
 
-      expect(result.ghCalls).toHaveLength(1);
+      expect(result.ghCalls).toHaveLength(2);
     }),
   );
 });

@@ -30,8 +30,6 @@ type JsonRecord = Record<string, unknown>;
 interface World {
   status: JsonRecord;
   details: JsonRecord;
-  // The repository that gh answers the details read from, as after a changed gh default.
-  detailsOwner: string;
   allowed: { merge: boolean; squash: boolean; rebase: boolean };
   configured: string | undefined;
   grant: JsonRecord | undefined;
@@ -86,7 +84,6 @@ const mergedPullRequest = {
 const passingWorld: World = {
   status: {},
   details: {},
-  detailsOwner: 'sQVe',
   allowed: { merge: false, squash: true, rebase: false },
   configured: undefined,
   grant,
@@ -97,12 +94,12 @@ const passingWorld: World = {
   duringReads: Effect.void,
 };
 
-const answerDetails = ({ details, detailsOwner }: World): string =>
+const answerDetails = (changes: JsonRecord): string =>
   JSON.stringify({
     data: {
       viewer: { login: 'sQVe' },
       repository: {
-        owner: { login: detailsOwner },
+        owner: { login: 'sQVe' },
         name: 'fyr',
         pullRequest: {
           number: 30,
@@ -119,7 +116,7 @@ const answerDetails = ({ details, detailsOwner }: World): string =>
           isCrossRepository: false,
           mergeable: 'MERGEABLE',
           body: '**The change.**',
-          ...details,
+          ...changes,
         },
       },
     },
@@ -145,7 +142,7 @@ const answerGh = (world: World, ghArguments: string[]): string => {
   }
 
   if (call.includes('headRepository {')) {
-    return answerDetails(world);
+    return answerDetails(world.details);
   }
 
   if (call.includes('nameWithOwner')) {
@@ -395,6 +392,14 @@ describe('the refusals of mergePullRequest', () => {
   );
 });
 
+const namesRepository = (call: string[]): boolean => {
+  const byFields = call.includes('owner=sQVe') && call.includes('name=fyr');
+  const byOption = call.includes('sQVe/fyr');
+  const byPath = call.some((argument) => argument.startsWith('repos/sQVe/fyr/'));
+
+  return byFields || byOption || byPath;
+};
+
 const failGh = (message: string) => (): never => {
   throw new GhCommandError({ message, exitStatus: 1 });
 };
@@ -429,9 +434,11 @@ describe('the merge of mergePullRequest', () => {
     }),
   );
 
-  it.effect('names the repository of the grant in every call after the grant check', () =>
+  it.effect('names the repository it read first in every later call to gh', () =>
     Effect.gen(function* () {
-      const { result, ghCalls, mergeCalls } = yield* runMerge({ detailsOwner: 'other' });
+      const { result, ghCalls, mergeCalls } = yield* runMerge();
+      const [first, ...later] = ghCalls;
+      const unbound = later.filter((call) => !namesRepository(call));
       const named = ['-f', 'owner=sQVe', '-f', 'name=fyr'];
       const findCall = (text: string) => ghCalls.find((call) => call.join(' ').includes(text));
 
@@ -440,6 +447,9 @@ describe('the merge of mergePullRequest', () => {
       const compareRead = findCall('/compare/');
 
       expect(result).toEqual({ outcome: 'merged', commit: mergeCommit });
+      expect(first).toContain('owner={owner}');
+      expect(later).toHaveLength(6);
+      expect(unbound).toEqual([]);
       expect(compareRead).toEqual(['api', `repos/sQVe/fyr/compare/main...${head}?per_page=1`]);
 
       expect(methodsRead).toEqual([
