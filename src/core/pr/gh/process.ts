@@ -1,6 +1,11 @@
 import { Context, Effect, Layer, Result, Schema } from 'effect';
 
-import { CommandFailureError, isMissingCommand, runCommandResult } from '../../process.ts';
+import {
+  CommandFailureError,
+  isCommandError,
+  isMissingCommand,
+  runCommandResult,
+} from '../../process.ts';
 
 export type RunGh = (ghArguments: string[]) => string;
 
@@ -60,8 +65,12 @@ const runGhResult = (ghArguments: readonly string[]): Result.Result<string, GhCo
 
 export const runGhProcess: RunGh = (ghArguments) => Result.getOrThrow(runGhResult(ghArguments));
 
-// Runs gh through `runGh`, which a test may pass in place of the process. Any throw but a gh
-// failure is a bug.
+const isGhFailure = (error: unknown): error is Error =>
+  error instanceof CommandFailureError || isCommandError(error);
+
+// Runs gh through `runGh`, which a test may pass in place of the process. A `GhCommandError`, a
+// `CommandFailureError`, or a command start/signal error from `runCommandResult` fails in the error
+// channel; any other throw is a bug and becomes a defect.
 export const runGhWith =
   (runGh: RunGh) =>
   (ghArguments: readonly string[]): Effect.Effect<string, GhCommandError> =>
@@ -73,6 +82,10 @@ export const runGhWith =
           return Effect.fail(error);
         }
 
+        if (isGhFailure(error)) {
+          return Effect.fail(toGhCommandError(error));
+        }
+
         return Effect.die(error);
       }
     });
@@ -81,9 +94,7 @@ export class Gh extends Context.Service<
   Gh,
   { readonly run: (ghArguments: readonly string[]) => Effect.Effect<string, GhCommandError> }
 >()('fyr/core/pr/gh/Gh') {
-  static readonly layer = Layer.succeed(Gh, {
-    run: (ghArguments) => Effect.suspend(() => Effect.fromResult(runGhResult(ghArguments))),
-  });
+  static readonly layer = Layer.succeed(Gh, { run: runGhWith(runGhProcess) });
 }
 
 export const runGhCommand = (
