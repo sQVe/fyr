@@ -115,6 +115,7 @@ describe('checkPlan', () => {
               sha: fix,
               url: 'https://github.com/sQVe/fyr',
               branch: 'feat/read',
+              lease: pullRequestHead,
               gitArguments: [
                 'push',
                 '--no-follow-tags',

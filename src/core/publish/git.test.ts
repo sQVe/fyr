@@ -5,10 +5,10 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect } from 'vitest';
 
-import { withGit } from '../../../../tests/gitService.ts';
-import { makeRebase } from '../../../../tests/rebaseRepository.ts';
-import { GitCommandError, runGitProcess } from '../../git.ts';
-import type { RunGit } from '../../git.ts';
+import { withGit } from '../../../tests/gitService.ts';
+import { makeRebase } from '../../../tests/rebaseRepository.ts';
+import { GitCommandError, runGitProcess } from '../git.ts';
+import type { RunGit } from '../git.ts';
 import { isAncestor, readRemoteHead, resolveCommit } from './git.ts';
 
 describe('resolveCommit', () => {

@@ -54,22 +54,6 @@ export interface CheckedThread {
 export const checkOpen = (details: PullRequestDetails): Drift | undefined =>
   details.state === 'open' ? undefined : drift(`the pull request is ${details.state}`);
 
-export const checkHeadTarget = (
-  baselineHead: string,
-  pushSha: string | undefined,
-  head: string | undefined,
-): WriteState | Drift => {
-  if (head !== undefined && head === pushSha) {
-    return 'already';
-  }
-
-  if (head === baselineHead) {
-    return 'planned';
-  }
-
-  return drift(`the head is ${String(head)}, and the document has ${baselineHead}`);
-};
-
 const rerunDrift = (check: BaselineCheck, latest: number): Drift =>
   drift(
     `the run ${check.runId} is at attempt ${latest}, and the document has attempt ${check.attempt}`,

@@ -1,41 +1,27 @@
 import { Effect } from 'effect';
 
-import type { Git, GitCommandError } from '../../git.ts';
+import type { Git } from '../../git.ts';
 import {
   checkBodyTarget,
+  checkHeadTarget,
+  checkPushTarget,
   drift,
-  findPushRewrite,
   findState,
-  inputError,
 } from '../../publish/publish.ts';
-import type {
-  CheckedPush,
-  Drift,
-  Preflight,
-  Problem,
-  PublishInputError,
-  ReadError,
-  WriteState,
-} from '../../publish/publish.ts';
+import type { Drift, Preflight, Problem, ReadError } from '../../publish/publish.ts';
 import type { Gh } from '../gh/gh.ts';
 import type { BaselineThread } from './baseline.ts';
-import { isAncestor, isTagObject, resolveCommit } from './git.ts';
 import { readLive } from './live.ts';
 import type { LivePullRequest } from './live.ts';
-import {
-  checkHeadTarget,
-  checkOpen,
-  checkRerun,
-  checkSummaryTarget,
-  readThread,
-} from './targets.ts';
+import { checkOpen, checkRerun, checkSummaryTarget, readThread } from './targets.ts';
 import type { Checked, CheckedThread, CheckedWrite } from './targets.ts';
 import type { PlannedWrites } from './writes.ts';
 
 const checkHead = (writes: PlannedWrites, live: LivePullRequest) => {
   const { push, pullRequest } = writes;
   const { headRefName, headRefOid, headRepositoryUrl } = live.details;
-  const target = checkHeadTarget(pullRequest.headRefOid, push?.sha, headRefOid);
+  const baselineHead = pullRequest.headRefOid;
+  const target = checkHeadTarget(baselineHead, push?.sha, headRefOid, 'the document');
   const holdsTarget = typeof target === 'string';
   const liveRepository = headRepositoryUrl ?? null;
   const problems: Drift[] = [];
@@ -74,40 +60,6 @@ const checkBaseBranch = (writes: PlannedWrites, live: LivePullRequest): Drift[] 
 
   return [drift(`the base branch is ${baseRefName}, and the document has ${judged}`)];
 };
-
-// The lease of the push names the head of the document, so git needs both commits to tell whether
-// the push only adds commits.
-const checkPush = Effect.fn('checkPush')(function* (
-  writes: PlannedWrites,
-  state: WriteState,
-): Effect.fn.Return<CheckedPush | undefined, GitCommandError | PublishInputError, Git> {
-  const { push, pullRequest } = writes;
-  const baselineHead = pullRequest.headRefOid;
-
-  if (push === undefined) {
-    return undefined;
-  }
-
-  if ((yield* resolveCommit(push.sha)) !== push.sha) {
-    if (yield* isTagObject(push.sha)) {
-      return yield* inputError(
-        `plan.push names ${push.sha}, which is a tag object; name the commit itself`,
-      );
-    }
-
-    return yield* inputError(`plan.push names ${push.sha}, which is no commit in this repository`);
-  }
-
-  if ((yield* resolveCommit(baselineHead)) === undefined) {
-    return yield* inputError(
-      `this repository lacks ${baselineHead}, the head in the document; fetch it first`,
-    );
-  }
-
-  const isFastForward = yield* isAncestor(baselineHead, push.sha);
-
-  return { kind: 'push', state, push, isForcePush: !isFastForward };
-});
 
 const checkBody = (writes: PlannedWrites, live: LivePullRequest): Checked[] => {
   const to = writes.body;
@@ -177,13 +129,18 @@ export const checkPlan = Effect.fn('checkPlan')(function* (
 
   const { state: headState, problems: headDrift } = checkHead(writes, live);
   const baseDrift = checkBaseBranch(writes, live);
-  const canCheckPush = headState !== undefined && baseDrift.length === 0;
-  const pushCheck = canCheckPush ? yield* checkPush(writes, headState) : undefined;
+  const { push } = writes;
+  const canCheckPush = push !== undefined && headState !== undefined && baseDrift.length === 0;
+
+  const pushCheck = canCheckPush
+    ? yield* checkPushTarget(push, headState, 'the document')
+    : undefined;
+
   const threads = checkThreads(writes, live);
   const checked: Checked[] = [...baseDrift, ...headDrift];
 
   if (pushCheck !== undefined) {
-    checked.push(pushCheck, ...(yield* findPushRewrite(pushCheck.push)));
+    checked.push(pushCheck.checked, ...pushCheck.problems);
   }
 
   const rerunsToCheck = baseDrift.length === 0 ? writes.reruns : [];

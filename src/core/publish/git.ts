@@ -6,8 +6,8 @@ import {
   ignoreReplacements,
   isAncestor as isGitAncestor,
   resolveCommit as resolveGitCommit,
-} from '../../git.ts';
-import type { GitCommandError } from '../../git.ts';
+} from '../git.ts';
+import type { GitCommandError } from '../git.ts';
 
 type GitRead<Value> = Effect.Effect<Value, GitCommandError, Git>;
 

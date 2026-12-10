@@ -72,6 +72,7 @@ describe('planWrites', () => {
         sha: pushedHead,
         url: 'https://github.com/sQVe/fyr',
         branch: 'feat/read',
+        lease: head,
         gitArguments: [
           'push',
           '--no-follow-tags',

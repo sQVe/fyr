@@ -19,12 +19,12 @@ export { checkBodyTarget, makeBodyWriter } from './body.ts';
 export type { CheckedBody } from './body.ts';
 export { decodeVersionedJson, inputError, readInput } from './json.ts';
 export type { JsonFile, PublishInputError } from './json.ts';
-export { findPushRewrite, makeLeasedPush, makePushWriter } from './push.ts';
+export { checkPushTarget, makeLeasedPush, makePushWriter, recheckPushTarget } from './push.ts';
 export type { CheckedPush, PlannedPush } from './push.ts';
 export { findResultTag } from './result.ts';
 export type { ResultTag } from './result.ts';
 export type { ReadError, SendResult, WriteReport, WriteSender } from './send.ts';
-export { describeProblems, drift, findState } from './targets.ts';
+export { checkHeadTarget, describeProblems, drift, findState } from './targets.ts';
 export type { Drift, Problem, WriteState } from './targets.ts';
 
 interface Stopped {

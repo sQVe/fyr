@@ -28,6 +28,7 @@ describe('describePreview', () => {
             sha: 'a',
             url: 'https://github.com/sQVe/fyr',
             branch: 'b',
+            lease: 'c',
             gitArguments: [
               'push',
               '--no-follow-tags',
@@ -136,7 +137,7 @@ describe('describePreview', () => {
           kind: 'push',
           state: 'already',
           isForcePush: false,
-          push: { sha: 'a', url: 'u', branch: 'b', gitArguments: ['push', 'a:b'] },
+          push: { sha: 'a', url: 'u', branch: 'b', lease: 'c', gitArguments: ['push', 'a:b'] },
         },
         { kind: 'resolve', state: 'already', thread: { ...thread, line: null } },
       ],

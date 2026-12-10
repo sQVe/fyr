@@ -2,8 +2,11 @@ import { Duration, Effect, Result } from 'effect';
 
 import { catchStatusOne, Git, GitCommandError } from '../git.ts';
 import type { Gh } from '../pr/gh/gh.ts';
+import { isAncestor, isTagObject, readRemoteHead, resolveCommit } from './git.ts';
+import { inputError } from './json.ts';
+import type { PublishInputError } from './json.ts';
 import type { CallError, Writer } from './send.ts';
-import { readThatDied } from './targets.ts';
+import { checkHeadTarget, readThatDied } from './targets.ts';
 import type { Problem, WriteState } from './targets.ts';
 
 // A push of one commit to one branch of a remote repository.
@@ -11,6 +14,8 @@ export interface PlannedPush {
   sha: string;
   url: string;
   branch: string;
+  // The commit that the branch must still point at.
+  lease: string;
   gitArguments: string[];
 }
 
@@ -21,13 +26,7 @@ export interface CheckedPush {
   isForcePush: boolean;
 }
 
-interface LeasedPush {
-  sha: string;
-  url: string;
-  branch: string;
-  // The commit that the branch must still point at.
-  lease: string;
-}
+type LeasedPush = Omit<PlannedPush, 'gitArguments'>;
 
 // Pushes one commit to the branch and nothing else: no tag, and no commit of a submodule, whatever
 // `push.recurseSubmodules` says. The lease makes git refuse the push when the branch no longer
@@ -39,6 +38,7 @@ export const makeLeasedPush = ({ sha, url, branch, lease }: LeasedPush): Planned
     sha,
     url,
     branch,
+    lease,
     gitArguments: [
       'push',
       '--no-follow-tags',
@@ -81,9 +81,7 @@ const findUrlRewrites = (url: string): Effect.Effect<string[], GitCommandError, 
 
 // git sends a push, and reads its target, at the URL that its `insteadOf` and `pushInsteadOf` rules
 // make of the URL of the head repository. That URL can name another repository.
-export const findPushRewrite = (
-  push: PlannedPush,
-): Effect.Effect<Problem[], GitCommandError, Git> =>
+const findPushRewrite = (push: PlannedPush): Effect.Effect<Problem[], GitCommandError, Git> =>
   Effect.map(findUrlRewrites(push.url), (rules) =>
     rules.map((rule) => ({
       kind: 'refused',
@@ -145,4 +143,53 @@ export const makePushWriter = (
   ),
   confirm: confirmPush(push.sha, readHead),
   isUnsafeToRepeat: false,
+});
+
+// git needs the commit and the lease to tell whether the push only adds commits. `source` names
+// what holds the lease. A rewrite of the URL comes back as a problem beside the checked push.
+export const checkPushTarget = Effect.fn('checkPushTarget')(function* (
+  push: PlannedPush,
+  state: WriteState,
+  source: string,
+): Effect.fn.Return<
+  { checked: CheckedPush; problems: Problem[] },
+  GitCommandError | PublishInputError,
+  Git
+> {
+  if ((yield* resolveCommit(push.sha)) !== push.sha) {
+    if (yield* isTagObject(push.sha)) {
+      return yield* inputError(
+        `plan.push names ${push.sha}, which is a tag object; name the commit itself`,
+      );
+    }
+
+    return yield* inputError(`plan.push names ${push.sha}, which is no commit in this repository`);
+  }
+
+  if ((yield* resolveCommit(push.lease)) === undefined) {
+    return yield* inputError(
+      `this repository lacks ${push.lease}, the head in ${source}; fetch it first`,
+    );
+  }
+
+  const isFastForward = yield* isAncestor(push.lease, push.sha);
+  const problems = yield* findPushRewrite(push);
+
+  return { checked: { kind: 'push', state, push, isForcePush: !isFastForward }, problems };
+});
+
+// The state of the branch right before the push, read from the remote itself.
+export const recheckPushTarget = Effect.fn('recheckPushTarget')(function* (
+  push: PlannedPush,
+  source: string,
+): Effect.fn.Return<WriteState | Problem, GitCommandError, Git> {
+  const [rewrite] = yield* findPushRewrite(push);
+
+  if (rewrite !== undefined) {
+    return rewrite;
+  }
+
+  const remoteHead = yield* readRemoteHead(push.url, push.branch);
+
+  return checkHeadTarget(push.lease, push.sha, remoteHead, source);
 });

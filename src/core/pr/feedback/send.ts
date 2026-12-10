@@ -1,14 +1,13 @@
 import { Effect } from 'effect';
 
-import type { Git, GitCommandError } from '../../git.ts';
+import type { Git } from '../../git.ts';
 import {
   checkBodyTarget,
-  findPushRewrite,
   makeBodyWriter,
   makePushWriter,
+  recheckPushTarget,
 } from '../../publish/publish.ts';
 import type {
-  PlannedPush,
   Problem,
   ReadError,
   WriteReport as EngineWriteReport,
@@ -25,16 +24,9 @@ import {
   rerunJob,
   resolveThread,
 } from '../gh/gh.ts';
-import { readRemoteHead } from './git.ts';
 import { readLiveDetails } from './live.ts';
 import type { LivePullRequest } from './live.ts';
-import {
-  checkHeadTarget,
-  checkOpen,
-  checkRerun,
-  checkSummaryTarget,
-  recheckThread,
-} from './targets.ts';
+import { checkOpen, checkRerun, checkSummaryTarget, recheckThread } from './targets.ts';
 import type { Checked, CheckedWrite } from './targets.ts';
 import type { PlannedWrites } from './writes.ts';
 
@@ -47,22 +39,6 @@ interface SendContext {
 
 const toState = (checked: Checked): WriteState | Problem =>
   'state' in checked ? checked.state : checked;
-
-const recheckPush = Effect.fn('recheckPush')(function* (
-  push: PlannedPush,
-  context: SendContext,
-): Effect.fn.Return<WriteState | Problem, GitCommandError, Git> {
-  const [rewrite] = yield* findPushRewrite(push);
-
-  if (rewrite !== undefined) {
-    return rewrite;
-  }
-
-  const remoteHead = yield* readRemoteHead(push.url, push.branch);
-  const baselineHead = context.writes.pullRequest.headRefOid;
-
-  return checkHeadTarget(baselineHead, push.sha, remoteHead);
-});
 
 // The push goes first, so every later write expects the head that the plan pushes.
 const checkPullRequest = (
@@ -91,7 +67,7 @@ const readTarget = Effect.fn('readTarget')(function* (
   const target = { repository: live.details.repository, number: writes.pullRequest.number };
 
   if (write.kind === 'push') {
-    return yield* recheckPush(write.push, context);
+    return yield* recheckPushTarget(write.push, 'the document');
   }
 
   if (write.kind === 'body') {

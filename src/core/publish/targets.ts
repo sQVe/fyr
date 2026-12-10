@@ -16,6 +16,24 @@ export const drift = (text: string): Drift => ({ kind: 'drift', text });
 
 export const findState = (isInPlace: boolean): WriteState => (isInPlace ? 'already' : 'planned');
 
+// `head` is the commit that the branch points at now, and `source` names what holds `baselineHead`.
+export const checkHeadTarget = (
+  baselineHead: string,
+  pushSha: string | undefined,
+  head: string | undefined,
+  source: string,
+): WriteState | Drift => {
+  if (head !== undefined && head === pushSha) {
+    return 'already';
+  }
+
+  if (head === baselineHead) {
+    return 'planned';
+  }
+
+  return drift(`the head is ${String(head)}, and ${source} has ${baselineHead}`);
+};
+
 const problemLabels: Record<Problem['kind'], string> = { drift: 'Drift', refused: 'Refused' };
 
 export const describeProblems = (problems: Problem[]): string =>
