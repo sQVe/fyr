@@ -1,5 +1,3 @@
-import { Effect } from 'effect';
-
 import type {
   Activity,
   BaseChanges,
@@ -34,11 +32,6 @@ export interface BaseMove {
   earlierHead: string;
   head: string;
 }
-
-// Lists the files that the base branch changed in `move`.
-export type ListBaseChanges<Failure, Services> = (
-  move: BaseMove,
-) => Effect.Effect<BaseChanges, Failure, Services>;
 
 const unfinishedStates: ReadonlySet<string> = new Set(['pending', 'missing']);
 
@@ -169,32 +162,37 @@ const findBaseMove = (previous: Snapshot, facts: PullRequestFacts): BaseMove | u
   return earlierHead === head ? undefined : { earlierHead, head };
 };
 
-// A move matters to the pull request when it changes a file that the pull request changes too, or
-// when the files of either are unknown. It needs no action: a branch that must be up to date shows
-// as `BEHIND`. Without the files of the pull request, the files of the move decide nothing, so none
-// are asked for.
-const listBaseEvents = <Failure, Services>(
+// The base move whose changed files affect this read. Without the files of the pull request,
+// the files of the move decide nothing, so none are asked for.
+export const findBaseMoveToCompare = (
   previous: Snapshot,
   facts: PullRequestFacts,
-  listBaseChanges: ListBaseChanges<Failure, Services>,
-): Effect.Effect<string[], Failure, Services> => {
+): BaseMove | undefined =>
+  facts.changedFiles === undefined ? undefined : findBaseMove(previous, facts);
+
+// A move matters to the pull request when it changes a file that the pull request changes too, or
+// when the files of either are unknown. It needs no action: a branch that must be up to date shows
+// as `BEHIND`.
+const listBaseEvents = (
+  previous: Snapshot,
+  facts: PullRequestFacts,
+  baseChanges?: BaseChanges,
+): string[] => {
   const move = findBaseMove(previous, facts);
 
   if (move === undefined) {
-    return Effect.succeed([]);
+    return [];
   }
 
   const { changedFiles } = facts;
 
-  if (changedFiles === undefined) {
-    return Effect.succeed([unknownMoveLine]);
+  if (changedFiles === undefined || baseChanges === undefined) {
+    return [unknownMoveLine];
   }
 
-  return Effect.map(listBaseChanges(move), (baseChanges) => {
-    const line = describeBaseMove(changedFiles, baseChanges);
+  const line = describeBaseMove(changedFiles, baseChanges);
 
-    return line === undefined ? [] : [line];
-  });
+  return line === undefined ? [] : [line];
 };
 
 const hasMergeProblem = (facts: PullRequestFacts): boolean => findRebase(facts) !== 'none';
@@ -231,25 +229,25 @@ const listEarlierRows = (previous: Snapshot, facts: PullRequestFacts): CheckRow[
 const listEarlierReviewIds = (previous: Snapshot, facts: PullRequestFacts): string[] =>
   previous.head === facts.head ? previous.botReviewIds : [];
 
-export const listEvents = <Failure, Services>(
+export const listEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
-  listBaseChanges: ListBaseChanges<Failure, Services>,
-): Effect.Effect<string[], Failure, Services> => {
+  baseChanges?: BaseChanges,
+): string[] => {
   const earlierRows = listEarlierRows(previous, facts);
   const earlierReviewIds = listEarlierReviewIds(previous, facts);
   const rows = listCountedChecks(facts);
 
-  return Effect.map(listBaseEvents(previous, facts, listBaseChanges), (baseEvents) => [
+  return [
     ...listHeadEvents(previous, facts),
     ...listCheckEvents(earlierRows, rows),
     ...listFinishedEvents(earlierRows, rows),
     ...listBotEvents(earlierReviewIds, facts.botReviews),
     ...listActivityEvents(previous, facts),
-    ...baseEvents,
+    ...listBaseEvents(previous, facts, baseChanges),
     ...listMergeEvents(previous, facts),
     ...listStateEvents(previous, facts),
-  ]);
+  ];
 };
 
 const listFailedRows = (facts: PullRequestFacts): CheckRow[] =>
@@ -280,13 +278,16 @@ const isActionNeeded = (previous: Snapshot, facts: PullRequestFacts): boolean =>
   return facts.state === 'open' && hasCause;
 };
 
-export const reportRead = <Failure, Services>(
+export const reportRead = (
   previous: Snapshot,
   facts: PullRequestFacts,
-  listBaseChanges: ListBaseChanges<Failure, Services>,
-): Effect.Effect<ReadReport, Failure, Services> =>
-  Effect.map(listEvents(previous, facts, listBaseChanges), (events) => ({
+  baseChanges?: BaseChanges,
+): ReadReport => {
+  const events = listEvents(previous, facts, baseChanges);
+
+  return {
     lines: [...events, ...listLastingProblems(previous, facts)],
     hasEvents: events.length > 0,
     needsAction: isActionNeeded(previous, facts),
-  }));
+  };
+};

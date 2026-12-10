@@ -7,7 +7,12 @@ import { findStateFolder as findGitStateFolder } from '../../git.ts';
 import type { Git, GitCommandError } from '../../git.ts';
 import { holdLock } from '../../lock.ts';
 import type { Lock } from '../../lock.ts';
-import { reportRead, takeNextSnapshot, takeStartSnapshot } from '../events.ts';
+import {
+  findBaseMoveToCompare,
+  reportRead,
+  takeNextSnapshot,
+  takeStartSnapshot,
+} from '../events.ts';
 import type { ReadReport, Snapshot } from '../events.ts';
 import {
   findBranchPullRequestOf,
@@ -247,14 +252,20 @@ const readWatched = Effect.fn('readWatched')(function* (
   return facts;
 });
 
-const reportWatchedRead = (
+const reportWatchedRead = Effect.fn('reportWatchedRead')(function* (
   watch: Watch,
   snapshot: Snapshot,
   facts: PullRequestFacts,
-): Effect.Effect<ReadReport, GhCommandError, Gh> =>
-  reportRead(snapshot, facts, (move) =>
-    listBaseChanges(watch.repository, move.earlierHead, move.head),
-  );
+): Effect.fn.Return<ReadReport, GhCommandError, Gh> {
+  const move = findBaseMoveToCompare(snapshot, facts);
+
+  const baseChanges =
+    move === undefined
+      ? undefined
+      : yield* listBaseChanges(watch.repository, move.earlierHead, move.head);
+
+  return reportRead(snapshot, facts, baseChanges);
+});
 
 const watchPullRequest = Effect.fn('watchPullRequest')(function* (
   watch: Watch,
