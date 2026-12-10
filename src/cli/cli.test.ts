@@ -88,12 +88,12 @@ describe('fyr pr', () => {
   });
 
   test('rejects an unknown pr command', () => {
-    const result = run(['pr', 'merge', '30']);
+    const result = run(['pr', 'close', '30']);
 
     expect(result).toEqual({
       exitCode: 2,
       stdout: '',
-      stderr: `fyr: unknown pr command 'merge'\n${usage}`,
+      stderr: `fyr: unknown pr command 'close'\n${usage}`,
     });
   });
 });

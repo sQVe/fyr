@@ -57,6 +57,8 @@ class ReviewLockError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('ReviewLockError', { message: Schema.String }) {}
 
+export { findMergeRefusal } from './merge.ts';
+export type { MergeRefusal } from './merge.ts';
 export { isReviewStatus } from './record.ts';
 export { quote, ReviewRefusedError } from './refusal.ts';
 export { readFindingsFile, readVerdictsFile } from './store.ts';

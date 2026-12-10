@@ -56,13 +56,15 @@ By that test, code holds:
 - PR wait, which reports what changes on a pull request;
 - the grant of the owner for one task on one branch;
 - review records: the range each review round read and the triage verdicts of its findings, for the
-  merge check.
+  merge check;
+- the merge of a pull request, under a `full-send` grant and only for a head that the review records
+  cover.
 
 ### Kinds of command
 
 One `fyr` binary groups its commands by resource, such as `fyr pr`, `fyr grant` and `fyr install`.
-Domain code lives in `src/core`, and parsing and output in `src/cli`. Each `fyr pr` command is one
-of four kinds:
+Domain code lives in `src/core`, and parsing and output in `src/cli`. Each `fyr pr` command but
+`pr merge` is one of four kinds:
 
 | Kind    | Contract                                                                                                                                  | Commands                                           |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -71,9 +73,9 @@ of four kinds:
 | Publish | A plan names its read and digest, `--dry-run` prints the exact writes, `--sha256` sends them after a preflight, under a lock, with replay | `pr feedback publish`                              |
 | Wait    | Blocks until its condition holds or the pull request needs the agent, exit 3 on timeout                                                   | `pr wait`                                          |
 
-`install`, `grant` and `review` set their own contracts in their sections below. A second publish
-command shares one engine with `pr feedback publish`: plan, digest, preflight, ordered writes,
-replay and lock.
+`install`, `grant`, `review` and `pr merge` set their own contracts in their sections below. A
+second publish command shares one engine with `pr feedback publish`: plan, digest, preflight,
+ordered writes, replay and lock.
 
 The exit code says who acts next. A command that ends with a result tag prints it as the last stdout
 line, or as `result` in its `--json` document, and the tag names the exact action.
@@ -133,8 +135,9 @@ skill runs it first, again right before the push and the link, and once more to 
 A PR still lands unlinked when the link or that recheck fails, and a retry then sends only the link.
 The link can change the base of any PR in the stack, so the report names it. Skills never pass
 `--open`, which marks the linked PRs ready whatever status the skill picked. Skills run no other
-`gh stack` command that writes, and never merge: `gh pr merge` cannot merge a stacked PR, and only
-the owner runs `gh stack merge`.
+`gh stack` command that writes. Agents merge only through `fyr pr merge` under a `full-send` grant.
+It refuses a stacked PR, because `gh pr merge` cannot merge one, and only the owner runs
+`gh stack merge`.
 
 ### What fyr does not do
 
@@ -236,9 +239,9 @@ that stays on `main`, and runs `pnpm install` there after each pull that changes
 head it read. Without a number it reads the open pull request whose head is the current branch, and
 exits 2 when none or several match, so it never picks one for the caller. It ignores a pull request
 from a fork, because a fork can use the same branch name and that pull request is never the
-caller's. Agents run it before they call a PR ready and before a merge, and they pass the head it
-printed to `gh pr merge --match-head-commit`. A gate that reads silence as success passes on a push
-that no check has seen yet, so a check that has not reported never counts as passed.
+caller's. Agents run it before they call a PR ready, and `fyr pr merge` merges only a head that it
+calls ready. A gate that reads silence as success passes on a push that no check has seen yet, so a
+check that has not reported never counts as passed.
 
 - **Draft:** a draft is not ready. GitHub can report the merge state of a draft as `CLEAN`, so the
   command reads the draft state itself.
@@ -936,9 +939,9 @@ approval checks it, so a skill cannot skip a preview on its own say.
   takes the same lock. When the lock cannot be released after the step, the command still prints its
   result and exit code, and names the lock problem on stderr. The lock then names an ended process,
   so the next run removes it.
-- **Check:** the publish commands will call one check: an active grant of at least the needed kind,
-  for the branch and the repository, with the token. Each other case is its own refusal: no grant,
-  expired, another repository, a wrong token or a lower kind.
+- **Check:** `fyr pr merge` calls one check, and the publish commands will call it too: an active
+  grant of at least the needed kind, for the branch and the repository, with the token. Each other
+  case is its own refusal: no grant, expired, another repository, a wrong token or a lower kind.
 - **Scope:** a grant covers the writes to the pull request of its branch in its repository. It never
   covers closing a pull request or another branch. Linear writes need no grant, as ADR 0011 decides.
 - **Trust:** the record stops honest mistakes, not forgery. Any agent can run `fyr grant start` or
@@ -1043,6 +1046,64 @@ ADR 0003 decides why the records exist and what they hold.
   It exits 4 when `git` is not installed. A lock release that fails as the command ends turns its
   result into a stop on stderr with exit 2. The stop names the refusal when there was one, so it
   then prints no `Refused:` or `Result:` line, and a record or verdict it saved stays saved.
+
+### PR merge
+
+`fyr pr merge <pr> --token <token>` merges one pull request. A `full-send` run merges with nobody
+watching, so the command, not a skill, checks that a grant covers the merge and that a complete,
+triaged review saw the exact head.
+
+- **Refusals:** the command checks in this order, and the first check that fails ends the run with
+  its tag and no merge:
+  - `not-ready`: `fyr pr status` does not call the head ready.
+  - `no-grant`: the head is in a fork, or no active `full-send` grant with the token covers the head
+    branch in this repository. A fork can have a branch of the same name as a granted one.
+  - `stacked`: the base is not the default branch.
+  - `not-verified`: a line of the body starts with `**Not verified:**` and has text after the colon,
+    or the next text below it is a list.
+  - `merge-method`: the repository allows no merge method, or more than one while
+    `git config fyr.merge.method` names none of them as `merge`, `squash` or `rebase`.
+  - `unreviewed-head`, `untriaged-finding` or `blocked-finding`: the merge check refuses.
+- **Merge check:** it takes the merge base from GitHub's compare of the base and the head, and the
+  head that the status read judged. Both must be in the local repository, and the command fetches
+  nothing.
+  - It takes the clean, complete review record of that merge base and head, by the order of
+    **Previous** under Review records. Without one, it compares each clean, complete record whose
+    commits are local with the merged range, as `fyr pr rebased` does. A `base-only` result carries
+    the record over, and the same order picks among several. Only the chain of that one record is
+    checked.
+  - The chain runs back through `previous` to a round that reads from its base. That base is the
+    merge base, or the base of the carried record, and every round is clean and complete. Otherwise
+    the head is unreviewed.
+  - Every finding of the chain needs a verdict, and the one in the record nearest the head counts. A
+    finding without a verdict, or fixed in a commit that the head does not hold, is untriaged. For a
+    carried record, a fix commit counts as the commit that replays it. An untriaged finding is named
+    before a blocked one.
+- **Merge:** `gh pr merge <pr> --match-head-commit <head>` with `--merge`, `--squash` or `--rebase`,
+  and never `--admin` or `--auto`. The command then reads the pull request back, also after a call
+  that failed. A pull request merged at that head is a merge, and one in a merge queue is
+  `merge-queued`. A call that GitHub refuses because the head branch was modified is `head-changed`.
+  Every other state or failure leaves the outcome unknown.
+- **Exit codes:** 0 with the merge commit. 1 for a refusal, `merge-queued` and `head-changed`. 2 for
+  bad arguments, and for a `gh` or `git` call that fails or a grant or record that cannot be read
+  before the merge call. 4 when `gh` or `git` is not installed. 5 when the outcome is unknown.
+- **Limits:**
+  - `--match-head-commit` holds the head only. A change of the base branch or of the body between
+    the checks and the merge is not seen.
+  - The command knows `head-changed` by the words `Head branch was modified` in the message of `gh`.
+    A refusal in other words reads as unknown.
+  - A branch rule can allow fewer merge methods than the repository does. GitHub then refuses the
+    call, and the outcome reads as unknown.
+  - The merge was tested against a fake `gh`, not the live GitHub.
+
+It prints the merge commit, or the result with its reason:
+
+```text
+Merge: <sha>
+Refused: <text>
+Unknown: <text>
+Result: <not-ready|no-grant|stacked|not-verified|merge-method|unreviewed-head|untriaged-finding|blocked-finding|merge-queued|head-changed|unknown>
+```
 
 ### Coding defaults
 

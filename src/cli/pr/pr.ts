@@ -7,6 +7,7 @@ import type { Gh, RunGh } from '../../core/pr/gh/gh.ts';
 import { describeArgumentProblem, reportArgumentProblem } from '../output.ts';
 import type { CliOutput } from '../output.ts';
 import { runPrFeedbackCommand } from './feedback/feedback.ts';
+import { runPrMergeCommand } from './merge.ts';
 import { runPrParentCommand } from './parent.ts';
 import { runPrRebasedCommand } from './rebased.ts';
 import { runPrStackCommand } from './stack.ts';
@@ -112,6 +113,10 @@ export const runPrCommand = (
 
   if (command === 'wait') {
     return runPrWaitCommand(commandArguments, argumentHandling);
+  }
+
+  if (command === 'merge') {
+    return runPrMergeCommand(commandArguments, effects.runGit, argumentHandling);
   }
 
   return Effect.sync(() =>

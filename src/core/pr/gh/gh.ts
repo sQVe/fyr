@@ -19,6 +19,10 @@ export { readPermission } from './permission.ts';
 export type { Permission } from './permission.ts';
 export { listenForEvents } from './listen.ts';
 
+export { mergeAtHead, readAllowedMergeMethods, readMergeBase, readMergeState } from './merge.ts';
+
+export type { MergeMethod, MergeState } from './merge.ts';
+
 export {
   Gh,
   GhCommandError,
