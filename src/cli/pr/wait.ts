@@ -13,9 +13,8 @@ import type {
   WaitRequest,
 } from '../../core/pr/wait/wait.ts';
 import { parseOptions } from '../options.ts';
-import { findLastDefect } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
-import { reportPrStop, stopOnGhFailure } from './stop.ts';
+import { catchPrStops } from './stop.ts';
 
 type ParsedCondition = { condition: WaitCondition } | { problem: string };
 
@@ -173,8 +172,6 @@ const parseWaitArguments = (
   };
 };
 
-const stopWait = (error: unknown) => reportPrStop('wait', error);
-
 const runPrWait: (
   request: WaitRequest,
 ) => Effect.Effect<
@@ -187,16 +184,7 @@ const runPrWait: (
 
     return waitExitCodes[outcome];
   },
-  Effect.catchTags({
-    BranchPullRequestError: stopWait,
-    LockHeldError: stopWait,
-    OtherPullRequestError: stopWait,
-    PlatformError: stopWait,
-    SavedStateError: stopWait,
-    StateFolderError: stopWait,
-  }),
-  Effect.catchCauseFilter(findLastDefect, (defect) => reportPrStop('wait', defect)),
-  stopOnGhFailure('wait'),
+  catchPrStops('wait', { lastDefect: true }),
 );
 
 export const runPrWaitCommand = (

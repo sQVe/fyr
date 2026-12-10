@@ -7,7 +7,7 @@ import { readFeedback } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
 import { parseOptions } from '../../options.ts';
 import type { CliEffects, ParsedNumber, PrArgumentHandling } from '../pr.ts';
-import { reportPrStop, stopOnGhFailure } from '../stop.ts';
+import { catchPrStops } from '../stop.ts';
 import { runPrFeedbackPublishCommand } from './publish.ts';
 
 const runPrFeedback: (
@@ -21,8 +21,7 @@ const runPrFeedback: (
 
     return 0;
   },
-  Effect.catchTag('PlatformError', (error) => reportPrStop('feedback', error)),
-  stopOnGhFailure('feedback'),
+  catchPrStops('feedback'),
 );
 
 const feedbackOptionNames = { values: [], flags: ['--json'] } as const;

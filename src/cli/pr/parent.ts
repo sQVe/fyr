@@ -7,8 +7,9 @@ import type { BranchPullRequest, Gh } from '../../core/pr/gh/gh.ts';
 import { checkParent, compareWithApproved } from '../../core/pr/parent/parent.ts';
 import type { ParentReport } from '../../core/pr/parent/parent.ts';
 import { parseOptions } from '../options.ts';
+import { printLines } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
-import { reportPrStop, stopOnGhFailure } from './stop.ts';
+import { catchPrStops } from './stop.ts';
 
 interface ParentRequest {
   base: string | undefined;
@@ -130,45 +131,42 @@ const toJsonReport = (report: ParentReport): string => {
 const runPrParent: (
   base: string,
   request: ParentRequest,
-) => Effect.Effect<number, never, Gh | Git> = Effect.fn('runPrParent')(
-  function* (base: string, request: ParentRequest) {
-    const head = request.head ?? (yield* readCurrentBranch);
+) => Effect.Effect<number, never, Gh | Git> = Effect.fn('runPrParent')(function* (
+  base: string,
+  request: ParentRequest,
+) {
+  const head = request.head ?? (yield* readCurrentBranch);
 
-    if (head === undefined) {
-      yield* Console.error('fyr: pr parent needs --head when no branch is checked out');
+  if (head === undefined) {
+    yield* Console.error('fyr: pr parent needs --head when no branch is checked out');
 
-      return 2;
-    }
+    return 2;
+  }
 
-    if (head === base) {
-      yield* Console.error(`fyr: pr parent needs a head other than the base ${base}`);
+  if (head === base) {
+    yield* Console.error(`fyr: pr parent needs a head other than the base ${base}`);
 
-      return 2;
-    }
+    return 2;
+  }
 
-    const result = yield* checkParent(head, base);
+  const result = yield* checkParent(head, base);
 
-    if (result.outcome === 'noStackTools') {
-      yield* Console.error(`fyr: pr parent cannot do stack work: ${result.problem}`);
+  if (result.outcome === 'noStackTools') {
+    yield* Console.error(`fyr: pr parent cannot do stack work: ${result.problem}`);
 
-      return noStackToolsExitCode;
-    }
+    return noStackToolsExitCode;
+  }
 
-    const { sha256 } = request;
+  const { sha256 } = request;
 
-    const report =
-      sha256 === undefined ? result.report : compareWithApproved(result.report, sha256);
+  const report = sha256 === undefined ? result.report : compareWithApproved(result.report, sha256);
 
-    const text = request.isJson ? toJsonReport(report) : describeReport(report);
-    const lines = text.endsWith('\n') ? text.slice(0, -1) : text;
+  const text = request.isJson ? toJsonReport(report) : describeReport(report);
 
-    yield* Console.log(lines);
+  yield* printLines(text);
 
-    return report.problems.length > 0 ? 1 : 0;
-  },
-  Effect.catchTag('GitCommandError', (error) => reportPrStop('parent', error)),
-  stopOnGhFailure('parent'),
-);
+  return report.problems.length > 0 ? 1 : 0;
+}, catchPrStops('parent'));
 
 export const runPrParentCommand = (
   parentArguments: string[],

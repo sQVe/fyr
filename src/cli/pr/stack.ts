@@ -6,8 +6,9 @@ import { readOpenPullRequests, readPullRequestSummary } from '../../core/pr/gh/g
 import type { Gh, GhCommandError, GhResponseError } from '../../core/pr/gh/gh.ts';
 import { describeStack, planStack } from '../../core/pr/stack/stack.ts';
 import type { StackInput, StackPlan } from '../../core/pr/stack/stack.ts';
+import { printLines } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
-import { reportPrStop, stopOnGhFailure } from './stop.ts';
+import { catchPrStops } from './stop.ts';
 
 const readStackInput = Effect.fn('readStackInput')(function* (
   numbers: number[],
@@ -41,26 +42,20 @@ const findStackExitCode = (plan: StackPlan): number => {
 };
 
 const runPrStack: (numbers: number[], isOnly: boolean) => Effect.Effect<number, never, Gh | Git> =
-  Effect.fn('runPrStack')(
-    function* (numbers: number[], isOnly: boolean) {
-      const plan = planStack(yield* readStackInput(numbers, isOnly));
-      const description = describeStack(plan);
+  Effect.fn('runPrStack')(function* (numbers: number[], isOnly: boolean) {
+    const plan = planStack(yield* readStackInput(numbers, isOnly));
+    const description = describeStack(plan);
 
-      if (description !== '') {
-        const lines = description.endsWith('\n') ? description.slice(0, -1) : description;
+    if (description !== '') {
+      yield* printLines(description);
+    }
 
-        yield* Console.log(lines);
-      }
+    for (const problem of plan.problems) {
+      yield* Console.error(`fyr: pr stack: ${problem}`);
+    }
 
-      for (const problem of plan.problems) {
-        yield* Console.error(`fyr: pr stack: ${problem}`);
-      }
-
-      return findStackExitCode(plan);
-    },
-    Effect.catchTag('GitCommandError', (error) => reportPrStop('stack', error)),
-    stopOnGhFailure('stack'),
-  );
+    return findStackExitCode(plan);
+  }, catchPrStops('stack'));
 
 export const runPrStackCommand = (
   stackArguments: string[],

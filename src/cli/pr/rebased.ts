@@ -2,37 +2,30 @@ import { Console, Effect } from 'effect';
 
 import type { Git } from '../../core/git.ts';
 import { compareRebase, describeRebase, resolveRebaseCommits } from '../../core/pr/restack.ts';
+import { printLines } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
-import { reportPrStop } from './stop.ts';
+import { catchPrStops } from './stop.ts';
 
 const rebasedCommitCount = 4;
 
-const stopRebased = (error: unknown): Effect.Effect<number> => reportPrStop('rebased', error);
-
 const runPrRebased: (rebasedArguments: string[]) => Effect.Effect<number, never, Git> = Effect.fn(
   'runPrRebased',
-)(
-  function* (rebasedArguments: string[]) {
-    const resolved = yield* resolveRebaseCommits(rebasedArguments);
+)(function* (rebasedArguments: string[]) {
+  const resolved = yield* resolveRebaseCommits(rebasedArguments);
 
-    if ('problem' in resolved) {
-      yield* Console.error(`fyr: pr rebased: ${resolved.problem}`);
+  if ('problem' in resolved) {
+    yield* Console.error(`fyr: pr rebased: ${resolved.problem}`);
 
-      return 2;
-    }
+    return 2;
+  }
 
-    const [oldBase = '', oldHead = '', newBase = '', newHead = ''] = resolved.commits;
-    const comparison = yield* compareRebase({ oldBase, oldHead, newBase, newHead });
-    const description = describeRebase(comparison);
-    const lines = description.endsWith('\n') ? description.slice(0, -1) : description;
+  const [oldBase = '', oldHead = '', newBase = '', newHead = ''] = resolved.commits;
+  const comparison = yield* compareRebase({ oldBase, oldHead, newBase, newHead });
 
-    yield* Console.log(lines);
+  yield* printLines(describeRebase(comparison));
 
-    return comparison.isBaseOnly ? 0 : 1;
-  },
-  Effect.catchTag('GitCommandError', stopRebased),
-  Effect.catchDefect(stopRebased),
-);
+  return comparison.isBaseOnly ? 0 : 1;
+}, catchPrStops('rebased'));
 
 export const runPrRebasedCommand = (
   rebasedArguments: string[],

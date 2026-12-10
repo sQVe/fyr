@@ -1,4 +1,4 @@
-import { Console, Effect } from 'effect';
+import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
 import type { SecureRandom } from 'effect/crypto';
 
@@ -8,7 +8,7 @@ import type { Lock } from '../core/lock.ts';
 import type { Gh } from '../core/pr/gh/gh.ts';
 import { runGrantCommand } from './grant/grant.ts';
 import { runInstallCommand } from './install.ts';
-import { reportArgumentProblem } from './output.ts';
+import { printLines, reportArgumentProblem } from './output.ts';
 import { runPrCommand } from './pr/pr.ts';
 import type { CliEffects } from './pr/pr.ts';
 import { runReviewCommand } from './review/review.ts';
@@ -51,7 +51,7 @@ export const runCli = (
   const [command, ...options] = cliArguments;
 
   if (command === undefined || command === '--help') {
-    return Console.log(usage.slice(0, -1)).pipe(Effect.as(0));
+    return printLines(usage).pipe(Effect.as(0));
   }
 
   if (command === 'install') {

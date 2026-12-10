@@ -4,22 +4,18 @@ import { findBranchPullRequest, readPullRequest } from '../../core/pr/gh/gh.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { describeStatus } from '../../core/pr/status.ts';
 import type { PrArgumentHandling } from './pr.ts';
-import { reportPrStop, stopOnGhFailure } from './stop.ts';
+import { catchPrStops } from './stop.ts';
 
 const runPrStatus: (givenNumber: number | undefined) => Effect.Effect<number, never, Gh> =
-  Effect.fn('runPrStatus')(
-    function* (givenNumber: number | undefined) {
-      const number = givenNumber ?? (yield* findBranchPullRequest);
-      const facts = yield* readPullRequest(number);
-      const report = describeStatus(facts);
+  Effect.fn('runPrStatus')(function* (givenNumber: number | undefined) {
+    const number = givenNumber ?? (yield* findBranchPullRequest);
+    const facts = yield* readPullRequest(number);
+    const report = describeStatus(facts);
 
-      yield* Console.log(report.text);
+    yield* Console.log(report.text);
 
-      return report.isReady ? 0 : 1;
-    },
-    Effect.catchTag('BranchPullRequestError', (error) => reportPrStop('status', error)),
-    stopOnGhFailure('status'),
-  );
+    return report.isReady ? 0 : 1;
+  }, catchPrStops('status'));
 
 export const runPrStatusCommand = (
   statusArguments: string[],

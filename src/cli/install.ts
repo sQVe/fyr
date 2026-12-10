@@ -8,7 +8,7 @@ import {
   planInstall,
 } from '../core/install/install.ts';
 import type { InstallError, InstallPaths } from '../core/install/install.ts';
-import { catchStops, reportArgumentProblem } from './output.ts';
+import { catchStops, printLines, reportArgumentProblem } from './output.ts';
 
 type InstallMode = 'write' | 'dryRun' | 'check';
 
@@ -25,7 +25,7 @@ const runInstallSteps = (
     const plan = yield* planInstall(paths);
     const summary = `Source: ${paths.source}\n${describePlan(plan, paths.home)}`;
 
-    yield* Console.log(summary.slice(0, -1));
+    yield* printLines(summary);
 
     if (plan.conflicts.length > 0) {
       yield* Console.error(
@@ -90,7 +90,7 @@ export const runInstallCommand = (
   }
 
   if (option === '--help') {
-    return Console.log(usage.slice(0, -1)).pipe(Effect.as(0));
+    return printLines(usage).pipe(Effect.as(0));
   }
 
   const mode = installModes.get(option);

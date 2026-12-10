@@ -47,6 +47,10 @@ const describeStop = (error: { readonly message: string }): string =>
 const formatStop = (command: string, message: string): string =>
   `fyr: ${command} stopped: ${message}`;
 
+// Prints text whose describer already ends with a line feed, so Console.log does not add a blank line.
+export const printLines = (text: string): Effect.Effect<void> =>
+  Console.log(text.replace(/\n$/u, ''));
+
 export const reportStop =
   (command: string, options?: { readonly exitCode?: number }) =>
   (error: { readonly message: string }): Effect.Effect<number> =>
@@ -56,13 +60,15 @@ export const reportStop =
 
 // Each failure that reaches here leaves the call to fix or the command unable to run.
 export const catchStops =
-  (command: string, options?: { readonly exitCode?: number }) =>
+  (command: string, options?: { readonly exitCode?: number; readonly lastDefect?: boolean }) =>
   <Value, Services>(
     effect: Effect.Effect<Value, { readonly message: string }, Services>,
-  ): Effect.Effect<Value | number, never, Services> =>
-    effect.pipe(
-      Effect.catch(reportStop(command, options)),
-      Effect.catchDefect((defect) =>
-        reportStop(command, options)({ message: describeError(defect) }),
-      ),
-    );
+  ): Effect.Effect<Value | number, never, Services> => {
+    const report = reportStop(command, options);
+    const reportDefect = (defect: unknown) => report({ message: describeError(defect) });
+    const caught = effect.pipe(Effect.catch(report));
+
+    return options?.lastDefect === true
+      ? caught.pipe(Effect.catchCauseFilter(findLastDefect, reportDefect))
+      : caught.pipe(Effect.catchDefect(reportDefect));
+  };

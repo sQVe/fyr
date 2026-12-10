@@ -20,7 +20,7 @@ import type {
 import type { Gh } from '../../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../../digest.ts';
 import { parseOptions } from '../../options.ts';
-import { findLastDefect } from '../../output.ts';
+import { findLastDefect, printLines } from '../../output.ts';
 import type { PrArgumentHandling } from '../pr.ts';
 import { reportPrStop } from '../stop.ts';
 import { findExitCode } from './exitCode.ts';
@@ -73,9 +73,6 @@ const parsePublishArguments = (publishArguments: string[]): ParsedRequest => {
 
   return { planPath, digest: digestChoice.digest };
 };
-
-// Each text ends with a line feed, and the console adds its own.
-const printLines = (text: string): Effect.Effect<void> => Console.log(text.replace(/\n$/u, ''));
 
 // A line on stderr only explains the result, so a stderr that cannot be written must not take the
 // result line and its exit code with it.
