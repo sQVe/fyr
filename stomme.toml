@@ -66,11 +66,11 @@ imports = ["process"]
 
 [modules.grant]
 path = "src/core/grant"
-imports = ["git", "lock", "platformError", "pr/gh"]
+imports = ["git", "lock", "platformError", "pr/gh", "stateFile"]
 
 [modules.install]
 path = "src/core/install"
-imports = []
+imports = ["platformError"]
 
 [modules.lock]
 path = "src/core/lock.ts"
@@ -90,7 +90,6 @@ imports = ["digest", "git", "lock", "platformError", "pr/gh", "pr/status"]
 
 [modules."pr/gh"]
 path = "src/core/pr/gh"
-public = ["src/core/pr/gh/json.ts"]
 imports = ["process"]
 
 [modules."pr/merge"]
@@ -107,7 +106,6 @@ imports = ["git"]
 
 [modules."pr/stack"]
 path = "src/core/pr/stack"
-public = ["src/core/pr/stack/reads.ts"]
 imports = ["pr/gh"]
 
 [modules."pr/status"]
@@ -116,7 +114,7 @@ imports = ["pr/gh"]
 
 [modules."pr/wait"]
 path = "src/core/pr/wait"
-imports = ["git", "lock", "pr/events", "pr/gh", "pr/status"]
+imports = ["git", "lock", "pr/events", "pr/gh", "pr/status", "stateFile"]
 
 [modules.program]
 path = "src/program.ts"
@@ -124,7 +122,11 @@ imports = ["cli", "git", "lock", "pr/gh", "process"]
 
 [modules.review]
 path = "src/core/review"
-imports = ["git", "lock", "platformError", "pr/restack"]
+imports = ["git", "lock", "platformError", "pr/restack", "stateFile"]
+
+[modules.stateFile]
+path = "src/core/stateFile.ts"
+imports = ["platformError"]
 
 [modules.process]
 path = "src/core/process.ts"

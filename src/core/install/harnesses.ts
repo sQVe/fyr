@@ -1,8 +1,10 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { Effect } from 'effect';
+import type { FileSystem, PlatformError } from 'effect';
+
 import { findCodexInstructions } from './codex.ts';
-import { isFolder, listEntryNames } from './paths.ts';
+import { followPath, isFolder, listEntryNames } from './paths.ts';
 import type { InstallConflict, SkippedHarness } from './plan.ts';
 
 export interface InstallPaths {
@@ -34,35 +36,47 @@ const isAccountFolderName = (entry: string, name: string): boolean => {
 };
 
 // Each account of a harness has its own folder beside the default one, such as `~/.claude_work`.
-const listAccountFolders = (home: string, name: string, configured: string): string[] => {
-  const found = listEntryNames(home)
+const listAccountFolders = Effect.fn('listAccountFolders')(function* (
+  home: string,
+  name: string,
+  configured: string,
+): Effect.fn.Return<string[], PlatformError.PlatformError, FileSystem.FileSystem> {
+  const entries = yield* listEntryNames(home);
+
+  const candidates = entries
     .filter((entry) => isAccountFolderName(entry, name))
     .toSorted()
-    .map((entry) => join(home, entry))
-    .filter((folder) => isFolder(folder));
+    .map((entry) => join(home, entry));
+
+  const found = yield* Effect.filter(candidates, (folder) => isFolder(folder));
 
   return [...new Set([configured, ...found])];
-};
+});
 
-const listHarnesses = (paths: InstallPaths): Harness[] => {
+const listHarnesses = Effect.fn('listHarnesses')(function* (
+  paths: InstallPaths,
+): Effect.fn.Return<Harness[], PlatformError.PlatformError, FileSystem.FileSystem> {
   const sharedSkillsFolder = join(paths.home, '.agents/skills');
+  const claudeFolders = yield* listAccountFolders(paths.home, '.claude', paths.claudeHome);
 
-  const claudeHarnesses = listAccountFolders(paths.home, '.claude', paths.claudeHome).map(
-    (folder): Harness => ({
-      name: 'Claude Code',
-      folder,
-      skillsFolder: join(folder, 'skills'),
-      rules: { kind: 'links', folder: join(folder, 'rules') },
-    }),
-  );
+  const claudeHarnesses = claudeFolders.map((folder): Harness => ({
+    name: 'Claude Code',
+    folder,
+    skillsFolder: join(folder, 'skills'),
+    rules: { kind: 'links', folder: join(folder, 'rules') },
+  }));
 
-  const codexHarnesses = listAccountFolders(paths.home, '.codex', paths.codexHome).map(
-    (folder): Harness => ({
-      name: 'Codex',
-      folder,
-      skillsFolder: sharedSkillsFolder,
-      rules: { kind: 'block', file: findCodexInstructions(folder) },
-    }),
+  const codexFolders = yield* listAccountFolders(paths.home, '.codex', paths.codexHome);
+
+  const codexHarnesses = yield* Effect.forEach(codexFolders, (folder) =>
+    findCodexInstructions(folder).pipe(
+      Effect.map((file): Harness => ({
+        name: 'Codex',
+        folder,
+        skillsFolder: sharedSkillsFolder,
+        rules: { kind: 'block', file },
+      })),
+    ),
   );
 
   const antigravityFolder = join(paths.home, '.gemini/config');
@@ -84,20 +98,27 @@ const listHarnesses = (paths: InstallPaths): Harness[] => {
       rules: { kind: 'links', folder: join(antigravityFolder, 'rules') },
     },
   ];
-};
+});
 
-export const discoverHarnesses = (paths: InstallPaths): HarnessDiscovery => {
-  const harnesses = listHarnesses(paths);
-  const present = harnesses.filter((harness) => existsSync(harness.folder));
-  const installed = present.filter((harness) => isFolder(harness.folder));
+export const discoverHarnesses = Effect.fn('discoverHarnesses')(function* (
+  paths: InstallPaths,
+): Effect.fn.Return<HarnessDiscovery, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const harnesses = yield* listHarnesses(paths);
+  const installed: Harness[] = [];
+  const skipped: SkippedHarness[] = [];
+  const conflicts: InstallConflict[] = [];
 
-  const skipped = harnesses
-    .filter((harness) => !present.includes(harness))
-    .map((harness) => ({ harness: harness.name, folder: harness.folder }));
+  for (const harness of harnesses) {
+    const info = yield* followPath(harness.folder);
 
-  const conflicts = present
-    .filter((harness) => !installed.includes(harness))
-    .map((harness) => ({ path: harness.folder, reason: 'a file where fyr needs a folder' }));
+    if (typeof info === 'string') {
+      skipped.push({ harness: harness.name, folder: harness.folder });
+    } else if (info.type === 'Directory') {
+      installed.push(harness);
+    } else {
+      conflicts.push({ path: harness.folder, reason: 'a file where fyr needs a folder' });
+    }
+  }
 
   return { installed, skipped, conflicts };
-};
+});

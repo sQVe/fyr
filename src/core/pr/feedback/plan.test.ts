@@ -174,6 +174,16 @@ describe('parsePlan', () => {
       'plan.reruns[0].runId is not a number',
     ],
     [
+      'a rerun whose run is not a safe integer',
+      { ...fullPlan, reruns: [{ runId: 1.5, jobId: 146 }] },
+      'plan.reruns[0].runId is not a safe integer',
+    ],
+    [
+      'a rerun whose job exceeds safe integer range',
+      { ...fullPlan, reruns: [{ runId: 47, jobId: Number.MAX_SAFE_INTEGER + 1 }] },
+      'plan.reruns[0].jobId is not a safe integer',
+    ],
+    [
       'a rerun without a job',
       { ...fullPlan, reruns: [{ runId: 47 }] },
       'plan.reruns[0].jobId is missing',

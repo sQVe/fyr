@@ -1,107 +1,160 @@
-import {
-  chmodSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readlinkSync,
-  renameSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  unlinkSync,
-  writeFileSync,
-} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-import { resolveRealPath } from './paths.ts';
+import { Effect, FileSystem } from 'effect';
+import type { PlatformError } from 'effect';
+
+import { lstatIfPresent, resolveRealPath, statIfPresent } from './paths.ts';
+import { InstallError } from './plan.ts';
 import type { InstallAction, InstallPlan } from './plan.ts';
 import { readUtf8Text } from './utf8.ts';
 
 const permissionBits = 0o7777;
 
-const changedAfterPlan = (path: string): Error => {
-  return new Error(`${path} changed after the plan; run fyr install again`);
-};
+const changedAfterPlan = (path: string): InstallError =>
+  new InstallError({ message: `${path} changed after the plan; run fyr install again` });
 
 // The temporary file lives in a fresh private folder, so nothing planted beside the destination can
 // redirect the write.
-const replaceFileText = (path: string, text: string): void => {
-  const mode = statSync(path, { throwIfNoEntry: false })?.mode;
-  const temporaryFolder = mkdtempSync(join(dirname(path), '.fyr-install-'));
+const replaceFileText: (
+  path: string,
+  text: string,
+) => Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem> = Effect.fn(
+  'replaceFileText',
+)(function* (path: string, text: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const info = yield* statIfPresent(path);
+
+  const temporaryFolder = yield* fileSystem.makeTempDirectoryScoped({
+    directory: dirname(path),
+    prefix: '.fyr-install-',
+  });
+
   const temporaryPath = join(temporaryFolder, basename(path));
 
-  try {
-    writeFileSync(temporaryPath, text);
+  yield* fileSystem.writeFileString(temporaryPath, text);
 
-    if (mode !== undefined) {
-      chmodSync(temporaryPath, mode & permissionBits);
-    }
-
-    renameSync(temporaryPath, path);
-  } finally {
-    rmSync(temporaryFolder, { recursive: true });
+  if (info !== undefined) {
+    yield* fileSystem.chmod(temporaryPath, info.mode & permissionBits);
   }
-};
 
-const readLinkText = (path: string): string | undefined => {
-  const isLink = lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+  yield* fileSystem.rename(temporaryPath, path);
+}, Effect.scoped);
 
-  return isLink ? readlinkSync(path) : undefined;
-};
+// Atomically swaps an existing symlink via a private temp folder, so `rename` fails with EISDIR if
+// a directory replaced the link and never leaves a missing-link gap.
+const replaceLink: (
+  path: string,
+  target: string,
+) => Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem> = Effect.fn(
+  'replaceLink',
+)(function* (path: string, target: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
 
-const hasPreviousText = (path: string, previousText: string | undefined): boolean => {
-  const stats = lstatSync(path, { throwIfNoEntry: false });
+  const temporaryFolder = yield* fileSystem.makeTempDirectoryScoped({
+    directory: dirname(path),
+    prefix: '.fyr-install-',
+  });
+
+  const temporaryPath = join(temporaryFolder, basename(path));
+
+  yield* fileSystem.symlink(target, temporaryPath);
+  yield* fileSystem.rename(temporaryPath, path);
+}, Effect.scoped);
+
+const readLinkText = Effect.fn('readLinkText')(function* (
+  path: string,
+): Effect.fn.Return<string | undefined, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const info = yield* lstatIfPresent(path);
+
+  if (info?.type !== 'SymbolicLink') {
+    return undefined;
+  }
+
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  return yield* fileSystem.readLink(path);
+});
+
+const hasPreviousText = Effect.fn('hasPreviousText')(function* (
+  path: string,
+  previousText: string | undefined,
+): Effect.fn.Return<boolean, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const info = yield* lstatIfPresent(path);
 
   if (previousText === undefined) {
-    return stats === undefined;
+    return info === undefined;
   }
 
-  return stats?.isFile() === true && readUtf8Text(path) === previousText;
-};
+  return info?.type === 'File' && (yield* readUtf8Text(path)) === previousText;
+});
 
-const isUnchangedSincePlan = (action: InstallAction): boolean => {
+const isUnchangedSincePlan = Effect.fn('isUnchangedSincePlan')(function* (
+  action: InstallAction,
+): Effect.fn.Return<boolean, PlatformError.PlatformError, FileSystem.FileSystem> {
   if (action.kind === 'link') {
-    return lstatSync(action.path, { throwIfNoEntry: false }) === undefined;
+    return (yield* lstatIfPresent(action.path)) === undefined;
   }
 
   if (action.kind !== 'writeBlock') {
-    return readLinkText(action.path) === action.previousTarget;
+    return (yield* readLinkText(action.path)) === action.previousTarget;
   }
 
-  const sameDestination = resolveRealPath(action.path) === action.destination;
+  const sameDestination = (yield* resolveRealPath(action.path)) === action.destination;
 
-  return sameDestination && hasPreviousText(action.destination, action.previousText);
-};
+  return sameDestination && (yield* hasPreviousText(action.destination, action.previousText));
+});
 
-const applyAction = (action: InstallAction): void => {
+const applyAction = Effect.fn('applyAction')(function* (
+  action: InstallAction,
+): Effect.fn.Return<void, PlatformError.PlatformError | InstallError, FileSystem.FileSystem> {
   if (action.kind === 'writeBlock') {
-    replaceFileText(action.destination, action.text);
+    yield* replaceFileText(action.destination, action.text);
 
-    return;
+    return undefined;
   }
 
-  if (action.kind !== 'link') {
-    unlinkSync(action.path);
+  if (action.kind === 'relink') {
+    yield* replaceLink(action.path, action.target);
+
+    return undefined;
   }
 
-  if (action.kind !== 'remove') {
-    mkdirSync(dirname(action.path), { recursive: true });
-    symlinkSync(action.target, action.path);
-  }
-};
+  const fileSystem = yield* FileSystem.FileSystem;
 
-export const applyInstall = (plan: InstallPlan): void => {
+  if (action.kind === 'remove') {
+    const info = yield* lstatIfPresent(action.path);
+
+    if (info?.type !== 'SymbolicLink') {
+      return yield* changedAfterPlan(action.path);
+    }
+
+    yield* fileSystem.remove(action.path);
+
+    return undefined;
+  }
+
+  yield* fileSystem.makeDirectory(dirname(action.path), { recursive: true });
+  yield* fileSystem.symlink(action.target, action.path);
+
+  return undefined;
+});
+
+export const applyInstall = Effect.fn('applyInstall')(function* (
+  plan: InstallPlan,
+): Effect.fn.Return<void, PlatformError.PlatformError | InstallError, FileSystem.FileSystem> {
   if (plan.conflicts.length > 0) {
-    throw new Error('fyr install cannot apply a plan with conflicts');
-  }
-
-  const changedAction = plan.actions.find((action) => !isUnchangedSincePlan(action));
-
-  if (changedAction !== undefined) {
-    throw changedAfterPlan(changedAction.path);
+    return yield* new InstallError({ message: 'fyr install cannot apply a plan with conflicts' });
   }
 
   for (const action of plan.actions) {
-    applyAction(action);
+    if (!(yield* isUnchangedSincePlan(action))) {
+      return yield* changedAfterPlan(action.path);
+    }
   }
-};
+
+  for (const action of plan.actions) {
+    yield* applyAction(action);
+  }
+
+  return undefined;
+});

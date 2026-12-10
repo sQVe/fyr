@@ -5,9 +5,9 @@ import type { Git } from '../../../core/git.ts';
 import type { Lock } from '../../../core/lock.ts';
 import { readFeedback } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
-import { describeError } from '../../output.ts';
+import { parseOptions } from '../../options.ts';
 import type { CliEffects, ParsedNumber, PrArgumentHandling } from '../pr.ts';
-import { reportStop, stopOnGhFailure } from '../stop.ts';
+import { catchPrStops } from '../stop.ts';
 import { runPrFeedbackPublishCommand } from './publish.ts';
 
 const runPrFeedback: (
@@ -21,9 +21,10 @@ const runPrFeedback: (
 
     return 0;
   },
-  Effect.catchTag('PlatformError', (error) => reportStop('feedback', describeError(error))),
-  stopOnGhFailure('feedback'),
+  catchPrStops('feedback'),
 );
+
+const feedbackOptionNames = { values: [], flags: ['--json'] } as const;
 
 // The document is the only output for now, so `--json` is required and a later output can become
 // the default.
@@ -31,13 +32,13 @@ const parseFeedbackArguments = (
   feedbackArguments: string[],
   parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
 ): ParsedNumber => {
-  const others = feedbackArguments.filter((argument) => argument !== '--json');
-  const [number, extraArgument] = others;
-  const unknownOption = others.find((argument) => argument.startsWith('-'));
+  const parsed = parseOptions(feedbackArguments, feedbackOptionNames, 'pr feedback');
 
-  if (unknownOption !== undefined) {
-    return { problem: `unknown option '${unknownOption}' for pr feedback` };
+  if ('problem' in parsed) {
+    return parsed;
   }
+
+  const [number, extraArgument] = parsed.positionals;
 
   if (number === undefined) {
     return { problem: 'pr feedback needs a pull request number' };
@@ -47,7 +48,7 @@ const parseFeedbackArguments = (
     return { problem: `unexpected argument '${extraArgument}' for pr feedback` };
   }
 
-  if (!feedbackArguments.includes('--json')) {
+  if (!parsed.flags.has('--json')) {
     return { problem: 'pr feedback needs --json' };
   }
 

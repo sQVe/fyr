@@ -47,13 +47,3 @@ export const commandLinkFor = (home: string, source: string): InstallAction => (
 export const allHarnesses = ['.claude', '.codex', '.pi/agent', '.gemini/config'];
 
 export const expectedBlock = '<!-- fyr:start -->\n# Coding\n\n# Writing\n<!-- fyr:end -->';
-
-export const captureError = (action: () => void): unknown => {
-  try {
-    action();
-  } catch (error) {
-    return error;
-  }
-
-  return undefined;
-};

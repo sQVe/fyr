@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import { readConversationComments, readReviews, readReviewThreads } from '../gh/gh.ts';
 import type {
@@ -8,43 +8,50 @@ import type {
   ReviewSummary,
   ReviewThread,
 } from '../gh/gh.ts';
-import type { AuthorKind, FindAuthorKind } from './authors.ts';
+import { authorKindSchema } from './authors.ts';
+import type { FindAuthorKind } from './authors.ts';
 
-interface FeedbackThreadComment {
-  id: string;
-  author: string | null;
-  authorKind: AuthorKind;
-  body: string;
-  createdAt: string;
-  lastEditedAt: string | null;
-}
+const feedbackThreadCommentSchema = Schema.Struct({
+  id: Schema.String,
+  author: Schema.NullOr(Schema.String),
+  authorKind: authorKindSchema,
+  body: Schema.String,
+  createdAt: Schema.String,
+  lastEditedAt: Schema.NullOr(Schema.String),
+});
 
-export interface FeedbackThread {
-  id: string;
-  path: string;
-  line: number | null;
-  isResolved: boolean;
-  isOutdated: boolean;
+export const feedbackThreadSchema = Schema.Struct({
+  id: Schema.String,
+  path: Schema.String,
+  line: Schema.NullOr(Schema.Int),
+  isResolved: Schema.Boolean,
+  isOutdated: Schema.Boolean,
   // The login behind the last comment, which says whose turn it is in the thread.
-  lastCommentAuthor: string | null;
-  comments: FeedbackThreadComment[];
-}
+  lastCommentAuthor: Schema.NullOr(Schema.String),
+  comments: Schema.Array(feedbackThreadCommentSchema),
+});
 
-export interface FeedbackReview {
-  id: string;
-  author: string | null;
-  authorKind: AuthorKind;
-  state: string;
-  body: string;
-  lastEditedAt: string | null;
-}
+export const feedbackReviewSchema = Schema.Struct({
+  id: Schema.String,
+  author: Schema.NullOr(Schema.String),
+  authorKind: authorKindSchema,
+  state: Schema.String,
+  body: Schema.String,
+  lastEditedAt: Schema.NullOr(Schema.String),
+});
 
-export interface FeedbackComment {
-  id: string;
-  author: string | null;
-  body: string;
-  lastEditedAt: string | null;
-}
+export const feedbackCommentSchema = Schema.Struct({
+  id: Schema.String,
+  author: Schema.NullOr(Schema.String),
+  body: Schema.String,
+  lastEditedAt: Schema.NullOr(Schema.String),
+});
+
+export type FeedbackThread = typeof feedbackThreadSchema.Type;
+
+export type FeedbackReview = typeof feedbackReviewSchema.Type;
+
+export type FeedbackComment = typeof feedbackCommentSchema.Type;
 
 const describeThread = (thread: ReviewThread, findKind: FindAuthorKind): GhRead<FeedbackThread> =>
   Effect.forEach(thread.comments, (comment) =>

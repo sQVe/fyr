@@ -1,11 +1,25 @@
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { refuseGit, runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
+import {
+  refuseGit,
+  runCliEffect,
+  unusedPaths,
+  usage,
+  withCliServices,
+} from '../../../tests/cliHarness.ts';
+import { withGit } from '../../../tests/gitService.ts';
 import { makeRebase, twoLines } from '../../../tests/rebaseRepository.ts';
 import { GitCommandError } from '../../core/git.ts';
 
-const run = (cliArguments: string[], runGit = refuseGit) =>
-  runCliWith(cliArguments, unusedPaths, { runGit });
+const run = (cliArguments: string[], runGit = refuseGit) => {
+  const command = runCliEffect(cliArguments, unusedPaths, {}).pipe(
+    withGit(runGit),
+    withCliServices,
+  );
+
+  return Effect.runSync(command);
+};
 
 // Every commit resolves, and the first call of the comparison throws `failure`.
 const runWithFailingComparison = (failure: Error) => {
@@ -181,7 +195,11 @@ describe('fyr pr rebased', () => {
 
   test('exits 2 and names the cause when git cannot read the repository', () => {
     const result = run(['pr', 'rebased', 'a', 'b', 'c', 'd'], () => {
-      throw new Error('fatal: not a git repository');
+      throw new GitCommandError({
+        message: 'fatal: not a git repository',
+        exitStatus: 128,
+        isToolMissing: false,
+      });
     });
 
     expect(result).toEqual({
@@ -197,7 +215,11 @@ describe('fyr pr rebased', () => {
         return `${'e'.repeat(40)}\n`;
       }
 
-      throw new Error('fatal: loose object 1234 is corrupt');
+      throw new GitCommandError({
+        message: 'fatal: loose object 1234 is corrupt',
+        exitStatus: 128,
+        isToolMissing: false,
+      });
     });
 
     expect(result).toEqual({

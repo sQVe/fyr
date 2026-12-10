@@ -12,15 +12,17 @@ import { withGit } from '../../tests/gitService.ts';
 import { makeRebase } from '../../tests/rebaseRepository.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import {
+  findStateFolder,
   Git,
   GitCommandError,
-  findStateFolder,
   ignoreReplacements,
   isAncestor,
   readCurrentBranch,
   runGitProcess,
+  runGitWith,
 } from './git.ts';
 import type { RunGit } from './git.ts';
+import { CommandFailureError } from './process.ts';
 
 const makeGitThatEndsBySignal = Effect.fn('makeGitThatEndsBySignal')(function* (): Effect.fn.Return<
   string,
@@ -38,39 +40,49 @@ const makeGitThatEndsBySignal = Effect.fn('makeGitThatEndsBySignal')(function* (
 });
 
 describe('readCurrentBranch', () => {
-  test('reads the branch that is checked out', () => {
-    const calls: string[][] = [];
+  it.effect('reads the branch that is checked out', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
 
-    const branch = readCurrentBranch((gitArguments) => {
-      calls.push(gitArguments);
+      const branch = yield* readCurrentBranch.pipe(
+        withGit((gitArguments) => {
+          calls.push(gitArguments);
 
-      return gitArguments[0] === 'rev-parse' ? 'false\n' : 'feat/pr-stack\n';
-    });
+          return gitArguments[0] === 'rev-parse' ? 'false\n' : 'feat/pr-stack\n';
+        }),
+      );
 
-    expect(calls).toEqual([
-      ['rev-parse', '--is-bare-repository'],
-      ['branch', '--show-current'],
-    ]);
+      expect(calls).toEqual([
+        ['rev-parse', '--is-bare-repository'],
+        ['branch', '--show-current'],
+      ]);
 
-    expect(branch).toBe('feat/pr-stack');
-  });
+      expect(branch).toBe('feat/pr-stack');
+    }),
+  );
 
-  test('keeps trailing whitespace that is part of the branch name', () => {
-    expect(readCurrentBranch(() => 'topic\u00A0\n')).toBe('topic\u00A0');
-    expect(readCurrentBranch(() => 'topic')).toBe('topic');
-  });
+  it.effect('keeps trailing whitespace that is part of the branch name', () =>
+    Effect.gen(function* () {
+      expect(yield* readCurrentBranch.pipe(withGit(() => 'topic\u00A0\n'))).toBe('topic\u00A0');
+      expect(yield* readCurrentBranch.pipe(withGit(() => 'topic'))).toBe('topic');
+    }),
+  );
 
-  test('reads a bare repository as no branch, whatever its HEAD names', () => {
-    const branch = readCurrentBranch((gitArguments) =>
-      gitArguments[0] === 'rev-parse' ? 'true\n' : 'topic\n',
-    );
+  it.effect('reads a bare repository as no branch, whatever its HEAD names', () =>
+    Effect.gen(function* () {
+      const branch = yield* readCurrentBranch.pipe(
+        withGit((gitArguments) => (gitArguments[0] === 'rev-parse' ? 'true\n' : 'topic\n')),
+      );
 
-    expect(branch).toBeUndefined();
-  });
+      expect(branch).toBeUndefined();
+    }),
+  );
 
-  test('reads a detached head as no branch', () => {
-    expect(readCurrentBranch(() => '\n')).toBeUndefined();
-  });
+  it.effect('reads a detached head as no branch', () =>
+    Effect.gen(function* () {
+      expect(yield* readCurrentBranch.pipe(withGit(() => '\n'))).toBeUndefined();
+    }),
+  );
 });
 
 describe('runGitProcess', () => {
@@ -255,5 +267,62 @@ describe('ignoreReplacements', () => {
 
       expect([grafted, original]).toEqual([true, false]);
     }),
+  );
+});
+
+describe('runGitWith', () => {
+  it.effect('maps CommandFailureError and missing-command throws to GitCommandError', () =>
+    Effect.gen(function* () {
+      const runFailing = runGitWith(() => {
+        throw new CommandFailureError('fatal: bad revision', 128);
+      });
+
+      const exitFailure = yield* Effect.flip(runFailing(['rev-parse', 'bad']));
+      const runMissing = runGitWith(runGitProcess);
+
+      const missingFailure = yield* Effect.flip(
+        runMissing(['--version'], { PATH: '/nonexistent' }),
+      );
+
+      expect(exitFailure).toEqual(
+        new GitCommandError({
+          message: 'fatal: bad revision',
+          exitStatus: 128,
+          isToolMissing: false,
+        }),
+      );
+
+      expect({
+        saysItCouldNotStart: missingFailure.message.startsWith('git could not start: '),
+        exitStatus: missingFailure.exitStatus,
+        isToolMissing: missingFailure.isToolMissing,
+      }).toEqual({ saysItCouldNotStart: true, exitStatus: null, isToolMissing: true });
+    }),
+  );
+
+  it.effect('keeps unexpected throws in the defect channel', () =>
+    Effect.gen(function* () {
+      const bug = new Error('this command must not run git');
+
+      const runBug = runGitWith(() => {
+        throw bug;
+      });
+
+      const exit = yield* Effect.exit(runBug(['status']));
+
+      expect(Exit.findDefect(exit)).toEqual(Result.succeed(bug));
+    }),
+  );
+
+  it.effect('maps a signal-ended runGitProcess call to GitCommandError like Git.layer', () =>
+    Effect.gen(function* () {
+      const folder = yield* makeGitThatEndsBySignal();
+      const runSignal = runGitWith(runGitProcess);
+      const failure = yield* Effect.flip(runSignal(['--version'], { PATH: folder }));
+
+      expect(failure).toEqual(
+        new GitCommandError({ message: 'stopped', exitStatus: null, isToolMissing: false }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

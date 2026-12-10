@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+
 import { it } from '@effect/vitest';
 import { Effect, Exit } from 'effect';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -145,6 +147,14 @@ describe('runGhProcess', () => {
     expect(exitStatus).toBeNull();
   });
 
+  test('names the signal that ended gh when gh prints nothing', () => {
+    vi.stubEnv('PATH', makeGhExecutable('kill -TERM $$'));
+
+    expect(catchThrown(() => runGhProcess(['api']))).toEqual(
+      new GhCommandError({ message: 'gh was ended by signal SIGTERM', exitStatus: null }),
+    );
+  });
+
   test('throws with the spawn error when gh is not installed', () => {
     vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-gh-'));
 
@@ -206,6 +216,39 @@ describe('Gh', () => {
       );
     }).pipe(Effect.provide(Gh.layer)),
   );
+
+  test('fails with GhCommandError when Node denies starting gh', () => {
+    const reportFailure = [
+      'const { Effect } = await import(process.argv[1]);',
+      'const { Gh } = await import(process.argv[2]);',
+      'const run = Effect.flatMap(Gh, (gh) => gh.run(["--version"]));',
+      'const failure = await Effect.runPromise(Effect.flip(run).pipe(Effect.provide(Gh.layer)));',
+      'process.stdout.write(failure._tag);',
+    ].join('\n');
+
+    const effectModule = import.meta.resolve('effect');
+    const ghModule = import.meta.resolve('./process.ts');
+
+    const nodeArguments = [
+      '--permission',
+      '--allow-fs-read=*',
+      '--input-type=module',
+      '--eval',
+      reportFailure,
+      effectModule,
+      ghModule,
+    ];
+
+    const result = spawnSync(process.execPath, nodeArguments, {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_OPTIONS: '' },
+    });
+
+    expect({ status: result.status, stdout: result.stdout }).toEqual({
+      status: 0,
+      stdout: 'GhCommandError',
+    });
+  });
 });
 
 describe('runGhWith', () => {

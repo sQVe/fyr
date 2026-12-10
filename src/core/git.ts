@@ -3,7 +3,12 @@ import { join } from 'node:path';
 
 import { Context, Effect, Layer, Result, Schema } from 'effect';
 
-import { CommandFailureError, isMissingCommand, runCommandResult } from './process.ts';
+import {
+  CommandFailureError,
+  isCommandError,
+  isMissingCommand,
+  runCommandResult,
+} from './process.ts';
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
@@ -33,18 +38,6 @@ export const joinStateFolder = (commonFolderAnswer: string, name: string): strin
   // git ends its answer with one line feed. Any other space at an end belongs to the name.
   join(commonFolderAnswer.replace(/\n$/u, ''), 'fyr', name);
 
-// A bare repository's HEAD names a branch that no checkout holds.
-export const readCurrentBranch = (runGit: RunGit): string | undefined => {
-  if (runGit(['rev-parse', '--is-bare-repository']) === 'true\n') {
-    return undefined;
-  }
-
-  const output = runGit(['branch', '--show-current']);
-  const branch = output.endsWith('\n') ? output.slice(0, -1) : output;
-
-  return branch === '' ? undefined : branch;
-};
-
 export class GitCommandError extends Schema.TaggedError<
   GitCommandError,
   { readonly brand: unique symbol }
@@ -66,6 +59,34 @@ const toGitCommandError = (error: Error): GitCommandError => {
   });
 };
 
+const isGitFailure = (error: unknown): error is Error =>
+  error instanceof CommandFailureError || isCommandError(error);
+
+// Runs git through `runGit`, which a test may pass in place of the process. A `GitCommandError`, a
+// `CommandFailureError`, or a command start/signal error from `runCommandResult` fails in the error
+// channel; any other throw is a bug and becomes a defect.
+export const runGitWith =
+  (runGit: RunGit) =>
+  (
+    gitArguments: readonly string[],
+    environment?: NodeJS.ProcessEnv,
+  ): Effect.Effect<string, GitCommandError> =>
+    Effect.suspend(() => {
+      try {
+        return Effect.succeed(runGit([...gitArguments], environment));
+      } catch (error) {
+        if (error instanceof GitCommandError) {
+          return Effect.fail(error);
+        }
+
+        if (isGitFailure(error)) {
+          return Effect.fail(toGitCommandError(error));
+        }
+
+        return Effect.die(error);
+      }
+    });
+
 export class Git extends Context.Service<
   Git,
   {
@@ -75,14 +96,7 @@ export class Git extends Context.Service<
     ) => Effect.Effect<string, GitCommandError>;
   }
 >()('fyr/core/git/Git') {
-  static readonly layer = Layer.succeed(Git, {
-    run: (gitArguments, environment) =>
-      Effect.suspend(() => {
-        const result = runGitResult(gitArguments, environment);
-
-        return Effect.fromResult(Result.mapError(result, toGitCommandError));
-      }),
-  });
+  static readonly layer = Layer.succeed(Git, { run: runGitWith(runGitProcess) });
 }
 
 // A push sends the objects themselves and their own history, so a check of what a push sends must
@@ -94,6 +108,21 @@ export const ignoreReplacements = Effect.updateService(Git, (git) => ({
       GIT_GRAFT_FILE: devNull,
     }),
 }));
+
+// A bare repository's HEAD names a branch that no checkout holds.
+export const readCurrentBranch: Effect.Effect<string | undefined, GitCommandError, Git> =
+  Effect.gen(function* () {
+    const git = yield* Git;
+
+    if ((yield* git.run(['rev-parse', '--is-bare-repository'])) === 'true\n') {
+      return undefined;
+    }
+
+    const output = yield* git.run(['branch', '--show-current']);
+    const branch = output.endsWith('\n') ? output.slice(0, -1) : output;
+
+    return branch === '' ? undefined : branch;
+  });
 
 export const findStateFolder = Effect.fn('findStateFolder')(function* (
   name: string,

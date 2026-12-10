@@ -3,6 +3,7 @@ import { Record } from 'effect';
 interface OptionNames {
   values: readonly string[];
   flags: readonly string[];
+  missingValue?: Readonly<Record<string, string>>;
 }
 
 interface ParsedOptions {
@@ -34,7 +35,7 @@ export const parseOptions = (
 
       // A value that starts with `--` is the next option, so this option lacks its value.
       if (value === undefined || value.startsWith('--')) {
-        return { problem: `${argument} needs a value` };
+        return { problem: names.missingValue?.[argument] ?? `${argument} needs a value` };
       }
 
       parsed.values.set(argument, value);

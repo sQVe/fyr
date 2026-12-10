@@ -2,6 +2,8 @@ export type { Author } from './author.ts';
 export { listBaseChanges } from './baseChanges.ts';
 export type { BaseChanges } from './baseChanges.ts';
 
+export { readBranches, readOpenHeads } from './branches.ts';
+export type { BranchPullRequest, Branches, BranchRepository } from './branches.ts';
 export { findBranchPullRequest, findBranchPullRequestOf } from './branchPullRequest.ts';
 export type { BranchPullRequestError } from './branchPullRequest.ts';
 
@@ -59,6 +61,8 @@ export {
 } from './runs.ts';
 
 export type { RunJob, WorkflowRun } from './runs.ts';
+export { readOpenPullRequests, readPullRequestSummary } from './stack.ts';
+export type { PullRequestSummary } from './stack.ts';
 export { readReviewThreads } from './threads.ts';
 export type { ReviewThread } from './threads.ts';
 

@@ -1,11 +1,13 @@
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import { readPermission } from '../gh/gh.ts';
 import type { Author, GhRead, Permission, Repository } from '../gh/gh.ts';
 
-export type AuthorKind = 'bot' | Permission;
-
 export type FindAuthorKind = (author: Author | undefined) => GhRead<AuthorKind>;
+
+export const authorKindSchema = Schema.Literals(['bot', 'admin', 'write', 'other', 'unknown']);
+
+type AuthorKind = typeof authorKindSchema.Type;
 
 // Returns a function that names the kind of an author. It asks GitHub for the permission of a
 // login once, so every comment of one author costs one call together. A deleted account has no

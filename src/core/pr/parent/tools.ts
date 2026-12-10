@@ -1,5 +1,6 @@
-import { hasGhExitStatus, httpStatusesOf } from '../gh/gh.ts';
-import type { GhCommandError, RunGh } from '../gh/gh.ts';
+import { Effect, Result } from 'effect';
+
+import { Gh, GhCommandError, hasGhExitStatus, httpStatusesOf } from '../gh/gh.ts';
 
 // 0.3.0 pushes atomically and stops replaying commits of a merged parent.
 const minimumVersion = '0.3.0'.split('.').map(Number);
@@ -30,31 +31,40 @@ const notFound = 404;
 const isNotFound = (error: GhCommandError): boolean => httpStatusesOf(error).includes(notFound);
 
 // Only a refusal that `isRefusal` accepts is an answer. Any other error is a failed call.
-const runRefusable = (
-  ghArguments: string[],
+const runRefusable = Effect.fn('runRefusable')(function* (
+  ghArguments: readonly string[],
   isRefusal: (error: GhCommandError) => boolean,
   failure: string,
-  runGh: RunGh,
-): { output: string } | { refusal: string } => {
-  try {
-    return { output: runGh(ghArguments) };
-  } catch (error) {
-    if (hasGhExitStatus(error) && isRefusal(error)) {
-      return { refusal: error.message };
-    }
+): Effect.fn.Return<{ output: string } | { refusal: string }, GhCommandError, Gh> {
+  const gh = yield* Gh;
+  const answer = yield* Effect.result(gh.run(ghArguments));
 
-    const detail = error instanceof Error ? error.message : String(error);
-
-    throw new Error(`${failure}: ${detail}`, { cause: error });
+  if (Result.isSuccess(answer)) {
+    return { output: answer.success };
   }
-};
 
-const checkVersion = (runGh: RunGh): string | undefined => {
-  const answer = runRefusable(
+  const error = answer.failure;
+
+  if (hasGhExitStatus(error) && isRefusal(error)) {
+    return { refusal: error.message };
+  }
+
+  return yield* new GhCommandError({
+    message: `${failure}: ${error.message}`,
+    exitStatus: error.exitStatus,
+    ...(error.isToolMissing === true ? { isToolMissing: true } : {}),
+  });
+});
+
+const checkVersion = Effect.fn('checkVersion')(function* (): Effect.fn.Return<
+  string | undefined,
+  GhCommandError,
+  Gh
+> {
+  const answer = yield* runRefusable(
     ['stack', '--version'],
     isMissingCommand,
     'gh stack --version failed',
-    runGh,
   );
 
   if ('refusal' in answer) {
@@ -75,14 +85,17 @@ const checkVersion = (runGh: RunGh): string | undefined => {
   }
 
   return undefined;
-};
+});
 
-const checkStacksApi = (runGh: RunGh): string | undefined => {
-  const answer = runRefusable(
+const checkStacksApi = Effect.fn('checkStacksApi')(function* (): Effect.fn.Return<
+  string | undefined,
+  GhCommandError,
+  Gh
+> {
+  const answer = yield* runRefusable(
     ['api', 'repos/{owner}/{repo}/stacks?per_page=1'],
     isNotFound,
     'the Stacks API call failed',
-    runGh,
   );
 
   if ('refusal' in answer) {
@@ -93,7 +106,16 @@ const checkStacksApi = (runGh: RunGh): string | undefined => {
   }
 
   return undefined;
-};
+});
 
-export const checkStackTools = (runGh: RunGh): string | undefined =>
-  checkVersion(runGh) ?? checkStacksApi(runGh);
+export const checkStackTools: Effect.Effect<string | undefined, GhCommandError, Gh> = Effect.gen(
+  function* () {
+    const versionProblem = yield* checkVersion();
+
+    if (versionProblem !== undefined) {
+      return versionProblem;
+    }
+
+    return yield* checkStacksApi();
+  },
+);

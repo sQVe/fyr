@@ -9,57 +9,16 @@ import type {
   GhResponseError,
   PullRequestDetails,
   PullRequestFacts,
-  PullRequestState,
 } from '../gh/gh.ts';
 import { findRebase, listBlockers, summarizeChecks } from '../status.ts';
 import type { ChecksState, Rebase } from '../status.ts';
 import { makeAuthorKinds } from './authors.ts';
-import { documentVersion } from './baseline.ts';
 import { readFeedbackChecks } from './checks.ts';
-import type { FeedbackCheck } from './checks.ts';
 import { readFeedbackComments, readFeedbackReviews, readFeedbackThreads } from './discussion.ts';
-import type { FeedbackComment, FeedbackReview, FeedbackThread } from './discussion.ts';
+import { documentVersion } from './document.ts';
+import type { FeedbackDocument, FeedbackPullRequest } from './document.ts';
 
-interface FeedbackPullRequest {
-  number: number;
-  id: string;
-  url: string;
-  state: PullRequestState;
-  isDraft: boolean;
-  author: string | null;
-  // The login of the signed-in account.
-  viewer: string;
-  baseRefName: string;
-  // The commit that the base branch points at now.
-  baseHead: string | null;
-  headRefName: string;
-  headRefOid: string;
-  headRepositoryUrl: string | null;
-  isCrossRepository: boolean;
-  mergeable: string;
-  // `null` when the verdict read could not read the pull request.
-  mergeState: string | null;
-  // `null` when the verdict read could not tell.
-  rebase: Rebase | null;
-  // The state of the checks that `fyr pr status` counts, and `null` when it could not be read.
-  checks: ChecksState | null;
-  body: string;
-}
-
-// What `fyr pr feedback <pr> --json` prints. A value that GitHub does not have is `null`, so every
-// key is always present.
-export interface FeedbackDocument {
-  version: typeof documentVersion;
-  pullRequest: FeedbackPullRequest;
-  threads: FeedbackThread[];
-  reviews: FeedbackReview[];
-  comments: FeedbackComment[];
-  failingChecks: FeedbackCheck[];
-  // The verdict of `fyr pr status`: ready when no blocker is left.
-  ready: boolean;
-  blockers: string[];
-}
-
+export type { FeedbackDocument } from './document.ts';
 export type { Problem as PublishProblem } from './targets.ts';
 export { describePreview, describeProblems, describeReports } from './preview.ts';
 export { previewPublish, publishFeedback } from './publish.ts';

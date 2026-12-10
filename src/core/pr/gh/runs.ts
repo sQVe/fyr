@@ -1,5 +1,6 @@
 import { Effect, Result, Schema } from 'effect';
 
+import { failedCheckConclusions } from './checks.ts';
 import { hasGhExitStatus, runGhCommand } from './process.ts';
 import type { Gh, GhCommandError } from './process.ts';
 import type { Repository } from './repository.ts';
@@ -128,16 +129,6 @@ export const readLatestCompletedRun = (
 ): GhRead<WorkflowRun | undefined> =>
   runAndParse(askForLatestCompletedRun(repository, filter), parseLatestCompletedRun);
 
-// The conclusions of a failed job, as the REST API spells them.
-const failedConclusions: ReadonlySet<string | undefined> = new Set([
-  'failure',
-  'timed_out',
-  'action_required',
-  'cancelled',
-  'startup_failure',
-  'stale',
-]);
-
 const runJobAnswer = Schema.Struct({
   id: Schema.Int,
   name: Schema.String,
@@ -164,7 +155,7 @@ const toRunJob = (job: typeof runJobAnswer.Type): RunJob => {
     id: job.id,
     name: job.name,
     conclusion,
-    hasFailed: failedConclusions.has(conclusion),
+    hasFailed: failedCheckConclusions.has(conclusion),
     link: job.html_url,
   };
 };

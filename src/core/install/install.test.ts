@@ -1,6 +1,9 @@
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
+import { it } from '@effect/vitest';
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import { applyInstall } from './apply.ts';
@@ -15,11 +18,11 @@ import {
 import { planInstall } from './install.ts';
 
 describe('planInstall', () => {
-  test('links skills once into the folder Codex and Pi share and writes a block for each', () => {
+  test('links skills once into the folder Codex and Pi share and writes a block for each', async () => {
     const source = makeSource();
     const home = makeHome(['.codex', '.pi/agent']);
-
-    const plan = planInstall(pathsFor(home, source));
+    const planned = planInstall(pathsFor(home, source)).pipe(Effect.provide(NodeFileSystem.layer));
+    const plan = await Effect.runPromise(planned);
 
     expect(plan.actions).toEqual([
       {
@@ -27,7 +30,11 @@ describe('planInstall', () => {
         path: join(home, '.agents/skills/brainstorm'),
         target: join(source, 'skills/brainstorm'),
       },
-      { kind: 'link', path: join(home, '.agents/skills/tdd'), target: join(source, 'skills/tdd') },
+      {
+        kind: 'link',
+        path: join(home, '.agents/skills/tdd'),
+        target: join(source, 'skills/tdd'),
+      },
       {
         kind: 'writeBlock',
         path: join(home, '.codex/AGENTS.md'),
@@ -50,18 +57,20 @@ describe('planInstall', () => {
     ]);
   });
 
-  test('plans nothing when every link and block is current', () => {
-    const source = makeSource();
-    const home = makeHome(allHarnesses);
+  it.effect('plans nothing when every link and block is current', () =>
+    Effect.gen(function* () {
+      const source = makeSource();
+      const home = makeHome(allHarnesses);
 
-    applyInstall(planInstall(pathsFor(home, source)));
+      yield* applyInstall(yield* planInstall(pathsFor(home, source)));
 
-    expect(planInstall(pathsFor(home, source))).toEqual({
-      actions: [],
-      conflicts: [],
-      skipped: [],
-    });
-  });
+      expect(yield* planInstall(pathsFor(home, source))).toEqual({
+        actions: [],
+        conflicts: [],
+        skipped: [],
+      });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 });
 
 describe('installing twice', () => {
@@ -91,23 +100,29 @@ describe('installing twice', () => {
     ),
   );
 
-  test.each(states)('leaves nothing to do from %o', ({ folders, instructions, skillLink }) => {
-    const source = makeSource();
-    const home = makeHome(folders);
-    const instructionsPath = join(home, '.codex/AGENTS.md');
+  it.effect.each(states)('leaves nothing to do from %o', ({ folders, instructions, skillLink }) =>
+    Effect.gen(function* () {
+      const source = makeSource();
+      const home = makeHome(folders);
+      const instructionsPath = join(home, '.codex/AGENTS.md');
 
-    if (instructions !== undefined && folders.includes('.codex')) {
-      writeFileSync(instructionsPath, instructions);
-    }
+      if (instructions !== undefined && folders.includes('.codex')) {
+        writeFileSync(instructionsPath, instructions);
+      }
 
-    if (skillLink !== 'missing' && folders.includes('.claude')) {
-      const skillName = skillLink === 'wrongSkill' ? 'brainstorm' : 'retired';
-      mkdirSync(join(home, '.claude/skills'));
-      symlinkSync(join(source, 'skills', skillName), join(home, '.claude/skills/tdd'));
-    }
+      if (skillLink !== 'missing' && folders.includes('.claude')) {
+        const skillName = skillLink === 'wrongSkill' ? 'brainstorm' : 'retired';
+        mkdirSync(join(home, '.claude/skills'));
+        symlinkSync(join(source, 'skills', skillName), join(home, '.claude/skills/tdd'));
+      }
 
-    applyInstall(planInstall(pathsFor(home, source)));
+      const plan = yield* planInstall(pathsFor(home, source));
 
-    expect(planInstall(pathsFor(home, source)).actions).toEqual([]);
-  });
+      yield* applyInstall(plan);
+
+      const next = yield* planInstall(pathsFor(home, source));
+
+      expect(next.actions).toEqual([]);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 });

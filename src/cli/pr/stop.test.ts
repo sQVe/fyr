@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { TestConsole } from 'effect/testing';
 
 import { GhCommandError, GhResponseError } from '../../core/pr/gh/gh.ts';
-import { stopOnGhFailure } from './stop.ts';
+import { catchPrStops } from './stop.ts';
 
 interface Stop {
   name: string;
@@ -11,15 +11,15 @@ interface Stop {
   message: string;
 }
 
-const stopOf = <Failure>(effect: Effect.Effect<number, Failure>) =>
+const stopOf = (effect: Effect.Effect<number, GhCommandError | GhResponseError>) =>
   Effect.gen(function* () {
-    const exitCode = yield* effect.pipe(stopOnGhFailure('test'));
+    const exitCode = yield* effect.pipe(catchPrStops('test'));
     const errorLines = yield* TestConsole.errorLines;
 
     return { exitCode, errorLines };
   }).pipe(Effect.provide(TestConsole.layer));
 
-describe('stopOnGhFailure', () => {
+describe('catchPrStops', () => {
   it.effect.each<Stop>([
     {
       name: 'a gh failure',

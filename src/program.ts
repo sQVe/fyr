@@ -10,9 +10,9 @@ import type { FileSystem } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 
 import { runCli } from './cli/cli.ts';
-import { Git, runGitProcess } from './core/git.ts';
+import { Git } from './core/git.ts';
 import { Lock } from './core/lock.ts';
-import { Gh, runGhProcess } from './core/pr/gh/gh.ts';
+import { Gh } from './core/pr/gh/gh.ts';
 import { makeWriteNowConsole, sleepProcess, writeNow } from './core/process.ts';
 
 const findHarnessHome = (variable: string | undefined, defaultFolder: string): string => {
@@ -36,18 +36,8 @@ const runCommandLine = (
 
   return runCli(
     process.argv.slice(2),
-    {
-      stdout: (text) => {
-        writeNow(process.stdout.fd, text, writeEffects);
-      },
-      stderr: (text) => {
-        writeNow(process.stderr.fd, text, writeEffects);
-      },
-    },
     { home, source, claudeHome, codexHome },
     {
-      runGh: runGhProcess,
-      runGit: runGitProcess,
       ghRepository: process.env.GH_REPO,
       temporaryFolder: tmpdir(),
     },

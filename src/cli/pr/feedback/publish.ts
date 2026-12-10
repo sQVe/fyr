@@ -19,9 +19,10 @@ import type {
 } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../../digest.ts';
-import { describeError, findLastDefect } from '../../output.ts';
+import { parseOptions } from '../../options.ts';
+import { findLastDefect, printLines } from '../../output.ts';
 import type { PrArgumentHandling } from '../pr.ts';
-import { reportStop } from '../stop.ts';
+import { reportPrStop } from '../stop.ts';
 import { findExitCode } from './exitCode.ts';
 import type { PublishTag } from './exitCode.ts';
 
@@ -33,58 +34,24 @@ interface PublishRequest {
 
 type ParsedRequest = PublishRequest | { problem: string };
 
-type ParsedDigest = { digest: string | undefined } | { problem: string };
-
 type PublishServices = Gh | Git | FileSystem.FileSystem;
 
-const isDigestAt = (publishArguments: string[], index: number): boolean =>
-  publishArguments[index - 1] === '--sha256';
-
-const parseDigest = (publishArguments: string[]): ParsedDigest => {
-  const [first, repeat] = publishArguments.flatMap((argument, index) =>
-    argument === '--sha256' ? [index] : [],
-  );
-
-  if (first === undefined) {
-    return { digest: undefined };
-  }
-
-  if (repeat !== undefined) {
-    return { problem: '--sha256 was given twice' };
-  }
-
-  const digest = publishArguments[first + 1];
-  const hasValue = digest !== undefined && !digest.startsWith('--');
-
-  if (!hasValue) {
-    return { problem: '--sha256 needs the digest that --dry-run printed' };
-  }
-
-  return { digest };
-};
+const publishOptionNames = {
+  values: ['--sha256'],
+  flags: ['--dry-run'],
+  missingValue: {
+    '--sha256': '--sha256 needs the digest that --dry-run printed',
+  },
+} as const;
 
 const parsePublishArguments = (publishArguments: string[]): ParsedRequest => {
-  const parsedDigest = parseDigest(publishArguments);
+  const parsed = parseOptions(publishArguments, publishOptionNames, 'pr feedback publish');
 
-  if ('problem' in parsedDigest) {
-    return parsedDigest;
+  if ('problem' in parsed) {
+    return parsed;
   }
 
-  const { digest } = parsedDigest;
-  const isDryRun = publishArguments.includes('--dry-run');
-
-  const others = publishArguments.filter((argument, index) => {
-    const isOption = argument === '--dry-run' || argument === '--sha256';
-
-    return !isOption && !isDigestAt(publishArguments, index);
-  });
-
-  const [planPath, extraArgument] = others;
-  const unknownOption = others.find((argument) => argument.startsWith('-'));
-
-  if (unknownOption !== undefined) {
-    return { problem: `unknown option '${unknownOption}' for pr feedback publish` };
-  }
+  const [planPath, extraArgument] = parsed.positionals;
 
   if (planPath === undefined) {
     return { problem: 'pr feedback publish needs a plan file' };
@@ -94,7 +61,11 @@ const parsePublishArguments = (publishArguments: string[]): ParsedRequest => {
     return { problem: `unexpected argument '${extraArgument}' for pr feedback publish` };
   }
 
-  const digestChoice = parseDigestChoice('pr feedback publish', isDryRun, digest);
+  const digestChoice = parseDigestChoice(
+    'pr feedback publish',
+    parsed.flags.has('--dry-run'),
+    parsed.values.get('--sha256'),
+  );
 
   if ('problem' in digestChoice) {
     return digestChoice;
@@ -102,9 +73,6 @@ const parsePublishArguments = (publishArguments: string[]): ParsedRequest => {
 
   return { planPath, digest: digestChoice.digest };
 };
-
-// Each text ends with a line feed, and the console adds its own.
-const printLines = (text: string): Effect.Effect<void> => Console.log(text.replace(/\n$/u, ''));
 
 // A line on stderr only explains the result, so a stderr that cannot be written must not take the
 // result line and its exit code with it.
@@ -151,9 +119,7 @@ const reportPublish = (result: PublishResult): Effect.Effect<number> =>
   });
 
 const stopPublish = (error: unknown): Effect.Effect<number> =>
-  explain(reportStop('feedback publish', describeError(error))).pipe(
-    Effect.andThen(endWith('could-not-run')),
-  );
+  explain(reportPrStop('feedback publish', error)).pipe(Effect.andThen(endWith('could-not-run')));
 
 // A failure or a defect ends the command with exit 2 and its message. A lock that is not given back
 // dies after the failure that ended the command, so the last defect says why it remains.
@@ -169,7 +135,7 @@ const runDryRun = (planPath: string): Effect.Effect<number, never, PublishServic
 const reportStayedLock = (error: PublishReleaseError): Effect.Effect<number> =>
   Effect.gen(function* () {
     yield* printLines(error.reports);
-    yield* explain(reportStop('feedback publish', error.message));
+    yield* explain(reportPrStop('feedback publish', error));
 
     const tag = error.tag === 'unknown' ? 'unknown' : 'could-not-run';
 

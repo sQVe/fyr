@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Effect, Schema } from 'effect';
 import type { FileSystem } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
@@ -19,47 +19,9 @@ import type {
   RunJob,
   WorkflowRun,
 } from '../gh/gh.ts';
-import { makeLogReader } from './log.ts';
-import type { FeedbackLog, ReadLog } from './log.ts';
+import { feedbackLogSchema, makeLogReader } from './log.ts';
+import type { ReadLog } from './log.ts';
 import { judgeRerun } from './rerun.ts';
-
-type BaseRun =
-  | { state: 'no-run' }
-  | { state: 'no-job'; runId: number; attempt: number; headSha: string; link: string }
-  | {
-      state: 'found';
-      runId: number;
-      jobId: number;
-      attempt: number;
-      headSha: string;
-      link: string;
-      conclusion: string | null;
-      log: FeedbackLog | null;
-    };
-
-interface OtherCheck {
-  kind: 'other';
-  name: string;
-  link: string | null;
-}
-
-interface ActionsCheck {
-  kind: 'actions';
-  name: string;
-  link: string | null;
-  workflowId: number;
-  runId: number;
-  jobId: number;
-  attempt: number;
-  headSha: string;
-  // Whether publish would start a rerun of the job.
-  rerunnable: boolean;
-  event: string;
-  log: FeedbackLog;
-  base: BaseRun;
-}
-
-export type FeedbackCheck = OtherCheck | ActionsCheck;
 
 interface CheckedPullRequest {
   repository: Repository;
@@ -88,6 +50,55 @@ interface CheckReads {
 type CheckFailure = GhCommandError | GhResponseError | PlatformError;
 
 type CheckServices = Gh | FileSystem.FileSystem;
+
+const baseRunSchema = Schema.Union([
+  Schema.Struct({ state: Schema.Literal('no-run') }),
+  Schema.Struct({
+    state: Schema.Literal('no-job'),
+    runId: Schema.Int,
+    attempt: Schema.Int,
+    headSha: Schema.String,
+    link: Schema.String,
+  }),
+  Schema.Struct({
+    state: Schema.Literal('found'),
+    runId: Schema.Int,
+    jobId: Schema.Int,
+    attempt: Schema.Int,
+    headSha: Schema.String,
+    link: Schema.String,
+    conclusion: Schema.NullOr(Schema.String),
+    log: Schema.NullOr(feedbackLogSchema),
+  }),
+]);
+
+type BaseRun = typeof baseRunSchema.Type;
+
+const actionsCheckSchema = Schema.Struct({
+  kind: Schema.Literal('actions'),
+  name: Schema.String,
+  link: Schema.NullOr(Schema.String),
+  workflowId: Schema.Int,
+  runId: Schema.Int,
+  jobId: Schema.Int,
+  attempt: Schema.Int,
+  headSha: Schema.String,
+  // Whether publish would start a rerun of the job.
+  rerunnable: Schema.Boolean,
+  event: Schema.String,
+  log: feedbackLogSchema,
+  base: baseRunSchema,
+});
+
+const otherCheckSchema = Schema.Struct({
+  kind: Schema.Literal('other'),
+  name: Schema.String,
+  link: Schema.NullOr(Schema.String),
+});
+
+export const feedbackCheckSchema = Schema.Union([actionsCheckSchema, otherCheckSchema]);
+
+export type FeedbackCheck = typeof feedbackCheckSchema.Type;
 
 // A base branch never runs a workflow for a pull request. The push to it runs the same workflow.
 const pullRequestEvents: ReadonlySet<string> = new Set(['pull_request', 'pull_request_target']);

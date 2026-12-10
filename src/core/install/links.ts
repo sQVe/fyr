@@ -1,5 +1,7 @@
-import { readdirSync } from 'node:fs';
 import { isAbsolute, join, normalize } from 'node:path';
+
+import { Effect, FileSystem } from 'effect';
+import type { PlatformError } from 'effect';
 
 import type { Harness } from './harnesses.ts';
 import {
@@ -25,12 +27,17 @@ interface LinkFolderList {
   conflicts: InstallConflict[];
 }
 
-const listSkillNames = (source: string): string[] => {
-  return readdirSync(join(source, 'skills'), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .toSorted();
-};
+const listSkillNames = Effect.fn('listSkillNames')(function* (
+  source: string,
+): Effect.fn.Return<string[], PlatformError.PlatformError, FileSystem.FileSystem> {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const folder = join(source, 'skills');
+  const entries = (yield* fileSystem.readDirectory(folder)).toSorted();
+
+  return yield* Effect.filter(entries, (name) =>
+    fileSystem.lstat(join(folder, name)).pipe(Effect.map((info) => info.type === 'Directory')),
+  );
+});
 
 const isPlainAbsolutePath = (path: string): boolean => isAbsolute(path) && normalize(path) === path;
 
@@ -57,8 +64,12 @@ const describeForeignEntry = (entry: Exclude<ExistingEntry, { kind: 'missing' }>
   return `a ${entry.kind} that fyr does not own`;
 };
 
-const planWantedLink = (path: string, target: string, sourceFolder: string): PlanPart => {
-  const entry = readEntry(path);
+const planWantedLink = Effect.fn('planWantedLink')(function* (
+  path: string,
+  target: string,
+  sourceFolder: string,
+): Effect.fn.Return<PlanPart, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const entry = yield* readEntry(path);
 
   if (entry.kind === 'missing') {
     return { actions: [{ kind: 'link', path, target }], conflicts: [] };
@@ -76,28 +87,34 @@ const planWantedLink = (path: string, target: string, sourceFolder: string): Pla
     actions: [{ kind: 'relink', path, target, previousTarget: entry.written }],
     conflicts: [],
   };
-};
+});
 
-const planUnwantedEntry = (path: string, sourceFolder: string): PlanPart => {
-  const entry = readEntry(path);
+const planUnwantedEntry = Effect.fn('planUnwantedEntry')(function* (
+  path: string,
+  sourceFolder: string,
+): Effect.fn.Return<PlanPart, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const entry = yield* readEntry(path);
 
   if (!isOwnedEntry(entry, sourceFolder)) {
     return noChange;
   }
 
   return { actions: [{ kind: 'remove', path, previousTarget: entry.written }], conflicts: [] };
-};
+});
 
-const planLinkFolder = (folder: LinkFolder): PlanPart => {
-  const problem = findPathKindProblem(folder.path, 'folder');
+const planLinkFolder = Effect.fn('planLinkFolder')(function* (
+  folder: LinkFolder,
+): Effect.fn.Return<PlanPart, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const problem = yield* findPathKindProblem(folder.path, 'folder');
 
   if (problem !== undefined) {
     return conflictAt(folder.path, problem);
   }
 
-  const names = [...new Set([...folder.names, ...listEntryNames(folder.path)])].toSorted();
+  const existingNames = yield* listEntryNames(folder.path);
+  const names = [...new Set([...folder.names, ...existingNames])].toSorted();
 
-  const parts = names.map((name) => {
+  const parts = yield* Effect.forEach(names, (name) => {
     const path = join(folder.path, name);
 
     return folder.names.includes(name)
@@ -106,22 +123,34 @@ const planLinkFolder = (folder: LinkFolder): PlanPart => {
   });
 
   return combinePlanParts(parts);
-};
+});
 
-export const planCommandLink = (home: string, source: string): PlanPart => {
+export const planCommandLink = Effect.fn('planCommandLink')(function* (
+  home: string,
+  source: string,
+): Effect.fn.Return<PlanPart, PlatformError.PlatformError, FileSystem.FileSystem> {
   const folder = join(home, '.local/bin');
-  const problem = findPathKindProblem(folder, 'folder');
+  const problem = yield* findPathKindProblem(folder, 'folder');
 
   if (problem !== undefined) {
     return conflictAt(folder, problem);
   }
 
-  return planWantedLink(join(folder, 'fyr'), join(source, 'src/cli.ts'), join(source, 'src'));
-};
+  return yield* planWantedLink(
+    join(folder, 'fyr'),
+    join(source, 'src/cli.ts'),
+    join(source, 'src'),
+  );
+});
 
-const listLinkFolders = (installed: Harness[], source: string): LinkFolderList => {
-  const skills = { sourceFolder: join(source, 'skills'), names: listSkillNames(source) };
-  const rules = { sourceFolder: join(source, 'rules'), names: listRuleNames(source) };
+const listLinkFolders = Effect.fn('listLinkFolders')(function* (
+  installed: Harness[],
+  source: string,
+): Effect.fn.Return<LinkFolderList, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const skillNames = yield* listSkillNames(source);
+  const ruleNames = yield* listRuleNames(source);
+  const skills = { sourceFolder: join(source, 'skills'), names: skillNames };
+  const rules = { sourceFolder: join(source, 'rules'), names: ruleNames };
 
   const wanted = installed.flatMap((harness) => [
     { path: harness.skillsFolder, ...skills },
@@ -132,7 +161,7 @@ const listLinkFolders = (installed: Harness[], source: string): LinkFolderList =
   const conflicts: InstallConflict[] = [];
 
   for (const folder of wanted) {
-    const realFolder = resolveRealPath(folder.path);
+    const realFolder = yield* resolveRealPath(folder.path);
     const known = folders.get(realFolder);
 
     if (known === undefined) {
@@ -145,11 +174,14 @@ const listLinkFolders = (installed: Harness[], source: string): LinkFolderList =
   }
 
   return { folders: [...folders.values()], conflicts };
-};
+});
 
-export const planHarnessLinks = (installed: Harness[], source: string): PlanPart => {
-  const { folders, conflicts } = listLinkFolders(installed, source);
-  const plans = folders.map(planLinkFolder);
+export const planHarnessLinks = Effect.fn('planHarnessLinks')(function* (
+  installed: Harness[],
+  source: string,
+): Effect.fn.Return<PlanPart, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const { folders, conflicts } = yield* listLinkFolders(installed, source);
+  const plans = yield* Effect.forEach(folders, (folder) => planLinkFolder(folder));
 
   return combinePlanParts([...plans, { actions: [], conflicts }]);
-};
+});

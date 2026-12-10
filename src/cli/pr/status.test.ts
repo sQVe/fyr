@@ -1,4 +1,5 @@
-import { Effect } from 'effect';
+import { Effect, Layer } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 import { TestConsole } from 'effect/testing';
 import { describe, expect, test } from 'vitest';
 
@@ -20,7 +21,7 @@ import {
   upToDateRule,
 } from '../../../tests/pullRequestResponse.ts';
 import { GhCommandError } from '../../core/pr/gh/gh.ts';
-import { runPrCommand } from './pr.ts';
+import { runCli } from '../cli.ts';
 
 describe('fyr pr status', () => {
   test('prints the status of the pull request and exits 0 when it is ready', () => {
@@ -208,32 +209,26 @@ describe('fyr pr status', () => {
 
 describe('runPrStatusCommand', () => {
   test('reports an extra argument on the console, not through the command output', () => {
-    const outputWrites: string[] = [];
-
-    const output = {
-      stdout: (text: string) => {
-        outputWrites.push(text);
-      },
-      stderr: (text: string) => {
-        outputWrites.push(text);
-      },
-    };
-
     const program = Effect.gen(function* () {
-      const exitCode = yield* runPrCommand(['status', '30', '31'], output, refusingEffects, usage);
+      const exitCode = yield* runCli(['pr', 'status', '30', '31'], unusedPaths, refusingEffects);
+      const logLines = yield* TestConsole.logLines;
       const errorLines = yield* TestConsole.errorLines;
 
-      return { exitCode, errorLines };
+      return { exitCode, logLines, errorLines };
     });
 
     const result = Effect.runSync(
-      program.pipe(withGh(refuseGh), withCliServices, Effect.provide(TestConsole.layer)),
+      program.pipe(
+        withGh(refuseGh),
+        withCliServices,
+        Effect.provide(Layer.merge(TestConsole.layer, SecureRandom.layerWebCrypto)),
+      ),
     );
 
-    expect({ ...result, outputWrites }).toEqual({
+    expect(result).toEqual({
       exitCode: 2,
+      logLines: [],
       errorLines: [`fyr: unexpected argument '31' for pr status\n${usage.slice(0, -1)}`],
-      outputWrites: [],
     });
   });
 });

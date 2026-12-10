@@ -61,6 +61,15 @@ const checkRunStates = new Map<string, CheckState>([
   ['SKIPPED', 'skipped'],
 ]);
 
+// GraphQL spells check conclusions in upper case, while REST spells the same values in lower case.
+const failedRestConclusions = [...checkRunStates.entries()]
+  .filter(([, state]) => state === 'failed')
+  .map(([conclusion]) => conclusion.toLowerCase());
+
+export const failedCheckConclusions: ReadonlySet<string | undefined> = new Set(
+  failedRestConclusions,
+);
+
 const commitStatusStates = new Map<string, CheckState>([
   ['SUCCESS', 'passed'],
   ['FAILURE', 'failed'],

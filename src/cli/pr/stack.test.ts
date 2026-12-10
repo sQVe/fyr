@@ -1,16 +1,32 @@
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { refuseGit, runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
+import {
+  refuseGit,
+  runCliEffect,
+  unusedPaths,
+  usage,
+  withCliServices,
+} from '../../../tests/cliHarness.ts';
+import { withGit } from '../../../tests/gitService.ts';
 import {
   makeOpenPullRequestsResponse,
   makeSummaryResponse,
   pullRequestNode,
 } from '../../../tests/stackResponse.ts';
+import { GitCommandError } from '../../core/git.ts';
 import type { RunGit } from '../../core/git.ts';
+import { GhCommandError } from '../../core/pr/gh/gh.ts';
 import type { RunGh } from '../../core/pr/gh/gh.ts';
 
-const run = (cliArguments: string[], runGh: RunGh, runGit = refuseGit, ghRepository?: string) =>
-  runCliWith(cliArguments, unusedPaths, { runGh, runGit, ghRepository });
+const run = (cliArguments: string[], runGh: RunGh, runGit = refuseGit, ghRepository?: string) => {
+  const command = runCliEffect(cliArguments, unusedPaths, { runGh, ghRepository }).pipe(
+    withGit(runGit),
+    withCliServices,
+  );
+
+  return Effect.runSync(command);
+};
 
 const readNumberArgument = (ghArguments: string[]): number | undefined => {
   const numberArgument = ghArguments.find((argument) => argument.startsWith('number='));
@@ -46,11 +62,15 @@ const fakeGit = (currentBranch: string): RunGit => {
 };
 
 const failingGh: RunGh = () => {
-  throw new Error('gh: Not Found (HTTP 404)');
+  throw new GhCommandError({ message: 'gh: Not Found (HTTP 404)', exitStatus: 1 });
 };
 
 const failingGit: RunGit = () => {
-  throw new Error('git: not a git repository');
+  throw new GitCommandError({
+    message: 'git: not a git repository',
+    exitStatus: 128,
+    isToolMissing: false,
+  });
 };
 
 const secondPageGh: RunGh = () => makeOpenPullRequestsResponse([], true);

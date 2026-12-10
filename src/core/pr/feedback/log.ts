@@ -1,14 +1,10 @@
 import { join } from 'node:path';
 
-import { Effect, FileSystem } from 'effect';
+import { Effect, FileSystem, Schema } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
 import { readFailedLog } from '../gh/gh.ts';
 import type { Gh, GhCommandError, Repository } from '../gh/gh.ts';
-
-export type FeedbackLog =
-  | { state: 'available'; tail: string; isCut: boolean; path: string }
-  | { state: 'unavailable'; reason: string };
 
 type ReadLogFailure = GhCommandError | PlatformError;
 
@@ -18,6 +14,21 @@ export type ReadLog = (
   jobId: number,
   attempt: number,
 ) => Effect.Effect<FeedbackLog, ReadLogFailure, ReadLogServices>;
+
+export const feedbackLogSchema = Schema.Union([
+  Schema.Struct({
+    state: Schema.Literal('available'),
+    tail: Schema.String,
+    isCut: Schema.Boolean,
+    path: Schema.String,
+  }),
+  Schema.Struct({
+    state: Schema.Literal('unavailable'),
+    reason: Schema.String,
+  }),
+]);
+
+type FeedbackLog = typeof feedbackLogSchema.Type;
 
 const splitLines = (text: string): string[] => {
   const body = text.endsWith('\n') ? text.slice(0, -1) : text;

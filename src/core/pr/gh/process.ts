@@ -1,8 +1,11 @@
-import { spawnSync } from 'node:child_process';
+import { Context, Effect, Layer, Result, Schema } from 'effect';
 
-import { Context, Effect, Layer, Schema } from 'effect';
-
-import { hasErrorCode } from '../../process.ts';
+import {
+  CommandFailureError,
+  isCommandError,
+  isMissingCommand,
+  runCommandResult,
+} from '../../process.ts';
 
 export type RunGh = (ghArguments: string[]) => string;
 
@@ -43,31 +46,31 @@ export const httpStatusesOf = (error: unknown): number[] => {
 export const isRefusedByGitHub = (error: unknown): boolean =>
   httpStatusesOf(error).some((status) => status >= firstClientError && status < firstServerError);
 
-const maxOutputBytes = 1_073_741_824;
+const toGhCommandError = (error: Error): GhCommandError => {
+  const exitStatus = error instanceof CommandFailureError ? error.exitStatus : null;
+  const isToolMissing = isMissingCommand(error);
 
-export const runGhProcess: RunGh = (ghArguments) => {
-  const result = spawnSync('gh', ghArguments, { encoding: 'utf8', maxBuffer: maxOutputBytes });
-
-  if (result.error !== undefined) {
-    const message = `gh could not start: ${result.error.message}`;
-
-    // spawn fails with `ENOENT` when no file on the path is named gh.
-    const isToolMissing = hasErrorCode(result.error, 'ENOENT');
-
-    throw new GhCommandError({ message, exitStatus: null, isToolMissing });
-  }
-
-  if (result.status !== 0) {
-    const detail = result.stderr.trim() || `gh exited with status ${result.status}`;
-
-    throw new GhCommandError({ message: detail, exitStatus: result.status });
-  }
-
-  return result.stdout;
+  return new GhCommandError({
+    message: error.message,
+    exitStatus,
+    ...(isToolMissing ? { isToolMissing: true } : {}),
+  });
 };
 
-// Runs gh through `runGh`, which a test may pass in place of the process. Any throw but a gh
-// failure is a bug.
+const runGhResult = (ghArguments: readonly string[]): Result.Result<string, GhCommandError> => {
+  const result = runCommandResult('gh', ghArguments);
+
+  return Result.mapError(result, toGhCommandError);
+};
+
+export const runGhProcess: RunGh = (ghArguments) => Result.getOrThrow(runGhResult(ghArguments));
+
+const isGhFailure = (error: unknown): error is Error =>
+  error instanceof CommandFailureError || isCommandError(error);
+
+// Runs gh through `runGh`, which a test may pass in place of the process. A `GhCommandError`, a
+// `CommandFailureError`, or a command start/signal error from `runCommandResult` fails in the error
+// channel; any other throw is a bug and becomes a defect.
 export const runGhWith =
   (runGh: RunGh) =>
   (ghArguments: readonly string[]): Effect.Effect<string, GhCommandError> =>
@@ -77,6 +80,10 @@ export const runGhWith =
       } catch (error) {
         if (error instanceof GhCommandError) {
           return Effect.fail(error);
+        }
+
+        if (isGhFailure(error)) {
+          return Effect.fail(toGhCommandError(error));
         }
 
         return Effect.die(error);

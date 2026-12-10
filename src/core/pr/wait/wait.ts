@@ -1,12 +1,18 @@
 import { Clock, Console, Duration, Effect, Schema } from 'effect';
 import type { FileSystem } from 'effect';
+import type { SecureRandom } from 'effect/crypto';
 import type { PlatformError } from 'effect/PlatformError';
 
 import { findStateFolder as findGitStateFolder } from '../../git.ts';
 import type { Git, GitCommandError } from '../../git.ts';
 import { holdLock } from '../../lock.ts';
 import type { Lock } from '../../lock.ts';
-import { reportRead, takeNextSnapshot, takeStartSnapshot } from '../events.ts';
+import {
+  findBaseMoveToCompare,
+  reportRead,
+  takeNextSnapshot,
+  takeStartSnapshot,
+} from '../events.ts';
 import type { ReadReport, Snapshot } from '../events.ts';
 import {
   findBranchPullRequestOf,
@@ -16,6 +22,7 @@ import {
   readWatchedPullRequest,
 } from '../gh/gh.ts';
 import type {
+  BaseChanges,
   BranchPullRequestError,
   Gh,
   GhCommandError,
@@ -246,18 +253,28 @@ const readWatched = Effect.fn('readWatched')(function* (
   return facts;
 });
 
-const reportWatchedRead = (
+const reportWatchedRead = Effect.fn('reportWatchedRead')(function* (
   watch: Watch,
   snapshot: Snapshot,
   facts: PullRequestFacts,
-): Effect.Effect<ReadReport, GhCommandError, Gh> =>
-  reportRead(snapshot, facts, (move) =>
-    listBaseChanges(watch.repository, move.earlierHead, move.head),
-  );
+): Effect.fn.Return<ReadReport, GhCommandError, Gh> {
+  const move = findBaseMoveToCompare(snapshot, facts);
+
+  const baseChanges: BaseChanges =
+    move === undefined
+      ? { outcome: 'unknown' }
+      : yield* listBaseChanges(watch.repository, move.earlierHead, move.head);
+
+  return reportRead(snapshot, facts, baseChanges);
+});
 
 const watchPullRequest = Effect.fn('watchPullRequest')(function* (
   watch: Watch,
-): Effect.fn.Return<WaitOutcome, WaitError, Gh | FileSystem.FileSystem> {
+): Effect.fn.Return<
+  WaitOutcome,
+  WaitError,
+  Gh | FileSystem.FileSystem | SecureRandom.SecureRandom
+> {
   let facts = yield* readWatched(watch);
   let snapshot = yield* findStartSnapshot(watch, facts);
   let canListen = true;
@@ -301,7 +318,11 @@ const watchPullRequest = Effect.fn('watchPullRequest')(function* (
 // One watcher at a time may wait for a pull request.
 export const waitForPullRequest = Effect.fn('waitForPullRequest')(function* (
   request: WaitRequest,
-): Effect.fn.Return<WaitOutcome, WaitError, Gh | Git | FileSystem.FileSystem | Lock> {
+): Effect.fn.Return<
+  WaitOutcome,
+  WaitError,
+  Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
+> {
   const { condition, limit } = request;
   const deadline = yield* findDeadline(limit);
   const repository = yield* findRepository;

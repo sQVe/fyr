@@ -1,11 +1,20 @@
-import { Effect, Exit } from 'effect';
+import { Effect, Exit, Schema } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { inputError, readInput, readNumber } from './json.ts';
+import { decodeVersionedJson, inputError, readInput } from './json.ts';
 
-describe('readNumber', () => {
+const decodeNumberRecord = decodeVersionedJson({
+  schema: Schema.Struct({ version: Schema.Literal(1), number: Schema.Int }),
+  version: 1,
+  root: 'item',
+  fix: 'write it again',
+});
+
+describe('decodeVersionedJson', () => {
   test.each([1.5, Number.MAX_SAFE_INTEGER + 1])('rejects %s', (value) => {
-    expect(() => readNumber(value, 'number')).toThrow(inputError('number is not a safe integer'));
+    expect(() => decodeNumberRecord({ version: 1, number: value })).toThrow(
+      inputError('item.number is not a safe integer'),
+    );
   });
 });
 

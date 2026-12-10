@@ -1,5 +1,8 @@
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
+import { withGh } from '../../../../tests/ghService.ts';
+import { withGit } from '../../../../tests/gitService.ts';
 import {
   branchNode,
   fakeParentGh,
@@ -8,7 +11,9 @@ import {
   makeHeadsResponse,
   stackNode,
 } from '../../../../tests/parentFakes.ts';
+import type { RunGit } from '../../git.ts';
 import { GhCommandError } from '../gh/gh.ts';
+import type { RunGh } from '../gh/gh.ts';
 import { checkParent, compareWithApproved } from './parent.ts';
 import type { ParentResult } from './parent.ts';
 
@@ -34,6 +39,12 @@ const topOfStack = stackNode(46, 3, 3);
 
 const anyDigest: unknown = expect.stringMatching(/^[0-9a-f]{64}$/u);
 
+const runCheckParent = (head: string, base: string, runGh: RunGh, runGit: RunGit): ParentResult => {
+  const checking = checkParent(head, base).pipe(withGh(runGh), withGit(runGit));
+
+  return Effect.runSync(checking);
+};
+
 const check = (testCase: Case, ghCalls: string[][] = [], gitCalls: string[][] = []) => {
   const runGh = fakeParentGh(
     {
@@ -53,7 +64,7 @@ const check = (testCase: Case, ghCalls: string[][] = [], gitCalls: string[][] = 
     gitCalls,
   );
 
-  return checkParent('feat/b', testCase.baseBranch ?? 'feat/a', { runGh, runGit });
+  return runCheckParent('feat/b', testCase.baseBranch ?? 'feat/a', runGh, runGit);
 };
 
 const readReport = (result: ParentResult) => {
@@ -242,7 +253,7 @@ describe('checkParent with a parent', () => {
       version: new GhCommandError({ message: 'unknown command "stack" for "gh"', exitStatus: 1 }),
     });
 
-    const result = checkParent('feat/b', 'feat/a', { runGh, runGit: fakeParentGit({}) });
+    const result = runCheckParent('feat/b', 'feat/a', runGh, fakeParentGit({}));
 
     expect(result).toEqual({
       outcome: 'noStackTools',
@@ -269,7 +280,7 @@ describe('checkParent with a parent', () => {
     });
 
     const runGit = fakeParentGit({ hasOrigin: testCase.hasOrigin ?? true });
-    const result = checkParent('feat/b', 'feat/a', { runGh, runGit });
+    const result = runCheckParent('feat/b', 'feat/a', runGh, runGit);
 
     expect(readReport(result).problems).toEqual([
       problem,

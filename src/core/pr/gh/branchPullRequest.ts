@@ -22,16 +22,20 @@ const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
   }
 }`;
 
-// gh fills `{branch}` from the branch that is checked out in the working directory.
-const askForBranchPullRequests = (repositoryFields: string[]): string[] => [
+export const askForBranchPullRequests = (
+  repositoryFields: string[],
+  branchFields: string[],
+): string[] => [
   'api',
   'graphql',
   ...repositoryFields,
-  '-F',
-  'branch={branch}',
+  ...branchFields,
   '-f',
   `query=${branchQuery}`,
 ];
+
+// gh fills `{branch}` from the branch that is checked out in the working directory.
+const checkedOutBranch = ['-F', 'branch={branch}'];
 
 const decodeBranchPullRequests = decodeGhResponse(
   Schema.Struct({
@@ -47,7 +51,7 @@ const decodeBranchPullRequests = decodeGhResponse(
 
 // A fork can open a pull request from a branch of the same name, and that one is never the
 // caller's.
-const parseBranchPullRequests = (output: string): Result.Result<number[], GhResponseError> =>
+export const parseBranchPullRequests = (output: string): Result.Result<number[], GhResponseError> =>
   Result.gen(function* () {
     const answer = yield* decodeBranchPullRequests(output);
     const pullRequests = yield* readFirstPage(answer.data.repository.pullRequests, 'pullRequests');
@@ -87,9 +91,10 @@ const pickBranchPullRequest = ([first, second]: number[]): Result.Result<
 const findBranchPullRequestIn = (
   repositoryFields: string[],
 ): Effect.Effect<number, GhCommandError | GhResponseError | BranchPullRequestError, Gh> =>
-  runAndParse(askForBranchPullRequests(repositoryFields), parseBranchPullRequests).pipe(
-    Effect.flatMap((numbers) => Effect.fromResult(pickBranchPullRequest(numbers))),
-  );
+  runAndParse(
+    askForBranchPullRequests(repositoryFields, checkedOutBranch),
+    parseBranchPullRequests,
+  ).pipe(Effect.flatMap((numbers) => Effect.fromResult(pickBranchPullRequest(numbers))));
 
 export const findBranchPullRequest: Effect.Effect<
   number,

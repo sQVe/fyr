@@ -1,28 +1,35 @@
+import { Console, Effect } from 'effect';
+
 import { readCurrentBranch } from '../../core/git.ts';
-import { readOpenPullRequests, readPullRequestSummary } from '../../core/pr/stack/reads.ts';
+import type { Git, GitCommandError } from '../../core/git.ts';
+import { readOpenPullRequests, readPullRequestSummary } from '../../core/pr/gh/gh.ts';
+import type { Gh, GhCommandError, GhResponseError } from '../../core/pr/gh/gh.ts';
 import { describeStack, planStack } from '../../core/pr/stack/stack.ts';
 import type { StackInput, StackPlan } from '../../core/pr/stack/stack.ts';
-import { describeError } from '../output.ts';
-import type { CliOutput } from '../output.ts';
-import type { CliEffects, PrArgumentHandling } from './pr.ts';
+import { printLines } from '../output.ts';
+import type { PrArgumentHandling } from './pr.ts';
+import { catchPrStops } from './stop.ts';
 
-const readStackInput = (numbers: number[], isOnly: boolean, effects: CliEffects): StackInput => {
-  const given = numbers.map((number) => readPullRequestSummary(number, effects.runGh));
+const readStackInput = Effect.fn('readStackInput')(function* (
+  numbers: number[],
+  isOnly: boolean,
+): Effect.fn.Return<StackInput, GhCommandError | GhResponseError | GitCommandError, Gh | Git> {
+  const given = yield* Effect.forEach(numbers, (number) => readPullRequestSummary(number));
 
   if (isOnly) {
     return { given, repository: undefined };
   }
 
-  const currentBranch = readCurrentBranch(effects.runGit);
+  const currentBranch = yield* readCurrentBranch;
 
   if (currentBranch === undefined) {
     return { given, repository: undefined };
   }
 
-  const openPullRequests = readOpenPullRequests(effects.runGh);
+  const openPullRequests = yield* readOpenPullRequests;
 
   return { given, repository: { ...openPullRequests, currentBranch } };
-};
+});
 
 const findStackExitCode = (plan: StackPlan): number => {
   if (plan.problems.length > 0) {
@@ -34,48 +41,40 @@ const findStackExitCode = (plan: StackPlan): number => {
   return hasOpenLine ? 0 : 1;
 };
 
-const runPrStack = (
-  numbers: number[],
-  isOnly: boolean,
-  output: CliOutput,
-  effects: CliEffects,
-): number => {
-  try {
-    const plan = planStack(readStackInput(numbers, isOnly, effects));
+const runPrStack: (numbers: number[], isOnly: boolean) => Effect.Effect<number, never, Gh | Git> =
+  Effect.fn('runPrStack')(function* (numbers: number[], isOnly: boolean) {
+    const plan = planStack(yield* readStackInput(numbers, isOnly));
+    const description = describeStack(plan);
 
-    output.stdout(describeStack(plan));
+    if (description !== '') {
+      yield* printLines(description);
+    }
 
     for (const problem of plan.problems) {
-      output.stderr(`fyr: pr stack: ${problem}\n`);
+      yield* Console.error(`fyr: pr stack: ${problem}`);
     }
 
     return findStackExitCode(plan);
-  } catch (error) {
-    output.stderr(`fyr: pr stack stopped: ${describeError(error)}\n`);
-
-    return 2;
-  }
-};
+  }, catchPrStops('stack'));
 
 export const runPrStackCommand = (
   stackArguments: string[],
-  output: CliOutput,
-  effects: CliEffects,
-  { parsePullRequestNumber, rejectArguments }: PrArgumentHandling,
-): number => {
+  ghRepository: string | undefined,
+  { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
+): Effect.Effect<number, never, Gh | Git> => {
   const isOnly = stackArguments[0] === '--only';
   const numberTexts = isOnly ? stackArguments.slice(1) : stackArguments;
 
   if (isOnly && numberTexts.length === 0) {
-    return rejectArguments('pr stack --only needs a pull request number');
+    return reportArgumentProblem('pr stack --only needs a pull request number');
   }
 
-  const isRepositoryOverridden = effects.ghRepository !== undefined && effects.ghRepository !== '';
+  const isRepositoryOverridden = ghRepository !== undefined && ghRepository !== '';
 
   if (!isOnly && isRepositoryOverridden) {
-    output.stderr('fyr: pr stack needs --only when GH_REPO names the repository\n');
-
-    return 2;
+    return Console.error('fyr: pr stack needs --only when GH_REPO names the repository').pipe(
+      Effect.as(2),
+    );
   }
 
   const numbers: number[] = [];
@@ -84,11 +83,11 @@ export const runPrStackCommand = (
     const parsed = parsePullRequestNumber(text);
 
     if ('problem' in parsed) {
-      return rejectArguments(parsed.problem);
+      return reportArgumentProblem(parsed.problem);
     }
 
     numbers.push(parsed.number);
   }
 
-  return runPrStack(numbers, isOnly, output, effects);
+  return runPrStack(numbers, isOnly);
 };

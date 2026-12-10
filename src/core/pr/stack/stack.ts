@@ -1,13 +1,4 @@
-export interface PullRequestSummary {
-  number: number;
-  state: 'open' | 'merged' | 'closed';
-  author: string;
-  baseRefName: string;
-  headRefName: string;
-  headRefOid: string;
-  isCrossRepository: boolean;
-  isHeadProtected: boolean;
-}
+import type { PullRequestSummary } from '../gh/gh.ts';
 
 export interface RepositoryState {
   openPullRequests: PullRequestSummary[];

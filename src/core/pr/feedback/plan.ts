@@ -1,237 +1,157 @@
 import { isAbsolute } from 'node:path';
 
+import { Schema } from 'effect';
+
 import { findDigestProblem } from '../../digest.ts';
-import {
-  inputError,
-  listKeys,
-  readList,
-  readNumber,
-  readRecord,
-  readString,
-  rejectOtherVersion,
-  rejectUnknownKeys,
-} from './json.ts';
-
-interface PlannedRerun {
-  runId: number;
-  jobId: number;
-}
-
-interface PlannedReply {
-  threadId: string;
-  body: string;
-}
-
-// The decisions of one publish. It names the read document it was judged from, and holds no state
-// of the pull request itself.
-export interface PublishPlan {
-  document: { path: string; sha256: string };
-  push: string | undefined;
-  body: string | undefined;
-  reruns: PlannedRerun[];
-  replies: PlannedReply[];
-  summaryComment: string | undefined;
-  resolves: string[];
-}
+import { decodeVersionedJson } from './json.ts';
 
 const planVersion = 2;
 
-const planKeys = listKeys<PublishPlan & { version: typeof planVersion }>({
-  version: true,
-  document: true,
-  push: true,
-  body: true,
-  reruns: true,
-  replies: true,
-  summaryComment: true,
-  resolves: true,
-});
-
 const commitPattern = /^[0-9a-f]{40}$/u;
-
-const readOptionalString = (value: unknown, name: string): string | undefined =>
-  value === undefined ? undefined : readString(value, name);
 
 // Publish hands each text to gh as a process argument, and the system cannot pass a NUL in one. A
 // plan with it would fail at its send, after earlier writes landed. A lone surrogate has no UTF-8
 // form, so the argument would carry U+FFFD in its place, and GitHub would get another text.
-const readArgumentText = (value: unknown, name: string): string => {
-  const text = readString(value, name);
-
+const argumentTextCheck = Schema.makeFilter((text: string) => {
   if (text.includes('\0')) {
-    throw inputError(`${name} holds a NUL character, which no gh argument can carry`);
+    return 'holds a NUL character, which no gh argument can carry';
   }
 
   if (!text.isWellFormed()) {
-    throw inputError(`${name} holds a lone UTF-16 surrogate, which gh would send as U+FFFD`);
+    return 'holds a lone UTF-16 surrogate, which gh would send as U+FFFD';
   }
 
-  return text;
-};
+  return undefined;
+});
 
-const parseDocument = (value: unknown): PublishPlan['document'] => {
-  const document = readRecord(value, 'plan.document');
-
-  rejectUnknownKeys(document, ['path', 'sha256'], 'plan.document');
-
-  const path = readString(document.path, 'plan.document.path');
-  const sha256 = readString(document.sha256, 'plan.document.sha256');
-
-  if (!isAbsolute(path)) {
-    throw inputError('plan.document.path is not an absolute path');
-  }
-
-  const problem = findDigestProblem(sha256, 'plan.document.sha256');
-
-  if (problem !== undefined) {
-    throw inputError(problem);
-  }
-
-  return { path, sha256 };
-};
-
-// A short SHA can name another commit once the repository grows, so the plan names the whole one.
-const parsePush = (value: unknown): string | undefined => {
-  const push = readOptionalString(value, 'plan.push');
-  const isFullCommit = push === undefined || commitPattern.test(push);
-
-  if (!isFullCommit) {
-    throw inputError('plan.push is not a full commit SHA of 40 lowercase hex digits');
-  }
-
-  return push;
-};
+const argumentText = Schema.String.check(argumentTextCheck);
 
 // GitHub refuses a comment without text, and a refused write would stop a run after its push.
-const readText = (value: unknown, name: string): string => {
-  const text = readArgumentText(value, name);
+const nonBlankText = argumentText.check(
+  Schema.makeFilter((text: string) => (text.trim() === '' ? 'is blank' : undefined)),
+);
 
-  if (text.trim() === '') {
-    throw inputError(`${name} is blank`);
-  }
+const absolutePath = Schema.String.check(
+  Schema.makeFilter((path: string) => (isAbsolute(path) ? undefined : 'is not an absolute path')),
+);
 
-  return text;
-};
+const documentDigest = Schema.String.check(
+  Schema.makeFilter((sha256: string) => findDigestProblem(sha256, 'plan.document.sha256')),
+);
+
+// A short SHA can name another commit once the repository grows, so the plan names the whole one.
+const fullCommit = Schema.String.check(
+  Schema.makeFilter((sha: string) =>
+    commitPattern.test(sha) ? undefined : 'is not a full commit SHA of 40 lowercase hex digits',
+  ),
+);
 
 // The position of the first entry that repeats an earlier one, with the position of that one.
-const findRepeat = (keys: unknown[]): { first: number; second: number } | undefined => {
+const findRepeat = (keys: readonly unknown[]): { first: number; second: number } | undefined => {
   const second = keys.findIndex((key, index) => keys.indexOf(key) < index);
 
   return second === -1 ? undefined : { first: keys.indexOf(keys[second]), second };
 };
 
+const plannedRerunSchema = Schema.Struct({
+  runId: Schema.Int,
+  jobId: Schema.Int,
+});
+
 // A second rerun of one run clashes with the attempt that the first one started.
-const parseReruns = (value: unknown): PlannedRerun[] => {
-  const reruns = readList(value, 'plan.reruns').map((entry, index) => {
-    const name = `plan.reruns[${index}]`;
-    const rerun = readRecord(entry, name);
+const rerunsSchema = Schema.Array(plannedRerunSchema).check(
+  Schema.makeFilter((reruns) => {
+    const runIds = reruns.map((rerun) => rerun.runId);
+    const repeat = findRepeat(runIds);
 
-    rejectUnknownKeys(rerun, ['runId', 'jobId'], name);
+    return repeat === undefined
+      ? undefined
+      : `plan.reruns[${repeat.second}] reruns the run ${runIds[repeat.second]}, ` +
+          `which plan.reruns[${repeat.first}] already reruns`;
+  }),
+);
 
-    return {
-      runId: readNumber(rerun.runId, `${name}.runId`),
-      jobId: readNumber(rerun.jobId, `${name}.jobId`),
-    };
-  });
-
-  const runIds = reruns.map((rerun) => rerun.runId);
-  const repeat = findRepeat(runIds);
-
-  if (repeat !== undefined) {
-    throw inputError(
-      `plan.reruns[${repeat.second}] reruns the run ${runIds[repeat.second]}, ` +
-        `which plan.reruns[${repeat.first}] already reruns`,
-    );
-  }
-
-  return reruns;
-};
+const plannedReplySchema = Schema.Struct({
+  threadId: Schema.String,
+  body: nonBlankText,
+});
 
 // Publish knows its own reply in a thread again as the one new comment there, so a thread takes one.
-const parseReplies = (value: unknown): PlannedReply[] => {
-  const replies = readList(value, 'plan.replies').map((entry, index) => {
-    const name = `plan.replies[${index}]`;
-    const reply = readRecord(entry, name);
+const repliesSchema = Schema.Array(plannedReplySchema).check(
+  Schema.makeFilter((replies) => {
+    const threadIds = replies.map((reply) => reply.threadId);
+    const repeat = findRepeat(threadIds);
 
-    rejectUnknownKeys(reply, ['threadId', 'body'], name);
+    return repeat === undefined
+      ? undefined
+      : `plan.replies[${repeat.second}] answers the thread ${threadIds[repeat.second]}, ` +
+          `which plan.replies[${repeat.first}] already answers`;
+  }),
+);
 
-    return {
-      threadId: readString(reply.threadId, `${name}.threadId`),
-      body: readText(reply.body, `${name}.body`),
-    };
-  });
+const resolvesSchema = Schema.Array(Schema.String).check(
+  Schema.makeFilter((resolves) => {
+    const repeat = findRepeat(resolves);
 
-  const threadIds = replies.map((reply) => reply.threadId);
-  const repeat = findRepeat(threadIds);
+    return repeat === undefined
+      ? undefined
+      : `plan.resolves[${repeat.second}] names the thread ${resolves[repeat.second]}, ` +
+          `which plan.resolves[${repeat.first}] already names`;
+  }),
+);
 
-  if (repeat !== undefined) {
-    throw inputError(
-      `plan.replies[${repeat.second}] answers the thread ${threadIds[repeat.second]}, ` +
-        `which plan.replies[${repeat.first}] already answers`,
-    );
-  }
-
-  return replies;
-};
-
-const parseResolves = (value: unknown): string[] => {
-  const resolves = readList(value, 'plan.resolves').map((entry, index) =>
-    readString(entry, `plan.resolves[${index}]`),
-  );
-
-  const repeat = findRepeat(resolves);
-
-  if (repeat !== undefined) {
-    throw inputError(
-      `plan.resolves[${repeat.second}] names the thread ${resolves[repeat.second]}, ` +
-        `which plan.resolves[${repeat.first}] already names`,
-    );
-  }
-
-  return resolves;
-};
+const planDocumentSchema = Schema.Struct({
+  path: absolutePath,
+  sha256: documentDigest,
+});
 
 // A rerun is for the head that was judged, and a push replaces that head.
-const rejectPushWithReruns = (plan: PublishPlan): void => {
-  const pushesAndReruns = plan.push !== undefined && plan.reruns.length > 0;
+const publishPlanFileSchema = Schema.Struct({
+  version: Schema.Literal(planVersion),
+  document: planDocumentSchema,
+  push: Schema.optionalKey(fullCommit),
+  body: Schema.optionalKey(argumentText),
+  reruns: rerunsSchema,
+  replies: repliesSchema,
+  summaryComment: Schema.optionalKey(nonBlankText),
+  resolves: resolvesSchema,
+}).check(
+  Schema.makeFilter((plan) =>
+    plan.push !== undefined && plan.reruns.length > 0
+      ? 'plan.reruns cannot go with plan.push, because the push replaces the head that the jobs ran for'
+      : undefined,
+  ),
+);
 
-  if (pushesAndReruns) {
-    throw inputError(
-      'plan.reruns cannot go with plan.push, because the push replaces the head that the jobs ran for',
-    );
-  }
-};
+// The decisions of one publish. It names the read document it was judged from, and holds no state
+// of the pull request itself.
+export interface PublishPlan {
+  readonly document: { readonly path: string; readonly sha256: string };
+  readonly push: string | undefined;
+  readonly body: string | undefined;
+  readonly reruns: readonly (typeof plannedRerunSchema.Type)[];
+  readonly replies: readonly (typeof plannedReplySchema.Type)[];
+  readonly summaryComment: string | undefined;
+  readonly resolves: readonly string[];
+}
+
+const decodePlan = decodeVersionedJson({
+  schema: publishPlanFileSchema,
+  version: planVersion,
+  root: 'plan',
+  fix: `write the plan again with version ${planVersion}, and run fyr pr feedback publish <plan> --dry-run again`,
+});
 
 export const parsePlan = (value: unknown): PublishPlan => {
-  const record = readRecord(value, 'plan');
+  const decoded = decodePlan(value);
 
-  rejectOtherVersion(
-    record,
-    planVersion,
-    'plan',
-    `write the plan again with version ${planVersion}, and run fyr pr feedback publish <plan> --dry-run again`,
-  );
-
-  rejectUnknownKeys(record, planKeys, 'plan');
-
-  const body = record.body === undefined ? undefined : readArgumentText(record.body, 'plan.body');
-
-  const summaryComment =
-    record.summaryComment === undefined
-      ? undefined
-      : readText(record.summaryComment, 'plan.summaryComment');
-
-  const plan = {
-    document: parseDocument(record.document),
-    push: parsePush(record.push),
-    body,
-    reruns: parseReruns(record.reruns),
-    replies: parseReplies(record.replies),
-    summaryComment,
-    resolves: parseResolves(record.resolves),
+  return {
+    document: decoded.document,
+    push: decoded.push,
+    body: decoded.body,
+    reruns: decoded.reruns,
+    replies: decoded.replies,
+    summaryComment: decoded.summaryComment,
+    resolves: decoded.resolves,
   };
-
-  rejectPushWithReruns(plan);
-
-  return plan;
 };
