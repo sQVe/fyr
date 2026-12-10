@@ -12,6 +12,7 @@ import { withGit } from '../../tests/gitService.ts';
 import { makeRebase } from '../../tests/rebaseRepository.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import {
+<<<<<<< HEAD
   Git,
   GitCommandError,
   findStateFolder,
@@ -21,6 +22,16 @@ import {
   runGitProcess,
 } from './git.ts';
 import type { RunGit } from './git.ts';
+=======
+  findStateFolder,
+  Git,
+  GitCommandError,
+  readCurrentBranch,
+  runGitProcess,
+  runGitWith,
+} from './git.ts';
+import { CommandFailureError } from './process.ts';
+>>>>>>> 73d293a (refactor: share runGitWith failure mapping between Git.layer and test harness)
 
 const makeGitThatEndsBySignal = Effect.fn('makeGitThatEndsBySignal')(function* (): Effect.fn.Return<
   string,
@@ -254,6 +265,55 @@ describe('ignoreReplacements', () => {
       );
 
       expect([grafted, original]).toEqual([true, false]);
+    }),
+  );
+});
+
+describe('runGitWith', () => {
+  it.effect('maps CommandFailureError and missing-command throws to GitCommandError', () =>
+    Effect.gen(function* () {
+      const runFailing = runGitWith(() => {
+        throw new CommandFailureError('fatal: bad revision', 128);
+      });
+
+      const exitFailure = yield* Effect.flip(runFailing(['rev-parse', 'bad']));
+      const missingCause = Object.assign(new Error('spawnSync git ENOENT'), { code: 'ENOENT' });
+
+      const runMissing = runGitWith(() => {
+        throw new Error('git could not start: spawnSync git ENOENT', { cause: missingCause });
+      });
+
+      const missingFailure = yield* Effect.flip(runMissing(['--version']));
+
+      expect(exitFailure).toEqual(
+        new GitCommandError({
+          message: 'fatal: bad revision',
+          exitStatus: 128,
+          isToolMissing: false,
+        }),
+      );
+
+      expect(missingFailure).toEqual(
+        new GitCommandError({
+          message: 'git could not start: spawnSync git ENOENT',
+          exitStatus: null,
+          isToolMissing: true,
+        }),
+      );
+    }),
+  );
+
+  it.effect('keeps unexpected throws in the defect channel', () =>
+    Effect.gen(function* () {
+      const bug = new Error('this command must not run git');
+
+      const runBug = runGitWith(() => {
+        throw bug;
+      });
+
+      const exit = yield* Effect.exit(runBug(['status']));
+
+      expect(Exit.findDefect(exit)).toEqual(Result.succeed(bug));
     }),
   );
 });

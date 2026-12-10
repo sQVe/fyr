@@ -6,12 +6,12 @@ import { TestConsole } from 'effect/testing';
 
 import { runCli } from '../src/cli/cli.ts';
 import type { CliEffects } from '../src/cli/pr/pr.ts';
-import { Git } from '../src/core/git.ts';
-import type { RunGit } from '../src/core/git.ts';
+import type { Git, RunGit } from '../src/core/git.ts';
 import type { InstallPaths } from '../src/core/install/install.ts';
 import { Lock } from '../src/core/lock.ts';
 import type { RunGh } from '../src/core/pr/gh/gh.ts';
 import { withGh } from './ghService.ts';
+import { withGit } from './gitService.ts';
 
 export interface CliResult {
   exitCode: number;
@@ -37,14 +37,9 @@ export const refuseGh: RunGh = () => {
 // A folder that does not exist, so a command that must not write logs fails when it tries.
 const missingTemporaryFolder = '/nonexistent/tmp';
 
-const refuseGitService = {
-  run: () => Effect.die(new Error('this command must not run git')),
-};
-
 export const withRefusingGit = <Value, Failure, Services>(
   effect: Effect.Effect<Value, Failure, Services>,
-): Effect.Effect<Value, Failure, Exclude<Services, Git>> =>
-  Effect.provideService(effect, Git, refuseGitService);
+): Effect.Effect<Value, Failure, Exclude<Services, Git>> => withGit(refuseGit)(effect);
 
 // Runs `effect` with real files, a lock on them and a git service that refuses every call.
 export const withCliServices = <Value, Failure, Services>(

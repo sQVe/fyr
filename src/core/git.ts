@@ -3,7 +3,12 @@ import { join } from 'node:path';
 
 import { Context, Effect, Layer, Result, Schema } from 'effect';
 
-import { CommandFailureError, isMissingCommand, runCommandResult } from './process.ts';
+import {
+  CommandFailureError,
+  hasErrorCode,
+  isMissingCommand,
+  runCommandResult,
+} from './process.ts';
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
@@ -66,6 +71,39 @@ const toGitCommandError = (error: Error): GitCommandError => {
   });
 };
 
+const isGitFailure = (error: unknown): error is Error =>
+  error instanceof CommandFailureError ||
+  isMissingCommand(error) ||
+  hasErrorCode(error, 'ERR_ACCESS_DENIED');
+
+// Runs git through `runGit`, which a test may pass in place of the process. A `GitCommandError`, a
+// `CommandFailureError`, a missing executable (`ENOENT`) or a denied spawn (`ERR_ACCESS_DENIED`)
+// fails in the error channel; any other throw is a bug and becomes a defect.
+export const runGitWith =
+  (runGit: RunGit) =>
+  (
+    gitArguments: readonly string[],
+    environment?: NodeJS.ProcessEnv,
+  ): Effect.Effect<string, GitCommandError> =>
+    Effect.suspend(() => {
+      try {
+        return Effect.succeed(runGit([...gitArguments], environment));
+      } catch (error) {
+        if (error instanceof GitCommandError) {
+          return Effect.fail(error);
+        }
+
+        if (isGitFailure(error)) {
+          return Effect.fail(toGitCommandError(error));
+        }
+
+        return Effect.die(error);
+      }
+    });
+
+const runGitAsCommandError: RunGit = (gitArguments, environment) =>
+  Result.getOrThrow(Result.mapError(runGitResult(gitArguments, environment), toGitCommandError));
+
 export class Git extends Context.Service<
   Git,
   {
@@ -75,14 +113,7 @@ export class Git extends Context.Service<
     ) => Effect.Effect<string, GitCommandError>;
   }
 >()('fyr/core/git/Git') {
-  static readonly layer = Layer.succeed(Git, {
-    run: (gitArguments, environment) =>
-      Effect.suspend(() => {
-        const result = runGitResult(gitArguments, environment);
-
-        return Effect.fromResult(Result.mapError(result, toGitCommandError));
-      }),
-  });
+  static readonly layer = Layer.succeed(Git, { run: runGitWith(runGitAsCommandError) });
 }
 
 // A push sends the objects themselves and their own history, so a check of what a push sends must
