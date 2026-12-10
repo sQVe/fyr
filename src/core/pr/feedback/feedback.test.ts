@@ -233,6 +233,20 @@ describe('readFeedback', () => {
     }),
   );
 
+  it.effect('gives no rebase for a conflicting pull request that closed during the read', () =>
+    Effect.gen(function* () {
+      const document = yield* read({
+        details: { mergeable: 'CONFLICTING' },
+        pullRequest: { state: 'CLOSED' },
+      });
+
+      expect(document).toMatchObject({
+        blockers: ['state changed during the read: closed'],
+        pullRequest: { rebase: null, checks: null },
+      });
+    }),
+  );
+
   it.effect('keeps only the submitted reviews that have a summary', () =>
     Effect.gen(function* () {
       const document = yield* read({
