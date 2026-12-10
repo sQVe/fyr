@@ -1,4 +1,4 @@
-import { updatePullRequestBody, updatePullRequestText } from '../pr/gh/gh.ts';
+import { updatePullRequestBody } from '../pr/gh/gh.ts';
 import type { Writer } from './send.ts';
 import { drift, findState } from './targets.ts';
 import type { Drift, WriteState } from './targets.ts';
@@ -24,11 +24,8 @@ export const checkBodyTarget = (
   return { kind: 'body', state: findState(liveBody === to), from, to };
 };
 
-// A title goes out in the same call as the body. Sending either again changes nothing.
-export const makeBodyWriter = (pullRequestId: string, body: string, title?: string): Writer => ({
-  send:
-    title === undefined
-      ? updatePullRequestBody(pullRequestId, body)
-      : updatePullRequestText(pullRequestId, title, body),
+// Sending a body again changes nothing.
+export const makeBodyWriter = (pullRequestId: string, body: string): Writer => ({
+  send: updatePullRequestBody(pullRequestId, body),
   isUnsafeToRepeat: false,
 });

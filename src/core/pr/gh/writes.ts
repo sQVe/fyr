@@ -17,8 +17,15 @@ export interface NewPullRequest {
   isDraft: boolean;
 }
 
+// At least one part is there, and a part that is left out keeps its value on GitHub.
+export type PullRequestText = { title: string; body?: string } | { title?: never; body: string };
+
 const updateBodyMutation = `mutation($id: ID!, $body: String!) {
   updatePullRequest(input: { pullRequestId: $id, body: $body }) { pullRequest { id } }
+}`;
+
+const updateTitleMutation = `mutation($id: ID!, $title: String!) {
+  updatePullRequest(input: { pullRequestId: $id, title: $title }) { pullRequest { id } }
 }`;
 
 const updateTextMutation = `mutation($id: ID!, $title: String!, $body: String!) {
@@ -51,12 +58,19 @@ const runMutation = (mutation: string, fields: string[]): GhWrite => {
 export const updatePullRequestBody = (pullRequestId: string, body: string): GhWrite =>
   runMutation(updateBodyMutation, [`id=${pullRequestId}`, `body=${body}`]);
 
-export const updatePullRequestText = (
-  pullRequestId: string,
-  title: string,
-  body: string,
-): GhWrite =>
-  runMutation(updateTextMutation, [`id=${pullRequestId}`, `title=${title}`, `body=${body}`]);
+export const updatePullRequestText = (pullRequestId: string, text: PullRequestText): GhWrite => {
+  const id = `id=${pullRequestId}`;
+
+  if (text.title === undefined) {
+    return updatePullRequestBody(pullRequestId, text.body);
+  }
+
+  const title = `title=${text.title}`;
+
+  return text.body === undefined
+    ? runMutation(updateTitleMutation, [id, title])
+    : runMutation(updateTextMutation, [id, title, `body=${text.body}`]);
+};
 
 export const createPullRequest = (pullRequest: NewPullRequest): GhWrite => {
   const { repositoryUrl, title, base, head, bodyPath, isDraft } = pullRequest;

@@ -16,15 +16,16 @@ export interface CreateWrite {
   isDraft: boolean;
 }
 
-interface EditWrite {
+export interface EditWrite {
   kind: 'edit';
   state: WriteState;
   number: number;
   id: string;
-  // `undefined` for a part that the plan does not change.
-  title: string | undefined;
-  isBodyChanged: boolean;
+  // What the pull request holds after the edit, and which part of it the plan changes.
+  title: string;
   body: string;
+  isTitleChanged: boolean;
+  isBodyChanged: boolean;
 }
 
 interface DraftWrite {
@@ -55,9 +56,10 @@ const planEdit = (plan: PublishPlan, live: HeadPullRequest): EditWrite[] => {
       state,
       number: live.number,
       id: live.id,
-      title: isTitleChanged ? title : undefined,
-      isBodyChanged,
+      title,
       body,
+      isTitleChanged,
+      isBodyChanged,
     },
   ];
 };

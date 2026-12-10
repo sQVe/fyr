@@ -5,7 +5,6 @@ import { describePlatformError } from '../../platformError.ts';
 import {
   drift,
   findState,
-  makeBodyWriter,
   makePushWriter,
   readBack,
   readRemoteHead,
@@ -20,14 +19,14 @@ import type {
   WriteSender,
   WriteState,
 } from '../../publish/publish.ts';
-import { createPullRequest, setPullRequestDraft } from '../gh/gh.ts';
-import type { Gh, HeadPullRequest, HeadPullRequests } from '../gh/gh.ts';
+import { createPullRequest, setPullRequestDraft, updatePullRequestText } from '../gh/gh.ts';
+import type { Gh, HeadPullRequest, HeadPullRequests, PullRequestText } from '../gh/gh.ts';
 import { findApproval } from './approval.ts';
 import { holdsRead, holdsText, judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
 import type { PublishPlan } from './plan.ts';
 import type { PlannedPublish, PublishTarget } from './preflight.ts';
-import type { CreateWrite, PublishWrite } from './writes.ts';
+import type { CreateWrite, EditWrite, PublishWrite } from './writes.ts';
 
 interface SendContext {
   planned: PlannedPublish;
@@ -207,6 +206,17 @@ const makePush = (context: SendContext): Writer => {
   return makePushWriter(push, readRemoteHead(push.url, push.branch), headName);
 };
 
+// Only a changed part goes out, so an edit never overwrites the part that the plan left alone.
+const findEditText = (write: EditWrite): PullRequestText => {
+  const { title, body, isTitleChanged, isBodyChanged } = write;
+
+  if (!isTitleChanged) {
+    return { body };
+  }
+
+  return isBodyChanged ? { title, body } : { title };
+};
+
 // A create that GitHub applies after a lost answer would be opened twice by a second run. Sending
 // any other write again changes nothing.
 const makeWriter = (write: PublishWrite, context: SendContext): Writer => {
@@ -229,7 +239,9 @@ const makeWriter = (write: PublishWrite, context: SendContext): Writer => {
       `#${number} does not show the planned title and body`,
     );
 
-    return { ...makeBodyWriter(write.id, write.body, write.title), confirm };
+    const send = updatePullRequestText(write.id, findEditText(write));
+
+    return { send, confirm, isUnsafeToRepeat: false };
   }
 
   const confirm = confirmShown(

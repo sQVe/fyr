@@ -22,7 +22,7 @@ const describeHeader = (write: PublishWrite, state: string): string => {
 
   if (write.kind === 'edit') {
     const parts = [
-      ...(write.title === undefined ? [] : ['title']),
+      ...(write.isTitleChanged ? ['title'] : []),
       ...(write.isBodyChanged ? ['body'] : []),
     ];
 
@@ -49,9 +49,10 @@ const describeContent = (write: PublishWrite): string[] => {
   }
 
   if (write.kind === 'edit') {
+    const title = write.isTitleChanged ? write.title : undefined;
     const body = write.isBodyChanged ? write.body : undefined;
 
-    return describeText(write.title, body);
+    return describeText(title, body);
   }
 
   return [];

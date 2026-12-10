@@ -2,13 +2,18 @@ import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { Effect } from 'effect';
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
+import { Effect, Layer } from 'effect';
+import type { FileSystem } from 'effect';
 import { expect } from 'vitest';
 
-import type { RunGit } from '../src/core/git.ts';
+import type { Git, RunGit } from '../src/core/git.ts';
+import { Lock } from '../src/core/lock.ts';
+import type { Gh } from '../src/core/pr/gh/gh.ts';
 import { CommandFailureError } from '../src/core/process.ts';
 import { runCliEffect, unusedPaths, withCliServices } from './cliHarness.ts';
 import type { CliResult } from './cliHarness.ts';
+import { withGh } from './ghService.ts';
 import { withGit } from './gitService.ts';
 import { makePublishGh, makePublishGitHub } from './publishGitHub.ts';
 import type { FakePullRequest, PublishGitHub } from './publishGitHub.ts';
@@ -119,12 +124,28 @@ export const makePublishWorld = (pullRequests: FakePullRequest[] = []): PublishW
   return world;
 };
 
+const timeOf = (world: PublishWorld) =>
+  withTime({ now: () => 0, sleep: () => undefined, wall: () => world.time });
+
+// Runs `effect` in the checkout of `world`, with real files. Its pauses return at once.
+export const withWorld =
+  (world: PublishWorld) =>
+  <Value, Failure>(
+    effect: Effect.Effect<Value, Failure, Gh | Git | FileSystem.FileSystem | Lock>,
+  ): Effect.Effect<Value, Failure> =>
+    effect.pipe(
+      withGh(makePublishGh(world.gitHub)),
+      withGit(world.runGit),
+      timeOf(world),
+      Effect.provide(Layer.provideMerge(Lock.layer, NodeFileSystem.layer)),
+    );
+
 // Runs fyr in the checkout of `world`, in a runtime of its own, so each run captures only what it
 // prints. Its pauses return at once.
 export const runFyr = (world: PublishWorld, cliArguments: string[]): Effect.Effect<CliResult> => {
   const run = runCliEffect(cliArguments, unusedPaths, { runGh: makePublishGh(world.gitHub) }).pipe(
     withGit(world.runGit),
-    withTime({ now: () => 0, sleep: () => undefined, wall: () => world.time }),
+    timeOf(world),
     withCliServices,
   );
 
