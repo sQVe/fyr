@@ -5,7 +5,7 @@ import { isAncestor, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { compareRebase } from '../pr/restack.ts';
-import { choosePrevious } from './record.ts';
+import { choosePreferred, choosePrevious } from './record.ts';
 import type { ReviewRecord } from './record.ts';
 import { quote } from './refusal.ts';
 import { readAllRecords, reviewFolder, walkChain } from './store.ts';
@@ -103,11 +103,10 @@ const findCovering = Effect.fn('findCovering')(function* (
     }
   }
 
-  // A carried record stands for a round of the merged range, so the same order picks among them.
-  const asMerged = carried.map(({ record }) => ({ ...record, ...range }));
-  const preferred = choosePrevious(asMerged, merged);
+  const carriedRecords = carried.map(({ record }) => record);
+  const preferred = choosePreferred(carriedRecords);
 
-  return carried.find((covering) => covering.record.report === preferred?.report);
+  return carried.find((covering) => covering.record === preferred);
 });
 
 // The chain must cover every commit from `base` to its head, each in a clean, complete round.
