@@ -79,7 +79,8 @@ export const readMergeBase = (
   head: string,
 ): GhRead<string> => {
   const { owner, name } = repository;
-  const path = `repos/${owner}/${name}/compare/${base}...${head}?per_page=1`;
+  const range = `${encodeURIComponent(base)}...${encodeURIComponent(head)}`;
+  const path = `repos/${owner}/${name}/compare/${range}?per_page=1`;
 
   return runAndParse(['api', path], parseMergeBase);
 };
