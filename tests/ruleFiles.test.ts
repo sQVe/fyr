@@ -1,21 +1,21 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { expect, test } from 'vitest';
 
-const rulesFolder = fileURLToPath(new URL('../rules/', import.meta.url));
+import { alwaysOnFrontmatter } from '../src/core/install/agentsBlock.ts';
+import { listRuleNames } from '../src/core/install/rules.ts';
 
-// Antigravity loads a file from its rules folder only with this frontmatter.
-const alwaysOnFrontmatter = '---\ntrigger: always_on\n---\n\n';
+const source = fileURLToPath(new URL('..', import.meta.url));
 
 test('starts every rule file with always-on frontmatter', () => {
-  const ruleNames = readdirSync(rulesFolder).filter((name) => name.endsWith('.md'));
+  const ruleNames = listRuleNames(source);
 
   const namesWithoutFrontmatter = ruleNames.filter((name) => {
-    const text = readFileSync(join(rulesFolder, name), 'utf8');
+    const text = readFileSync(join(source, 'rules', name), 'utf8');
 
-    return !text.startsWith(alwaysOnFrontmatter);
+    return !alwaysOnFrontmatter.test(text);
   });
 
   expect(ruleNames).not.toEqual([]);

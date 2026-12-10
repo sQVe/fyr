@@ -11,11 +11,11 @@ export const holdsMarker = (text: string): boolean => {
 
 const endWithNewline = (text: string): string => (text.endsWith('\n') ? text : `${text}\n`);
 
-// The frontmatter is for harnesses that load rule files, such as Antigravity's `trigger`.
-// Only `key: value` lines count, so a rule that opens with a horizontal rule keeps its text.
-const leadingFrontmatter = /^---\r?\n(?:[\w-]+:.*\r?\n)+---(?:\r?\n)+/;
+// Antigravity loads a file from its rules folder only with this frontmatter. Only this exact
+// header is stripped, so a rule that opens with a horizontal rule keeps its text.
+export const alwaysOnFrontmatter = /^---\r?\ntrigger: always_on\r?\n---(?:\r?\n)+/;
 
-const dropFrontmatter = (rule: string): string => rule.replace(leadingFrontmatter, '');
+const dropFrontmatter = (rule: string): string => rule.replace(alwaysOnFrontmatter, '');
 
 export const renderBlock = (rules: string[]): string => {
   const bodies = rules.map(dropFrontmatter).map(endWithNewline);
