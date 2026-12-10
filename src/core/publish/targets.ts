@@ -16,6 +16,11 @@ export const drift = (text: string): Drift => ({ kind: 'drift', text });
 
 export const findState = (isInPlace: boolean): WriteState => (isInPlace ? 'already' : 'planned');
 
+const problemLabels: Record<Problem['kind'], string> = { drift: 'Drift', refused: 'Refused' };
+
+export const describeProblems = (problems: Problem[]): string =>
+  problems.map((problem) => `${problemLabels[problem.kind]}: ${problem.text}\n`).join('');
+
 // A read that dies after a write gives a reason like a failed read, so the run still reports the
 // writes that went out instead of ending.
 export const readThatDied = (

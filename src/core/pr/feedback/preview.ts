@@ -1,4 +1,4 @@
-import type { Preview, Problem, SendResult } from '../../publish/publish.ts';
+import type { Preview, SendResult } from '../../publish/publish.ts';
 import type { BaselineThread } from './baseline.ts';
 import { diffLines } from './diff.ts';
 import type { WriteReport } from './send.ts';
@@ -103,8 +103,3 @@ export const describeReports = (result: SendResult<CheckedWrite>): string => {
 
   return escapeControls(`${lines.join('\n')}\n`);
 };
-
-const problemLabels: Record<Problem['kind'], string> = { drift: 'Drift', refused: 'Refused' };
-
-export const describeProblems = (problems: Problem[]): string =>
-  problems.map((problem) => `${problemLabels[problem.kind]}: ${problem.text}\n`).join('');

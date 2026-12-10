@@ -5,14 +5,13 @@ import type { Git } from '../../../core/git.ts';
 import type { Lock } from '../../../core/lock.ts';
 import {
   describePreview,
-  describeProblems,
   describeReports,
   previewPublish,
   publishFeedback,
 } from '../../../core/pr/feedback/feedback.ts';
 import type { PreviewResult, PublishResult } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
-import { findResultTag } from '../../../core/publish/publish.ts';
+import { describeProblems, findResultTag } from '../../../core/publish/publish.ts';
 import type { Problem, PublishReleaseError } from '../../../core/publish/publish.ts';
 import { parseDigestChoice } from '../../digest.ts';
 import { parseOptions } from '../../options.ts';

@@ -1,10 +1,10 @@
-import { Effect } from 'effect';
-import type { FileSystem } from 'effect';
+import type { Effect, FileSystem } from 'effect';
 
 import type { Git } from '../../git.ts';
 import type { Lock } from '../../lock.ts';
-import { previewPlan, publishPlan, readInput, readNamedJsonFile } from '../../publish/publish.ts';
+import { previewPlan, publishPlan, readInput } from '../../publish/publish.ts';
 import type {
+  JsonFile,
   PreviewResult as EnginePreviewResult,
   PublishCommand,
   PublishError,
@@ -18,7 +18,7 @@ import type { LivePullRequest } from './live.ts';
 import { parsePlan } from './plan.ts';
 import type { PublishPlan } from './plan.ts';
 import { checkPlan } from './preflight.ts';
-import { describeProblems, describeReports } from './preview.ts';
+import { describeReports } from './preview.ts';
 import { makeSender } from './send.ts';
 import type { CheckedWrite } from './targets.ts';
 import { planWrites } from './writes.ts';
@@ -28,16 +28,12 @@ export type PreviewResult = EnginePreviewResult<CheckedWrite>;
 
 export type PublishResult = EnginePublishResult<CheckedWrite>;
 
-const loadWrites = Effect.fn('loadWrites')(function* (
-  plan: PublishPlan,
-): Effect.fn.Return<PlannedWrites, PublishError, FileSystem.FileSystem> {
-  const file = yield* readNamedJsonFile(plan.document, 'the document');
-
-  return yield* readInput(() => planWrites(plan, parseBaseline(file.parse())));
-});
+const loadWrites = (plan: PublishPlan, document: JsonFile) =>
+  readInput(() => planWrites(plan, parseBaseline(document.parse())));
 
 const feedbackCommand: PublishCommand<PublishPlan, PlannedWrites, CheckedWrite, LivePullRequest> = {
   parsePlan,
+  findRead: (plan) => ({ file: plan.document, name: 'the document' }),
   loadWrites,
   findUrl: (writes) => writes.pullRequest.url,
   lockFolder: 'pr-feedback',
@@ -48,8 +44,7 @@ const feedbackCommand: PublishCommand<PublishPlan, PlannedWrites, CheckedWrite, 
   }),
   preflight: checkPlan,
   makeSender,
-  describeResult: (result) =>
-    result.outcome === 'stopped' ? describeProblems(result.problems) : describeReports(result),
+  describeReports,
 };
 
 export const previewPublish = (

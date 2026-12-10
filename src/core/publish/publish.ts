@@ -7,23 +7,24 @@ import { holdLock } from '../lock.ts';
 import type { Lock } from '../lock.ts';
 import { describePlatformError } from '../platformError.ts';
 import type { Gh } from '../pr/gh/gh.ts';
-import { inputError, readInput, readJsonFile } from './json.ts';
+import { inputError, readInput, readJsonFile, readNamedJsonFile } from './json.ts';
 import type { JsonFile } from './json.ts';
 import { findResultTag, resultTags } from './result.ts';
 import { sendWrites } from './send.ts';
 import type { ReadError, SendResult, WriteSender } from './send.ts';
+import { describeProblems } from './targets.ts';
 import type { Problem } from './targets.ts';
 
 export { checkBodyTarget, makeBodyWriter } from './body.ts';
 export type { CheckedBody } from './body.ts';
-export { decodeVersionedJson, inputError, readInput, readNamedJsonFile } from './json.ts';
-export type { PublishInputError } from './json.ts';
+export { decodeVersionedJson, inputError, readInput } from './json.ts';
+export type { JsonFile, PublishInputError } from './json.ts';
 export { findPushRewrite, makeLeasedPush, makePushWriter } from './push.ts';
 export type { CheckedPush, PlannedPush } from './push.ts';
 export { findResultTag } from './result.ts';
 export type { ResultTag } from './result.ts';
 export type { ReadError, SendResult, WriteReport, WriteSender } from './send.ts';
-export { drift, findState } from './targets.ts';
+export { describeProblems, drift, findState } from './targets.ts';
 export type { Drift, Problem, WriteState } from './targets.ts';
 
 interface Stopped {
@@ -52,15 +53,20 @@ export type PublishError = ReadError | PlatformError.PlatformError;
 export interface PublishCommand<Plan, Planned, Write, Live> {
   // Throws `PublishInputError` for a plan that it cannot read.
   parsePlan: (value: unknown) => Plan;
-  // The writes of a plan. It refuses a read that no longer has the digest that the plan names.
-  loadWrites: (plan: Plan) => Effect.Effect<Planned, PublishError, FileSystem.FileSystem>;
+  // The read that the plan was judged from, and the label that a refusal calls it.
+  findRead: (plan: Plan) => { file: { path: string; sha256: string }; name: string };
+  // `read` has the digest that the plan names.
+  loadWrites: (
+    plan: Plan,
+    read: JsonFile,
+  ) => Effect.Effect<Planned, PublishError, FileSystem.FileSystem>;
   findUrl: (planned: Planned) => string;
   // The folder of the command's locks in the Git common folder.
   lockFolder: string;
   findLock: (planned: Planned) => { id: string; describeHolder: (holder: number) => string };
   preflight: (planned: Planned) => Effect.Effect<Preflight<Write, Live>, PublishError, Gh | Git>;
   makeSender: (planned: Planned, live: Live) => (write: Write) => WriteSender;
-  describeResult: (result: PublishResult<Write>) => string;
+  describeReports: (result: SendResult<Write>) => string;
 }
 
 export class PublishLockError extends Schema.TaggedError<
@@ -78,11 +84,16 @@ export class PublishReleaseError extends Schema.TaggedError<
   tag: Schema.Literals(resultTags),
 }) {}
 
-const readPlanned = <Plan, Planned, Write, Live>(
-  file: JsonFile,
+const readPlanned = Effect.fn('readPlanned')(function* <Plan, Planned, Write, Live>(
+  planFile: JsonFile,
   command: PublishCommand<Plan, Planned, Write, Live>,
-): Effect.Effect<Planned, PublishError, FileSystem.FileSystem> =>
-  readInput(() => command.parsePlan(file.parse())).pipe(Effect.flatMap(command.loadWrites));
+): Effect.fn.Return<Planned, PublishError, FileSystem.FileSystem> {
+  const plan = yield* readInput(() => command.parsePlan(planFile.parse()));
+  const { file, name } = command.findRead(plan);
+  const read = yield* readNamedJsonFile(file, name);
+
+  return yield* command.loadWrites(plan, read);
+});
 
 // Checks a plan against the pull request and writes nothing. The digest in its answer names this
 // exact plan file to a later publish.
@@ -128,6 +139,12 @@ const loadPreviewed = Effect.fn('loadPreviewed')(function* <Plan, Planned, Write
   return yield* readPlanned(file, command);
 });
 
+const describeResult = <Write>(
+  result: PublishResult<Write>,
+  describeReports: (result: SendResult<Write>) => string,
+): string =>
+  result.outcome === 'stopped' ? describeProblems(result.problems) : describeReports(result);
+
 // Publishes the plan file that has `digest`, which is the one that was previewed. The lock allows
 // one publish per target among checkouts that share the same Git common folder.
 export const publishPlan: <Plan, Planned, Write, Live>(
@@ -167,7 +184,7 @@ export const publishPlan: <Plan, Planned, Write, Live>(
       (error) =>
         new PublishReleaseError({
           message: describePlatformError(error),
-          reports: command.describeResult(result),
+          reports: describeResult(result, command.describeReports),
           tag: findResultTag(result),
         }),
     ),

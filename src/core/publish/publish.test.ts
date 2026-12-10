@@ -24,18 +24,25 @@ const url = 'https://example.test/pull/1';
 const planText = JSON.stringify(['first']);
 const planDigest = createHash('sha256').update(planText).digest('hex');
 const otherDigest = 'f'.repeat(64);
+const readText = JSON.stringify('judged');
+const readDigest = createHash('sha256').update(readText).digest('hex');
+const changedReadText = JSON.stringify('changed');
+const changedReadDigest = createHash('sha256').update(changedReadText).digest('hex');
 
 // A command whose plan is the list of its writes, and whose writes only record that they were sent.
 const makeFixture = (problems: Problem[] = []) => {
   const folder = makeTemporaryFolder('fyr-publish-');
   const stateFolder = join(folder, 'fyr', 'fake');
   const planPath = join(folder, 'plan.json');
+  const readPath = join(folder, 'read.json');
   const sent: string[] = [];
 
   writeFileSync(planPath, planText);
+  writeFileSync(readPath, readText);
 
   const command: PublishCommand<string[], string[], string, undefined> = {
     parsePlan: (value) => value as string[],
+    findRead: () => ({ file: { path: readPath, sha256: readDigest }, name: 'the read' }),
     loadWrites: (plan) => Effect.succeed(plan),
     findUrl: () => url,
     lockFolder: 'fake',
@@ -59,11 +66,16 @@ const makeFixture = (problems: Problem[] = []) => {
       }),
       isUnsafeToRepeat: false,
     }),
-    describeResult: (result) => `described a ${result.outcome} run`,
+    describeReports: (result) => `described a ${result.outcome} run`,
   };
 
-  return { planPath, stateFolder, sent, command };
+  return { planPath, readPath, stateFolder, sent, command };
 };
+
+const refusedRead = (readPath: string) =>
+  new PublishInputError({
+    message: `the read ${readPath} has the digest ${changedReadDigest}, and the plan names ${readDigest}`,
+  });
 
 const publish = (
   fixture: ReturnType<typeof makeFixture>,
@@ -90,6 +102,24 @@ describe('previewPlan', () => {
       );
 
       expect(preview).toEqual({ outcome: 'clear', url, writes: ['first'], digest: planDigest });
+      expect(fixture.sent).toEqual([]);
+    }),
+  );
+
+  it.effect('refuses a read that changed since the plan named it', () =>
+    Effect.gen(function* () {
+      const fixture = makeFixture();
+
+      writeFileSync(fixture.readPath, changedReadText);
+
+      const preview = yield* previewPlan(fixture.planPath, fixture.command).pipe(
+        Effect.provide(NodeFileSystem.layer),
+        withStateFolder(fixture.stateFolder),
+        withGh(refuseGh),
+        Effect.result,
+      );
+
+      expect(preview).toEqual(Result.fail(refusedRead(fixture.readPath)));
       expect(fixture.sent).toEqual([]);
     }),
   );
@@ -123,6 +153,20 @@ describe('publishPlan', () => {
               `and the given digest is ${otherDigest}; preview the plan again`,
           }),
         ),
+      );
+
+      expect(fixture.sent).toEqual([]);
+    }),
+  );
+
+  it.effect('refuses a read that changed since the plan named it, and sends nothing', () =>
+    Effect.gen(function* () {
+      const fixture = makeFixture();
+
+      writeFileSync(fixture.readPath, changedReadText);
+
+      expect(yield* publish(fixture, planDigest)).toEqual(
+        Result.fail(refusedRead(fixture.readPath)),
       );
 
       expect(fixture.sent).toEqual([]);
@@ -175,6 +219,24 @@ describe('publishPlan', () => {
       });
 
       expect(fixture.sent).toEqual(['first']);
+    }),
+  );
+
+  it.effect('reports the problems that stopped the run when the lock stays', () =>
+    Effect.gen(function* () {
+      const fixture = makeFixture([{ kind: 'drift', text: 'the target moved' }]);
+
+      const result = yield* publish(
+        fixture,
+        planDigest,
+        failLockRemoval('EACCES: permission denied'),
+      );
+
+      expect(result).toMatchObject({
+        failure: { reports: 'Drift: the target moved\n', tag: 'drift' },
+      });
+
+      expect(fixture.sent).toEqual([]);
     }),
   );
 });

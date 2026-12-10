@@ -19,7 +19,7 @@ import { documentVersion } from './document.ts';
 import type { FeedbackDocument, FeedbackPullRequest } from './document.ts';
 
 export type { FeedbackDocument } from './document.ts';
-export { describePreview, describeProblems, describeReports } from './preview.ts';
+export { describePreview, describeReports } from './preview.ts';
 export { previewPublish, publishFeedback } from './publish.ts';
 export type { PreviewResult, PublishResult } from './publish.ts';
 
