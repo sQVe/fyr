@@ -129,7 +129,7 @@ const answerGh = (world: World, ghArguments: string[]): string => {
     return world.merge();
   }
 
-  if (call === `api repos/sQVe/fyr/compare/${baseHead}...${head}?per_page=1`) {
+  if (call === `api repos/sQVe/fyr/compare/main...${head}?per_page=1`) {
     return JSON.stringify({ merge_base_commit: { sha: mergeBase } });
   }
 

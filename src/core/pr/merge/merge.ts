@@ -198,8 +198,7 @@ export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
     return chosen;
   }
 
-  const base = facts.baseHead ?? details.baseRefName;
-  const mergeBase = yield* readMergeBase(details.repository, base, facts.head);
+  const mergeBase = yield* readMergeBase(details.repository, details.baseRefName, facts.head);
   const recordRefusal = yield* findMergeRefusal({ base: mergeBase, head: facts.head });
 
   if (recordRefusal !== undefined) {
