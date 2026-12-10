@@ -21,16 +21,17 @@ you start the helper. `gpt-*`, `claude-*` and `gemini-*` models are three famili
 A role row wins over a size row. Fable, Astra and Neon run only in the huddle rows or when the user
 names them. Never pick any of them for implementation or review.
 
-| Key                    | Model | Effort | Fallback                |
-| ---------------------- | ----- | ------ | ----------------------- |
-| `review-finder`        | Sol   | high   | Opus, high              |
-| `review-checker`       | Haiku | high   | Sonnet, then Opus, high |
-| `huddle-member-claude` | Fable | high   | Opus, high              |
-| `huddle-member-openai` | Astra | high   | Sol, high               |
-| `huddle-member-gemini` | Neon  | high   | None: skip the member   |
-| size `L`               | Opus  | high   | Sol, high               |
-| size `M`               | Sol   | high   | Opus, high              |
-| size `S`               | Luna  | low    | Sonnet, low             |
+| Key                    | Model  | Effort | Fallback                |
+| ---------------------- | ------ | ------ | ----------------------- |
+| `review-finder`        | Sol    | high   | Opus, high              |
+| `review-checker`       | Haiku  | high   | Sonnet, then Opus, high |
+| `huddle-member-claude` | Fable  | high   | Opus, high              |
+| `huddle-member-openai` | Astra  | high   | Sol, high               |
+| `huddle-member-gemini` | Neon   | high   | None: skip the member   |
+| `implementer`          | Sonnet | high   | Opus, high              |
+| size `L`               | Opus   | high   | Sol, high               |
+| size `M`               | Sol    | high   | Opus, high              |
+| size `S`               | Luna   | low    | Sonnet, low             |
 
 ## Choose
 
@@ -46,6 +47,10 @@ names them. Never pick any of them for implementation or review.
    its role row's effort, unless the user named one.
 5. When the family you need cannot run, use the other family and say in the reply and the report
    that the review lost its independence.
+6. The implementer runs your own family, so the review finder runs the other one. When you are a
+   `gpt-*` model, the implementer runs Sol in place of the `implementer` row, at its effort, with no
+   fallback. When Sol cannot run, build the piece yourself. When you are a `gemini-*` model, the
+   implementer runs the `implementer` row.
 
 ## When a model cannot run
 

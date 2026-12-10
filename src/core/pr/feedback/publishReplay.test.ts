@@ -17,6 +17,7 @@ import {
   reviewComment,
   reviewThread,
 } from '../../../../tests/feedbackResponse.ts';
+import type { RunGit } from '../../git.ts';
 import type { PublishLockError, PublishResult } from './publish.ts';
 
 // Each write is known by its kind and its target: the head branch, the body, the job of a run, the
@@ -36,6 +37,8 @@ interface Failure {
   at: number;
   kind: FailureKind;
 }
+
+type GitAnswer = { kind: 'output'; output: string } | { kind: 'error'; error: unknown };
 
 type History = ReturnType<typeof makeHistory>;
 
@@ -89,6 +92,34 @@ const makeScenarios = ({ head, fix }: History): Scenario[] => {
 
 const failureKinds: FailureKind[] = ['refused', 'lost', 'lostAfter'];
 
+// The fake answers every push from memory, so no publish changes the history, and each git call
+// gets the same answer every time. A real git process for each of hundreds of calls per scenario
+// makes the test slower than its timeout when the whole suite runs.
+const rememberGitAnswers = (runGit: RunGit): RunGit => {
+  const answers = new Map<string, GitAnswer>();
+
+  const askGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv): GitAnswer => {
+    try {
+      return { kind: 'output', output: runGit(gitArguments, environment) };
+    } catch (error) {
+      return { kind: 'error', error };
+    }
+  };
+
+  return (gitArguments, environment) => {
+    const key = JSON.stringify([gitArguments, environment]);
+    const answer = answers.get(key) ?? askGit(gitArguments, environment);
+
+    answers.set(key, answer);
+
+    if (answer.kind === 'error') {
+      throw answer.error;
+    }
+
+    return answer.output;
+  };
+};
+
 const publishOnce = (
   fake: GitHubFake,
   planPath: string,
@@ -115,13 +146,14 @@ describe('publishFeedback, after a failed write call', () => {
       Effect.gen(function* () {
         const history = makeHistory();
         const scenario = makeScenarios(history)[index];
+        const runGit = rememberGitAnswers(history.runGit);
 
         if (scenario === undefined) {
           throw new Error(`no scenario ${index}`);
         }
 
         const { planPath, digest } = writePlan(scenario.plan, scenario.gitHub);
-        const clean = makeGitHubFake(scenario.gitHub, history.runGit);
+        const clean = makeGitHubFake(scenario.gitHub, runGit);
         const cleanRuns = describeRuns(clean, [yield* publishOnce(clean, planPath, digest)]);
 
         const failures = cleanRuns.applied.flatMap((_write, at) =>
@@ -130,7 +162,7 @@ describe('publishFeedback, after a failed write call', () => {
 
         const cases = yield* Effect.forEach(failures, (failure) =>
           Effect.gen(function* () {
-            const fake = makeGitHubFake(scenario.gitHub, history.runGit);
+            const fake = makeGitHubFake(scenario.gitHub, runGit);
 
             fake.failure = failure;
 
