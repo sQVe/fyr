@@ -330,6 +330,12 @@ describe('fyr pr publish arguments', () => {
     ['another version', { version: 2 }, 'plan has the version 2'],
     ['a blank branch', { branch: ' ' }, 'plan.branch is blank'],
     ['a repository without an owner', { repository: 'fyr' }, 'plan.repository is not owner/name'],
+    [
+      'a repository with a host',
+      { repository: 'github.com/sQVe/fyr' },
+      'plan.repository is not owner/name',
+    ],
+    ['a repository with a path', { repository: 'sQVe/fyr/pulls' }, 'plan.repository is not'],
     ['a blank title', { title: ' ' }, 'plan.title is blank'],
     ['a padded title', { title: 'a ' }, 'plan.title is not one line'],
     ['a NUL in the body', { body: 'a\0b' }, 'plan.body holds a NUL character'],
@@ -390,6 +396,26 @@ describe('fyr pr publish arguments', () => {
 
       expect(remoteReads).toEqual([]);
       expect(world.gitHub.calls).toEqual([]);
+    }),
+  );
+
+  it.effect('passes on what git says when it cannot judge a branch name', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+      const { runGit } = world;
+
+      world.runGit = (gitArguments, environment) => {
+        if (gitArguments.includes('check-ref-format')) {
+          throw new CommandFailureError('git could not read its config', 129);
+        }
+
+        return runGit(gitArguments, environment);
+      };
+
+      const result = yield* preview(world, files);
+
+      expect(result.stderr).toBe('fyr: pr publish stopped: git could not read its config\n');
     }),
   );
 

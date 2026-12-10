@@ -474,6 +474,25 @@ describe('the repository that gh uses during a run', () => {
     }),
   );
 
+  it.effect('does not count a create of another repository after a lost push answer', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+
+      world.afterPush = () => {
+        world.gitHub.defaultRepository = 'sQVe/other';
+        world.gitHub.pullRequests.push(wanted());
+
+        throw new CommandFailureError('the remote end hung up', 128);
+      };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(describeResult(result)).toContain('Create: not sent ready');
+      expect(findResultTag(result)).toBe('failed-call');
+    }),
+  );
+
   it.effect.each<[string, boolean]>([
     ['a create', false],
     ['a create whose answer was lost', true],
@@ -577,6 +596,44 @@ describe('the read back of a write', () => {
 
       expect(findResultTag(result)).toBe('unknown');
       expect(writeNames(world)).toEqual(['edit']);
+    }),
+  );
+
+  it.effect.each<['edit' | 'ready', string]>([
+    ['edit', '#30 does not show the sent edit'],
+    ['ready', '#30 does not show the planned draft status'],
+  ])('says what is missing when the pull request closes after the %s', ([closing, reason]) =>
+    Effect.gen(function* () {
+      const { world, ...files } = yield* makeUpdate;
+
+      world.gitHub.afterWrite = (kind) => {
+        if (kind === closing) {
+          world.gitHub.pullRequests = [];
+        }
+      };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(describeResult(result)).toContain(`Stopped: ${reason}\n`);
+      expect(findResultTag(result)).toBe('unknown');
+    }),
+  );
+
+  it.effect('leaves a failed draft change unknown when the pull request closed', () =>
+    Effect.gen(function* () {
+      const { world, ...files } = yield* makeUpdate;
+
+      world.gitHub.failing = { kind: 'ready', isApplied: false };
+
+      world.gitHub.afterWrite = (kind) => {
+        if (kind === 'ready') {
+          world.gitHub.pullRequests = [];
+        }
+      };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(describeResult(result)).toContain('Ready: unknown #30\n');
     }),
   );
 

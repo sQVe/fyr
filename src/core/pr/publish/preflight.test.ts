@@ -206,6 +206,20 @@ describe('the push URL of a preflight', () => {
 });
 
 describe('the live state of a preflight', () => {
+  it.effect('drifts when a parent appeared and the stack tools are missing', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+
+      world.gitHub.isParentWithoutStackTools = true;
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(describeResult(result)).toContain('Drift: gh-stack is not installed');
+      expectNoWrite(world, undefined);
+    }),
+  );
+
   it.effect.each<[string, (world: PublishWorld) => void, string]>([
     [
       'the live parent digest changed',

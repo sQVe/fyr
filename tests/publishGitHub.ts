@@ -31,6 +31,8 @@ export interface PublishGitHub {
   pullRequests: FakePullRequest[];
   // The repository that gh uses, as `owner/name`.
   defaultRepository: string;
+  // The base of the plan is the head of a pull request, and gh has no `stack` command.
+  isParentWithoutStackTools?: boolean;
   // Every call, reads included, each as its arguments.
   calls: string[][];
   // The write calls that reached GitHub, each as its arguments.
@@ -92,6 +94,9 @@ const answerHeads = (gitHub: PublishGitHub): string => {
   return JSON.stringify({ data: { viewer: { login: 'sQVe' }, repository } });
 };
 
+// A base other than the default branch can be the head of a parent.
+const parentBranches = { base: [branchNode(7, { baseRefName: 'trunk' })], defaultBranch: 'trunk' };
+
 const answerBranches = (gitHub: PublishGitHub): string =>
   makeBranchesResponse({
     head: gitHub.pullRequests.map((pullRequest) =>
@@ -100,6 +105,7 @@ const answerBranches = (gitHub: PublishGitHub): string =>
         headRepository: toHeadRepository(pullRequest),
       }),
     ),
+    ...(gitHub.isParentWithoutStackTools === true ? parentBranches : {}),
   });
 
 const answerQuery = (gitHub: PublishGitHub, query: string): string => {
@@ -199,6 +205,10 @@ export const makePublishGh =
   (gitHub: PublishGitHub): RunGh =>
   (ghArguments) => {
     gitHub.calls.push(ghArguments);
+
+    if (ghArguments[0] === 'stack') {
+      throw new GhCommandError({ message: 'unknown command "stack" for "gh"', exitStatus: 1 });
+    }
 
     const kind = findWriteKind(ghArguments);
 
