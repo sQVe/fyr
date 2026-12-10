@@ -530,6 +530,13 @@ describe('the merge of mergePullRequest', () => {
       reason: `the pull request is merged at ${commitAt(4)}, not at ${head}`,
     },
     {
+      case: 'the pull request is queued at another head',
+      changes: {
+        merged: () => ({ ...openPullRequest, isInMergeQueue: true, headRefOid: commitAt(4) }),
+      },
+      reason: `the pull request is queued at ${commitAt(4)}, not at ${head}`,
+    },
+    {
       case: 'the merge call hits a bug',
       changes: {
         merge: (): never => {

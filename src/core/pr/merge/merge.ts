@@ -123,13 +123,28 @@ const headChangedPattern = /Head branch was modified/u;
 
 const unknownOutcome = (message: string): MergeResult => ({ outcome: 'unknown', message });
 
+// A pull request in the queue has not merged yet. The queue must hold the head that was sent.
+const judgeUnmerged = (
+  state: MergeState,
+  head: string,
+  failure: string | undefined,
+): MergeResult => {
+  if (!state.isQueued) {
+    const unmerged = `the pull request is ${state.state} and in no merge queue`;
+
+    return unknownOutcome(failure ?? unmerged);
+  }
+
+  return state.head === head
+    ? { outcome: 'merge-queued' }
+    : unknownOutcome(`the pull request is queued at ${state.head}, not at ${head}`);
+};
+
 // What GitHub holds after the merge call. `failure` is the message of a call that failed, which a
 // merge that landed anyway outweighs.
 const judgeMerge = (state: MergeState, head: string, failure: string | undefined): MergeResult => {
   if (state.state !== 'merged') {
-    const unmerged = `the pull request is ${state.state} and in no merge queue`;
-
-    return state.isQueued ? { outcome: 'merge-queued' } : unknownOutcome(failure ?? unmerged);
+    return judgeUnmerged(state, head, failure);
   }
 
   if (state.head !== head) {
