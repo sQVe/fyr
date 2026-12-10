@@ -12,8 +12,8 @@ import type {
   WaitOutcome,
   WaitRequest,
 } from '../../core/pr/wait/wait.ts';
-import { parseOptions } from '../options.ts';
-import type { PrArgumentHandling } from './pr.ts';
+import type { Command, ParsedCommand } from '../options.ts';
+import { findPullRequestNumberProblem } from './number.ts';
 import { catchPrStops } from './stop.ts';
 
 type ParsedCondition = { condition: WaitCondition } | { problem: string };
@@ -35,16 +35,6 @@ const waitExitCodes: Record<WaitOutcome, number> = {
 };
 
 const instantExample = '2026-12-09T21:00:00Z';
-
-const waitOptionNames = {
-  values: ['--until', '--timeout', '--deadline'],
-  flags: [],
-  missingValue: {
-    '--until': '--until needs a condition: ready, green or any-change',
-    '--timeout': '--timeout needs a number of minutes',
-    '--deadline': `--deadline needs an instant, such as ${instantExample}`,
-  },
-} as const;
 
 const parseCondition = (until: string | undefined): ParsedCondition => {
   if (until === undefined) {
@@ -116,10 +106,6 @@ const parseDeadline = (deadline: string): ParsedLimit => {
 };
 
 const parseLimit = (timeout: string | undefined, deadline: string | undefined): ParsedLimit => {
-  if (timeout !== undefined && deadline !== undefined) {
-    return { problem: 'give --timeout or --deadline, not both' };
-  }
-
   if (timeout !== undefined) {
     return parseTimeout(timeout);
   }
@@ -131,42 +117,30 @@ const parseLimit = (timeout: string | undefined, deadline: string | undefined): 
   return { limit: { kind: 'none' } };
 };
 
-const parseWaitArguments = (
-  waitArguments: string[],
-  parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
-): WaitRequest | { problem: string } => {
-  const parsed = parseOptions(waitArguments, waitOptionNames, 'pr wait');
-
-  if ('problem' in parsed) {
-    return parsed;
-  }
-
-  const parsedCondition = parseCondition(parsed.values.get('--until'));
+const parseWaitRequest = ({
+  positionals: [number],
+  values,
+}: ParsedCommand): WaitRequest | { problem: string } => {
+  const parsedCondition = parseCondition(values.get('--until'));
 
   if ('problem' in parsedCondition) {
     return parsedCondition;
   }
 
-  const parsedLimit = parseLimit(parsed.values.get('--timeout'), parsed.values.get('--deadline'));
+  const parsedLimit = parseLimit(values.get('--timeout'), values.get('--deadline'));
 
   if ('problem' in parsedLimit) {
     return parsedLimit;
   }
 
-  const [number, extraArgument] = parsed.positionals;
+  const numberProblem = number === undefined ? undefined : findPullRequestNumberProblem(number);
 
-  if (extraArgument !== undefined) {
-    return { problem: `unexpected argument '${extraArgument}' for pr wait` };
-  }
-
-  const parsedNumber = number === undefined ? { number } : parsePullRequestNumber(number);
-
-  if ('problem' in parsedNumber) {
-    return parsedNumber;
+  if (numberProblem !== undefined) {
+    return { problem: numberProblem };
   }
 
   return {
-    number: parsedNumber.number,
+    number: number === undefined ? undefined : Number(number),
     condition: parsedCondition.condition,
     limit: parsedLimit.limit,
   };
@@ -187,15 +161,40 @@ const runPrWait: (
   catchPrStops('wait', { lastDefect: true }),
 );
 
-export const runPrWaitCommand = (
-  waitArguments: string[],
-  { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
-): Effect.Effect<
-  number,
-  never,
+export const prWaitCommand: Command<
+  unknown,
   Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
-> => {
-  const request = parseWaitArguments(waitArguments, parsePullRequestNumber);
+> = {
+  spec: {
+    name: 'pr wait',
+    positionals: [{ name: '<pr>' }],
+    options: [
+      {
+        name: '--until',
+        value: 'ready|green|any-change',
+        missingValue: '--until needs a condition: ready, green or any-change',
+      },
+      {
+        oneOf: [
+          {
+            name: '--timeout',
+            value: '<minutes>',
+            missingValue: '--timeout needs a number of minutes',
+          },
+          {
+            name: '--deadline',
+            value: '<instant>',
+            missingValue: `--deadline needs an instant, such as ${instantExample}`,
+          },
+        ],
+        conflict: () => 'give --timeout or --deadline, not both',
+      },
+    ],
+    notes: ['exits 3 when the timeout or the deadline passes first'],
+  },
+  run: (parsed) => {
+    const request = parseWaitRequest(parsed);
 
-  return 'problem' in request ? reportArgumentProblem(request.problem) : runPrWait(request);
+    return 'problem' in request ? request : runPrWait(request);
+  },
 };
