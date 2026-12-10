@@ -857,6 +857,28 @@ describe('publishFeedback', () => {
     }),
   );
 
+  it.effect('pushes with the untranslated messages of git', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
+      const fake = makeGitHubFake(live, runGit);
+      const pushEnvironments: (NodeJS.ProcessEnv | undefined)[] = [];
+
+      const recordPush: RunGit = (gitArguments, environment) => {
+        if (gitArguments[0] === 'push') {
+          pushEnvironments.push(environment);
+        }
+
+        return fake.runGit(gitArguments, environment);
+      };
+
+      yield* publishWithLock(planPath, digest, effectsWith(fake.runGh, recordPush));
+
+      expect(pushEnvironments).toEqual([{ LC_ALL: 'C' }]);
+    }),
+  );
+
   it.effect('reports a push that git refused for its lease as not sent', () =>
     Effect.gen(function* () {
       const { runGit, head: pullRequestHead, fix, rebasedHead } = makeHistory();

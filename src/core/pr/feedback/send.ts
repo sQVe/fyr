@@ -162,6 +162,9 @@ const recheck = Effect.fn('recheck')(function* (
   return checkOpen(details) ?? headProblem ?? state;
 });
 
+// A push runs in the C locale, so `staleLeasePattern` can read the status that git prints.
+const untranslated = { LC_ALL: 'C' };
+
 const send = (
   write: CheckedWrite,
   context: SendContext,
@@ -172,7 +175,9 @@ const send = (
   if (write.kind === 'push') {
     const { gitArguments } = write.push;
 
-    return Effect.flatMap(Effect.service(Git), (git) => Effect.asVoid(git.run(gitArguments)));
+    return Effect.flatMap(Effect.service(Git), (git) =>
+      Effect.asVoid(git.run(gitArguments, untranslated)),
+    );
   }
 
   if (write.kind === 'body') {
@@ -207,7 +212,8 @@ const readTargetAfterFailure = (
 const isUnsafeToRepeat = (write: CheckedWrite): boolean =>
   write.kind === 'rerun' || write.kind === 'reply' || write.kind === 'summaryComment';
 
-// git prints this status, untranslated, when it refuses a push because its lease does not hold.
+// git prints this status when it refuses a push because its lease does not hold. The push runs in
+// the C locale, so git does not translate it.
 const staleLeasePattern = /\[rejected\].*\(stale info\)/u;
 
 // Only a push runs git.
