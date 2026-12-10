@@ -30,12 +30,20 @@ const commands: readonly Command<CliContext, CliServices>[] = [
   ...prCommands,
 ];
 
-// The words that only group commands, each with the problem of a call that names none of them.
-const commandGroups = new Map([
-  ['grant', 'grant needs a command: start, show or end'],
-  ['review', 'review needs a command: record or verdicts'],
-  ['pr', 'pr needs a command'],
-]);
+// The groups whose "needs a command" problem lists their commands. `pr` has too many to list.
+const listedGroups = new Set(['grant', 'review']);
+
+const listSubcommands = (group: string): string[] =>
+  commands
+    .map(({ spec }) => spec.name.split(' '))
+    .flatMap(([first, second]) => (first === group && second !== undefined ? [second] : []));
+
+const joinChoices = (choices: string[]): string => {
+  const last = choices.at(-1) ?? '';
+  const rest = choices.slice(0, -1);
+
+  return rest.length === 0 ? last : `${rest.join(', ')} or ${last}`;
+};
 
 export const usage = [
   'Usage: fyr [--help]',
@@ -49,13 +57,19 @@ const isNamedBy = (
 ): boolean => spec.name.split(' ').every((word, index) => cliArguments[index] === word);
 
 const describeUnknownCommand = (name: string, subcommand: string | undefined): string => {
-  const needsCommand = commandGroups.get(name);
+  const subcommands = [...new Set(listSubcommands(name))];
 
-  if (needsCommand === undefined) {
+  if (subcommands.length === 0) {
     return `unknown command '${name}'`;
   }
 
-  return subcommand === undefined ? needsCommand : `unknown ${name} command '${subcommand}'`;
+  if (subcommand !== undefined) {
+    return `unknown ${name} command '${subcommand}'`;
+  }
+
+  const list = listedGroups.has(name) ? `: ${joinChoices(subcommands)}` : '';
+
+  return `${name} needs a command${list}`;
 };
 
 const runCommand = (
