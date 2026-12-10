@@ -12,7 +12,7 @@ describe('listsUnverified', () => {
     { case: 'lines that end in CRLF', body: '**Not verified:**\r\n\r\n- Windows.\r\n' },
     {
       case: 'items under the second such line',
-      body: '**Not verified:**\n\nFixes ME-1\n\n**Not verified:** Windows.',
+      body: '**Not verified:**\n\n## Proof\n\n**Not verified:** Windows.',
     },
     {
       case: 'a list marker with its text on the next line',
