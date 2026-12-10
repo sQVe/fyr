@@ -241,6 +241,7 @@ const runMerge = (changes: Partial<World> = {}) => {
       Effect.map((result) => ({
         result,
         ghCalls,
+        ghWrites: listMergeCalls(ghCalls),
         mergeCalls: listMergeCalls(ghCalls).filter((call) => !call.includes('--disable-auto')),
         disarmCalls: listMergeCalls(ghCalls).filter((call) => call.includes('--disable-auto')),
       })),
@@ -274,10 +275,10 @@ describe('the refusals of mergePullRequest', () => {
     'refuses as $tag, before every later check, and merges nothing',
     ({ tag, index }) =>
       Effect.gen(function* () {
-        const { result, mergeCalls } = yield* runMerge(breakFrom(index));
+        const { result, ghWrites } = yield* runMerge(breakFrom(index));
 
         expect(result).toMatchObject({ outcome: 'refused', tag });
-        expect(mergeCalls).toEqual([]);
+        expect(ghWrites).toEqual([]);
       }),
   );
 
@@ -303,14 +304,14 @@ describe('the refusals of mergePullRequest', () => {
     { fork: null, named: 'a deleted fork' },
   ])('refuses the head of $named even with a grant for its branch name', ({ fork, named }) =>
     Effect.gen(function* () {
-      const { result, mergeCalls } = yield* runMerge({
+      const { result, ghWrites } = yield* runMerge({
         details: { isCrossRepository: true, headRepository: fork },
       });
 
       const reason = `the head of the pull request is in ${named}, and a grant covers a branch of sQVe/fyr`;
 
       expect(result).toEqual(refused(reason, 'no-grant'));
-      expect(mergeCalls).toEqual([]);
+      expect(ghWrites).toEqual([]);
     }),
   );
 
@@ -332,21 +333,21 @@ describe('the refusals of mergePullRequest', () => {
     },
   ])('refuses $case as no-grant', ({ changes, reason }) =>
     Effect.gen(function* () {
-      const { result, mergeCalls } = yield* runMerge(changes);
+      const { result, ghWrites } = yield* runMerge(changes);
 
       expect(result).toEqual(refused(reason, 'no-grant'));
-      expect(mergeCalls).toEqual([]);
+      expect(ghWrites).toEqual([]);
     }),
   );
 
   it.effect('refuses as no-grant when the grant expires while the merge check reads', () =>
     Effect.gen(function* () {
-      const { result, mergeCalls } = yield* runMerge({
+      const { result, ghWrites } = yield* runMerge({
         duringReads: TestClock.adjust('90 minutes'),
       });
 
       expect(result).toMatchObject({ outcome: 'refused', tag: 'no-grant' });
-      expect(mergeCalls).toEqual([]);
+      expect(ghWrites).toEqual([]);
     }),
   );
 
@@ -375,13 +376,13 @@ describe('the refusals of mergePullRequest', () => {
     },
   ])('refuses as merge-method when $case', ({ merge, configured, reason }) =>
     Effect.gen(function* () {
-      const { result, mergeCalls } = yield* runMerge({
+      const { result, ghWrites } = yield* runMerge({
         allowed: { merge, squash: merge, rebase: false },
         configured,
       });
 
       expect(result).toEqual(refused(reason, 'merge-method'));
-      expect(mergeCalls).toEqual([]);
+      expect(ghWrites).toEqual([]);
     }),
   );
 
@@ -390,12 +391,12 @@ describe('the refusals of mergePullRequest', () => {
     { tag: 'blocked-finding', verdicts: { '1': { verdict: 'blocked' } } },
   ])('refuses as $tag from the review records', ({ tag, verdicts }) =>
     Effect.gen(function* () {
-      const { result, mergeCalls } = yield* runMerge({
+      const { result, ghWrites } = yield* runMerge({
         round: { ...round, findings: ['1'], verdicts },
       });
 
       expect(result).toMatchObject({ outcome: 'refused', tag });
-      expect(mergeCalls).toEqual([]);
+      expect(ghWrites).toEqual([]);
     }),
   );
 });
@@ -633,13 +634,13 @@ describe('the merge of mergePullRequest', () => {
 
   it.effect('fails and merges nothing when the comparison of a rebase fails', () =>
     Effect.gen(function* () {
-      const { result, mergeCalls } = yield* runMerge({
+      const { result, ghWrites } = yield* runMerge({
         round: { ...round, report: `${mergeBase}..${commitAt(3)}.md`, head: commitAt(3) },
         comparisonError: 'git is broken',
       });
 
       expect(result).toMatchObject({ _tag: 'GitCommandError', message: 'git is broken' });
-      expect(mergeCalls).toEqual([]);
+      expect(ghWrites).toEqual([]);
     }),
   );
 });
