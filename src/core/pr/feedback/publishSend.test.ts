@@ -711,30 +711,6 @@ describe('publishFeedback', () => {
     }),
   );
 
-  it.effect('reports a push as unknown at once when GitHub refuses the read that follows it', () =>
-    Effect.gen(function* () {
-      const { runGit, head: pullRequestHead, fix } = makeHistory();
-      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
-      const { planPath, digest } = writePlan({ push: fix, resolves: ['thread-1'] }, live);
-      const fake = makeGitHubFake(live, runGit);
-      const refusal = 'gh: Not Found (HTTP 404)';
-      const failing = failReadsAfterPush(fake, refusal, 1);
-      const pauses: number[] = [];
-      const sleep = recordPauses(pauses);
-      const effects = { ...effectsWith(failing.runGh, failing.runGit), sleep };
-
-      const result = yield* publishWithLock(planPath, digest, effects);
-
-      expect(summarize(result)).toEqual({
-        outcome: 'halted',
-        reports: ['push unknown', 'resolve not sent'],
-        reason: refusal,
-      });
-
-      expect(pauses).toEqual([1000]);
-    }),
-  );
-
   it.effect('reports a push as unknown when the pull request does not show its commit', () =>
     Effect.gen(function* () {
       const { runGit, head: pullRequestHead, fix } = makeHistory();

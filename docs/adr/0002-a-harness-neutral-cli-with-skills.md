@@ -422,11 +422,11 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
   repository, after the command checks the URL rules of the git config again. The push is `landed`
   only when the pull request shows the pushed commit. GitHub may show it seconds late, so the
   command reads the pull request up to four times, after pauses of one, two, four and eight seconds,
-  and reads again after a read whose answer was lost. A read that GitHub refuses ends the wait. The
-  push is `unknown` when no read shows its commit. The other writes are GitHub GraphQL mutations,
-  apart from a rerun, which is the REST call that reruns one job. The command waits one second
-  between two writes, as GitHub asks for writes to stay under its secondary rate limit. It reads the
-  target after that wait, so the read stays right before the write.
+  and reads again after a read that fails. The push is `unknown` when no read shows its commit. The
+  other writes are GitHub GraphQL mutations, apart from a rerun, which is the REST call that reruns
+  one job. The command waits one second between two writes, as GitHub asks for writes to stay under
+  its secondary rate limit. It reads the target after that wait, so the read stays right before the
+  write.
 - **Stop and replay:** the first write call that fails stops the run, a rate limit included. The
   command reads the target of that write again, and not the pull request, because a pull request
   that moved since does not undo the write. The write is `landed` when the target holds it and
