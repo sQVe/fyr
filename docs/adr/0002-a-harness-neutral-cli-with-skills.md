@@ -617,7 +617,9 @@ listed here.
 - **Create:** a create that GitHub applies after a lost answer would open a second pull request on a
   second run. So after a failed call the command looks for it by the head branch. One open pull
   request of the branch with the planned title, body, base and draft status is the create. Without
-  one, the create is `unknown`, unless the error holds an HTTP status from 400 to 499.
+  one, the create is `unknown`, unless the error holds an HTTP status from 400 to 499. GitHub allows
+  one open pull request per head and base, and `gh pr create` looks for it before it sends. So its
+  refusal that one exists for the planned head and base is `not sent`, and the run ends with drift.
 - **Grant:** with `--token`, every write needs the active `full-stop` grant of the branch and the
   repository, as "Grant" checks it. The head must be in that repository, and the signed-in account
   must be the author of the pull request. The preflight checks this, and so does each write right

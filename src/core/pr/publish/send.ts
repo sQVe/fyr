@@ -19,7 +19,12 @@ import type {
   WriteSender,
   WriteState,
 } from '../../publish/publish.ts';
-import { createPullRequest, setPullRequestDraft, updatePullRequestText } from '../gh/gh.ts';
+import {
+  createPullRequest,
+  isRefusedAsExisting,
+  setPullRequestDraft,
+  updatePullRequestText,
+} from '../gh/gh.ts';
 import type { Gh, HeadPullRequest, HeadPullRequests, PullRequestText } from '../gh/gh.ts';
 import { findApproval } from './approval.ts';
 import { findRepositoryProblem, holdsWanted, judgePullRequest } from './judge.ts';
@@ -219,7 +224,15 @@ const sendCreate = (write: CreateWrite, { target }: SendContext) =>
     const { title, base, head, isDraft } = write;
     const { repositoryUrl } = target;
 
-    yield* createPullRequest({ repositoryUrl, title, base, head, bodyPath, isDraft });
+    const create = createPullRequest({ repositoryUrl, title, base, head, bodyPath, isDraft });
+
+    // The pull request that gh found opened since the recheck, so the plan no longer holds.
+    yield* create.pipe(
+      Effect.catchIf(
+        (error) => isRefusedAsExisting(error, write),
+        ({ message }) => Effect.fail(new WriteNotSentError({ message, stop: 'drift' })),
+      ),
+    );
   }).pipe(Effect.scoped);
 
 const makePush = (context: SendContext): Writer => {

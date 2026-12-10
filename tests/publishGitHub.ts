@@ -19,10 +19,12 @@ export interface FakePullRequest {
 
 type GhWriteKind = 'create' | 'edit' | 'ready';
 
-// `isApplied` says whether GitHub holds the write although the call failed.
+// `isApplied` says whether GitHub holds the write although the call failed, and `message` what gh
+// prints, which defaults to a lost answer.
 interface FailedWrite {
   kind: GhWriteKind;
   isApplied: boolean;
+  message?: string;
 }
 
 export interface PublishGitHub {
@@ -176,7 +178,9 @@ const write = (gitHub: PublishGitHub, kind: GhWriteKind, ghArguments: string[]):
   if (isFailing) {
     gitHub.failing = undefined;
 
-    throw new GhCommandError({ message: 'the answer was lost', exitStatus: 1 });
+    const message = failing.message ?? 'the answer was lost';
+
+    throw new GhCommandError({ message, exitStatus: 1 });
   }
 
   return '';

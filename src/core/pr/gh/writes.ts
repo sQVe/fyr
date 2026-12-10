@@ -95,6 +95,21 @@ export const createPullRequest = (pullRequest: NewPullRequest): GhWrite => {
   );
 };
 
+// GitHub allows one open pull request per head and base. `gh pr create` looks for that pull request
+// before it sends the create, so this refusal says that the call created nothing. gh quotes the head
+// as `--head` gives it.
+export const isRefusedAsExisting = (
+  { message }: GhCommandError,
+  { head, base }: Pick<NewPullRequest, 'head' | 'base'>,
+): boolean => {
+  const quotedHead = JSON.stringify(head);
+  const quotedBase = JSON.stringify(base);
+
+  return message.startsWith(
+    `a pull request for branch ${quotedHead} into branch ${quotedBase} already exists:`,
+  );
+};
+
 export const setPullRequestDraft = (
   repositoryUrl: string,
   number: number,

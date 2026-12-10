@@ -71,14 +71,15 @@ interface Halt {
   stop: Stop;
 }
 
-// A writer stopped before its call. The push writer refuses a URL that git would rewrite, or cannot
-// read the rules that rewrite it.
+// A writer knows that nothing went out. The push writer refuses a URL that git would rewrite, or
+// cannot read the rules that rewrite it. The create writer of `pr publish` reports that gh refused a
+// create because the pull request exists.
 export class WriteNotSentError extends Schema.TaggedError<
   WriteNotSentError,
   { readonly brand: unique symbol }
 >()('WriteNotSentError', {
   message: Schema.String,
-  stop: Schema.Literals(['refused', 'failed-call']),
+  stop: Schema.Literals(['drift', 'refused', 'failed-call']),
 }) {}
 
 // GitHub asks for at least one second between writes, to stay under its secondary rate limit.
@@ -180,7 +181,7 @@ const sendOne = Effect.fn('sendOne')(function* (
   const error = call.failure;
   const reason = error.message;
 
-  // The writer stopped before its call, so nothing went out.
+  // The writer knows that nothing went out, so no target needs a read.
   if (error instanceof WriteNotSentError) {
     return { kind: 'notSent', error };
   }

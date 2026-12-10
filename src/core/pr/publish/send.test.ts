@@ -157,6 +157,10 @@ describe('the read back of an edit of one part', () => {
   );
 });
 
+const existsRefusal = (head: string, base: string): string =>
+  `a pull request for branch "${head}" into branch "${base}" already exists:\n` +
+  'https://github.com/sQVe/fyr/pull/30';
+
 describe('a failed write', () => {
   it.effect.each(['edit', 'ready'] as const)(
     'reads a failed %s back as not sent, and a retry sends only what did not land',
@@ -222,6 +226,38 @@ describe('a failed write', () => {
       expect(describeResult(retried)).toContain('Create: already ready');
       expect(findResultTag(retried)).toBe('done');
       expect(writeNames(world)).toEqual(['pr create']);
+    }),
+  );
+
+  it.effect('stops with drift when gh refuses a create for an open pull request', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+      const message = existsRefusal('sQVe:feat/read', 'main');
+
+      world.gitHub.failing = { kind: 'create', isApplied: false, message };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(describeResult(result)).toContain('Create: not sent ready');
+      expect(describeResult(result)).toContain(`Stopped: ${message}\n`);
+      expect(findResultTag(result)).toBe('drift');
+    }),
+  );
+
+  it.effect.each<[string, string]>([
+    ['another head', existsRefusal('sQVe:feat/other', 'main')],
+    ['another base', existsRefusal('sQVe:feat/read', 'next')],
+  ])('leaves a create unknown when gh refuses %s', ([_name, message]) =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+
+      world.gitHub.failing = { kind: 'create', isApplied: false, message };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(findResultTag(result)).toBe('unknown');
     }),
   );
 

@@ -73,6 +73,7 @@ export type { PullRequestText } from './writes.ts';
 export {
   addPullRequestComment,
   createPullRequest,
+  isRefusedAsExisting,
   replyToThread,
   rerunJob,
   resolveThread,
