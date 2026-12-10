@@ -229,15 +229,12 @@ const halt = (
 };
 
 // GitHub moves the head of the pull request a moment after a push, and at times only seconds later.
-// The pauses before each read of that head add up to 15 seconds. The first pause also serves as the
-// pause before the next write, so it must not be shorter than `writePauseMilliseconds`.
-const pushConfirmFirstPauseMilliseconds = 1000;
-
+// The pauses before each read of that head add up to 15 seconds.
 const pushConfirmReads = 4;
 
 const pushConfirmPausesMilliseconds = Array.from(
   { length: pushConfirmReads },
-  (_, index) => pushConfirmFirstPauseMilliseconds * 2 ** index,
+  (_, index) => writePauseMilliseconds * 2 ** index,
 );
 
 // git reports on the branch that it pushed to, so a push counts as landed only once the pull request
