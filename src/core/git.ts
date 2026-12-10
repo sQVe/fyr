@@ -6,7 +6,10 @@ import { CommandFailureError, isMissingCommand, runCommandResult } from './proce
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
-export const commitIdPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+// A full commit ID: SHA-1 or SHA-256 in lowercase hex.
+export const commitIdSource = '(?:[0-9a-f]{40}|[0-9a-f]{64})';
+
+export const commitIdPattern = new RegExp(`^${commitIdSource}$`, 'u');
 
 // Exit status 1 is an answer for some calls: `--verify --quiet` finds no object, `merge-tree` finds
 // a conflict, `merge-base --is-ancestor` finds no ancestor, and `config --get` finds no value. Git

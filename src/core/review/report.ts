@@ -3,6 +3,7 @@ import { basename, dirname } from 'node:path';
 import { Effect, FileSystem } from 'effect';
 import type { PlatformError } from 'effect';
 
+import { commitIdSource } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { isReportName } from './record.ts';
 import { quote, refuse } from './refusal.ts';
@@ -68,8 +69,10 @@ export const findReportName = Effect.fn('findReportName')(function* (
 
 // A range round names its report `<base>..<head>.md` with full commit IDs, with `-dirty` for
 // uncommitted changes and `-2`, `-3` and so on for a repeat.
-const rangeReportPattern =
-  /^(?<base>[0-9a-f]{40}|[0-9a-f]{64})\.\.(?<head>[0-9a-f]{40}|[0-9a-f]{64})(?:-dirty)?(?:-[1-9]\d*)?\.md$/u;
+const rangeReportPattern = new RegExp(
+  `^(?<base>${commitIdSource})\\.\\.(?<head>${commitIdSource})(?:-dirty)?(?:-[1-9]\\d*)?\\.md$`,
+  'u',
+);
 
 export const readReportRange = (name: string): { base: string; head: string } | undefined => {
   const groups = rangeReportPattern.exec(name)?.groups;
