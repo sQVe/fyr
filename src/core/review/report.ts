@@ -70,14 +70,17 @@ export const findReportName = Effect.fn('findReportName')(function* (
 // A range round names its report `<base>..<head>.md` with full commit IDs, with `-dirty` for
 // uncommitted changes and `-2`, `-3` and so on for a repeat.
 const rangeReportPattern = new RegExp(
-  `^(?<base>${commitIdSource})\\.\\.(?<head>${commitIdSource})(?:-dirty)?(?:-[1-9]\\d*)?\\.md$`,
+  `^(?<base>${commitIdSource})\\.\\.(?<head>${commitIdSource})(?<dirty>-dirty)?(?:-[1-9]\\d*)?\\.md$`,
   'u',
 );
 
-export const readReportRange = (name: string): { base: string; head: string } | undefined => {
+export const readReportRange = (
+  name: string,
+): { base: string; head: string; isDirty: boolean } | undefined => {
   const groups = rangeReportPattern.exec(name)?.groups;
   const base = groups?.['base'];
   const head = groups?.['head'];
+  const isDirty = groups?.['dirty'] !== undefined;
 
-  return base === undefined || head === undefined ? undefined : { base, head };
+  return base === undefined || head === undefined ? undefined : { base, head, isDirty };
 };
