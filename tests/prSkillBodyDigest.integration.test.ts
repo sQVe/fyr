@@ -19,6 +19,16 @@ const readDigestCommand = (): string => {
   return command.replaceAll(/\s+/gu, ' ');
 };
 
+const runDigestCommand = (prFile: string) => {
+  const bodyFile = join(makeTemporaryFolder('fyr-body-'), 'body');
+
+  const command = readDigestCommand()
+    .replace('<pr-file>', prFile)
+    .replaceAll('<body-file>', bodyFile);
+
+  return spawnSync('sh', ['-c', command], { encoding: 'utf8' });
+};
+
 test.each([
   'Reads the thing.',
   'Reads the thing.\n',
@@ -29,8 +39,12 @@ test.each([
 
   writeFileSync(file, `${JSON.stringify(pullRequest)}\n`);
 
-  const command = readDigestCommand().replace('<pr-file>', file);
-  const result = spawnSync('sh', ['-c', command], { encoding: 'utf8' });
+  expect(runDigestCommand(file).stdout).toBe(`${sha256Of(body)}\n`);
+});
 
-  expect(result.stdout).toBe(`${sha256Of(body)}  -\n`);
+test('the pr skill gives no digest when the PR file cannot be read', () => {
+  const result = runDigestCommand(join(makeTemporaryFolder('fyr-body-'), 'missing.json'));
+
+  expect(result.status).not.toBe(0);
+  expect(result.stdout).toBe('');
 });

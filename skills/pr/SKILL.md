@@ -33,9 +33,11 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      PR, if any. Read that PR once, with
      `gh pr view <number> --json title,body,baseRefName,isDraft > <pr-file>`, at an absolute path
      outside the worktree.
-   - Note the remote head: the commit that
-     `git ls-remote "$(git remote get-url --push <remote>)" refs/heads/<branch> | awk '$2 == "refs/heads/<branch>" { print $1 }'`
-     prints for the push URL of the `remote` of that output, or none.
+   - Note the remote head of the `remote` of that output. Save
+     `git ls-remote "$(git remote get-url --push <remote>)" 'refs/heads/<branch>' > <heads-file>`,
+     at an absolute path outside the worktree, and stop when it fails. The remote head is the commit
+     that `awk -v ref='refs/heads/<branch>' '$2 == ref { print $1 }' <heads-file>` prints, or none.
+     Quote the branch for the shell.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
 
@@ -107,7 +109,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      above; `parent`, with the `path` and `sha256` of step 1's saved output; `branch`; `base`;
      `head`, the full commit step 4 checked; `lease`, step 1's remote head or null; `pullRequest`,
      null or step 1's `number`, `title`, `isDraft` and `bodySha256`, the digest that
-     `jq -j .body <pr-file> | sha256sum` prints; and the wanted `title`, `body` and `draft`.
+     `jq -j .body <pr-file> > <body-file> && sha256sum <body-file> | cut -d ' ' -f 1` prints, with
+     `<body-file>` outside the worktree; and the wanted `title`, `body` and `draft`.
    - Run `fyr pr publish <plan> --dry-run`, then `fyr pr publish <plan> --sha256 <digest>`. Under a
      grant, pass `--token <token>` to both.
    - Act on the last line, `Result: <tag>`. On `drift`, go back to step 1. On `failed-call`, run the
