@@ -295,9 +295,45 @@ describe('the query for branches', () => {
       );
 
       const query = calls.flat().join(' ');
-      const fields = ['owner { login }', 'mergeQueueEntry { id }', 'stackEntry { position }'];
+
+      const fields = [
+        'owner { login }',
+        'name',
+        'url',
+        'defaultBranchRef { name }',
+        'pageInfo { hasNextPage }',
+        'number',
+        'baseRefName',
+        'isCrossRepository',
+        'headRepository { nameWithOwner }',
+        'autoMergeRequest { enabledAt }',
+        'mergeQueueEntry { id }',
+        'stack { number size baseRefName }',
+        'stackEntry { position }',
+      ];
 
       expect(fields.filter((field) => !query.includes(field))).toEqual([]);
+    }),
+  );
+
+  it.effect('ignores a malformed base section when the base is the default branch', () =>
+    Effect.gen(function* () {
+      const response = JSON.stringify({
+        data: {
+          repository: {
+            owner: { login: 'sQVe' },
+            name: 'fyr',
+            url: 'https://github.com/sQVe/fyr',
+            defaultBranchRef: { name: 'main' },
+            head: { pageInfo: { hasNextPage: false }, nodes: [] },
+            base: { nodes: null },
+          },
+        },
+      });
+
+      const result = yield* readBranches('feat/b', 'main').pipe(withGh(() => response));
+
+      expect(result.parents).toEqual([]);
     }),
   );
 });

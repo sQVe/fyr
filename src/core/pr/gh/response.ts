@@ -50,17 +50,23 @@ const parseJson = (output: string): Result.Result<unknown, GhResponseError> =>
     catch: () => new GhResponseError({ message: 'gh returned output that is not JSON' }),
   });
 
-// Decodes what gh printed. A failure names the place of the first problem in the output.
-export const decodeGhResponse = <Decoded extends Schema.Decoder<unknown>>(schema: Decoded) => {
+// Decodes an already-parsed value. A failure names the place of the first problem in the value.
+export const decodeGhValue = <Decoded extends Schema.Decoder<unknown>>(schema: Decoded) => {
   const decode = Schema.decodeUnknownResult(schema);
 
-  return (output: string): Result.Result<Decoded['Type'], GhResponseError> =>
-    Result.flatMap(parseJson(output), (value) =>
-      Result.mapError(
-        decode(value),
-        (error) => new GhResponseError({ message: describeIssue(error.issue) }),
-      ),
+  return (value: unknown): Result.Result<Decoded['Type'], GhResponseError> =>
+    Result.mapError(
+      decode(value),
+      (error) => new GhResponseError({ message: describeIssue(error.issue) }),
     );
+};
+
+// Decodes what gh printed. A failure names the place of the first problem in the output.
+export const decodeGhResponse = <Decoded extends Schema.Decoder<unknown>>(schema: Decoded) => {
+  const decode = decodeGhValue(schema);
+
+  return (output: string): Result.Result<Decoded['Type'], GhResponseError> =>
+    Result.flatMap(parseJson(output), decode);
 };
 
 // Runs gh through the Gh service and parses what it prints.

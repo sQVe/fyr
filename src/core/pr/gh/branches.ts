@@ -4,7 +4,7 @@ import { askForBranchPullRequests, parseBranchPullRequests } from './branchPullR
 import { firstPageAnswer, readFirstPage } from './pages.ts';
 import { repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
-import { decodeGhResponse, failResponse, runAndParse } from './response.ts';
+import { decodeGhResponse, decodeGhValue, failResponse, runAndParse } from './response.ts';
 import type { GhRead, GhResponseError } from './response.ts';
 
 interface StackPlace {
@@ -87,6 +87,16 @@ const decodeBranches = decodeGhResponse(
         url: Schema.URLFromString,
         defaultBranchRef: Schema.Struct({ name: Schema.String }),
         head: firstPageAnswer(pullRequestAnswer),
+        base: Schema.Unknown,
+      }),
+    }),
+  }),
+);
+
+const decodeBaseBranches = decodeGhValue(
+  Schema.Struct({
+    data: Schema.Struct({
+      repository: Schema.Struct({
         base: firstPageAnswer(pullRequestAnswer),
       }),
     }),
@@ -147,7 +157,14 @@ const parseBranches = (output: string, base: string): Result.Result<Branches, Gh
     const heads = yield* readFirstPage(repository.head, 'head');
     const pullRequests = yield* Result.all(heads.map(toBranchPullRequest));
     const isDefaultBase = base === defaultBranch;
-    const bases = isDefaultBase ? [] : yield* readFirstPage(repository.base, 'base');
+
+    const bases = isDefaultBase
+      ? []
+      : yield* Result.flatMap(
+          decodeBaseBranches({ data: { repository: { base: repository.base } } }),
+          (decoded) => readFirstPage(decoded.data.repository.base, 'base'),
+        );
+
     const parents = yield* toParents(bases);
 
     return {
