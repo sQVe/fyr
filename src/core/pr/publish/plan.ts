@@ -90,15 +90,22 @@ const refusedNameStatus = 128;
 const checkBranchName = Effect.fn('checkBranchName')(function* (
   field: string,
   name: string,
-): Effect.fn.Return<void, GitCommandError | PublishInputError, Git> {
+): Effect.fn.Return<string, GitCommandError | PublishInputError, Git> {
   const git = yield* Git;
 
-  yield* git.run(['check-ref-format', '--branch', name]).pipe(
+  const output = yield* git.run(['check-ref-format', '--branch', name]).pipe(
     Effect.catchIf(
       (error) => error.exitStatus === refusedNameStatus,
-      () => Effect.fail(inputError(`${field} is no branch name that git accepts`)),
+      () => Effect.undefined,
     ),
   );
+
+  // git prints the name that it checked, and expands a name such as `@{-1}` to another branch.
+  if (output !== `${name}\n`) {
+    return yield* inputError(`${field} is no branch name that git accepts`);
+  }
+
+  return name;
 });
 
 // git has the rules of a branch name, so it judges the names that the schema cannot.

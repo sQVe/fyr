@@ -590,7 +590,7 @@ listed here.
   `lease` and `pullRequest` are what the skill read, and `title`, `body` and `draft` what it wants.
   `bodySha256` is the SHA-256 of the body as read. `parent` names a saved
   `fyr pr parent <base> --json` output. A `branch` or `base` that `git check-ref-format --branch`
-  refuses is bad input.
+  refuses or expands to another name, such as `@{-1}`, is bad input.
 
 - **Repository:** `repository` is the one that `gh repo view` names, and the preview prints it. `gh`
   picks its repository again for every call, so `gh repo set-default` between the dry run and the

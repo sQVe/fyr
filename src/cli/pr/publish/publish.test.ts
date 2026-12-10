@@ -394,7 +394,9 @@ describe('fyr pr publish arguments', () => {
   it.effect.each<[string, Record<string, unknown>]>([
     ['plan.branch', { branch: 'feat/bad branch' }],
     ['plan.base', { base: 'main..next' }],
-  ])('cannot run with a %s that git refuses, and reads no remote', ([field, changes]) =>
+    ['plan.branch', { branch: '@{-1}' }],
+    ['plan.base', { base: '@{-1}' }],
+  ])('cannot run with a %s that git refuses, and reads no remote: %j', ([field, changes]) =>
     Effect.gen(function* () {
       const world = makePublishWorld();
       const files = yield* writePublishPlan(world, changes);
