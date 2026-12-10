@@ -7,6 +7,7 @@ import type { Gh } from '../../../core/pr/gh/gh.ts';
 import {
   describePreview,
   describeReports,
+  hideCredentials,
   previewPublish,
   publishPullRequest,
 } from '../../../core/pr/publish/publish.ts';
@@ -20,7 +21,12 @@ import { endWith, explain, runDryRun, runPublish } from './run.ts';
 const refuseToRun = (line: Effect.Effect<unknown>): Effect.Effect<number> =>
   explain(line).pipe(Effect.andThen(endWith('could-not-run')));
 
-const publishOutput = { command: 'publish', describePreview, describeReports };
+const publishOutput = {
+  command: 'publish',
+  describePreview,
+  describeReports,
+  redact: hideCredentials,
+};
 
 export const prPublishCommand: Command<
   Pick<CliEffects, 'ghRepository'>,

@@ -23,7 +23,6 @@ import { judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
 import type { PublishPlan } from './plan.ts';
 import type { SavedParent } from './savedParent.ts';
-import { hideInProblem } from './text.ts';
 import { planPullRequestWrites } from './writes.ts';
 import type { PublishWrite } from './writes.ts';
 
@@ -58,10 +57,7 @@ interface PushCheck {
   problems: StopProblem[];
 }
 
-const stop = (problems: StopProblem[]): Check => ({
-  outcome: 'stopped',
-  problems: problems.map(hideInProblem),
-});
+const stop = (problems: StopProblem[]): Check => ({ outcome: 'stopped', problems });
 
 const describeNumber = (number: number | undefined): string =>
   number === undefined ? 'no pull request' : `#${number}`;

@@ -17,7 +17,12 @@ import { endWith, explain, runDryRun, runPublish } from '../publish/run.ts';
 
 type PublishServices = Gh | Git | FileSystem.FileSystem;
 
-const feedbackOutput = { command: 'feedback publish', describePreview, describeReports };
+const feedbackOutput = {
+  command: 'feedback publish',
+  describePreview,
+  describeReports,
+  redact: (text: string) => text,
+};
 
 export const prFeedbackPublishCommand: Command<unknown, PublishServices | Lock> = {
   spec: {

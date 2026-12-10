@@ -18,6 +18,7 @@ import {
   writePublishPlan,
 } from '../../../../tests/publishWorld.ts';
 import type { PublishWorld } from '../../../../tests/publishWorld.ts';
+import { CommandFailureError } from '../../../core/process.ts';
 
 const publish = ['pr', 'publish'];
 
@@ -335,6 +336,34 @@ describe('fyr pr publish --sha256 refusals', () => {
         'Refused: the remote origin has 0 push URLs, and publish needs exactly one\n' +
           'Result: refused\n',
       );
+    }),
+  );
+});
+
+const pushUrlWithToken = 'https://x-access-token:abc123@github.com/sQVe/fyr.git';
+
+describe('fyr pr publish credentials', () => {
+  it.effect('hides the user part of a URL in the message of a command that could not run', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const { planPath } = yield* writePublishPlan(world);
+      const { runGit } = world;
+
+      world.runGit = (gitArguments, environment) => {
+        if (gitArguments.includes('ls-remote')) {
+          throw new CommandFailureError(`unable to access '${pushUrlWithToken}'`, 128);
+        }
+
+        return runGit(gitArguments, environment);
+      };
+
+      const result = yield* runFyr(world, [...publish, planPath, '--dry-run']);
+
+      expect(result).toEqual({
+        exitCode: 2,
+        stdout: 'Result: could-not-run\n',
+        stderr: "fyr: pr publish stopped: unable to access 'https://github.com/sQVe/fyr.git'\n",
+      });
     }),
   );
 });

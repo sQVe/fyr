@@ -11,7 +11,7 @@ import type {
   SentResult,
   StopProblem,
 } from '../../../core/publish/publish.ts';
-import { findLastDefect, printLines } from '../../output.ts';
+import { describeError, findLastDefect, printLines } from '../../output.ts';
 import { reportPrStop } from '../stop.ts';
 import { findExitCode } from './exitCode.ts';
 import type { PublishTag } from './exitCode.ts';
@@ -22,6 +22,8 @@ export interface PublishOutput<Write> {
   command: string;
   describePreview: (preview: Preview<Write>) => string;
   describeReports: (result: SentResult<Write>) => string;
+  // Applied to everything that a read, git or gh can put into the output, as it leaves the process.
+  redact: (text: string) => string;
 }
 
 // A line on stderr only explains the result, so a stderr that cannot be written must not take the
@@ -32,14 +34,26 @@ export const explain = (line: Effect.Effect<unknown>): Effect.Effect<void> =>
     Effect.catchDefect(() => Effect.void),
   );
 
+const print = <Write>(output: PublishOutput<Write>, text: string): Effect.Effect<void> =>
+  printLines(output.redact(text));
+
+const explainStop = <Write>(output: PublishOutput<Write>, error: unknown): Effect.Effect<void> => {
+  const message = output.redact(describeError(error));
+
+  return explain(reportPrStop(output.command, message));
+};
+
 // The last line names what acts next, and the exit code says who acts.
 export const endWith = (tag: PublishTag): Effect.Effect<number> =>
   Console.log(`Result: ${tag}`).pipe(Effect.as(findExitCode(tag)));
 
-const reportProblems = (command: string, problems: StopProblem[]): Effect.Effect<void> =>
+const reportProblems = <Write>(
+  output: PublishOutput<Write>,
+  problems: StopProblem[],
+): Effect.Effect<void> =>
   Effect.gen(function* () {
-    yield* printLines(describeProblems(problems));
-    yield* explain(Console.error(`fyr: pr ${command} wrote nothing`));
+    yield* print(output, describeProblems(problems));
+    yield* explain(Console.error(`fyr: pr ${output.command} wrote nothing`));
   });
 
 const reportPreview = <Write>(
@@ -48,9 +62,9 @@ const reportPreview = <Write>(
 ): Effect.Effect<number> =>
   Effect.gen(function* () {
     if (preview.outcome === 'stopped') {
-      yield* reportProblems(output.command, preview.problems);
+      yield* reportProblems(output, preview.problems);
     } else {
-      yield* printLines(`Dry run: wrote nothing.\n${output.describePreview(preview)}`);
+      yield* print(output, `Dry run: wrote nothing.\n${output.describePreview(preview)}`);
     }
 
     return yield* endWith(findResultTag(preview));
@@ -62,9 +76,9 @@ const reportPublish = <Write>(
 ): Effect.Effect<number> =>
   Effect.gen(function* () {
     if (result.outcome === 'stopped') {
-      yield* reportProblems(output.command, result.problems);
+      yield* reportProblems(output, result.problems);
     } else {
-      yield* printLines(output.describeReports(result));
+      yield* print(output, output.describeReports(result));
     }
 
     if (result.outcome === 'halted') {
@@ -75,17 +89,17 @@ const reportPublish = <Write>(
   });
 
 const stopPublish =
-  (command: string) =>
+  <Write>(output: PublishOutput<Write>) =>
   (error: unknown): Effect.Effect<number> =>
-    explain(reportPrStop(command, error)).pipe(Effect.andThen(endWith('could-not-run')));
+    explainStop(output, error).pipe(Effect.andThen(endWith('could-not-run')));
 
 // A failure or a defect ends the command with exit 2 and its message. A lock that is not given back
 // dies after the failure that ended the command, so the last defect says why it remains.
-const stopOnFailure = <Services>(
-  command: string,
+const stopOnFailure = <Write, Services>(
+  output: PublishOutput<Write>,
   effect: Effect.Effect<number, { readonly message: string }, Services>,
 ): Effect.Effect<number, never, Services> => {
-  const stop = stopPublish(command);
+  const stop = stopPublish(output);
 
   return effect.pipe(Effect.catch(stop), Effect.catchCauseFilter(findLastDefect, stop));
 };
@@ -96,14 +110,17 @@ export const runDryRun = <Write, Services>(
 ): Effect.Effect<number, never, Services> => {
   const reported = Effect.flatMap(preview, (result) => reportPreview(output, result));
 
-  return stopOnFailure(output.command, reported);
+  return stopOnFailure(output, reported);
 };
 
 // The writes went out, but the lock stayed. An unknown write still goes to the owner.
-const reportStayedLock = (command: string, error: PublishReleaseError): Effect.Effect<number> =>
+const reportStayedLock = <Write>(
+  output: PublishOutput<Write>,
+  error: PublishReleaseError,
+): Effect.Effect<number> =>
   Effect.gen(function* () {
-    yield* printLines(error.reports);
-    yield* explain(reportPrStop(command, error));
+    yield* print(output, error.reports);
+    yield* explainStop(output, error);
 
     const tag = error.tag === 'unknown' ? 'unknown' : 'could-not-run';
 
@@ -120,8 +137,8 @@ export const runPublish = <Write, Services>(
 ): Effect.Effect<number, never, Services> => {
   const reported = publish.pipe(
     Effect.flatMap((result) => reportPublish(output, result)),
-    Effect.catchTag('PublishReleaseError', (error) => reportStayedLock(output.command, error)),
+    Effect.catchTag('PublishReleaseError', (error) => reportStayedLock(output, error)),
   );
 
-  return stopOnFailure(output.command, reported);
+  return stopOnFailure(output, reported);
 };

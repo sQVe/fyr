@@ -20,6 +20,7 @@ const output: PublishOutput<string> = {
   describePreview: ({ writes }) => `Write: ${writes.join(' ')}\n`,
   describeReports: ({ reports }) =>
     reports.map(({ write, outcome }) => `${write}: ${outcome}\n`).join(''),
+  redact: (text) => text,
 };
 
 const driftProblem: Problem = { kind: 'drift', text: 'the target moved' };
@@ -171,6 +172,54 @@ describe('runPublish', () => {
         stdout: lines('Result: could-not-run'),
         stderr: stoppedOn('no plan'),
       });
+    }),
+  );
+});
+
+describe('the redaction of a publish run', () => {
+  const redacting: PublishOutput<string> = {
+    ...output,
+    redact: (text) => text.replaceAll('secret', 'hidden'),
+  };
+
+  const secretProblem: Problem = { kind: 'drift', text: 'the secret moved' };
+
+  const secretReports: PublishResult<string> = {
+    outcome: 'published',
+    reports: [{ write: 'secret', outcome: 'landed' }],
+    url: undefined,
+  };
+
+  const stayedLock = new PublishReleaseError({
+    message: 'the secret lock stayed',
+    reports: 'secret: landed\n',
+    tag: 'done',
+  });
+
+  it.effect.each<[string, Effect.Effect<number>]>([
+    [
+      'the preview',
+      runDryRun(
+        redacting,
+        Effect.succeed({ outcome: 'clear', url: undefined, writes: ['secret'], digest: 'd' }),
+      ),
+    ],
+    ['the problems of a preview', runDryRun(redacting, Effect.succeed(stopped(secretProblem)))],
+    ['the reports', runPublish(redacting, Effect.succeed(secretReports))],
+    ['the problems of a publish', runPublish(redacting, Effect.succeed(stopped(secretProblem)))],
+    ['the message of a failure', runPublish(redacting, Effect.fail(inputError('a secret')))],
+    ['the message of a defect', runDryRun(redacting, Effect.die(new Error('a secret')))],
+    [
+      'the reports and the message of a stayed lock',
+      runPublish(redacting, Effect.fail(stayedLock)),
+    ],
+  ])('redacts %s', ([_name, run]) =>
+    Effect.gen(function* () {
+      const { stdout, stderr } = yield* capture(run);
+      const printed = `${stdout}${stderr}`;
+
+      expect(printed).toContain('hidden');
+      expect(printed).not.toContain('secret');
     }),
   );
 });

@@ -6,7 +6,6 @@ import {
   indent,
 } from '../../publish/publish.ts';
 import type { Preview, SentResult } from '../../publish/publish.ts';
-import { hideCredentials } from './text.ts';
 import type { PublishWrite } from './writes.ts';
 
 const describeHeader = (write: PublishWrite, state: string): string => {
@@ -41,7 +40,7 @@ const describeText = (title: string | undefined, body: string | undefined): stri
 
 const describeContent = (write: PublishWrite): string[] => {
   if (write.kind === 'push') {
-    return [hideCredentials(describePushCommand(write))];
+    return [describePushCommand(write)];
   }
 
   if (write.kind === 'create') {
@@ -64,8 +63,5 @@ export const describePreview = (preview: Preview<PublishWrite>): string =>
 export const describeReports = (result: SentResult<PublishWrite>): string => {
   const closingLines = result.url === undefined ? [] : [`Pull request: ${result.url}`];
 
-  const shown =
-    result.outcome === 'halted' ? { ...result, reason: hideCredentials(result.reason) } : result;
-
-  return describeSent(shown, describeHeader, closingLines);
+  return describeSent(result, describeHeader, closingLines);
 };
