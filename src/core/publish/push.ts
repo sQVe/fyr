@@ -147,18 +147,14 @@ const isFastForwardOf = Effect.fn('isFastForwardOf')(function* (
 });
 
 // git needs the commit and the lease to tell whether the push only adds commits. `source` names
-// what holds the lease, and `field` the plan key that names the commit. A rewrite of the URL comes
-// back as a problem beside the checked push.
-export const checkPushTarget = Effect.fn('checkPushTarget')(function* (
+// what holds the lease, and `field` the plan key that names the commit. It does not read the rules
+// that rewrite the URL, so a caller that has not run `recheckPushTarget` takes `checkPushTarget`.
+export const checkPushCommit = Effect.fn('checkPushCommit')(function* (
   push: PlannedPush,
   state: WriteState,
   source: string,
   field: string,
-): Effect.fn.Return<
-  { checked: CheckedPush; problems: Problem[] },
-  GitCommandError | PublishInputError,
-  Git
-> {
+): Effect.fn.Return<CheckedPush, GitCommandError | PublishInputError, Git> {
   if ((yield* resolveCommit(push.sha)) !== push.sha) {
     if (yield* isTagObject(push.sha)) {
       return yield* inputError(
@@ -170,9 +166,25 @@ export const checkPushTarget = Effect.fn('checkPushTarget')(function* (
   }
 
   const isFastForward = yield* isFastForwardOf(push, source);
+
+  return { kind: 'push', state, push, isForcePush: !isFastForward };
+});
+
+// A rewrite of the URL comes back as a problem beside the checked push.
+export const checkPushTarget = Effect.fn('checkPushTarget')(function* (
+  push: PlannedPush,
+  state: WriteState,
+  source: string,
+  field: string,
+): Effect.fn.Return<
+  { checked: CheckedPush; problems: Problem[] },
+  GitCommandError | PublishInputError,
+  Git
+> {
+  const checked = yield* checkPushCommit(push, state, source, field);
   const problems = yield* findPushRewrite(push);
 
-  return { checked: { kind: 'push', state, push, isForcePush: !isFastForward }, problems };
+  return { checked, problems };
 });
 
 // The state of the branch right before the push, read from the remote itself.

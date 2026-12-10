@@ -2,7 +2,7 @@ import { Effect } from 'effect';
 
 import type { Git, GitCommandError } from '../../git.ts';
 import {
-  checkPushTarget,
+  checkPushCommit,
   drift,
   makeLeasedPush,
   recheckPushTarget,
@@ -145,10 +145,10 @@ const checkRemoteBranch = Effect.fn('checkRemoteBranch')(function* (
     return { writes: [], problems: [state] };
   }
 
-  const { checked, problems } = yield* checkPushTarget(push, state, 'the plan', 'plan.head');
+  const checked = yield* checkPushCommit(push, state, 'the plan', 'plan.head');
   const writes = plan.lease === plan.head ? [] : [checked];
 
-  return { writes, problems };
+  return { writes, problems: [] };
 });
 
 // Checks every target of the plan before anything is written. A target must hold what the plan read,

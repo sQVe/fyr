@@ -31,7 +31,13 @@ export {
 export { absolutePath, argumentText, digestOfField, fullCommit } from './fields.ts';
 export { readRemoteHead } from './git.ts';
 
-export { checkPushTarget, makeLeasedPush, makePushWriter, recheckPushTarget } from './push.ts';
+export {
+  checkPushCommit,
+  checkPushTarget,
+  makeLeasedPush,
+  makePushWriter,
+  recheckPushTarget,
+} from './push.ts';
 
 export type { CheckedPush, PlannedPush } from './push.ts';
 export { findResultTag } from './result.ts';
