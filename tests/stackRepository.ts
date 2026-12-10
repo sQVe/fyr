@@ -2,13 +2,8 @@ import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RunGit } from '../src/core/git.ts';
-import type { RunGh } from '../src/core/pr/gh/gh.ts';
 import { runGitIn } from './rebaseRepository.ts';
-import {
-  makeOpenPullRequestsResponse,
-  makeSummaryResponse,
-  pullRequestNode,
-} from './stackResponse.ts';
+import { pullRequestNode } from './stackResponse.ts';
 import { makeTemporaryFolder } from './temporaryFolders.ts';
 
 type LayerName = 'a' | 'b' | 'c';
@@ -25,6 +20,8 @@ export interface StackRepository {
   head: (branch: string) => string;
   // The refs of the remote, which a push would change.
   remoteRefs: () => string;
+  // The commit that the remote holds for the branch.
+  remoteHead: (branch: string) => string;
   // Points both URLs of the remote at a missing folder, so that any fetch or push fails.
   breakRemote: () => void;
   // Makes git run a hook of that name that fails with `refused by <name>`.
@@ -74,6 +71,9 @@ export const makeStackRepository = (): StackRepository => {
 
   const remoteRefs = () => runGitIn(remote)(['for-each-ref']);
 
+  const remoteHead = (branch: string) =>
+    runGitIn(remote)(['rev-parse', `refs/heads/${branch}`]).trim();
+
   const breakRemote = () => {
     const missing = join(root, 'missing.git');
 
@@ -89,7 +89,18 @@ export const makeStackRepository = (): StackRepository => {
     chmodSync(hook, 0o755);
   };
 
-  return { runGit, folders, runIn, write, commit, head, remoteRefs, breakRemote, refuseWith };
+  return {
+    runGit,
+    folders,
+    runIn,
+    write,
+    commit,
+    head,
+    remoteRefs,
+    remoteHead,
+    breakRemote,
+    refuseWith,
+  };
 };
 
 // The pull requests 1, 2 and 3 of the layers, as GitHub holds them after the push.
@@ -104,26 +115,7 @@ export const stackPullRequests = (repository: StackRepository): PullRequestNode[
     pullRequestNode(number, {
       headRefName,
       baseRefName,
-      headRefOid: repository.head(headRefName),
+      headRefOid: repository.remoteHead(headRefName),
     }),
   );
 };
-
-// Answers a summary for a number query and the open list for the other query. `hasNextPage` makes
-// the open list claim a second page.
-export const answerPullRequests =
-  (nodes: PullRequestNode[], hasNextPage = false): RunGh =>
-  (ghArguments) => {
-    const numberArgument = ghArguments.find((argument) => argument.startsWith('number='));
-
-    if (numberArgument === undefined) {
-      const open = nodes.filter((node) => node['state'] === 'OPEN');
-
-      return makeOpenPullRequestsResponse(open, hasNextPage);
-    }
-
-    const number = Number(numberArgument.slice('number='.length));
-    const node = nodes.find((candidate) => candidate['number'] === number);
-
-    return makeSummaryResponse(node ?? pullRequestNode(number));
-  };

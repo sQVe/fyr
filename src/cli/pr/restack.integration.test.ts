@@ -8,13 +8,13 @@ import { Effect } from 'effect';
 import { runCliEffect, unusedPaths, usage, withRefusingGit } from '../../../tests/cliHarness.ts';
 import { withGit } from '../../../tests/gitService.ts';
 import { runGitIn } from '../../../tests/rebaseRepository.ts';
+import { makeStackRepository, stackPullRequests } from '../../../tests/stackRepository.ts';
+import type { StackRepository } from '../../../tests/stackRepository.ts';
 import {
   answerPullRequests,
-  makeStackRepository,
-  stackPullRequests,
-} from '../../../tests/stackRepository.ts';
-import type { StackRepository } from '../../../tests/stackRepository.ts';
-import { pullRequestNode, rulesConnection } from '../../../tests/stackResponse.ts';
+  pullRequestNode,
+  rulesConnection,
+} from '../../../tests/stackResponse.ts';
 import type { RunGit } from '../../core/git.ts';
 import type { RunGh } from '../../core/pr/gh/gh.ts';
 
@@ -537,7 +537,8 @@ describe('fyr pr restack on a failed read', () => {
     },
     {
       name: 'GitHub holds more than one page of open pull requests',
-      makeRunGh: (nodes: Record<string, unknown>[]) => answerPullRequests(nodes, true),
+      makeRunGh: (nodes: Record<string, unknown>[]) =>
+        answerPullRequests(nodes, { hasNextPage: true }),
       message:
         "gh returned more than 100 entries in 'pullRequests', and fyr reads only the first 100",
     },
