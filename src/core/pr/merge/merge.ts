@@ -59,6 +59,11 @@ interface Target {
   head: string;
 }
 
+interface CurrentRepository {
+  nameWithOwner: string;
+  defaultBranch: string | undefined;
+}
+
 const refuse = (tag: Refused['tag'], message: string): Refused => ({
   outcome: 'refused',
   tag,
@@ -173,13 +178,25 @@ const judgeMerge = (state: MergeState, head: string, failure: string | undefined
 const describeDefect = (defect: unknown): string =>
   defect instanceof Error ? defect.message : String(defect);
 
+const describeDisarm = (state: MergeState): string => {
+  if (state.isQueued) {
+    return 'auto-merge may still be on: the pull request is still in a merge queue';
+  }
+
+  return state.isAutoMergeOn
+    ? 'auto-merge may still be on: GitHub still shows auto-merge on'
+    : 'auto-merge is disabled';
+};
+
 // On a branch with a merge queue, the merge call can turn auto-merge on, which would merge later.
+// gh can exit 0 and leave it on, so the pull request is read back after the call.
 const disarmAutoMerge = (
   { repository, number }: Target,
   reason: string,
 ): Effect.Effect<MergeResult, never, Gh> =>
   disableAutoMerge(repository, number).pipe(
-    Effect.as('auto-merge is disabled'),
+    Effect.andThen(readMergeState(repository, number)),
+    Effect.map(describeDisarm),
     Effect.catch((error) => Effect.succeed(`auto-merge may still be on: ${error.message}`)),
     Effect.catchDefect((defect) =>
       Effect.succeed(`auto-merge may still be on: ${describeDefect(defect)}`),
@@ -220,15 +237,13 @@ const sendMerge = (target: Target, method: MergeMethod): Effect.Effect<MergeResu
     Effect.catchDefect((defect) => disarmAutoMerge(target, describeDefect(defect))),
   );
 
-// Merges the pull request only when every check passes, in this order: it is ready, a full-send
-// grant covers it, it is not stacked, its body lists nothing unverified, one merge method applies,
-// and the review records cover its head.
-export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
-  number,
-  token,
-}: MergeRequest): Effect.fn.Return<MergeResult, MergeError, MergeServices> {
-  // gh's default repository can change between two calls, so every later call names this one.
-  const { nameWithOwner, defaultBranch } = yield* readCurrentRepository;
+// The checks of the pull request itself: it is ready, a full-send grant covers it, it is not
+// stacked, and its body lists nothing unverified.
+const checkPullRequest = Effect.fn('checkPullRequest')(function* (
+  number: number,
+  { nameWithOwner, defaultBranch }: CurrentRepository,
+  token: string,
+) {
   const repository = splitRepository(nameWithOwner);
   const facts = yield* readPullRequest(number, repository);
 
@@ -255,27 +270,51 @@ export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
     return refuse('not-verified', 'the body lists items under "**Not verified:**"');
   }
 
-  const chosen = yield* chooseMergeMethod(nameWithOwner);
+  return { head: facts.head, baseRefName: details.baseRefName };
+});
+
+// Merges the pull request only when every check passes, in this order: it is ready, a full-send
+// grant covers it, it is not stacked, its body lists nothing unverified, one merge method applies,
+// and the review records cover its head.
+export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
+  number,
+  token,
+}: MergeRequest): Effect.fn.Return<MergeResult, MergeError, MergeServices> {
+  // gh's default repository can change between two calls, so every later call names this one.
+  const current = yield* readCurrentRepository;
+  const repository = splitRepository(current.nameWithOwner);
+  const checked = yield* checkPullRequest(number, current, token);
+
+  if ('outcome' in checked) {
+    return checked;
+  }
+
+  const chosen = yield* chooseMergeMethod(current.nameWithOwner);
 
   if ('outcome' in chosen) {
     return chosen;
   }
 
-  const mergeBase = yield* readMergeBase(repository, details.baseRefName, facts.head);
-  const recordRefusal = yield* findMergeRefusal({ base: mergeBase, head: facts.head });
+  const mergeBase = yield* readMergeBase(repository, checked.baseRefName, checked.head);
+  const recordRefusal = yield* findMergeRefusal({ base: mergeBase, head: checked.head });
 
   if (recordRefusal !== undefined) {
     return refuse(recordRefusal.tag, recordRefusal.message);
   }
 
-  // The grant can expire or end while the checks above read, so it is checked again before the write.
-  const lateGrantRefusal = yield* findGrantRefusal(details, nameWithOwner, token);
+  // The pull request and the grant can change while the checks above read, so they are checked
+  // again right before the write.
+  const late = yield* checkPullRequest(number, current, token);
 
-  if (lateGrantRefusal !== undefined) {
-    return lateGrantRefusal;
+  if ('outcome' in late) {
+    return late;
   }
 
-  const target = { repository, number, head: facts.head };
+  if (late.head !== checked.head) {
+    return { outcome: 'head-changed' } as const;
+  }
+
+  const target = { repository, number, head: checked.head };
 
   return yield* sendMerge(target, chosen.method);
 });

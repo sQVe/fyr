@@ -15,6 +15,7 @@ export interface MergeState {
   state: PullRequestState;
   head: string;
   isQueued: boolean;
+  isAutoMergeOn: boolean;
   mergeCommit: string | undefined;
 }
 
@@ -114,6 +115,7 @@ const mergeStateQuery = `query($owner: String!, $name: String!, $number: Int!) {
       state
       headRefOid
       isInMergeQueue
+      autoMergeRequest { enabledAt }
       mergeCommit { oid }
     }
   }
@@ -127,6 +129,7 @@ const decodeMergeState = decodeGhResponse(
           state: Schema.String,
           headRefOid: Schema.String,
           isInMergeQueue: Schema.Boolean,
+          autoMergeRequest: Schema.NullOr(Schema.Struct({ enabledAt: Schema.String })),
           mergeCommit: Schema.NullOr(Schema.Struct({ oid: Schema.String })),
         }),
       }),
@@ -144,6 +147,7 @@ const parseMergeState = (output: string): Result.Result<MergeState, GhResponseEr
       state,
       head: pullRequest.headRefOid,
       isQueued: pullRequest.isInMergeQueue,
+      isAutoMergeOn: pullRequest.autoMergeRequest !== null,
       mergeCommit: pullRequest.mergeCommit?.oid,
     };
   });

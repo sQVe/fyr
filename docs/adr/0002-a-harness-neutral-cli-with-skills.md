@@ -1075,8 +1075,9 @@ triaged review saw the exact head.
     `git config fyr.merge.method` names none of them as `merge`, `squash` or `rebase`.
   - `unreviewed-head`, `untriaged-finding` or `blocked-finding`: the merge check refuses.
 
-  The grant is checked again right before the merge call, since it can expire or end while the other
-  checks read.
+  The checks of the pull request and the grant run again right before the merge call, since the
+  status, the base, the body and the grant can change while the other checks read. A head that moved
+  meanwhile is `head-changed`.
 
 - **Merge check:** it takes the merge base from GitHub's compare of the base and the head, and the
   head that the status read judged. Both must be in the local repository, and the command fetches
@@ -1101,15 +1102,15 @@ triaged review saw the exact head.
   head included.
 - **Auto-merge:** on a branch with a merge queue, the merge call can turn auto-merge on. When the
   outcome is unknown and the read did not show the pull request merged, the command runs
-  `gh pr merge <pr> --disable-auto`. The outcome stays unknown, and its message says whether the
-  call worked.
+  `gh pr merge <pr> --disable-auto`, then reads the pull request back. The outcome stays unknown,
+  and its message says whether the read still shows it in a merge queue or set to merge on its own.
 - **Exit codes:** 0 with the merge commit. 1 for a refusal, `merge-queued` and `head-changed`. 2 for
   bad arguments, and for a `gh` or `git` call that fails or a grant or record that cannot be read
   before the merge call. 4 when `gh` or `git` is not installed. 5 when the outcome is unknown, or
   when the result of a sent merge call cannot be printed.
 - **Limits:**
-  - `--match-head-commit` holds the head only. A change of the base branch or of the body between
-    the checks and the merge is not seen.
+  - `--match-head-commit` holds the head only. A change of the status, the base branch or the body
+    between the last check and the merge call is not seen.
   - The command knows `head-changed` by the words `Head branch was modified` in the message of `gh`.
     A refusal in other words reads as unknown.
   - A branch rule can allow fewer merge methods than the repository does. GitHub then refuses the

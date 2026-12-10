@@ -37,6 +37,8 @@ interface World {
   merge: () => string;
   disarm: () => string;
   merged: () => JsonRecord;
+  // What a read finds once auto-merge was disabled. By default the same as before.
+  afterDisarm: (() => JsonRecord) | undefined;
   comparisonError: string | undefined;
   // Runs on each git call that looks a commit up, which the check of the review records makes.
   duringReads: Effect.Effect<void>;
@@ -79,6 +81,7 @@ const mergedPullRequest = {
   state: 'MERGED',
   headRefOid: head,
   isInMergeQueue: false,
+  autoMergeRequest: null,
   mergeCommit: { oid: mergeCommit },
 };
 
@@ -92,6 +95,7 @@ const passingWorld: World = {
   merge: () => '',
   disarm: () => '',
   merged: () => mergedPullRequest,
+  afterDisarm: undefined,
   comparisonError: undefined,
   duringReads: Effect.void,
 };
@@ -128,7 +132,7 @@ const answerRepository = (repository: JsonRecord): string =>
   JSON.stringify({ data: { repository } });
 
 // Answers each read of the command by what its query asks for.
-const answerGh = (world: World, ghArguments: string[]): string => {
+const answerGh = (world: World, ghArguments: string[], isDisarmed: boolean): string => {
   const call = ghArguments.join(' ');
 
   if (call.startsWith('pr merge ')) {
@@ -160,7 +164,9 @@ const answerGh = (world: World, ghArguments: string[]): string => {
   }
 
   if (call.includes('isInMergeQueue')) {
-    return answerRepository({ pullRequest: world.merged() });
+    const read = isDisarmed ? (world.afterDisarm ?? world.merged) : world.merged;
+
+    return answerRepository({ pullRequest: read() });
   }
 
   throw new Error(`unexpected gh call: gh ${call}`);
@@ -201,9 +207,11 @@ const runMerge = (changes: Partial<World> = {}) => {
   const ghCalls: string[][] = [];
 
   const runGh = (ghArguments: string[]): string => {
+    const isDisarmed = ghCalls.some((call) => call.includes('--disable-auto'));
+
     ghCalls.push(ghArguments);
 
-    return answerGh(world, ghArguments);
+    return answerGh(world, ghArguments, isDisarmed);
   };
 
   const merge = mergePullRequest({ number: 30, token }).pipe(
@@ -351,6 +359,62 @@ describe('the refusals of mergePullRequest', () => {
     }),
   );
 
+  it.effect.each([
+    {
+      tag: 'not-ready',
+      change: (status: JsonRecord) => {
+        status['mergeStateStatus'] = 'BEHIND';
+      },
+      details: () => undefined,
+    },
+    {
+      tag: 'stacked',
+      change: () => undefined,
+      details: (details: JsonRecord) => {
+        details['baseRefName'] = 'parent';
+      },
+    },
+    {
+      tag: 'not-verified',
+      change: () => undefined,
+      details: (details: JsonRecord) => {
+        details['body'] = '**Not verified:** Windows.';
+      },
+    },
+  ])('refuses as $tag when the pull request changes while the merge check reads', (late) =>
+    Effect.gen(function* () {
+      const status: JsonRecord = {};
+      const details: JsonRecord = {};
+
+      const duringReads = Effect.sync(() => {
+        late.change(status);
+        late.details(details);
+      });
+
+      const { result, ghWrites } = yield* runMerge({ status, details, duringReads });
+
+      expect(result).toMatchObject({ outcome: 'refused', tag: late.tag });
+      expect(ghWrites).toEqual([]);
+    }),
+  );
+
+  it.effect('reports head-changed when the head moves while the merge check reads', () =>
+    Effect.gen(function* () {
+      const status: JsonRecord = {};
+      const details: JsonRecord = {};
+
+      const duringReads = Effect.sync(() => {
+        status['headRefOid'] = commitAt(4);
+        details['headRefOid'] = commitAt(4);
+      });
+
+      const { result, ghWrites } = yield* runMerge({ status, details, duringReads });
+
+      expect(result).toEqual({ outcome: 'head-changed' });
+      expect(ghWrites).toEqual([]);
+    }),
+  );
+
   const unnamed =
     'sQVe/fyr allows merge, squash; name one of them with `git config fyr.merge.method`';
 
@@ -457,7 +521,7 @@ describe('the merge of mergePullRequest', () => {
 
       expect(result).toEqual({ outcome: 'merged', commit: mergeCommit });
       expect(first).toContain('owner={owner}');
-      expect(later).toHaveLength(6);
+      expect(later).toHaveLength(8);
       expect(unbound).toEqual([]);
       expect(compareRead).toEqual(['api', `repos/sQVe/fyr/compare/main...${head}?per_page=1`]);
 
@@ -545,7 +609,7 @@ describe('the merge of mergePullRequest', () => {
     },
     {
       case: 'the read after the merge fails',
-      changes: { merged: failGh('the read failed') },
+      changes: { merged: failGh('the read failed'), afterDisarm: () => openPullRequest },
       reason: 'the read failed',
       disarmed: true,
     },
@@ -565,6 +629,7 @@ describe('the merge of mergePullRequest', () => {
       case: 'the pull request is queued at another head',
       changes: {
         merged: () => ({ ...openPullRequest, isInMergeQueue: true, headRefOid: commitAt(4) }),
+        afterDisarm: () => openPullRequest,
       },
       reason: `the pull request is queued at ${commitAt(4)}, not at ${head}`,
       disarmed: true,
@@ -603,6 +668,45 @@ describe('the merge of mergePullRequest', () => {
         message:
           'the pull request is open and in no merge queue; ' +
           'auto-merge may still be on: the pull request has no auto-merge',
+      });
+    }),
+  );
+
+  it.effect.each([
+    {
+      case: 'still in a merge queue',
+      state: { ...openPullRequest, isInMergeQueue: true, headRefOid: commitAt(4) },
+      reason: `the pull request is queued at ${commitAt(4)}, not at ${head}`,
+      note: 'the pull request is still in a merge queue',
+    },
+    {
+      case: 'still set to merge on its own',
+      state: { ...openPullRequest, autoMergeRequest: { enabledAt: new Date(0).toISOString() } },
+      reason: 'the pull request is open and in no merge queue',
+      note: 'GitHub still shows auto-merge on',
+    },
+  ])('says auto-merge may still be on when the read after the disable shows it $case', (row) =>
+    Effect.gen(function* () {
+      const { result } = yield* runMerge({ merged: () => row.state });
+
+      expect(result).toEqual({
+        outcome: 'unknown',
+        message: `${row.reason}; auto-merge may still be on: ${row.note}`,
+      });
+    }),
+  );
+
+  it.effect('says auto-merge may still be on when the read after the disable fails', () =>
+    Effect.gen(function* () {
+      const { result } = yield* runMerge({
+        merged: () => openPullRequest,
+        afterDisarm: failGh('the read failed'),
+      });
+
+      expect(result).toEqual({
+        outcome: 'unknown',
+        message:
+          'the pull request is open and in no merge queue; auto-merge may still be on: the read failed',
       });
     }),
   );
