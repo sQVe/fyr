@@ -110,6 +110,10 @@ describe('fyr argument errors', () => {
       problem: "unknown option '--check' for install",
     },
     { cliArguments: ['install', 'foo'], problem: "unexpected argument 'foo' for install" },
+    {
+      cliArguments: ['pr', 'rebased', 'a', 'b', 'c', 'd', 'e'],
+      problem: "unexpected argument 'e' for pr rebased",
+    },
     { cliArguments: ['install', '--check', '--check'], problem: '--check was given twice' },
     {
       cliArguments: ['grant', 'start', 'full-stop', '--source', 'owner'],
