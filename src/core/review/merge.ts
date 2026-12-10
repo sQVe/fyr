@@ -21,7 +21,7 @@ export interface MergeRefusal {
   message: string;
 }
 
-// The record whose chain the merge rests on. `base` is the base that the first round of the chain
+// A record whose chain the merge rests on. `base` is the base that the first round of the chain
 // must start at, and `replayed` names each reviewed commit by the commit that replays it.
 interface Covering {
   record: ReviewRecord;
@@ -80,15 +80,17 @@ const carryRecord = Effect.fn('carryRecord')(function* (
   return { record, base: record.base, replayed };
 });
 
-const findCovering = Effect.fn('findCovering')(function* (
+// A walkable round of the merged range stands alone. Otherwise every record that a rebase carries
+// over counts, since each reviewed the same commits.
+const listCoverings = Effect.fn('listCoverings')(function* (
   records: readonly ReviewRecord[],
   range: MergeRange,
-): Effect.fn.Return<Covering | undefined, GitCommandError, Git> {
+): Effect.fn.Return<Covering[], GitCommandError, Git> {
   const merged = { base: range.base, from: range.head };
   const atHead = choosePrevious(records, merged);
 
   if (atHead !== undefined && isWalkable(atHead)) {
-    return { record: atHead, base: range.base, replayed: new Map() };
+    return [{ record: atHead, base: range.base, replayed: new Map() }];
   }
 
   const carried: Covering[] = [];
@@ -101,10 +103,7 @@ const findCovering = Effect.fn('findCovering')(function* (
     }
   }
 
-  const carriedRecords = carried.map(({ record }) => record);
-  const preferred = choosePreferred(carriedRecords);
-
-  return carried.find((covering) => covering.record === preferred);
+  return carried;
 });
 
 // The chain must cover every commit from `base` to its head, each in a clean, complete round.
@@ -184,6 +183,41 @@ const findFindingRefusal = Effect.fn('findFindingRefusal')(function* (
     : { tag: 'blocked-finding', message: `finding ${quote(firstBlocked)} is blocked` };
 });
 
+const findCoveringRefusal = Effect.fn('findCoveringRefusal')(function* (
+  folder: string,
+  covering: Covering,
+  head: string,
+) {
+  const chain = yield* walkChain(folder, covering.record);
+  const problem = findChainProblem(chain, covering.base);
+
+  return problem === undefined
+    ? yield* findFindingRefusal(chain.records, head, covering.replayed)
+    : refuseHead(problem);
+});
+
+// Each covering must pass. The refusal is the one of the preferred record among those that fail.
+const findPreferredRefusal = Effect.fn('findPreferredRefusal')(function* (
+  folder: string,
+  coverings: readonly Covering[],
+  head: string,
+) {
+  const refusals = new Map<ReviewRecord, MergeRefusal>();
+
+  for (const covering of coverings) {
+    const refusal = yield* findCoveringRefusal(folder, covering, head);
+
+    if (refusal !== undefined) {
+      refusals.set(covering.record, refusal);
+    }
+  }
+
+  const refused = [...refusals.keys()];
+  const preferred = choosePreferred(refused);
+
+  return preferred === undefined ? undefined : refusals.get(preferred);
+});
+
 // Says why the review records do not allow the merge of `range.head` onto `range.base`, the merge
 // base of the pull request.
 export const findMergeRefusal = Effect.fn('findMergeRefusal')(function* (
@@ -201,16 +235,11 @@ export const findMergeRefusal = Effect.fn('findMergeRefusal')(function* (
 
   const folder = yield* reviewFolder;
   const records = yield* readRecords(folder);
-  const covering = yield* findCovering(records, range);
+  const coverings = yield* listCoverings(records, range);
 
-  if (covering === undefined) {
+  if (coverings.length === 0) {
     return refuseHead(`no clean, complete review record covers ${range.base}..${range.head}`);
   }
 
-  const chain = yield* walkChain(folder, covering.record);
-  const problem = findChainProblem(chain, covering.base);
-
-  return problem === undefined
-    ? yield* findFindingRefusal(chain.records, range.head, covering.replayed)
-    : refuseHead(problem);
+  return yield* findPreferredRefusal(folder, coverings, range.head);
 });

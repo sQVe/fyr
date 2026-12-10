@@ -182,7 +182,7 @@ describe('the merge check after a rebase', () => {
     }),
   );
 
-  it.effect('checks the latest repeat when two records carry over', () =>
+  it.effect('refuses an untriaged finding of the latest of two carried records', () =>
     Effect.gen(function* () {
       const branch = makeRebasedBranch();
       const { oldBase, oldHead } = branch;
@@ -197,6 +197,46 @@ describe('the merge check after a rebase', () => {
       const refusal = yield* checkRounds(branch, [earlier, latest]);
 
       expect(refusal?.tag).toBe('untriaged-finding');
+    }),
+  );
+
+  it.effect('refuses a blocked finding that a preferred carried record would hide', () =>
+    Effect.gen(function* () {
+      const branch = makeRebasedBranch();
+      const { oldBase, oldHead } = branch;
+
+      const blocked = round(oldBase, oldHead, {
+        findings: ['1'],
+        verdicts: { '1': { verdict: 'blocked' } },
+      });
+
+      const preferred = round(oldBase, oldHead, { report: `${oldBase}..${oldHead}-2.md` });
+
+      const refusal = yield* checkRounds(branch, [blocked, preferred]);
+
+      expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+    }),
+  );
+
+  it.effect('refuses with the reason of the preferred record among several that refuse', () =>
+    Effect.gen(function* () {
+      const branch = makeRebasedBranch();
+      const { oldBase, oldHead } = branch;
+
+      const earlier = round(oldBase, oldHead, {
+        report: `${oldBase}..${oldHead}-2.md`,
+        findings: ['1'],
+        verdicts: { '1': { verdict: 'blocked' } },
+      });
+
+      const latest = round(oldBase, oldHead, {
+        report: `${oldBase}..${oldHead}-3.md`,
+        findings: ['2'],
+      });
+
+      const refusal = yield* checkRounds(branch, [earlier, latest]);
+
+      expect(refusal?.message).toBe('finding "2" has no triage verdict');
     }),
   );
 
