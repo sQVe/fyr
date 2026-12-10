@@ -140,6 +140,33 @@ const summarize = (result: PublishResult) => {
     : { outcome: result.outcome, reports };
 };
 
+// Effects whose first `reads` reads of the pull request after the push throw `failure`.
+const failReadsAfterPush = (fake: GitHubFake, failure: string, reads: number) => {
+  let failsLeft = 0;
+
+  const runGit: RunGit = (gitArguments, environment) => {
+    if (gitArguments[0] === 'push') {
+      failsLeft = reads;
+    }
+
+    return fake.runGit(gitArguments, environment);
+  };
+
+  const runGh: RunGh = (ghArguments) => {
+    const isDetailsRead = ghArguments.some((argument) => argument.includes('viewer { login }'));
+
+    if (isDetailsRead && failsLeft > 0) {
+      failsLeft -= 1;
+
+      throw new GhCommandError({ message: failure, exitStatus: 1 });
+    }
+
+    return fake.runGh(ghArguments);
+  };
+
+  return { runGit, runGh, failsLeft: () => failsLeft };
+};
+
 describe('publishFeedback', () => {
   const { gitHub, reply, thread, threadComment } = publishThreadFixture;
 
@@ -599,6 +626,88 @@ describe('publishFeedback', () => {
       });
 
       expect(fake.applied).toEqual([`body ${pullRequestId} New body.`]);
+    }),
+  );
+
+  it.effect('waits for the pull request to show a push that GitHub shows late', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const plan = { push: fix, replies: [reply], resolves: ['thread-1'] };
+      const { planPath, digest } = writePlan(plan, live);
+      const fake = makeGitHubFake(live, runGit);
+      const events: string[] = [];
+      let readsAfterPush: number | undefined;
+
+      const noteRemoteMove: RunGit = (gitArguments, environment) => {
+        const output = fake.runGit(gitArguments, environment);
+
+        if (gitArguments[0] === 'push') {
+          changeDetails(fake, { headRefOid: pullRequestHead });
+          readsAfterPush = 0;
+        }
+
+        return output;
+      };
+
+      // The pull request shows the pushed commit only at the fourth read that follows the push.
+      const runGh: RunGh = (ghArguments) => {
+        const isDetailsRead = ghArguments.some((argument) => argument.includes('viewer { login }'));
+
+        if (isDetailsRead && readsAfterPush !== undefined) {
+          readsAfterPush += 1;
+          events.push('read');
+
+          if (readsAfterPush === 4) {
+            changeDetails(fake, { headRefOid: fix });
+          }
+        }
+
+        return fake.runGh(ghArguments);
+      };
+
+      const sleep = (milliseconds: number): void => {
+        events.push(`pause ${milliseconds}`);
+      };
+
+      const effects = { ...effectsWith(runGh, noteRemoteMove), sleep };
+      const result = yield* publishWithLock(planPath, digest, effects);
+
+      expect(summarize(result)).toEqual({
+        outcome: 'published',
+        reports: ['push landed', 'reply landed', 'resolve landed'],
+      });
+
+      expect(fake.applied).toEqual([
+        `push ${fix}`,
+        'reply thread-1 Not worth changing.',
+        'resolve thread-1',
+      ]);
+
+      const confirmReads = ['pause 1000', 'read', 'pause 2000', 'read', 'pause 4000', 'read'];
+
+      expect(events.slice(0, 8)).toEqual([...confirmReads, 'pause 8000', 'read']);
+    }),
+  );
+
+  it.effect('reads the pull request again after a failed read that follows a push', () =>
+    Effect.gen(function* () {
+      const { runGit, head: pullRequestHead, fix } = makeHistory();
+      const live = { ...gitHub, details: { headRefOid: pullRequestHead } };
+      const plan = { push: fix, replies: [reply], resolves: ['thread-1'] };
+      const { planPath, digest } = writePlan(plan, live);
+      const fake = makeGitHubFake(live, runGit);
+      const failing = failReadsAfterPush(fake, 'gh: HTTP 502: Bad Gateway', 1);
+      const effects = effectsWith(failing.runGh, failing.runGit);
+
+      const result = yield* publishWithLock(planPath, digest, effects);
+
+      expect(summarize(result)).toEqual({
+        outcome: 'published',
+        reports: ['push landed', 'reply landed', 'resolve landed'],
+      });
+
+      expect(failing.failsLeft()).toBe(0);
     }),
   );
 
