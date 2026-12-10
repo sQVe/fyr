@@ -291,4 +291,22 @@ describe('applyInstall', () => {
     expect(failure.message).toMatch(/conflicts/);
     expect(() => lstatSync(join(home, '.claude/skills/brainstorm'))).toThrow(/ENOENT/);
   });
+
+  test('refuses and preserves an empty folder that replaces a stale link before apply', async () => {
+    const source = makeSource();
+    const home = makeHome(['.claude/skills']);
+    const stale = join(home, '.claude/skills/gone');
+    symlinkSync(join(source, 'skills/gone'), stale);
+
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
+    unlinkSync(stale);
+    mkdirSync(stale);
+
+    const failure = await runInstallFailure(applyInstall(plan));
+
+    const staleInfo = lstatSync(stale);
+
+    expect(failure.message).toContain('changed after the plan');
+    expect(staleInfo.isDirectory()).toBe(true);
+  });
 });

@@ -40,6 +40,27 @@ const replaceFileText: (
   yield* fileSystem.rename(temporaryPath, path);
 }, Effect.scoped);
 
+// Atomically swaps an existing symlink via a private temp folder, so `rename` fails with EISDIR if
+// a directory replaced the link and never leaves a missing-link gap.
+const replaceLink: (
+  path: string,
+  target: string,
+) => Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem> = Effect.fn(
+  'replaceLink',
+)(function* (path: string, target: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+
+  const temporaryFolder = yield* fileSystem.makeTempDirectoryScoped({
+    directory: dirname(path),
+    prefix: '.fyr-install-',
+  });
+
+  const temporaryPath = join(temporaryFolder, basename(path));
+
+  yield* fileSystem.symlink(target, temporaryPath);
+  yield* fileSystem.rename(temporaryPath, path);
+}, Effect.scoped);
+
 const readLinkText = Effect.fn('readLinkText')(function* (
   path: string,
 ): Effect.fn.Return<string | undefined, PlatformError.PlatformError, FileSystem.FileSystem> {
@@ -85,23 +106,37 @@ const isUnchangedSincePlan = Effect.fn('isUnchangedSincePlan')(function* (
 
 const applyAction = Effect.fn('applyAction')(function* (
   action: InstallAction,
-): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
+): Effect.fn.Return<void, PlatformError.PlatformError | InstallError, FileSystem.FileSystem> {
   if (action.kind === 'writeBlock') {
     yield* replaceFileText(action.destination, action.text);
 
-    return;
+    return undefined;
+  }
+
+  if (action.kind === 'relink') {
+    yield* replaceLink(action.path, action.target);
+
+    return undefined;
   }
 
   const fileSystem = yield* FileSystem.FileSystem;
 
-  if (action.kind !== 'link') {
+  if (action.kind === 'remove') {
+    const info = yield* lstatIfPresent(action.path);
+
+    if (info?.type !== 'SymbolicLink') {
+      return yield* changedAfterPlan(action.path);
+    }
+
     yield* fileSystem.remove(action.path);
+
+    return undefined;
   }
 
-  if (action.kind !== 'remove') {
-    yield* fileSystem.makeDirectory(dirname(action.path), { recursive: true });
-    yield* fileSystem.symlink(action.target, action.path);
-  }
+  yield* fileSystem.makeDirectory(dirname(action.path), { recursive: true });
+  yield* fileSystem.symlink(action.target, action.path);
+
+  return undefined;
 });
 
 export const applyInstall = Effect.fn('applyInstall')(function* (
