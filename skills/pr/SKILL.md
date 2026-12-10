@@ -9,7 +9,7 @@ description: >-
 
 ## When to use
 
-Use this skill for the branch checked out in your worktree. It needs `gh` signed in.
+Use this skill for the branch checked out in your worktree. It needs `gh` signed in and `jq`.
 
 ## Hard rules
 
@@ -30,8 +30,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      the owner names one. Find the merge base with it.
    - Save `fyr pr parent <base> --json > <file>`, at an absolute path outside the worktree. Stop on
      exit 1, 2 or 4, and report its problems or its message. Its `pullRequest` is this branch's open
-     PR, if any. Read that PR with `gh pr view <number> --json title,body,baseRefName,isDraft`, and
-     save its body with `gh pr view <number> --json body --template '{{.body}}' > <file>`.
+     PR, if any. Read that PR once, with
+     `gh pr view <number> --json title,body,baseRefName,isDraft > <pr-file>`, at an absolute path
+     outside the worktree.
    - Note the remote head: the commit that
      `git ls-remote "$(git remote get-url --push <remote>)" refs/heads/<branch>` prints for the push
      URL of the `remote` of that output, or none.
@@ -105,8 +106,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Write a JSON plan outside the worktree: `version` 1; `repository`, the `owner/name` noted
      above; `parent`, with the `path` and `sha256` of step 1's saved output; `branch`; `base`;
      `head`, the full commit step 4 checked; `lease`, step 1's remote head or null; `pullRequest`,
-     null or step 1's `number`, `title`, `isDraft` and `bodySha256`, the SHA-256 of the saved body;
-     and the wanted `title`, `body` and `draft`.
+     null or step 1's `number`, `title`, `isDraft` and `bodySha256`, the digest that
+     `jq -j .body <pr-file> | sha256sum` prints; and the wanted `title`, `body` and `draft`.
    - Run `fyr pr publish <plan> --dry-run`, then `fyr pr publish <plan> --sha256 <digest>`. Under a
      grant, pass `--token <token>` to both.
    - Act on the last line, `Result: <tag>`. On `drift`, go back to step 1. On `failed-call`, run the
