@@ -1,46 +1,29 @@
-import { devNull } from 'node:os';
-
 import { Effect } from 'effect';
 
-import { Git } from '../../git.ts';
+import {
+  catchStatusOne,
+  Git,
+  ignoreReplacements,
+  isAncestor as isGitAncestor,
+  resolveCommit as resolveGitCommit,
+} from '../../git.ts';
 import type { GitCommandError } from '../../git.ts';
 
 type GitRead<Value> = Effect.Effect<Value, GitCommandError, Git>;
 
-// A push sends the original objects and history, so reads must ignore replacements and grafts.
-const readGit = (gitArguments: string[]): GitRead<string> =>
-  Effect.flatMap(Effect.service(Git), (git) =>
-    git.run(['--no-replace-objects', ...gitArguments], { GIT_GRAFT_FILE: devNull }),
-  );
-
-// Exit status 1 is an answer for these calls: `--verify --quiet` finds no object, `merge-base
-// --is-ancestor` finds no ancestor, and `config --get-regexp` finds no key. Git exits with another
-// status on an error.
-const isAnswerStatus = (error: GitCommandError): boolean => error.exitStatus === 1;
-
-const answerStatusOne =
-  <Answer>(answer: Answer) =>
-  <Value>(read: GitRead<Value>): GitRead<Value | Answer> =>
-    read.pipe(Effect.catchIf(isAnswerStatus, () => Effect.succeed(answer)));
-
-const resolveObject = (revision: string): GitRead<string | undefined> =>
-  readGit(['rev-parse', '--verify', '--quiet', '--end-of-options', revision]).pipe(
-    Effect.map((output) => output.trim()),
-    answerStatusOne(undefined),
-  );
-
 // The full SHA of the commit that `name` names, when the repository holds one.
 export const resolveCommit = (name: string): GitRead<string | undefined> =>
-  resolveObject(`${name}^{commit}`);
+  resolveGitCommit(name).pipe(ignoreReplacements);
 
 export const isTagObject = (sha: string): GitRead<boolean> =>
-  Effect.map(resolveObject(`${sha}^{tag}`), (object) => object === sha);
+  Effect.flatMap(Effect.service(Git), (git) =>
+    catchStatusOne(
+      git.run(['rev-parse', '--verify', '--quiet', '--end-of-options', `${sha}^{tag}`]),
+    ).pipe(Effect.map((output) => output?.trim() === sha)),
+  ).pipe(ignoreReplacements);
 
 export const isAncestor = (ancestor: string, descendant: string): GitRead<boolean> =>
-  readGit(['merge-base', '--is-ancestor', ancestor, descendant]).pipe(
-    Effect.as(true),
-    answerStatusOne(false),
-  );
+  isGitAncestor(ancestor, descendant).pipe(ignoreReplacements);
 
 // The commit that a branch of a remote repository points at, read from the remote itself. git
 // matches a pattern against the end of each ref name, so only the line of the full name counts.
@@ -62,9 +45,9 @@ export const readRemoteHead = (url: string, branch: string): GitRead<string | un
 };
 
 const readUrlRules: GitRead<string> = Effect.flatMap(Effect.service(Git), (git) =>
-  git
-    .run(['config', '-z', '--get-regexp', String.raw`^url\..*\.(push)?insteadof$`])
-    .pipe(answerStatusOne('')),
+  catchStatusOne(
+    git.run(['config', '-z', '--get-regexp', String.raw`^url\..*\.(push)?insteadof$`]),
+  ).pipe(Effect.map((output) => output ?? '')),
 );
 
 const parseUrlRule = (rule: string) => {
