@@ -30,18 +30,20 @@ parent of a branch's pull request, its stack, and the local branches and push re
 link depends on. `pr/feedback` builds the document that `fyr pr feedback` prints, with the ready
 verdict of `pr/status`, and it writes the full logs of failed jobs only through the functions its
 caller passes. It also checks a publish plan against that document and the live pull request.
-`publish` owns the run that publish commands share: the plan digest, the digest of the read a plan
-names, the lock, the ordered send, the push and body writers, and the push checks, which read
-commits and the remote head through `git`. Once a plan passes preflight, it sends the GitHub writes
-through the `pr/gh` write functions and pushes with `git push`. `pr/merge` runs the checks of
-`fyr pr merge` and sends the merge through `pr/gh`. It takes the ready verdict from `pr/status`, the
-grant check from `grant`, the merge check from `review` and the configured merge method through
-`git`. `pr/wait` runs the loop that reads, compares and waits, and its `store.ts` owns the saved
-state of a watcher. `lock` owns a lock file that one process at a time holds, which each command
-that must run alone on one target takes. The launcher imports only `node:` modules and loads
-`program` with a dynamic import, so it can report a checkout whose packages are missing. `program`
-imports `pr/gh`, `git` and `process` to hand the CLI the functions and services that run the real
-`gh` and `git`, sleep and write output, and it runs the CLI with Effect's Node runtime.
+`pr/publish` checks the plan of `fyr pr publish` against a saved `pr/parent` output and the live
+pull request, and runs the grant check from `grant` for a plan that goes out under one. `publish`
+owns the run that publish commands share: the plan digest, the digest of the read a plan names, the
+lock, the ordered send, the read back of a write, the push and body writers, and the push checks,
+which read commits and the remote head through `git`. Once a plan passes preflight, it sends the
+GitHub writes through the `pr/gh` write functions and pushes with `git push`. `pr/merge` runs the
+checks of `fyr pr merge` and sends the merge through `pr/gh`. It takes the ready verdict from
+`pr/status`, the grant check from `grant`, the merge check from `review` and the configured merge
+method through `git`. `pr/wait` runs the loop that reads, compares and waits, and its `store.ts`
+owns the saved state of a watcher. `lock` owns a lock file that one process at a time holds, which
+each command that must run alone on one target takes. The launcher imports only `node:` modules and
+loads `program` with a dynamic import, so it can report a checkout whose packages are missing.
+`program` imports `pr/gh`, `git` and `process` to hand the CLI the functions and services that run
+the real `gh` and `git`, sleep and write output, and it runs the CLI with Effect's Node runtime.
 
 `src/core/grant/` owns the grants of a clone: their store in the git folder that the worktrees
 share, the rules that `fyr grant` checks before it writes one, and the check that a write under a

@@ -52,6 +52,7 @@ imports = [
   "pr/gh",
   "pr/merge",
   "pr/parent",
+  "pr/publish",
   "pr/restack",
   "pr/stack",
   "pr/status",
@@ -111,6 +112,10 @@ imports = ["git", "grant", "pr/gh", "pr/status", "review"]
 path = "src/core/pr/parent"
 imports = ["git", "pr/gh"]
 
+[modules."pr/publish"]
+path = "src/core/pr/publish"
+imports = ["git", "grant", "lock", "platformError", "pr/gh", "pr/parent", "publish"]
+
 [modules."pr/restack"]
 path = "src/core/pr/restack"
 public = ["src/core/pr/restack/compare.ts"]
@@ -139,7 +144,7 @@ imports = ["git", "lock", "platformError", "pr/restack", "stateFile"]
 
 [modules.publish]
 path = "src/core/publish"
-imports = ["git", "lock", "platformError", "pr/gh"]
+imports = ["digest", "git", "lock", "platformError", "pr/gh"]
 
 [modules.stateFile]
 path = "src/core/stateFile.ts"

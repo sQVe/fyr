@@ -19,7 +19,18 @@ export { checkBodyTarget, makeBodyWriter } from './body.ts';
 export type { CheckedBody } from './body.ts';
 export { decodeVersionedJson, inputError, readInput } from './json.ts';
 export type { JsonFile, PublishInputError } from './json.ts';
-export { checkPushTarget, makeLeasedPush, makePushWriter, recheckPushTarget } from './push.ts';
+export { readBack } from './confirm.ts';
+export { absolutePath, argumentText, digestOfField, fullCommit } from './fields.ts';
+export { readRemoteHead } from './git.ts';
+
+export {
+  checkPushTarget,
+  makeLeasedPush,
+  makePushWriter,
+  recheckPushTarget,
+  WriteNotSentError,
+} from './push.ts';
+
 export type { CheckedPush, PlannedPush } from './push.ts';
 export { findResultTag } from './result.ts';
 export type { ResultTag } from './result.ts';

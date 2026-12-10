@@ -1,0 +1,194 @@
+import { readFileSync } from 'node:fs';
+
+import { GhCommandError } from '../src/core/pr/gh/gh.ts';
+import type { RunGh } from '../src/core/pr/gh/gh.ts';
+import { branchNode, makeBranchesResponse } from './parentFakes.ts';
+import { connection } from './pullRequestResponse.ts';
+
+// One open pull request of the branch that the test publishes.
+export interface FakePullRequest {
+  number: number;
+  title: string;
+  body: string;
+  isDraft: boolean;
+  author: string;
+  base: string;
+  headRepository: string;
+}
+
+type GhWriteKind = 'create' | 'edit' | 'ready';
+
+// `isApplied` says whether GitHub holds the write although the call failed.
+interface FailedWrite {
+  kind: GhWriteKind;
+  isApplied: boolean;
+}
+
+export interface PublishGitHub {
+  pullRequests: FakePullRequest[];
+  // The write calls that reached GitHub, each as its arguments.
+  writes: string[][];
+  // The bodies that `gh pr create` read from its body file.
+  createdBodies: string[];
+  // The next write of this kind fails.
+  failing?: FailedWrite | undefined;
+  // Runs after each write call, as another actor would between two writes.
+  afterWrite?: (kind: GhWriteKind) => void;
+}
+
+const repositoryUrl = 'https://github.com/sQVe/fyr';
+
+const pullRequestUrlOf = (number: number): string => `${repositoryUrl}/pull/${number}`;
+
+const firstNumber = 30;
+
+const readField = (ghArguments: string[], name: string): string | undefined =>
+  ghArguments.find((argument) => argument.startsWith(`${name}=`))?.slice(name.length + 1);
+
+const readOption = (ghArguments: string[], name: string): string => {
+  const index = ghArguments.indexOf(name);
+
+  return index === -1 ? '' : (ghArguments[index + 1] ?? '');
+};
+
+const findPullRequest = (gitHub: PublishGitHub, number: number): FakePullRequest => {
+  const found = gitHub.pullRequests.find((pullRequest) => pullRequest.number === number);
+
+  if (found === undefined) {
+    throw new Error(`the test has no pull request ${number}`);
+  }
+
+  return found;
+};
+
+const toHeadNode = (pullRequest: FakePullRequest) => ({
+  number: pullRequest.number,
+  id: `PR_${pullRequest.number}`,
+  url: pullRequestUrlOf(pullRequest.number),
+  title: pullRequest.title,
+  body: pullRequest.body,
+  isDraft: pullRequest.isDraft,
+  author: { login: pullRequest.author },
+  baseRefName: pullRequest.base,
+  isCrossRepository: pullRequest.headRepository !== 'sQVe/fyr',
+  headRepository: { nameWithOwner: pullRequest.headRepository },
+});
+
+const answerHeads = (gitHub: PublishGitHub): string => {
+  const nodes = gitHub.pullRequests.map(toHeadNode);
+  const pullRequests = connection(nodes);
+  const repository = { nameWithOwner: 'sQVe/fyr', url: repositoryUrl, pullRequests };
+
+  return JSON.stringify({ data: { viewer: { login: 'sQVe' }, repository } });
+};
+
+const answerBranches = (gitHub: PublishGitHub): string =>
+  makeBranchesResponse({
+    head: gitHub.pullRequests.map((pullRequest) =>
+      branchNode(pullRequest.number, {
+        baseRefName: pullRequest.base,
+        headRepository: { nameWithOwner: pullRequest.headRepository },
+      }),
+    ),
+  });
+
+const answerQuery = (gitHub: PublishGitHub, query: string): string => {
+  if (query.includes('head: pullRequests(')) {
+    return answerBranches(gitHub);
+  }
+
+  if (query.includes('headRefName: $branch')) {
+    return answerHeads(gitHub);
+  }
+
+  return JSON.stringify({
+    data: { repository: { nameWithOwner: 'sQVe/fyr', defaultBranchRef: { name: 'main' } } },
+  });
+};
+
+const createFromArguments = (gitHub: PublishGitHub, ghArguments: string[]): void => {
+  const body = readFileSync(readOption(ghArguments, '--body-file'), 'utf8');
+  const [owner] = readOption(ghArguments, '--head').split(':');
+
+  gitHub.createdBodies.push(body);
+
+  gitHub.pullRequests.push({
+    number: firstNumber + gitHub.pullRequests.length,
+    title: readOption(ghArguments, '--title'),
+    body,
+    isDraft: ghArguments.includes('--draft'),
+    author: 'sQVe',
+    base: readOption(ghArguments, '--base'),
+    headRepository: `${String(owner)}/fyr`,
+  });
+};
+
+const editFromArguments = (gitHub: PublishGitHub, ghArguments: string[]): void => {
+  const id = readField(ghArguments, 'id') ?? '';
+  const number = Number(id.slice('PR_'.length));
+  const pullRequest = findPullRequest(gitHub, number);
+
+  pullRequest.title = readField(ghArguments, 'title') ?? pullRequest.title;
+  pullRequest.body = readField(ghArguments, 'body') ?? pullRequest.body;
+};
+
+const readyFromArguments = (gitHub: PublishGitHub, ghArguments: string[]): void => {
+  findPullRequest(gitHub, Number(ghArguments[2])).isDraft = ghArguments.includes('--undo');
+};
+
+const writers = {
+  create: createFromArguments,
+  edit: editFromArguments,
+  ready: readyFromArguments,
+};
+
+const findWriteKind = (ghArguments: string[]): GhWriteKind | undefined => {
+  const [command, subcommand] = ghArguments;
+  const query = readField(ghArguments, 'query');
+
+  if (command === 'pr') {
+    return subcommand === 'create' ? 'create' : 'ready';
+  }
+
+  return query?.startsWith('mutation') === true ? 'edit' : undefined;
+};
+
+const write = (gitHub: PublishGitHub, kind: GhWriteKind, ghArguments: string[]): string => {
+  const { failing } = gitHub;
+  const isFailing = failing?.kind === kind;
+
+  gitHub.writes.push(ghArguments);
+
+  if (!isFailing || failing.isApplied) {
+    writers[kind](gitHub, ghArguments);
+  }
+
+  gitHub.afterWrite?.(kind);
+
+  if (isFailing) {
+    gitHub.failing = undefined;
+
+    throw new GhCommandError({ message: 'the answer was lost', exitStatus: 1 });
+  }
+
+  return '';
+};
+
+export const makePublishGitHub = (pullRequests: FakePullRequest[] = []): PublishGitHub => ({
+  pullRequests,
+  writes: [],
+  createdBodies: [],
+});
+
+// A `gh` that answers every read of `fyr pr publish` from `gitHub` and applies each of its writes.
+export const makePublishGh =
+  (gitHub: PublishGitHub): RunGh =>
+  (ghArguments) => {
+    const kind = findWriteKind(ghArguments);
+
+    if (kind !== undefined) {
+      return write(gitHub, kind, ghArguments);
+    }
+
+    return answerQuery(gitHub, readField(ghArguments, 'query') ?? '');
+  };
