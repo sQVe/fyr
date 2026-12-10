@@ -24,8 +24,11 @@ export const listsUnverified = (body: string): boolean => {
 
   return lines.some((line, index) => {
     const marker = markerPattern.exec(line)?.[0];
-    const below = lines.slice(index + 1);
 
-    return marker !== undefined && hasItems(line.slice(marker.length), below);
+    if (marker === undefined) {
+      return false;
+    }
+
+    return hasItems(line.slice(marker.length), lines.slice(index + 1));
   });
 };
