@@ -30,6 +30,14 @@ describe('renderBlock with a rule that has frontmatter', () => {
   });
 });
 
+describe('renderBlock with a rule that starts with a horizontal rule', () => {
+  test('keeps the text between two horizontal rules', () => {
+    const rule = '---\n\n# Section\n\nKeep this.\n\n---\n\nTail.\n';
+
+    expect(renderBlock([rule])).toBe(`<!-- fyr:start -->\n${rule}<!-- fyr:end -->`);
+  });
+});
+
 describe('placeBlock', () => {
   const block = '<!-- fyr:start -->\nnew\n<!-- fyr:end -->';
 

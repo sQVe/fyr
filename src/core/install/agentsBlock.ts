@@ -12,7 +12,8 @@ export const holdsMarker = (text: string): boolean => {
 const endWithNewline = (text: string): string => (text.endsWith('\n') ? text : `${text}\n`);
 
 // The frontmatter is for harnesses that load rule files, such as Antigravity's `trigger`.
-const leadingFrontmatter = /^---\n[\s\S]*?\n---\n+/;
+// Only `key: value` lines count, so a rule that opens with a horizontal rule keeps its text.
+const leadingFrontmatter = /^---\n(?:[\w-]+:.*\n)+---\n+/;
 
 const dropFrontmatter = (rule: string): string => rule.replace(leadingFrontmatter, '');
 
