@@ -80,6 +80,10 @@ export const parseMergeArguments = (
     return { problem: 'pr merge needs --token <token>' };
   }
 
+  if (token === '') {
+    return { problem: '--token needs a value' };
+  }
+
   const parsedNumber = parsePullRequestNumber(number);
 
   return 'problem' in parsedNumber ? parsedNumber : { number: parsedNumber.number, token };

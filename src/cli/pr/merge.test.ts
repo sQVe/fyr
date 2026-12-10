@@ -49,6 +49,7 @@ describe('fyr pr merge arguments', () => {
     { mergeArguments: ['--token', token], problem: 'pr merge needs a pull request number' },
     { mergeArguments: ['30'], problem: 'pr merge needs --token <token>' },
     { mergeArguments: ['30', '--token'], problem: '--token needs a value' },
+    { mergeArguments: ['30', '--token', ''], problem: '--token needs a value' },
     {
       mergeArguments: ['thirty', '--token', token],
       problem: "'thirty' is not a pull request number",
