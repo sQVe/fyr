@@ -18,10 +18,10 @@ description:
    relevant files or commits, and any approaches and criteria under discussion. Ask the owner if the
    question cannot be determined from the thread.
 
-2. Use the models the owner names. Otherwise choose one member per available model family. For each
-   member, use the huddle role for its family from the model rules. Follow those rules for effort,
-   model availability and fallbacks. If the harness cannot start helpers or no member can run,
-   report why and stop.
+2. Use the models the owner names. Otherwise choose one member per available model family, including
+   your own family. For each member, use the huddle role for its family from the model rules. Follow
+   those rules for effort, model availability and fallbacks. If the harness cannot start helpers or
+   no member can run, report why and stop.
 
 3. Start the members in parallel. Give each the full [member brief](briefs/member.md), the question
    and the same context. In the first round, let each member answer independently.

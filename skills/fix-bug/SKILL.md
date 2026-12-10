@@ -23,8 +23,7 @@ that.
 - Undo every change made for a hypothesis the evidence ruled out, so only lines the diagnosis
   supports remain.
 - Stop only when the cause stays uncertain, no reliable reproduction exists, or the fix would change
-  behavior beyond the bug. Report the evidence and the decision you need, to the owner in the
-  thread, or to the agent that started you when you are a delegate.
+  behavior beyond the bug. Report the evidence and the decision needed.
 
 ## Procedure
 
@@ -39,5 +38,5 @@ that.
 
 4. Run the reproduction command again, and confirm it now shows the right behavior.
 
-5. Report the root cause, the regression test, the fix, and the result of the reproduction and the
-   tests.
+5. Report the root cause, the regression test, the fix, the result of the reproduction and the
+   tests, and any unrun checks or surviving mutants from `tdd`.

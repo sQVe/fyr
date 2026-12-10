@@ -32,9 +32,10 @@ findings, report that and stop.
 
 2. Check each claim against the current code, its callers and its tests. Run a test when that
    settles it. Do not judge by how sure the finding sounds.
-   - **Already fixed:** the claim held at an earlier commit, and a commit on the head fixed it, such
-     as a fix that the Triage section of a report in `fyr/reviews/` records for the same point. Step
-     5 marks it Fixed with that commit.
+   - **Already fixed:** the claim held at an earlier commit, and a commit on the head fixed it (in
+     `<base>..HEAD` for a range report, such as a fix that the Triage section of a report in
+     `fyr/reviews/` records for the same point; a claim fixed before `<base>` is **Incorrect**).
+     Step 5 marks it Fixed with that commit.
    - **Incorrect:** the claim does not hold. First write the best case that the finding is right,
      then note the `file:line` or the run that beats it.
    - **Not worth changing:** the claim holds, but the fix costs more than the harm it prevents, or a
@@ -66,16 +67,18 @@ findings, report that and stop.
    - When the checks pass, mark each finding you fixed or found already fixed **Fixed**, with its
      commit.
 
-6. Report each finding with its verdict and evidence, and the commit for each Fixed one. List the
-   findings held by the budget apart, as open risks, with no choice. Put each other Blocked finding
-   that needs a design choice as a choice right after the report's opening line: the options and
-   your recommendation. When a skill started triage, hand this report back to that skill instead,
-   which puts the choices to the owner. When the findings came from a `review` or `structure`
-   report, also add each verdict, with its evidence and its commit, to that report's Triage section,
-   so the next round reads them. When the report has a record, the JSON file of its name beside it,
-   then run `fyr review verdicts --report <report> --verdicts <json-file>`, with a file outside the
-   worktree that maps each ID to its verdict, such as
-   `{"3": {"verdict": "fixed", "commit": "<sha>"}, "4": {"verdict": "blocked"}}`. The other verdicts
-   are `not-worth-changing` and `incorrect`. Give a split finding one verdict: `blocked` when any
-   point is Blocked, else `fixed` with its last fix commit when any point is Fixed, else the verdict
-   of its first point. On a refusal or a stop, fix what it names and run it again.
+6. Report the verdicts and update the report record.
+   - Report each finding with its verdict, evidence and fix commit. List findings held by the budget
+     apart as open risks, with no choice. Put each other Blocked finding that needs a design choice
+     as a choice right after the opening line, with the options and your recommendation. When a
+     skill started triage, hand this report back to that skill instead, which puts the choices to
+     the owner.
+   - When the findings came from a `review` or `structure` report, add each verdict, its evidence
+     and its fix commit to that report's `Triage` section, so the next round reads them.
+   - When the report has a JSON record beside it, run
+     `fyr review verdicts --report <report> --verdicts <json-file>`, with a file outside the
+     worktree that maps each ID to `{"verdict": "fixed", "commit": "<sha>"}` or
+     `{"verdict": "blocked" | "not-worth-changing" | "incorrect"}`. Give a split finding one
+     verdict: `blocked` when any point is Blocked, else `fixed` with its last fix commit when any
+     point is Fixed, else the verdict of its first point. On a refusal or a stop, fix what it names
+     and run it again.

@@ -33,14 +33,16 @@ name, which its development guide or `AGENTS.md` gives.
 
    When a property-test trigger in the coding rules holds and the change adds or changes kept state,
    first write two sentences from the request, not from your code: what identifies each item and
-   what may repeat, and what must always hold. Test each with the call order that would break it. A
-   test that passes at once defends behavior the change keeps. Break that behavior on purpose, see
-   the test fail, restore it, and then test the changed behavior red. A test that passes against a
-   stub defends nothing yet: change the stub until the test fails on its assertion.
+   what may repeat, and what must always hold. Test each with the call order that would break it.
 
 2. Run only that test, by file and name. Confirm the summary shows exactly that test failing, and
    read the failure message. If it fails for another reason than the missing behavior, fix the test
    and run it again.
+   - If the test passes at once against existing code, it defends behavior the change keeps: break
+     that behavior on purpose, see the test fail, restore it, and then test the changed behavior
+     red.
+   - If the test passes against a stub, it defends nothing yet: change the stub until the test fails
+     on its assertion.
 
 3. Write the smallest change that makes the test pass. Run the same test again until it passes,
    without widening or narrowing the selection. Confirm the summary shows that test ran and passed.
@@ -49,8 +51,7 @@ name, which its development guide or `AGENTS.md` gives.
 
 5. Repeat from step 1 for the next behavior.
 
-6. When the behaviors are done, run the focused checks once, by the check rules. The affected tests
-   include the test files of every module that imports a changed module.
+6. When the behaviors are done, run the focused checks once, by the check rules.
 
 7. If the repository has a mutation command, run it once on the lines the branch changed, such as
    `mutation changed <merge base>`, never on whole files. For each surviving mutant, add the test

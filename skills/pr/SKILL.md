@@ -13,8 +13,6 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 ## Hard rules
 
-- Push, create, edit or stack a PR, and change its draft status, without asking the owner. The
-  report in step 8 names each write.
 - Force-push only this branch. Before it, fetch and run `git cherry <new head> <remote head>`. Stop
   and ask when a `+` commit has another author. Push with
   `--force-with-lease=<branch>:<remote head>`, with the remote head you read.
@@ -99,26 +97,27 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 7. Publish with the status from step 5.
    - Before the push, check that the head is the one step 4 checked, and that the PR's title and
      body still match step 1's read. On a change, go back to step 1.
-   - Right before the push, and again right before the link, run step 1's `fyr pr parent` again with
-     `--sha256` and step 1's `digest`, which reports a changed parent, stack or remote. Before the
-     push, go back to step 1 on a stop or on a change that this step did not write. Note the
-     repository that `gh repo view --json nameWithOwner` prints.
-   - Push the branch to the `remote` that `fyr pr parent` printed, then create the PR with
-     `gh pr create --base <base> --head <remoteOwner>:<branch> --body-file <file>`, with `--draft`
-     for a draft, or update it with `gh pr edit <number>`. Change an open PR's draft status with
-     `gh pr ready <number>`, or `gh pr ready <number> --undo` for draft. Write the body to a scratch
-     file first.
+   - Right before the push, and again right before the link when `link` is set, run step 1's
+     `fyr pr parent` again with `--sha256` and step 1's `digest`, which reports a changed parent,
+     stack or remote. Before the push, go back to step 1 on a stop or on a change that this step did
+     not write. Note the repository that `gh repo view --json nameWithOwner` prints.
+   - Push the branch to the `remote` that `fyr pr parent` printed. Write the body to a scratch file
+     first. Create the PR with
+     `gh pr create --title <title> --base <base> --head <remoteOwner>:<branch> --body-file <file>`,
+     with `--draft` for a draft, or, when the title or body changed, update it with
+     `gh pr edit <number>` (passing only `--title` or `--body-file` for what changed). Change an
+     open PR's draft status with `gh pr ready <number>`, or `gh pr ready <number> --undo` for draft.
    - Pass `--attach <path>` for each image or video, which needs `gh` 2.99 or later and push access.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
    - Then run step 1's `link`, with the new PR's number for `<pr>`. Never pass `--open`.
 
-8. Read the PR back with `gh pr view <number>` and compare its title, body, base, head commit and
-   draft status with what step 7 sent. After a link, compare the PR's stack and position and the
-   parent's base that step 1's `fyr pr parent` now prints, never `gh stack view`. Expect `--attach`
-   URLs in place of local artifact paths in the body. Report the URL, the status, any force-push,
-   each difference, and the confirmed findings not marked Fixed. Also report whether `structure` ran
-   complete, or why not, the number of review rounds, and for each word count that rose, what you
-   removed or why nothing could go.
+8. Read the PR back with `gh pr view <number> --json title,body,baseRefName,headRefOid,isDraft` and
+   compare its title, body, base, head commit and draft status with what step 7 sent. After a link,
+   compare the PR's stack and position and the parent's base that step 1's `fyr pr parent` now
+   prints, never `gh stack view`. Expect `--attach` URLs in place of local artifact paths in the
+   body. Report each write, the URL, the status, any force-push, each difference, and the confirmed
+   findings not marked Fixed. Also report whether `structure` ran complete, or why not, and the
+   number of review rounds.
 
 9. Settle the PR's feedback. A round is one run of the `pr-feedback` skill with this PR as the PR
    the owner names. Before each wait or round, stop when `gh repo view --json nameWithOwner` prints
@@ -127,15 +126,16 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      repository has no CI or that CI skips this head, start no watch. Run one round when
      `fyr pr feedback <pr> --json` shows an `open` PR with an unresolved thread, then stop. On exit
      2, report its message and that no thread was read.
-   - Otherwise watch it until its checks pass.
-   - Run `fyr pr wait <pr> --until green --timeout <minutes>` in the background when the harness
-     can, and wait for it to end. Give it what is left of 30 minutes since the first wait started,
-     rounded up to a whole minute.
-   - Wait again after each round while time is left. After 2 rounds, stop at the next exit 1.
+   - Otherwise set one deadline 30 minutes from now as an ISO instant in whole seconds with offset
+     (such as `2026-12-10T09:30:00Z`), and watch the PR until its checks pass.
+   - Run `fyr pr wait <pr> --until green --deadline <instant>` in the background when the harness
+     can, and wait for it to end.
+   - Wait again with the same `--deadline` after each round while time is left. After 2 rounds, stop
+     at the next exit 1.
+   - Stop on exit 0, 2 or 3, or when the deadline has passed.
    - On exit 1, stop when `gh pr view <pr> --json state` shows the PR is not open, or when the wait
      printed no `Check: failed`, `Comment`, `Review` or `Reply` line, because `pr-feedback` does not
      act on a conflict alone. Otherwise run a round.
-   - Stop on exit 0, 2 or 3, or when the 30 minutes are up.
    - Before you stop with the PR open, run a round when none ran yet, unless the stop came from exit
      2 or a changed repository. The first wait treats a review that landed before it started as
      already seen.

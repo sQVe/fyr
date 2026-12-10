@@ -26,7 +26,7 @@ harness that can start helper agents. Without one, build the piece yourself with
 ## Procedure
 
 1. Commit your work. The helper's checkout starts from your last commit, and uncommitted changes
-   stay out. Note that commit as the base.
+   stay out. Note that commit as the first base of the piece.
 
 2. Write the acceptance items: each observable outcome and the test that would show it. For a
    defect, give the root cause and the reproduction command, and make the regression test the first
@@ -41,7 +41,7 @@ harness that can start helper agents. Without one, build the piece yourself with
    helper owns.
 
 5. When the helper reports, check its report against its commits:
-   - the base and head commits exist, and the range starts at the base;
+   - the base and head commits exist, and `git merge-base --is-ancestor <base> <head>` exits 0;
    - `git log --merges <base>..<head>` prints nothing;
    - `git log --name-only --no-renames --format= <base>..<head>` lists only the files it may change;
    - each acceptance item has a test in the diff from the first base of the piece;
@@ -50,7 +50,8 @@ harness that can start helper agents. Without one, build the piece yourself with
 6. Apply the range to your branch with `git cherry-pick <base>..<head>`. Resolve conflicts, then run
    the focused checks on your tree. For a defect, also run its reproduction command.
 
-7. When a check fails or an acceptance item is unmet, start one new helper at your current head.
+7. When step 5 rejects the commits, do not cherry-pick: start one new helper from `<base>`. When
+   step 6's checks fail or an acceptance item is unmet, start one new helper at your current head.
    Give it the same brief, the report and the failing output. When that one fails too, fix the piece
    yourself.
 
