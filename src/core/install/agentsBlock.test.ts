@@ -30,6 +30,14 @@ describe('renderBlock with a rule that has frontmatter', () => {
   });
 });
 
+describe('renderBlock with a rule saved with CRLF line endings', () => {
+  test('leaves out frontmatter that ends its lines with CRLF', () => {
+    const rule = '---\r\ntrigger: always_on\r\n---\r\n\r\n# Coding\r\n';
+
+    expect(renderBlock([rule])).toBe('<!-- fyr:start -->\n# Coding\r\n<!-- fyr:end -->');
+  });
+});
+
 describe('renderBlock with a rule that starts with a horizontal rule', () => {
   test('keeps the text between two horizontal rules', () => {
     const rule = '---\n\n# Section\n\nKeep this.\n\n---\n\nTail.\n';
