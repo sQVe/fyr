@@ -82,7 +82,10 @@ describe('findLayers', () => {
   test('lists no layer above a bottom from another repository', () => {
     const forkBottom = pullRequest(1, 'main', 'a', { isCrossRepository: true });
 
-    expect(layerNumbers(chainOf(forkBottom, [forkBottom, pullRequest(2, 'a', 'b')]))).toEqual([]);
+    expect(chainOf(forkBottom, [forkBottom, pullRequest(2, 'a', 'b')])).toEqual({
+      layers: [],
+      forkTop: undefined,
+    });
   });
 
   test('refuses two pull requests on top of one branch', () => {
@@ -119,9 +122,12 @@ describe('findLayers', () => {
 
   test('ignores a pull request from another repository with the head of a layer', () => {
     const fork = pullRequest(4, 'main', 'b', { isCrossRepository: true });
-    const open = [bottom, pullRequest(2, 'a', 'b'), fork];
+    const second = pullRequest(2, 'a', 'b');
 
-    expect(layerNumbers(chainOf(bottom, open))).toEqual([2]);
+    expect(chainOf(bottom, [bottom, second, fork])).toEqual({
+      layers: [second],
+      forkTop: undefined,
+    });
   });
 });
 
