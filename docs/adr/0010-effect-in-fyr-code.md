@@ -40,8 +40,12 @@ the [Effect guide](../stomme/layers/effect/guide.md), through a staged port.
   through Effect's `FileSystem`.
 - Pure rules, such as the verdict of `fyr pr status`, stay plain TypeScript and take decoded values.
 - The process entry provides the layers once and runs the program with `NodeRuntime.runMain`.
-- fyr parses its arguments by hand, as stomme does. A move to `effect/cli` needs a spike first and
-  an edit of this ADR.
+- fyr parses its arguments by hand, as stomme does. Each command declares its spec beside its
+  handler, `src/cli/cli.ts` lists them in one command table, and `parseCommand` in
+  `src/cli/options.ts` reads that table for parsing, argument errors, the usage text and dispatch.
+  `effect/cli` was tried and not taken: it prints its help to stdout on an argument error, words its
+  errors its own way, and adds nothing fyr uses. fyr keeps `fyr: <problem>` and the usage on stderr,
+  with exit 2. Stdout stays empty, except that a Publish command ends it with its result line.
 
 ### Staged port
 

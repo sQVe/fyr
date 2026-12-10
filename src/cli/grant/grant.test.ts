@@ -6,7 +6,7 @@ import { Effect, FileSystem } from 'effect';
 import { TestClock, TestConsole } from 'effect/testing';
 import { afterEach, describe, expect, vi } from 'vitest';
 
-import { usage } from '../../../tests/cliHarness.ts';
+import { refusingEffects, unusedPaths, usage } from '../../../tests/cliHarness.ts';
 import { findGrantFile, grantToken, inGrantRepository } from '../../../tests/grantRepository.ts';
 import type { GrantServices } from '../../../tests/grantRepository.ts';
 import { failFileCall, failLockRemoval, withLockFiles } from '../../../tests/lockFiles.ts';
@@ -15,7 +15,7 @@ import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import { Git } from '../../core/git.ts';
 import { runGhProcess } from '../../core/pr/gh/gh.ts';
 import type { RunGh } from '../../core/pr/gh/gh.ts';
-import { runGrantCommand } from './grant.ts';
+import { runCli } from '../cli.ts';
 
 const startArguments = [
   'start',
@@ -44,13 +44,16 @@ const plannedRecord = [
 const joinLines = (lines: readonly unknown[]): string =>
   lines.map((line) => `${String(line)}\n`).join('');
 
+const runGrantCommand = (grantArguments: string[]) =>
+  runCli(['grant', ...grantArguments], unusedPaths, refusingEffects);
+
 // Runs one `fyr grant` command and returns what it printed. Earlier commands of the same test
 // printed to the same console, so only the lines of this one count.
 const runGrant = (grantArguments: string[], changeFiles: ChangeFiles = (files) => files) =>
   Effect.gen(function* () {
     const logsBefore = (yield* TestConsole.logLines).length;
     const errorsBefore = (yield* TestConsole.errorLines).length;
-    const exitCode = yield* runGrantCommand(grantArguments, usage).pipe(withLockFiles(changeFiles));
+    const exitCode = yield* runGrantCommand(grantArguments).pipe(withLockFiles(changeFiles));
     const logLines = yield* TestConsole.logLines;
     const errorLines = yield* TestConsole.errorLines;
 
@@ -274,7 +277,7 @@ describe('fyr grant start', () => {
       Effect.gen(function* () {
         const brokenGit = { run: () => Effect.die(new Error('git broke')) };
 
-        const exitCode = yield* runGrantCommand(['show'], usage).pipe(
+        const exitCode = yield* runGrantCommand(['show']).pipe(
           Effect.provideService(Git, brokenGit),
         );
 
@@ -293,10 +296,11 @@ describe('fyr grant start', () => {
       Effect.gen(function* () {
         const dryRun = yield* runGrant([...startArguments, '--dry-run']);
 
-        const exitCode = yield* runGrantCommand(
-          [...startArguments, '--sha256', findDigest(dryRun.stdout)],
-          usage,
-        ).pipe(withLockFiles(failingFiles));
+        const exitCode = yield* runGrantCommand([
+          ...startArguments,
+          '--sha256',
+          findDigest(dryRun.stdout),
+        ]).pipe(withLockFiles(failingFiles));
 
         const errorLines = yield* TestConsole.errorLines;
 
@@ -313,10 +317,11 @@ describe('fyr grant start', () => {
       Effect.gen(function* () {
         const dryRun = yield* runGrant([...startArguments, '--dry-run']);
 
-        const exitCode = yield* runGrantCommand(
-          [...startArguments, '--sha256', findDigest(dryRun.stdout)],
-          usage,
-        ).pipe(withLockFiles(unrenamableFiles));
+        const exitCode = yield* runGrantCommand([
+          ...startArguments,
+          '--sha256',
+          findDigest(dryRun.stdout),
+        ]).pipe(withLockFiles(unrenamableFiles));
 
         const errorLines = yield* TestConsole.errorLines;
 

@@ -6,74 +6,39 @@ import type { Git } from '../../core/git.ts';
 import type { BranchPullRequest, Gh } from '../../core/pr/gh/gh.ts';
 import { checkParent, compareWithApproved } from '../../core/pr/parent/parent.ts';
 import type { ParentReport } from '../../core/pr/parent/parent.ts';
-import { parseOptions } from '../options.ts';
+import { readRequired } from '../options.ts';
+import type { Command } from '../options.ts';
 import { printLines } from '../output.ts';
-import type { PrArgumentHandling } from './pr.ts';
+import type { CliEffects } from './pr.ts';
 import { isRepositoryOverridden } from './repositoryOverride.ts';
 import { catchPrStops } from './stop.ts';
 
 interface ParentRequest {
-  base: string | undefined;
   head: string | undefined;
   // The digest of the first output, to compare this run with.
   sha256: string | undefined;
   isJson: boolean;
 }
 
-type ParsedRequest = { request: ParentRequest } | { problem: string };
-
 const noStackToolsExitCode = 4;
 
-const parentOptionNames = {
-  values: ['--head', '--sha256'],
-  flags: ['--json'],
-  missingValue: {
-    '--head': 'pr parent --head needs a branch',
-    '--sha256': 'pr parent --sha256 needs the digest of the checked output',
-  },
-} as const;
+const missingHead = 'pr parent --head needs a branch';
 
-const parseRequest = (parentArguments: string[]): ParsedRequest => {
-  const parsed = parseOptions(parentArguments, parentOptionNames, 'pr parent');
+const missingDigest = 'pr parent --sha256 needs the digest of the checked output';
 
-  if ('problem' in parsed) {
-    return parsed;
-  }
+const findBaseProblem = (base: string): string | undefined =>
+  base === '' ? 'pr parent needs a base branch, not an empty name' : undefined;
 
-  const [base, extraArgument] = parsed.positionals;
-
-  if (extraArgument !== undefined) {
-    return { problem: `unexpected argument '${extraArgument}' for pr parent` };
-  }
-
-  const head = parsed.values.get('--head');
-
+const findHeadProblem = (head: string): string | undefined => {
   if (head === '') {
-    return { problem: 'pr parent --head needs a branch, not an empty name' };
+    return 'pr parent --head needs a branch, not an empty name';
   }
 
-  if (head?.startsWith('-') === true) {
-    return { problem: 'pr parent --head needs a branch' };
-  }
-
-  const sha256 = parsed.values.get('--sha256');
-
-  if (sha256?.startsWith('-') === true) {
-    return { problem: 'pr parent --sha256 needs the digest of the checked output' };
-  }
-
-  if (sha256 !== undefined) {
-    const problem = findDigestProblem(sha256, `'${sha256}'`);
-
-    if (problem !== undefined) {
-      return { problem };
-    }
-  }
-
-  return {
-    request: { base, head, sha256, isJson: parsed.flags.has('--json') },
-  };
+  return head.startsWith('-') ? missingHead : undefined;
 };
+
+const findSha256Problem = (sha256: string): string | undefined =>
+  sha256.startsWith('-') ? missingDigest : findDigestProblem(sha256, `'${sha256}'`);
 
 const describeStack = (pullRequest: BranchPullRequest): string => {
   const { stack } = pullRequest;
@@ -177,32 +142,34 @@ const runPrParent: (
   return report.problems.length > 0 ? 1 : 0;
 }, catchPrStops('parent'));
 
-export const runPrParentCommand = (
-  parentArguments: string[],
-  ghRepository: string | undefined,
-  reportArgumentProblem: PrArgumentHandling['reportArgumentProblem'],
-): Effect.Effect<number, never, Gh | Git> => {
-  const parsed = parseRequest(parentArguments);
+export const prParentCommand: Command<Pick<CliEffects, 'ghRepository'>, Gh | Git> = {
+  spec: {
+    name: 'pr parent',
+    positionals: [
+      { name: '<base>', missing: 'pr parent needs a base branch', check: findBaseProblem },
+    ],
+    options: [
+      { name: '--head', value: '<branch>', missingValue: missingHead, check: findHeadProblem },
+      {
+        name: '--sha256',
+        value: '<digest>',
+        missingValue: missingDigest,
+        check: findSha256Problem,
+      },
+      { name: '--json' },
+    ],
+    notes: ['exits 4 when stack work cannot run'],
+  },
+  run: ({ positionals: [base], values, flags }, { ghRepository }) => {
+    if (isRepositoryOverridden(ghRepository)) {
+      return Console.error(
+        'fyr: pr parent reads the local repository, so it cannot run when GH_REPO is set',
+      ).pipe(Effect.as(2));
+    }
 
-  if ('problem' in parsed) {
-    return reportArgumentProblem(parsed.problem);
-  }
+    const head = values.get('--head');
+    const sha256 = values.get('--sha256');
 
-  const { base } = parsed.request;
-
-  if (base === undefined) {
-    return reportArgumentProblem('pr parent needs a base branch');
-  }
-
-  if (base === '') {
-    return reportArgumentProblem('pr parent needs a base branch, not an empty name');
-  }
-
-  if (isRepositoryOverridden(ghRepository)) {
-    return Console.error(
-      'fyr: pr parent reads the local repository, so it cannot run when GH_REPO is set',
-    ).pipe(Effect.as(2));
-  }
-
-  return runPrParent(base, parsed.request);
+    return runPrParent(readRequired(base, '<base>'), { head, sha256, isJson: flags.has('--json') });
+  },
 };

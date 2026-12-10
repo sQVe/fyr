@@ -6,8 +6,10 @@ import { readOpenPullRequests, readPullRequestSummary } from '../../core/pr/gh/g
 import type { Gh, GhCommandError, GhResponseError } from '../../core/pr/gh/gh.ts';
 import { describeStack, planStack } from '../../core/pr/stack/stack.ts';
 import type { StackInput, StackPlan } from '../../core/pr/stack/stack.ts';
+import type { Command } from '../options.ts';
 import { printLines } from '../output.ts';
-import type { PrArgumentHandling } from './pr.ts';
+import { findPullRequestNumberProblem } from './number.ts';
+import type { CliEffects } from './pr.ts';
 import { isRepositoryOverridden } from './repositoryOverride.ts';
 import { catchPrStops } from './stop.ts';
 
@@ -58,35 +60,29 @@ const runPrStack: (numbers: number[], isOnly: boolean) => Effect.Effect<number, 
     return findStackExitCode(plan);
   }, catchPrStops('stack'));
 
-export const runPrStackCommand = (
-  stackArguments: string[],
-  ghRepository: string | undefined,
-  { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
-): Effect.Effect<number, never, Gh | Git> => {
-  const isOnly = stackArguments[0] === '--only';
-  const numberTexts = isOnly ? stackArguments.slice(1) : stackArguments;
+const pullRequests = {
+  name: '<pr>',
+  isRepeated: true,
+  check: findPullRequestNumberProblem,
+};
 
-  if (isOnly && numberTexts.length === 0) {
-    return reportArgumentProblem('pr stack --only needs a pull request number');
-  }
-
-  if (!isOnly && isRepositoryOverridden(ghRepository)) {
-    return Console.error('fyr: pr stack needs --only when GH_REPO names the repository').pipe(
-      Effect.as(2),
-    );
-  }
-
-  const numbers: number[] = [];
-
-  for (const text of numberTexts) {
-    const parsed = parsePullRequestNumber(text);
-
-    if ('problem' in parsed) {
-      return reportArgumentProblem(parsed.problem);
+export const prStackCommand: Command<Pick<CliEffects, 'ghRepository'>, Gh | Git> = {
+  spec: { name: 'pr stack', positionals: [pullRequests] },
+  run: ({ positionals }, { ghRepository }) => {
+    if (isRepositoryOverridden(ghRepository)) {
+      return Console.error('fyr: pr stack needs --only when GH_REPO names the repository').pipe(
+        Effect.as(2),
+      );
     }
 
-    numbers.push(parsed.number);
-  }
+    return runPrStack(positionals.map(Number), false);
+  },
+};
 
-  return runPrStack(numbers, isOnly);
+export const prStackOnlyCommand: Command<unknown, Gh | Git> = {
+  spec: {
+    name: 'pr stack --only',
+    positionals: [{ ...pullRequests, missing: 'pr stack --only needs a pull request number' }],
+  },
+  run: ({ positionals }) => runPrStack(positionals.map(Number), true),
 };

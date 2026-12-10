@@ -3,9 +3,10 @@ import { Console, Effect } from 'effect';
 import { mergePullRequest } from '../../core/pr/merge/merge.ts';
 import type { MergeRequest, MergeResult, MergeServices } from '../../core/pr/merge/merge.ts';
 import { onOneLine } from '../../core/pr/status.ts';
-import { parseOptions } from '../options.ts';
+import { readRequired } from '../options.ts';
+import type { Command, ParsedCommand } from '../options.ts';
 import { catchStops } from '../output.ts';
-import type { PrArgumentHandling } from './pr.ts';
+import { findPullRequestNumberProblem } from './number.ts';
 
 const unknownOutcomeExitCode = 5;
 
@@ -53,47 +54,30 @@ export const reportResult = (result: MergeResult): Effect.Effect<number> => {
 const runPrMerge = (request: MergeRequest): Effect.Effect<number, never, MergeServices> =>
   mergePullRequest(request).pipe(Effect.flatMap(reportResult), catchStops('pr merge'));
 
-export const parseMergeArguments = (
-  mergeArguments: string[],
-  parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
-): MergeRequest | { problem: string } => {
-  const names = { values: ['--token'], flags: [] };
-  const parsed = parseOptions(mergeArguments, names, 'pr merge');
+export const toMergeRequest = ({ positionals: [number], values }: ParsedCommand): MergeRequest => ({
+  number: Number(number),
+  token: readRequired(values.get('--token'), '--token'),
+});
 
-  if ('problem' in parsed) {
-    return parsed;
-  }
-
-  const [number, extraArgument] = parsed.positionals;
-
-  if (number === undefined) {
-    return { problem: 'pr merge needs a pull request number' };
-  }
-
-  if (extraArgument !== undefined) {
-    return { problem: `unexpected argument '${extraArgument}' for pr merge` };
-  }
-
-  const token = parsed.values.get('--token');
-
-  if (token === undefined) {
-    return { problem: 'pr merge needs --token <token>' };
-  }
-
-  if (token === '') {
-    return { problem: '--token needs a value' };
-  }
-
-  const parsedNumber = parsePullRequestNumber(number);
-
-  return 'problem' in parsedNumber ? parsedNumber : { number: parsedNumber.number, token };
-};
-
-export const runPrMergeCommand = (
-  mergeArguments: string[],
-  { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
-): Effect.Effect<number, never, MergeServices> => {
-  const request = parseMergeArguments(mergeArguments, parsePullRequestNumber);
-
-  return 'problem' in request ? reportArgumentProblem(request.problem) : runPrMerge(request);
+export const prMergeCommand: Command<unknown, MergeServices> = {
+  spec: {
+    name: 'pr merge',
+    positionals: [
+      {
+        name: '<pr>',
+        missing: 'pr merge needs a pull request number',
+        check: findPullRequestNumberProblem,
+      },
+    ],
+    options: [
+      {
+        name: '--token',
+        value: '<token>',
+        missing: 'pr merge needs --token <token>',
+        check: (token) => (token === '' ? '--token needs a value' : undefined),
+      },
+    ],
+    notes: ['exits 1 when it merges nothing, and 5 when the outcome is unknown'],
+  },
+  run: (parsed) => runPrMerge(toMergeRequest(parsed)),
 };

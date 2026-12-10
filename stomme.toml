@@ -11,11 +11,21 @@ core = "src/core"
 
 [modules.cli]
 path = "src/cli"
-imports = ["cli/grant", "cli/output", "cli/pr", "cli/review", "git", "install", "lock", "pr/gh"]
+imports = [
+  "cli/grant",
+  "cli/options",
+  "cli/output",
+  "cli/pr",
+  "cli/review",
+  "git",
+  "install",
+  "lock",
+  "pr/gh",
+]
 
 [modules."cli/digest"]
 path = "src/cli/digest.ts"
-imports = ["digest"]
+imports = ["cli/options", "digest"]
 
 [modules."cli/grant"]
 path = "src/cli/grant"

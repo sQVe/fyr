@@ -3,7 +3,8 @@ import { Console, Effect } from 'effect';
 import { findBranchPullRequest, readPullRequest } from '../../core/pr/gh/gh.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
 import { describeStatus } from '../../core/pr/status.ts';
-import type { PrArgumentHandling } from './pr.ts';
+import type { Command } from '../options.ts';
+import { findPullRequestNumberProblem } from './number.ts';
 import { catchPrStops } from './stop.ts';
 
 const runPrStatus: (givenNumber: number | undefined) => Effect.Effect<number, never, Gh> =
@@ -17,25 +18,14 @@ const runPrStatus: (givenNumber: number | undefined) => Effect.Effect<number, ne
     return report.isReady ? 0 : 1;
   }, catchPrStops('status'));
 
-export const runPrStatusCommand = (
-  statusArguments: string[],
-  { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
-): Effect.Effect<number, never, Gh> => {
-  const [number, extraArgument] = statusArguments;
+export const prStatusCommand: Command<unknown, Gh> = {
+  spec: {
+    name: 'pr status',
+    positionals: [{ name: '<pr>', check: findPullRequestNumberProblem }],
+  },
+  run: ({ positionals: [text] }) => {
+    const number = text === undefined ? undefined : Number(text);
 
-  if (extraArgument !== undefined) {
-    return reportArgumentProblem(`unexpected argument '${extraArgument}' for pr status`);
-  }
-
-  if (number === undefined) {
-    return runPrStatus(undefined);
-  }
-
-  const parsed = parsePullRequestNumber(number);
-
-  if ('problem' in parsed) {
-    return reportArgumentProblem(parsed.problem);
-  }
-
-  return runPrStatus(parsed.number);
+    return runPrStatus(number);
+  },
 };

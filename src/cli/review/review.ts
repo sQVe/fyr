@@ -9,24 +9,11 @@ import {
   recordVerdicts,
 } from '../../core/review/review.ts';
 import type { ReviewRefusedError, ReviewServices } from '../../core/review/review.ts';
-import { parseRequiredOptions } from '../options.ts';
-import { catchStops, reportArgumentProblem } from '../output.ts';
+import { readRequired, requireText } from '../options.ts';
+import type { Command } from '../options.ts';
+import { catchStops } from '../output.ts';
 
-const requiredRecordOptions = {
-  '--report': 'review record needs --report <file>',
-  '--base': 'review record needs --base <commit>',
-  '--head': 'review record needs --head <commit>',
-  '--from': 'review record needs --from <commit>',
-  '--status': 'review record needs --status <complete|incomplete>',
-  '--findings': 'review record needs --findings <json-file>',
-};
-
-const commitOptions = ['--base', '--head', '--from'] as const;
-
-const requiredVerdictsOptions = {
-  '--report': 'review verdicts needs --report <file>',
-  '--verdicts': 'review verdicts needs --verdicts <json-file>',
-};
+const commitOptions = ['--base', '--head', '--from'];
 
 const reportRefusals = Effect.fn('reportRefusals')(function* (
   error: ReviewRefusedError,
@@ -42,105 +29,87 @@ const reportRefusals = Effect.fn('reportRefusals')(function* (
 
 const reportRecorded = Console.log('Result: recorded').pipe(Effect.as(0));
 
-const runRecordCommand = (
-  recordArguments: string[],
-  usage: string,
-): Effect.Effect<number, never, ReviewServices> => {
-  const parsed = parseRequiredOptions(recordArguments, requiredRecordOptions, 'review record');
+const reviewRecordCommand: Command<unknown, ReviewServices> = {
+  spec: {
+    name: 'review record',
+    options: [
+      requireText('--report', '<file>', 'review record needs --report <file>'),
+      requireText('--base', '<commit>', 'review record needs --base <commit>'),
+      requireText('--head', '<commit>', 'review record needs --head <commit>'),
+      requireText('--from', '<commit>', 'review record needs --from <commit>'),
+      requireText(
+        '--status',
+        '<complete|incomplete>',
+        'review record needs --status <complete|incomplete>',
+      ),
+      requireText('--findings', '<json-file>', 'review record needs --findings <json-file>'),
+    ],
+  },
+  run: ({ values }) => {
+    const read = (option: string): string => readRequired(values.get(option), option);
 
-  if ('problem' in parsed) {
-    return reportArgumentProblem(parsed.problem, usage);
-  }
+    // git takes a commit name as an argument, which cannot hold a NUL.
+    const nulOption = commitOptions.find((option) => read(option).includes('\u0000'));
 
-  const { values } = parsed;
+    if (nulOption !== undefined) {
+      return { problem: `${nulOption} holds a NUL character, which no commit name holds` };
+    }
 
-  // git takes a commit name as an argument, which cannot hold a NUL.
-  const nulOption = commitOptions.find((option) => values[option].includes('\u0000'));
+    const status = read('--status');
 
-  if (nulOption !== undefined) {
-    return reportArgumentProblem(
-      `${nulOption} holds a NUL character, which no commit name holds`,
-      usage,
-    );
-  }
+    if (!isReviewStatus(status)) {
+      return { problem: `${quote(status)} is not a review status; use complete or incomplete` };
+    }
 
-  const status = values['--status'];
+    const record = Effect.gen(function* () {
+      const findings = yield* readFindingsFile(read('--findings'));
 
-  if (!isReviewStatus(status)) {
-    return reportArgumentProblem(
-      `${quote(status)} is not a review status; use complete or incomplete`,
-      usage,
-    );
-  }
+      yield* recordReview({
+        report: read('--report'),
+        base: read('--base'),
+        head: read('--head'),
+        from: read('--from'),
+        status,
+        findings,
+      });
 
-  const record = Effect.gen(function* () {
-    const findings = yield* readFindingsFile(values['--findings']);
-
-    yield* recordReview({
-      report: values['--report'],
-      base: values['--base'],
-      head: values['--head'],
-      from: values['--from'],
-      status,
-      findings,
+      return yield* reportRecorded;
     });
 
-    return yield* reportRecorded;
-  });
-
-  return record.pipe(
-    Effect.catchTag('ReviewRefusedError', reportRefusals),
-    catchStops('review record'),
-  );
+    return record.pipe(
+      Effect.catchTag('ReviewRefusedError', reportRefusals),
+      catchStops('review record'),
+    );
+  },
 };
 
-const runVerdictsCommand = (
-  verdictsArguments: string[],
-  usage: string,
-): Effect.Effect<number, never, ReviewServices> => {
-  const parsed = parseRequiredOptions(
-    verdictsArguments,
-    requiredVerdictsOptions,
-    'review verdicts',
-  );
+const reviewVerdictsCommand: Command<unknown, ReviewServices> = {
+  spec: {
+    name: 'review verdicts',
+    options: [
+      requireText('--report', '<file>', 'review verdicts needs --report <file>'),
+      requireText('--verdicts', '<json-file>', 'review verdicts needs --verdicts <json-file>'),
+    ],
+  },
+  run: ({ values }) => {
+    const record = Effect.gen(function* () {
+      const verdicts = yield* readVerdictsFile(
+        readRequired(values.get('--verdicts'), '--verdicts'),
+      );
 
-  if ('problem' in parsed) {
-    return reportArgumentProblem(parsed.problem, usage);
-  }
+      yield* recordVerdicts({ report: readRequired(values.get('--report'), '--report'), verdicts });
 
-  const { values } = parsed;
+      return yield* reportRecorded;
+    });
 
-  const record = Effect.gen(function* () {
-    const verdicts = yield* readVerdictsFile(values['--verdicts']);
-
-    yield* recordVerdicts({ report: values['--report'], verdicts });
-
-    return yield* reportRecorded;
-  });
-
-  return record.pipe(
-    Effect.catchTag('ReviewRefusedError', reportRefusals),
-    catchStops('review verdicts'),
-  );
+    return record.pipe(
+      Effect.catchTag('ReviewRefusedError', reportRefusals),
+      catchStops('review verdicts'),
+    );
+  },
 };
 
-export const runReviewCommand = (
-  reviewArguments: string[],
-  usage: string,
-): Effect.Effect<number, never, ReviewServices> => {
-  const [command, ...commandArguments] = reviewArguments;
-
-  if (command === undefined) {
-    return reportArgumentProblem('review needs a command: record or verdicts', usage);
-  }
-
-  if (command === 'record') {
-    return runRecordCommand(commandArguments, usage);
-  }
-
-  if (command === 'verdicts') {
-    return runVerdictsCommand(commandArguments, usage);
-  }
-
-  return reportArgumentProblem(`unknown review command '${command}'`, usage);
-};
+export const reviewCommands: readonly Command<unknown, ReviewServices>[] = [
+  reviewRecordCommand,
+  reviewVerdictsCommand,
+];

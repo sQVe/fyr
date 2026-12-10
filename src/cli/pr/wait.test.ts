@@ -667,7 +667,7 @@ describe('fyr pr wait', () => {
     },
     {
       waitArguments: ['abc', '--timeout', '0'],
-      problem: "'0' is below the smallest timeout, 1 minute",
+      problem: "'abc' is not a pull request number",
     },
     {
       waitArguments: ['30', '--deadline'],

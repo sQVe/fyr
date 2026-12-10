@@ -8,14 +8,10 @@ import {
   planInstall,
 } from '../core/install/install.ts';
 import type { InstallError, InstallPaths } from '../core/install/install.ts';
-import { catchStops, printLines, reportArgumentProblem } from './output.ts';
+import type { Command } from './options.ts';
+import { catchStops, printLines } from './output.ts';
 
 type InstallMode = 'write' | 'dryRun' | 'check';
-
-const installModes = new Map<string, InstallMode>([
-  ['--dry-run', 'dryRun'],
-  ['--check', 'check'],
-]);
 
 const runInstallSteps = Effect.fn('runInstallSteps')(function* (
   mode: InstallMode,
@@ -70,33 +66,32 @@ const runInstall = (
 ): Effect.Effect<number, never, FileSystem.FileSystem> =>
   runInstallSteps(mode, paths).pipe(catchStops('install', { exitCode: 1 }));
 
-const rejectOption = (option: string, usage: string): Effect.Effect<number> =>
-  reportArgumentProblem(`unknown option '${option}' for install`, usage);
-
-export const runInstallCommand = (
-  options: string[],
-  paths: InstallPaths,
-  usage: string,
-): Effect.Effect<number, never, FileSystem.FileSystem> => {
-  const [option, extraOption] = options;
-
-  if (extraOption !== undefined) {
-    return rejectOption(extraOption, usage);
+const findMode = (flags: Set<string>): InstallMode => {
+  if (flags.has('--check')) {
+    return 'check';
   }
 
-  if (option === undefined) {
-    return runInstall('write', paths);
-  }
+  return flags.has('--dry-run') ? 'dryRun' : 'write';
+};
 
-  if (option === '--help') {
-    return printLines(usage).pipe(Effect.as(0));
-  }
+export const installCommand: Command<
+  { paths: InstallPaths; usage: string },
+  FileSystem.FileSystem
+> = {
+  spec: {
+    name: 'install',
+    options: [
+      {
+        oneOf: [{ name: '--dry-run' }, { name: '--check' }, { name: '--help' }],
+        conflict: (second) => `unknown option '${second}' for install`,
+      },
+    ],
+  },
+  run: ({ flags }, { paths, usage }) => {
+    if (flags.has('--help')) {
+      return printLines(usage).pipe(Effect.as(0));
+    }
 
-  const mode = installModes.get(option);
-
-  if (mode === undefined) {
-    return rejectOption(option, usage);
-  }
-
-  return runInstall(mode, paths);
+    return runInstall(findMode(flags), paths);
+  },
 };

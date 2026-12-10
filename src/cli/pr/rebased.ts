@@ -6,11 +6,11 @@ import {
   describeRebase,
   resolveRebaseCommits,
 } from '../../core/pr/restack/compare.ts';
+import type { Command } from '../options.ts';
 import { printLines } from '../output.ts';
-import type { PrArgumentHandling } from './pr.ts';
 import { catchPrStops } from './stop.ts';
 
-const rebasedCommitCount = 4;
+const needsFourCommits = 'pr rebased needs four commits';
 
 const runPrRebased: (rebasedArguments: string[]) => Effect.Effect<number, never, Git> = Effect.fn(
   'runPrRebased',
@@ -31,13 +31,12 @@ const runPrRebased: (rebasedArguments: string[]) => Effect.Effect<number, never,
   return comparison.isBaseOnly ? 0 : 1;
 }, catchPrStops('rebased'));
 
-export const runPrRebasedCommand = (
-  rebasedArguments: string[],
-  reportArgumentProblem: PrArgumentHandling['reportArgumentProblem'],
-): Effect.Effect<number, never, Git> => {
-  if (rebasedArguments.length !== rebasedCommitCount) {
-    return reportArgumentProblem('pr rebased needs four commits');
-  }
+const commitNames = ['<old-base>', '<old-head>', '<new-base>', '<new-head>'];
 
-  return runPrRebased(rebasedArguments);
+export const prRebasedCommand: Command<unknown, Git> = {
+  spec: {
+    name: 'pr rebased',
+    positionals: commitNames.map((name) => ({ name, missing: needsFourCommits })),
+  },
+  run: ({ positionals }) => runPrRebased(positionals),
 };

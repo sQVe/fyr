@@ -1,14 +1,12 @@
 import { Console, Effect } from 'effect';
 import type { FileSystem } from 'effect';
 
-import type { Git } from '../../../core/git.ts';
-import type { Lock } from '../../../core/lock.ts';
 import { readFeedback } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
-import { parseOptions } from '../../options.ts';
-import type { CliEffects, ParsedNumber, PrArgumentHandling } from '../pr.ts';
+import type { Command } from '../../options.ts';
+import { findPullRequestNumberProblem } from '../number.ts';
+import type { CliEffects } from '../pr.ts';
 import { catchPrStops } from '../stop.ts';
-import { runPrFeedbackPublishCommand } from './publish.ts';
 
 const runPrFeedback: (
   number: number,
@@ -24,54 +22,23 @@ const runPrFeedback: (
   catchPrStops('feedback'),
 );
 
-const feedbackOptionNames = { values: [], flags: ['--json'] } as const;
-
-// The document is the only output for now, so `--json` is required and a later output can become
-// the default.
-const parseFeedbackArguments = (
-  feedbackArguments: string[],
-  parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
-): ParsedNumber => {
-  const parsed = parseOptions(feedbackArguments, feedbackOptionNames, 'pr feedback');
-
-  if ('problem' in parsed) {
-    return parsed;
-  }
-
-  const [number, extraArgument] = parsed.positionals;
-
-  if (number === undefined) {
-    return { problem: 'pr feedback needs a pull request number' };
-  }
-
-  if (extraArgument !== undefined) {
-    return { problem: `unexpected argument '${extraArgument}' for pr feedback` };
-  }
-
-  if (!parsed.flags.has('--json')) {
-    return { problem: 'pr feedback needs --json' };
-  }
-
-  return parsePullRequestNumber(number);
-};
-
-export const runPrFeedbackCommand = (
-  feedbackArguments: string[],
-  effects: CliEffects,
-  argumentHandling: PrArgumentHandling,
-): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem | Lock> => {
-  const { parsePullRequestNumber, reportArgumentProblem } = argumentHandling;
-  const [command, ...publishArguments] = feedbackArguments;
-
-  if (command === 'publish') {
-    return runPrFeedbackPublishCommand(publishArguments, reportArgumentProblem);
-  }
-
-  const parsed = parseFeedbackArguments(feedbackArguments, parsePullRequestNumber);
-
-  if ('problem' in parsed) {
-    return reportArgumentProblem(parsed.problem);
-  }
-
-  return runPrFeedback(parsed.number, effects.temporaryFolder);
+export const prFeedbackCommand: Command<
+  Pick<CliEffects, 'temporaryFolder'>,
+  Gh | FileSystem.FileSystem
+> = {
+  spec: {
+    name: 'pr feedback',
+    positionals: [
+      {
+        name: '<pr>',
+        missing: 'pr feedback needs a pull request number',
+        check: findPullRequestNumberProblem,
+      },
+    ],
+    // The document is the only output for now, so `--json` is required and a later output can
+    // become the default.
+    options: [{ name: '--json', missing: 'pr feedback needs --json' }],
+  },
+  run: ({ positionals: [number] }, { temporaryFolder }) =>
+    runPrFeedback(Number(number), temporaryFolder),
 };

@@ -3,11 +3,13 @@ import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
 import { Console, Effect, FileSystem } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 import { describe, expect } from 'vitest';
 
 import {
   refuseGh,
   refuseGit,
+  refusingEffects,
   runCliEffect,
   unusedPaths,
   usage,
@@ -26,7 +28,7 @@ import { pullRequestId, pullRequestUrl } from '../../../../tests/pullRequestResp
 import { withTime } from '../../../../tests/waitServices.ts';
 import type { RunGit } from '../../../core/git.ts';
 import type { RunGh } from '../../../core/pr/gh/gh.ts';
-import { runPrFeedbackPublishCommand } from './publish.ts';
+import { runCli } from '../../cli.ts';
 
 // Runs a publish on the files that `changeFiles` makes of the real ones. Its pauses return at once.
 const runPublish = (
@@ -41,8 +43,6 @@ const runPublish = (
     withTime({ now: () => 0, sleep: () => undefined }),
     withCliServices,
   );
-
-const reportArgumentProblem = (problem: string) => Console.error(problem).pipe(Effect.as(2));
 
 // Runs a publish on a console whose stderr throws, as on a full disk. The stderr report of a
 // bad argument goes there too. `stdout` joins each line that the console logged.
@@ -65,9 +65,10 @@ const publishWithFullStderr = (
       },
     };
 
-    const exitCode = yield* runPrFeedbackPublishCommand(
-      publishArguments,
-      reportArgumentProblem,
+    const exitCode = yield* runCli(
+      ['pr', 'feedback', 'publish', ...publishArguments],
+      unusedPaths,
+      refusingEffects,
     ).pipe(
       Effect.provideService(Console.Console, fullStderr),
       withLockFiles(changeFiles),
@@ -75,6 +76,7 @@ const publishWithFullStderr = (
       withGit(runGit),
       withTime({ now: () => 0, sleep: () => undefined }),
       withCliServices,
+      Effect.provide(SecureRandom.layerWebCrypto),
     );
 
     return { exitCode, stdout: lines.join('\n') };

@@ -7,8 +7,9 @@ import { runCliEffect, unusedPaths, usage, withCliServices } from '../../../test
 import { makePullRequestResponse } from '../../../tests/pullRequestResponse.ts';
 import { commitAt } from '../../../tests/reviewRepository.ts';
 import type { MergeResult } from '../../core/pr/merge/merge.ts';
+import { parseCommand } from '../options.ts';
 import { catchStops } from '../output.ts';
-import { parseMergeArguments, reportResult } from './merge.ts';
+import { prMergeCommand, reportResult, toMergeRequest } from './merge.ts';
 
 const head = commitAt(5);
 
@@ -30,7 +31,15 @@ const runMergeCommand = (mergeArguments: string[], answerGh: (call: string) => s
   return withCliServices(command).pipe(Effect.map((result) => ({ ...result, ghCalls })));
 };
 
-const parseNumber = (text: string) => ({ number: Number(text) });
+const parseMergeRequest = (mergeArguments: string[]) => {
+  const parsed = parseCommand(prMergeCommand.spec, mergeArguments);
+
+  if ('problem' in parsed) {
+    throw new Error(parsed.problem);
+  }
+
+  return toMergeRequest(parsed);
+};
 
 const repositoryResponse = JSON.stringify({
   data: { repository: { nameWithOwner: 'sQVe/fyr', defaultBranchRef: { name: 'main' } } },
@@ -77,7 +86,7 @@ describe('fyr pr merge arguments', () => {
 
   it.effect('hands the pull request number and the token to the merge', () =>
     Effect.sync(() => {
-      expect(parseMergeArguments(['--token', token, '30'], parseNumber)).toEqual({
+      expect(parseMergeRequest(['--token', token, '30'])).toEqual({
         number: 30,
         token,
       });

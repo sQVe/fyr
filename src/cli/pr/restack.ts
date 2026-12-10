@@ -7,8 +7,9 @@ import type { Gh } from '../../core/pr/gh/gh.ts';
 import { describeLayer, restackChain } from '../../core/pr/restack/restack.ts';
 import type { LayerReport } from '../../core/pr/restack/restack.ts';
 import { findLayers } from '../../core/pr/stack/chain.ts';
-import { parseOptions } from '../options.ts';
-import type { PrArgumentHandling } from './pr.ts';
+import type { Command } from '../options.ts';
+import { findPullRequestNumberProblem } from './number.ts';
+import type { CliEffects } from './pr.ts';
 import { isRepositoryOverridden } from './repositoryOverride.ts';
 import { catchPrStops } from './stop.ts';
 
@@ -17,8 +18,6 @@ interface RestackRequest {
   until: number | undefined;
   isContinue: boolean;
 }
-
-type ParsedRequest = { request: RestackRequest } | { problem: string };
 
 const reportProblem = (problem: string): Effect.Effect<number> =>
   Console.error(`fyr: pr restack: ${problem}`).pipe(Effect.as(2));
@@ -50,66 +49,40 @@ const runPrRestack: (
   catchPrStops('restack'),
 );
 
-const restackOptionNames = {
-  values: ['--until'],
-  flags: ['--continue'],
-  missingValue: { '--until': 'pr restack --until needs a pull request number' },
-} as const;
+export const prRestackCommand: Command<
+  Pick<CliEffects, 'ghRepository'>,
+  Gh | Git | FileSystem.FileSystem
+> = {
+  spec: {
+    name: 'pr restack',
+    positionals: [
+      {
+        name: '<pr>',
+        missing: 'pr restack needs a pull request number',
+        check: findPullRequestNumberProblem,
+      },
+    ],
+    options: [
+      {
+        name: '--until',
+        value: '<layer>',
+        missingValue: 'pr restack --until needs a pull request number',
+        check: findPullRequestNumberProblem,
+      },
+      { name: '--continue' },
+    ],
+    notes: ['exits 1 when a layer is held or in conflict, and 2 when it cannot run'],
+  },
+  run: ({ positionals: [number], values, flags }, { ghRepository }) => {
+    if (isRepositoryOverridden(ghRepository)) {
+      return Console.error(
+        'fyr: pr restack reads the local repository, so it cannot run when GH_REPO is set',
+      ).pipe(Effect.as(2));
+    }
 
-const parseRequest = (
-  restackArguments: string[],
-  parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
-): ParsedRequest => {
-  const parsed = parseOptions(restackArguments, restackOptionNames, 'pr restack');
+    const untilText = values.get('--until');
+    const until = untilText === undefined ? undefined : Number(untilText);
 
-  if ('problem' in parsed) {
-    return parsed;
-  }
-
-  const [text, extraWord] = parsed.positionals;
-
-  if (text === undefined) {
-    return { problem: 'pr restack needs a pull request number' };
-  }
-
-  if (extraWord !== undefined) {
-    return { problem: `unexpected argument '${extraWord}' for pr restack` };
-  }
-
-  const parsedNumber = parsePullRequestNumber(text);
-
-  if ('problem' in parsedNumber) {
-    return parsedNumber;
-  }
-
-  const untilText = parsed.values.get('--until');
-  const parsedUntil = untilText === undefined ? undefined : parsePullRequestNumber(untilText);
-
-  if (parsedUntil !== undefined && 'problem' in parsedUntil) {
-    return parsedUntil;
-  }
-
-  const isContinue = parsed.flags.has('--continue');
-
-  return { request: { number: parsedNumber.number, until: parsedUntil?.number, isContinue } };
-};
-
-export const runPrRestackCommand = (
-  restackArguments: string[],
-  ghRepository: string | undefined,
-  { parsePullRequestNumber, reportArgumentProblem }: PrArgumentHandling,
-): Effect.Effect<number, never, Gh | Git | FileSystem.FileSystem> => {
-  const parsed = parseRequest(restackArguments, parsePullRequestNumber);
-
-  if ('problem' in parsed) {
-    return reportArgumentProblem(parsed.problem);
-  }
-
-  if (isRepositoryOverridden(ghRepository)) {
-    return Console.error(
-      'fyr: pr restack reads the local repository, so it cannot run when GH_REPO is set',
-    ).pipe(Effect.as(2));
-  }
-
-  return runPrRestack(parsed.request);
+    return runPrRestack({ number: Number(number), until, isContinue: flags.has('--continue') });
+  },
 };
