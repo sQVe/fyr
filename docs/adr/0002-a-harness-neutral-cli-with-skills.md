@@ -262,9 +262,10 @@ that no check has seen yet, so a check that has not reported never counts as pas
   or starts a thread.
 - **Verdict:** the PR is ready when it is not a draft, every counted check passed, no bot review is
   pending, no review thread is unresolved, no human's latest review requests changes, and GitHub
-  reports the merge state `CLEAN` or `HAS_HOOKS`. `BEHIND` does not block when the command sees no
-  ruleset or branch protection that requires an up-to-date branch. A rule requires one only when it
-  also names at least one check, as on GitHub.
+  reports the merge state `CLEAN` or `HAS_HOOKS`. A branch whose `mergeable` is `CONFLICTING` is not
+  ready, with the reason `GitHub cannot merge the branch`, whatever its merge state. `BEHIND` does
+  not block when the command sees no ruleset or branch protection that requires an up-to-date
+  branch. A rule requires one only when it also names at least one check, as on GitHub.
 - **Exit codes:** 0 when ready, 1 when not ready, and 2 for bad input, an unknown PR or a failed
   `gh` call. The command prints the message of `gh` and never reports such a failure as not ready.
 - **Limits:** the command reads one page of 100 checks, reviews, review requests, threads, branch
@@ -873,7 +874,8 @@ checks and bot reviews by the same rules.
     because a lost line hides an event for good.
 
 It prints one line per event, and a state comes before a name, as in `fyr pr status`. A problem
-prints the line of its event: `Check: failed <name>`, `Merge state: DIRTY` or `Merge state: BEHIND`.
+prints the line of its event: `Check: failed <name>`, `Merge state: DIRTY` or `Merge state: BEHIND`,
+or `Mergeable: CONFLICTING` when GitHub cannot merge a branch whose merge state shows no conflict.
 Skills read these lines, so a change to them is a change to this ADR:
 
 ```text
@@ -886,6 +888,7 @@ Review: <state> <login>
 Reply: <login>
 Base: moved, touches <n> files | Base: moved
 Merge state: <BEHIND|DIRTY>
+Mergeable: CONFLICTING
 State: <merged|closed>
 Timed out
 ```

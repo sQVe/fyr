@@ -99,7 +99,7 @@ const listThreadReasons = (unresolvedThreads: number): string[] => {
 };
 
 // A branch that is behind its base needs an update only when a rule asks for one.
-export const needsBaseUpdate = (facts: PullRequestFacts): boolean =>
+const needsBaseUpdate = (facts: PullRequestFacts): boolean =>
   facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
 
 export const isConflicting = (facts: PullRequestFacts): boolean =>

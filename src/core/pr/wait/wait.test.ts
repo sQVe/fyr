@@ -614,6 +614,20 @@ describe('waitForPullRequest', () => {
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
+  it.effect('names the conflict of a branch that GitHub cannot merge under a clean state', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+      const cleanAndConflicting = makePullRequestResponse({ mergeable: 'CONFLICTING' });
+
+      const run = yield* wait(folder, 'ready', [cleanAndConflicting]);
+
+      expect({ outcome: run.outcome, events: run.events }).toEqual({
+        outcome: 'needs-action',
+        events: ['Mergeable: CONFLICTING'],
+      });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
   it.effect('names at the first read each app whose check of one name failed', () =>
     Effect.gen(function* () {
       const folder = makeStateFolder();
