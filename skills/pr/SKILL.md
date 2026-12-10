@@ -58,9 +58,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      round, Markdown included, because a skill or a rule is behavior.
    - When no report covers the range, run the `review` skill on it.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
-     not hold. An older verdict in the ledger does not count. When triage commits a fix that needs a
-     round, run `review` again. The loop ends when a report covers the range and its Triage section
-     holds each of its findings.
+     not hold, and on each ledger entry it calls resolved whose saved verdict is Blocked. An older
+     verdict in the ledger does not count. When triage commits a fix that needs a round, run
+     `review` again. The loop ends when a report covers the range and its Triage section holds each
+     of its findings.
    - The loop also ends when `review` stops without a complete report for the head, or `triage`
      stops without verdicts, such as on someone else's commits. Report the reason. Step 5 then
      counts what is left as not reviewed or not triaged. Never ask for a round, and list each

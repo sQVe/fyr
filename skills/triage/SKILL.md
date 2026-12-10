@@ -77,11 +77,13 @@ findings and no ledger entry for step 6 to map, report that and stop.
      the owner.
    - When the findings came from a `review` or `structure` report, add each verdict, its evidence
      and its fix commit to that report's `Triage` section, so the next round reads them.
-   - When the report has a JSON record beside it, run `fyr review verdicts --report <report>
---verdicts <json-file>`, with a file outside the worktree that maps each ID to `{"verdict":
-"fixed", "commit": "<sha>"}` or `{"verdict": "blocked" | "not-worth-changing" | "incorrect"}`.
-     Give a split finding one verdict: `blocked` when any point is Blocked, else `fixed` with its
-     last fix commit when any point is Fixed, else the verdict of its first point. Also map each
-     ledger entry whose saved verdict is Blocked, that the report calls resolved and that an earlier
-     round of the record's chain holds, as `fixed` with the commit that removed its path, since the
-     latest verdict counts. On a refusal or a stop, fix what it names and run it again.
+   - When the report has a JSON record beside it, run
+     `fyr review verdicts --report <report> --verdicts <json-file>`, with a file outside the
+     worktree that maps each ID to `{"verdict": "fixed", "commit": "<sha>"}` or
+     `{"verdict": "blocked" | "not-worth-changing" | "incorrect"}`. Give a split finding one
+     verdict: `blocked` when any point is Blocked, else `fixed` with its last fix commit when any
+     point is Fixed, else the verdict of its first point.
+   - Also map each ledger entry whose saved verdict is Blocked, that the report calls resolved and
+     that an earlier round of the record's chain holds, as `fixed` with the commit that removed its
+     path, once step 5's checks pass on a head that holds it, since the latest verdict counts.
+   - On a refusal or a stop, fix what it names and run it again.
