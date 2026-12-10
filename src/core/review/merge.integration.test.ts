@@ -276,6 +276,22 @@ describe('the merge check after a rebase', () => {
     }),
   );
 
+  it.effect('refuses a blocked finding of a carried record beside a clean round at the head', () =>
+    Effect.gen(function* () {
+      const branch = makeRebasedBranch();
+      const { oldBase, oldHead, newBase, newHead } = branch;
+
+      const carried = round(oldBase, oldHead, {
+        findings: ['1'],
+        verdicts: { '1': { verdict: 'blocked' } },
+      });
+
+      const refusal = yield* checkRounds(branch, [carried, round(newBase, newHead)]);
+
+      expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+    }),
+  );
+
   it.effect('carries a record over past records that name commits the repository lacks', () =>
     Effect.gen(function* () {
       const branch = makeRebasedBranch();

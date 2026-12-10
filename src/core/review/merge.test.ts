@@ -42,6 +42,8 @@ const nextRound: ReviewRecord = {
 
 const repeatName = `${commitAt(1)}..${commitAt(5)}-2.md`;
 
+const secondFirstName = `${commitAt(1)}..${commitAt(3)}-2.md`;
+
 const writeRounds = (commonFolder: string, rounds: readonly ReviewRecord[]) =>
   Effect.forEach(rounds, (round) =>
     writeReport(commonFolder, round.report).pipe(
@@ -49,18 +51,50 @@ const writeRounds = (commonFolder: string, rounds: readonly ReviewRecord[]) =>
     ),
   );
 
+const listRange = (revisions: string): string => {
+  const [from = '', to = ''] = revisions.split('..');
+  const { commits } = linearHistory;
+  const listed = commits.slice(commits.indexOf(from) + 1, commits.indexOf(to) + 1);
+
+  return listed.map((commit) => `${commit}\n`).join('');
+};
+
+const treeSuffix = '^{tree}';
+
+// The reads of a rebase comparison. The linear history has no merge. Every commit has its own
+// message and tree, so no commit is the replay of another.
+const answerRebaseRead = (gitArguments: readonly string[]): string | undefined => {
+  const [command] = gitArguments;
+  const last = gitArguments.at(-1) ?? '';
+
+  if (command === 'show' || command === 'merge-tree') {
+    return last;
+  }
+
+  if (command === 'rev-parse' && last.endsWith(treeSuffix)) {
+    return last.slice(0, -treeSuffix.length);
+  }
+
+  if (command !== 'rev-list') {
+    return undefined;
+  }
+
+  return gitArguments.includes('--merges') ? '' : listRange(last);
+};
+
 // The fake history has no replacement, so the option that turns them off changes nothing.
-const dropReplacementOption = Effect.updateService(Git, (git) => ({
+const answerMergeGit = Effect.updateService(Git, (git) => ({
   run: (gitArguments, environment) => {
     const call = gitArguments.filter((argument) => argument !== '--no-replace-objects');
+    const answer = answerRebaseRead(call);
 
-    return git.run(call, environment);
+    return answer === undefined ? git.run(call, environment) : Effect.succeed(answer);
   },
 }));
 
 const checkRounds = (rounds: readonly ReviewRecord[], checked = range) =>
   inReviewRepository(linearHistory, (commonFolder) => {
-    const check = findMergeRefusal(checked).pipe(dropReplacementOption);
+    const check = findMergeRefusal(checked).pipe(answerMergeGit);
 
     return writeRounds(commonFolder, rounds).pipe(Effect.andThen(check));
   });
@@ -273,6 +307,23 @@ describe('findMergeRefusal', () => {
         firstRound,
         { ...nextRound, findings: ['1'], verdicts: { '1': { verdict: 'blocked' } } },
         { ...nextRound, report: repeatName },
+      ]);
+
+      expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+    }),
+  );
+
+  it.effect('refuses a blocked finding of a second round that no later round continues', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        firstRound,
+        nextRound,
+        {
+          ...firstRound,
+          report: secondFirstName,
+          findings: ['1'],
+          verdicts: { '1': { verdict: 'blocked' } },
+        },
       ]);
 
       expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
