@@ -1,13 +1,21 @@
 import { chmodSync, lstatSync, mkdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { runCliTest as run, usage } from '../../tests/cliHarness.ts';
+import { runCliEffect, unusedPaths, usage, withCliServices } from '../../tests/cliHarness.ts';
+import type { CliResult } from '../../tests/cliHarness.ts';
 import { makeTemporaryFolder } from '../../tests/temporaryFolders.ts';
 import type { InstallPaths } from '../core/install/install.ts';
 
 const isRoot = process.getuid?.() === 0;
+
+const run = (cliArguments: string[], paths = unusedPaths): Promise<CliResult> => {
+  const command = runCliEffect(cliArguments, paths, {}).pipe(withCliServices);
+
+  return Effect.runPromise(command);
+};
 
 const installedPackages = { '@effect/platform-node': '4.2.0', effect: '4.2.0' };
 
@@ -37,10 +45,10 @@ const makeInstallPaths = (): InstallPaths => {
 };
 
 describe('fyr install', () => {
-  test('makes the links, prints each change and exits 0', () => {
+  test('makes the links, prints each change and exits 0', async () => {
     const paths = makeInstallPaths();
 
-    const result = run(['install'], paths);
+    const result = await run(['install'], paths);
 
     expect(result).toEqual({
       exitCode: 0,
@@ -65,20 +73,20 @@ describe('fyr install', () => {
     expect(readlinkSync(join(paths.home, '.local/bin/fyr'))).toBe(join(paths.source, 'src/cli.ts'));
   });
 
-  test('says so when everything is already installed', () => {
+  test('says so when everything is already installed', async () => {
     const paths = makeInstallPaths();
-    run(['install'], paths);
+    await run(['install'], paths);
 
-    const result = run(['install'], paths);
+    const result = await run(['install'], paths);
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toMatch(/\nNothing to change\.\n$/);
   });
 
-  test('prints the plan for --dry-run and writes nothing', () => {
+  test('prints the plan for --dry-run and writes nothing', async () => {
     const paths = makeInstallPaths();
 
-    const result = run(['install', '--dry-run'], paths);
+    const result = await run(['install', '--dry-run'], paths);
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain('link ~/.claude/skills/tdd to ');
@@ -86,31 +94,31 @@ describe('fyr install', () => {
     expect(() => lstatSync(join(paths.home, '.claude/skills/tdd'))).toThrow(/ENOENT/);
   });
 
-  test('fails --check while a change is pending and writes nothing', () => {
+  test('fails --check while a change is pending and writes nothing', async () => {
     const paths = makeInstallPaths();
 
-    const result = run(['install', '--check'], paths);
+    const result = await run(['install', '--check'], paths);
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toBe('fyr: the install is out of date; run `fyr install`\n');
     expect(() => lstatSync(join(paths.home, '.claude/skills/tdd'))).toThrow(/ENOENT/);
   });
 
-  test('passes --check once everything is installed', () => {
+  test('passes --check once everything is installed', async () => {
     const paths = makeInstallPaths();
-    run(['install'], paths);
+    await run(['install'], paths);
 
-    const result = run(['install', '--check'], paths);
+    const result = await run(['install', '--check'], paths);
 
     expect(result).toMatchObject({ exitCode: 0, stderr: '' });
   });
 
-  test('fails --check when a package of the source is not installed', () => {
+  test('fails --check when a package of the source is not installed', async () => {
     const paths = makeInstallPaths();
-    run(['install'], paths);
+    await run(['install'], paths);
     rmSync(join(paths.source, 'node_modules/@effect/platform-node'), { recursive: true });
 
-    const result = run(['install', '--check'], paths);
+    const result = await run(['install', '--check'], paths);
 
     expect(result).toMatchObject({
       exitCode: 1,
@@ -122,12 +130,12 @@ describe('fyr install', () => {
     expect(result.stdout).toMatch(/\nNothing to change\.\n$/);
   });
 
-  test('fails --check when a package of the source has another version than its pin', () => {
+  test('fails --check when a package of the source has another version than its pin', async () => {
     const paths = makeInstallPaths();
-    run(['install'], paths);
+    await run(['install'], paths);
     installPackage(paths.source, 'effect', '4.1.0');
 
-    const result = run(['install', '--check'], paths);
+    const result = await run(['install', '--check'], paths);
 
     expect(result).toMatchObject({
       exitCode: 1,
@@ -135,20 +143,20 @@ describe('fyr install', () => {
     });
   });
 
-  test('leaves the packages of the source to --check', () => {
+  test('leaves the packages of the source to --check', async () => {
     const paths = makeInstallPaths();
     rmSync(join(paths.source, 'node_modules/effect'), { recursive: true });
 
-    const result = run(['install', '--dry-run'], paths);
+    const result = await run(['install', '--dry-run'], paths);
 
     expect(result).toMatchObject({ exitCode: 0, stderr: '' });
   });
 
-  test('refuses to write anything while a conflict exists', () => {
+  test('refuses to write anything while a conflict exists', async () => {
     const paths = makeInstallPaths();
     mkdirSync(join(paths.home, '.claude/skills/tdd'), { recursive: true });
 
-    const result = run(['install'], paths);
+    const result = await run(['install'], paths);
 
     expect(result.exitCode).toBe(1);
 
@@ -163,12 +171,12 @@ describe('fyr install', () => {
     expect(() => lstatSync(join(paths.home, '.claude/rules/writing.md'))).toThrow(/ENOENT/);
   });
 
-  test('prints the usage for install --help', () => {
-    expect(run(['install', '--help'])).toEqual({ exitCode: 0, stdout: usage, stderr: '' });
+  test('prints the usage for install --help', async () => {
+    expect(await run(['install', '--help'])).toEqual({ exitCode: 0, stdout: usage, stderr: '' });
   });
 
-  test('rejects a second option with the usage', () => {
-    const result = run(['install', '--check', '--dry-run']);
+  test('rejects a second option with the usage', async () => {
+    const result = await run(['install', '--check', '--dry-run']);
 
     expect(result).toEqual({
       exitCode: 2,
@@ -177,28 +185,28 @@ describe('fyr install', () => {
     });
   });
 
-  test.skipIf(isRoot)('reports a failed write as an error and exits 1', () => {
+  test.skipIf(isRoot)('reports a failed write as an error and exits 1', async () => {
     const paths = makeInstallPaths();
     chmodSync(join(paths.home, '.claude'), 0o500);
 
-    const result = run(['install'], paths);
+    const result = await run(['install'], paths);
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toMatch(/^fyr: install stopped: EACCES/);
   });
 
-  test.skipIf(isRoot)('reports a failed plan as an error and exits 1', () => {
+  test.skipIf(isRoot)('reports a failed plan as an error and exits 1', async () => {
     const paths = makeInstallPaths();
     chmodSync(join(paths.home, '.claude'), 0o000);
 
-    const result = run(['install', '--dry-run'], paths);
+    const result = await run(['install', '--dry-run'], paths);
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toMatch(/^fyr: install stopped: EACCES/);
   });
 
-  test('rejects an unknown option with the usage', () => {
-    const result = run(['install', '--force']);
+  test('rejects an unknown option with the usage', async () => {
+    const result = await run(['install', '--force']);
 
     expect(result).toEqual({
       exitCode: 2,

@@ -1,19 +1,27 @@
-import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { Effect, FileSystem } from 'effect';
+import type { PlatformError } from 'effect';
 
 import { holdsMarker, placeBlock, renderBlock } from './agentsBlock.ts';
 import type { Harness } from './harnesses.ts';
-import { findPathKindProblem, isInside, resolveRealPath } from './paths.ts';
+import { findPathKindProblem, followPath, isInside, resolveRealPath } from './paths.ts';
 import { conflictAt, noChange } from './plan.ts';
 import type { InstallAction, InstallConflict, PlanPart } from './plan.ts';
 import { readUtf8Text } from './utf8.ts';
 
-export const listRuleNames = (source: string): string[] => {
-  return readdirSync(join(source, 'rules'), { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
-    .map((entry) => entry.name)
-    .toSorted();
-};
+export const listRuleNames = Effect.fn('listRuleNames')(function* (
+  source: string,
+): Effect.fn.Return<string[], PlatformError.PlatformError, FileSystem.FileSystem> {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const folder = join(source, 'rules');
+  const entries = yield* fileSystem.readDirectory(folder);
+  const markdownEntries = entries.filter((name) => name.endsWith('.md')).toSorted();
+
+  return yield* Effect.filter(markdownEntries, (name) =>
+    fileSystem.lstat(join(folder, name)).pipe(Effect.map((info) => info.type === 'File')),
+  );
+});
 
 const countLines = (text: string): number => text.split('\n').length;
 
@@ -55,37 +63,45 @@ const planBlockText = (
   return { actions: [action], conflicts: [] };
 };
 
-const planBlock = (path: string, block: string, source: string): PlanPart => {
-  const problem = findPathKindProblem(path, 'file');
+const planBlock = Effect.fn('planBlock')(function* (
+  path: string,
+  block: string,
+  source: string,
+): Effect.fn.Return<PlanPart, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const problem = yield* findPathKindProblem(path, 'file');
 
   if (problem !== undefined) {
     return conflictAt(path, problem);
   }
 
-  const destination = resolveRealPath(path);
+  const destination = yield* resolveRealPath(path);
 
   if (isInside(destination, source)) {
     return conflictAt(path, `a link into the fyr source at ${destination}`);
   }
 
-  if (!existsSync(path)) {
+  const info = yield* followPath(path);
+
+  if (typeof info === 'string') {
     return planBlockText(path, destination, undefined, block);
   }
 
-  const fileText = readUtf8Text(destination);
+  const fileText = yield* readUtf8Text(destination);
 
   if (fileText === undefined) {
     return conflictAt(path, 'not valid UTF-8, so fyr cannot keep its other text byte for byte');
   }
 
   return planBlockText(path, destination, fileText, block);
-};
+});
 
-const dedupeByRealPath = (paths: string[]): string[] => {
+const dedupeByRealPath = Effect.fn('dedupeByRealPath')(function* (
+  paths: string[],
+): Effect.fn.Return<string[], PlatformError.PlatformError, FileSystem.FileSystem> {
   const byRealPath = new Map<string, string>();
 
   for (const path of paths) {
-    const realPath = resolveRealPath(path);
+    const realPath = yield* resolveRealPath(path);
 
     if (!byRealPath.has(realPath)) {
       byRealPath.set(realPath, path);
@@ -93,28 +109,33 @@ const dedupeByRealPath = (paths: string[]): string[] => {
   }
 
   return [...byRealPath.values()];
-};
+});
 
-export const listRuleBlockFiles = (installed: Harness[]): string[] => {
+export const listRuleBlockFiles = Effect.fn('listRuleBlockFiles')(function* (
+  installed: Harness[],
+): Effect.fn.Return<string[], PlatformError.PlatformError, FileSystem.FileSystem> {
   const paths = installed.flatMap((harness) =>
     harness.rules.kind === 'block' ? [harness.rules.file] : [],
   );
 
-  return dedupeByRealPath(paths);
-};
+  return yield* dedupeByRealPath(paths);
+});
 
-export const planRuleBlocks = (files: string[], source: string): PlanPart => {
+export const planRuleBlocks = Effect.fn('planRuleBlocks')(function* (
+  files: string[],
+  source: string,
+): Effect.fn.Return<PlanPart, PlatformError.PlatformError, FileSystem.FileSystem> {
   if (files.length === 0) {
     return noChange;
   }
 
-  const names = listRuleNames(source);
+  const names = yield* listRuleNames(source);
   const ruleTexts: string[] = [];
   const ruleConflicts: InstallConflict[] = [];
 
   for (const name of names) {
     const path = join(source, 'rules', name);
-    const text = readUtf8Text(path);
+    const text = yield* readUtf8Text(path);
 
     if (text === undefined) {
       ruleConflicts.push({
@@ -133,10 +154,10 @@ export const planRuleBlocks = (files: string[], source: string): PlanPart => {
   }
 
   const block = renderBlock(ruleTexts);
-  const plans = files.map((file) => planBlock(file, block, source));
+  const plans = yield* Effect.forEach(files, (file) => planBlock(file, block, source));
   const allRulesRead = ruleTexts.length === names.length;
   const actions = allRulesRead ? plans.flatMap((plan) => plan.actions) : [];
   const conflicts = plans.flatMap((plan) => plan.conflicts);
 
   return { actions, conflicts: [...conflicts, ...ruleConflicts] };
-};
+});

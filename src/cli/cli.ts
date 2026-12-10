@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Console, Effect } from 'effect';
 import type { FileSystem } from 'effect';
 import type { SecureRandom } from 'effect/crypto';
 
@@ -8,8 +8,7 @@ import type { Lock } from '../core/lock.ts';
 import type { Gh } from '../core/pr/gh/gh.ts';
 import { runGrantCommand } from './grant/grant.ts';
 import { runInstallCommand } from './install.ts';
-import { describeArgumentProblem } from './output.ts';
-import type { CliOutput } from './output.ts';
+import { reportArgumentProblem } from './output.ts';
 import { runPrCommand } from './pr/pr.ts';
 import type { CliEffects } from './pr/pr.ts';
 import { runReviewCommand } from './review/review.ts';
@@ -42,7 +41,6 @@ export const usage = [
 
 export const runCli = (
   cliArguments: string[],
-  output: CliOutput,
   paths: InstallPaths,
   effects: CliEffects,
 ): Effect.Effect<
@@ -51,6 +49,14 @@ export const runCli = (
   Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
 > => {
   const [command, ...options] = cliArguments;
+
+  if (command === undefined || command === '--help') {
+    return Console.log(usage.slice(0, -1)).pipe(Effect.as(0));
+  }
+
+  if (command === 'install') {
+    return runInstallCommand(options, paths, usage);
+  }
 
   if (command === 'pr') {
     return runPrCommand(options, effects, usage);
@@ -64,19 +70,5 @@ export const runCli = (
     return runReviewCommand(options, usage);
   }
 
-  return Effect.sync(() => {
-    if (command === undefined || command === '--help') {
-      output.stdout(usage);
-
-      return 0;
-    }
-
-    if (command === 'install') {
-      return runInstallCommand(options, output, paths, usage);
-    }
-
-    output.stderr(describeArgumentProblem(`unknown command '${command}'`, usage));
-
-    return 2;
-  });
+  return reportArgumentProblem(`unknown command '${command}'`, usage);
 };

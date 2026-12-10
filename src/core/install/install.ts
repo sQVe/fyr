@@ -1,3 +1,6 @@
+import { Effect } from 'effect';
+import type { FileSystem, PlatformError } from 'effect';
+
 import { discoverHarnesses } from './harnesses.ts';
 import type { InstallPaths } from './harnesses.ts';
 import { planCommandLink, planHarnessLinks } from './links.ts';
@@ -8,21 +11,27 @@ import { listRuleBlockFiles, planRuleBlocks } from './rules.ts';
 export { applyInstall } from './apply.ts';
 export type { InstallPaths } from './harnesses.ts';
 export { listPackageProblems } from './packages.ts';
+export { InstallError } from './plan.ts';
 export type { InstallPlan } from './plan.ts';
 export { describePlan } from './planOutput.ts';
 
-export const planInstall = (paths: InstallPaths): InstallPlan => {
-  const { installed, skipped, conflicts } = discoverHarnesses(paths);
+export const planInstall = Effect.fn('planInstall')(function* (
+  paths: InstallPaths,
+): Effect.fn.Return<InstallPlan, PlatformError.PlatformError, FileSystem.FileSystem> {
+  const { installed, skipped, conflicts } = yield* discoverHarnesses(paths);
 
   // Instruction path resolution errors take precedence over link folder errors.
-  const blockFiles = listRuleBlockFiles(installed);
+  const blockFiles = yield* listRuleBlockFiles(installed);
+  const harnessLinks = yield* planHarnessLinks(installed, paths.source);
+  const ruleBlocks = yield* planRuleBlocks(blockFiles, paths.source);
+  const commandLink = yield* planCommandLink(paths.home, paths.source);
 
   const plan = combinePlanParts([
     { actions: [], conflicts },
-    planHarnessLinks(installed, paths.source),
-    planRuleBlocks(blockFiles, paths.source),
-    planCommandLink(paths.home, paths.source),
+    harnessLinks,
+    ruleBlocks,
+    commandLink,
   ]);
 
   return { ...plan, skipped };
-};
+});

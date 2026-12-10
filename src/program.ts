@@ -36,14 +36,6 @@ const runCommandLine = (
 
   return runCli(
     process.argv.slice(2),
-    {
-      stdout: (text) => {
-        writeNow(process.stdout.fd, text, writeEffects);
-      },
-      stderr: (text) => {
-        writeNow(process.stderr.fd, text, writeEffects);
-      },
-    },
     { home, source, claudeHome, codexHome },
     {
       ghRepository: process.env.GH_REPO,

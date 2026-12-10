@@ -4,15 +4,22 @@ import { join, relative } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 import { applyInstall } from './apply.ts';
-import { commandLinkFor, makeFolder, makeHome, makeSource, pathsFor } from './fixtures/scenario.ts';
+import {
+  commandLinkFor,
+  makeFolder,
+  makeHome,
+  makeSource,
+  pathsFor,
+  runInstall,
+} from './fixtures/scenario.ts';
 import { planInstall } from './install.ts';
 
 describe('planInstall', () => {
-  test('links each skill and rule into Claude Code and skips harnesses without a folder', () => {
+  test('links each skill and rule into Claude Code and skips harnesses without a folder', async () => {
     const source = makeSource();
     const home = makeHome(['.claude']);
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan).toEqual({
       actions: [
@@ -47,60 +54,60 @@ describe('planInstall', () => {
     });
   });
 
-  test('links the fyr command into ~/.local/bin even when no harness exists', () => {
+  test('links the fyr command into ~/.local/bin even when no harness exists', async () => {
     const source = makeSource();
     const home = makeHome([]);
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.actions).toEqual([
       { kind: 'link', path: join(home, '.local/bin/fyr'), target: join(source, 'src/cli.ts') },
     ]);
   });
 
-  test('reports a fyr command in ~/.local/bin that fyr does not own as a conflict', () => {
+  test('reports a fyr command in ~/.local/bin that fyr does not own as a conflict', async () => {
     const source = makeSource();
     const home = makeHome(['.local/bin']);
     writeFileSync(join(home, '.local/bin/fyr'), '#!/bin/sh\n');
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       { path: join(home, '.local/bin/fyr'), reason: 'a file that fyr does not own' },
     ]);
   });
 
-  test('reports a fyr command that links outside the source src folder as a conflict', () => {
+  test('reports a fyr command that links outside the source src folder as a conflict', async () => {
     const source = makeSource();
     const home = makeHome(['.local/bin']);
     symlinkSync(join(source, 'skills/tdd'), join(home, '.local/bin/fyr'));
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       { path: join(home, '.local/bin/fyr'), reason: `a link to ${join(source, 'skills/tdd')}` },
     ]);
   });
 
-  test('reports ~/.local/bin as a conflict when it is a file', () => {
+  test('reports ~/.local/bin as a conflict when it is a file', async () => {
     const source = makeSource();
     const home = makeHome(['.local']);
     writeFileSync(join(home, '.local/bin'), '');
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       { path: join(home, '.local/bin'), reason: 'a file where fyr needs a folder' },
     ]);
   });
 
-  test('relinks a link into the source that points at the wrong skill', () => {
+  test('relinks a link into the source that points at the wrong skill', async () => {
     const source = makeSource();
     const home = makeHome(['.claude']);
     mkdirSync(join(home, '.claude/skills'));
     symlinkSync(join(source, 'skills/brainstorm'), join(home, '.claude/skills/tdd'));
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.actions).toContainEqual({
       kind: 'relink',
@@ -110,7 +117,7 @@ describe('planInstall', () => {
     });
   });
 
-  test('removes links into the source whose skill or rule is gone and keeps everything else', () => {
+  test('removes links into the source whose skill or rule is gone and keeps everything else', async () => {
     const source = makeSource();
     const other = makeFolder();
     const home = makeHome(['.claude']);
@@ -121,7 +128,7 @@ describe('planInstall', () => {
     symlinkSync(join(other, 'skills/elsewhere'), join(home, '.claude/skills/elsewhere'));
     writeFileSync(join(home, '.claude/rules/mine.md'), '# Mine\n');
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
     const removals = plan.actions.filter((action) => action.kind === 'remove');
 
     expect(removals).toEqual([
@@ -138,7 +145,7 @@ describe('planInstall', () => {
     ]);
   });
 
-  test('reports a conflict for each path fyr does not own where a link must go', () => {
+  test('reports a conflict for each path fyr does not own where a link must go', async () => {
     const source = makeSource();
     const other = makeFolder();
     const home = makeHome(['.claude']);
@@ -147,7 +154,7 @@ describe('planInstall', () => {
     mkdirSync(join(home, '.claude/rules'));
     writeFileSync(join(home, '.claude/rules/coding.md'), '# Mine\n');
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       {
@@ -167,35 +174,38 @@ describe('planInstall', () => {
 });
 
 describe('planInstall with unusual home folders', () => {
-  test('links skills once when the Claude Code skills folder links to the shared folder', () => {
+  test('links skills once when the Claude Code skills folder links to the shared folder', async () => {
     const source = makeSource();
     const home = makeHome(['.claude', '.codex', '.agents/skills']);
     symlinkSync(join(home, '.agents/skills'), join(home, '.claude/skills'));
 
-    applyInstall(planInstall(pathsFor(home, source)));
+    await runInstall(applyInstall(await runInstall(planInstall(pathsFor(home, source)))));
 
     expect(readlinkSync(join(home, '.agents/skills/tdd'))).toBe(join(source, 'skills/tdd'));
-    expect(planInstall(pathsFor(home, source)).actions).toEqual([]);
+
+    const next = await runInstall(planInstall(pathsFor(home, source)));
+
+    expect(next.actions).toEqual([]);
   });
 
-  test('reports a conflict when a skills folder is a file', () => {
+  test('reports a conflict when a skills folder is a file', async () => {
     const source = makeSource();
     const home = makeHome(['.claude']);
     writeFileSync(join(home, '.claude/skills'), 'Not a folder.\n');
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       { path: join(home, '.claude/skills'), reason: 'a file where fyr needs a folder' },
     ]);
   });
 
-  test('reports a conflict when a rules folder is a link to nothing', () => {
+  test('reports a conflict when a rules folder is a link to nothing', async () => {
     const source = makeSource();
     const home = makeHome(['.claude']);
     symlinkSync(join(home, 'gone'), join(home, '.claude/rules'));
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       {
@@ -205,14 +215,14 @@ describe('planInstall with unusual home folders', () => {
     ]);
   });
 
-  test('judges a relative link from the real folder that holds it', () => {
+  test('judges a relative link from the real folder that holds it', async () => {
     const source = makeSource();
     const home = makeHome(['.claude', 'real/deep/skills']);
     const realFolder = join(home, 'real/deep/skills');
     symlinkSync(realFolder, join(home, '.claude/skills'));
     symlinkSync(relative(realFolder, join(source, 'skills/tdd')), join(realFolder, 'tdd'));
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([]);
 
@@ -221,20 +231,20 @@ describe('planInstall with unusual home folders', () => {
     );
   });
 
-  test('keeps a link into a sibling folder whose name starts like the source folder', () => {
+  test('keeps a link into a sibling folder whose name starts like the source folder', async () => {
     const source = makeSource();
     const home = makeHome(['.claude']);
     mkdirSync(join(home, '.claude/skills'));
     symlinkSync(`${join(source, 'skills')}-old/x`, join(home, '.claude/skills/x'));
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.actions.filter((action) => action.kind === 'remove')).toEqual([]);
   });
 });
 
 describe('planInstall with links and folders that mislead', () => {
-  test('keeps a link whose written path passes through the source but leaves it on disk', () => {
+  test('keeps a link whose written path passes through the source but leaves it on disk', async () => {
     const source = makeSource();
     const outside = makeFolder();
     const home = makeHome(['.claude']);
@@ -248,7 +258,7 @@ describe('planInstall with links and folders that mislead', () => {
       join(home, '.claude/skills/retired'),
     );
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.actions.filter((action) => action.kind === 'remove')).toEqual([]);
   });
@@ -259,23 +269,23 @@ describe('planInstall with links and folders that mislead', () => {
       (source: string, folder: string) => relative(folder, join(source, 'skills/gone')),
     ],
     ['a path with ..', (source: string) => `${join(source, 'skills/x')}/../gone`],
-  ])('keeps a link to nothing that holds %s', (_description, makeTarget) => {
+  ])('keeps a link to nothing that holds %s', async (_description, makeTarget) => {
     const source = makeSource();
     const home = makeHome(['.claude/skills']);
     const folder = join(home, '.claude/skills');
     symlinkSync(makeTarget(source, folder), join(folder, 'gone'));
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.actions.filter((action) => action.kind === 'remove')).toEqual([]);
   });
 
-  test('reports a conflict when the Claude Code rules folder is the skills folder', () => {
+  test('reports a conflict when the Claude Code rules folder is the skills folder', async () => {
     const source = makeSource();
     const home = makeHome(['.claude/skills']);
     symlinkSync(join(home, '.claude/skills'), join(home, '.claude/rules'));
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       {
@@ -285,12 +295,12 @@ describe('planInstall with links and folders that mislead', () => {
     ]);
   });
 
-  test('reports a conflict when a parent of the shared skills folder is a file', () => {
+  test('reports a conflict when a parent of the shared skills folder is a file', async () => {
     const source = makeSource();
     const home = makeHome(['.codex']);
     writeFileSync(join(home, '.agents'), 'Not a folder.\n');
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       {
@@ -300,12 +310,12 @@ describe('planInstall with links and folders that mislead', () => {
     ]);
   });
 
-  test('reports a conflict when a folder is a link that loops', () => {
+  test('reports a conflict when a folder is a link that loops', async () => {
     const source = makeSource();
     const home = makeHome(['.claude']);
     symlinkSync(join(home, '.claude/rules'), join(home, '.claude/rules'));
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       { path: join(home, '.claude/rules'), reason: 'a link that loops' },
@@ -314,12 +324,12 @@ describe('planInstall with links and folders that mislead', () => {
 });
 
 describe('planInstall with folders that share one real location', () => {
-  test('reports a conflict when a parent of the shared skills folder links to nothing', () => {
+  test('reports a conflict when a parent of the shared skills folder links to nothing', async () => {
     const source = makeSource();
     const home = makeHome(['.claude', '.codex']);
     symlinkSync(join(home, 'missing'), join(home, '.agents'));
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       {
@@ -329,12 +339,12 @@ describe('planInstall with folders that share one real location', () => {
     ]);
   });
 
-  test('reports a conflict when a parent of the shared skills folder is a link that loops', () => {
+  test('reports a conflict when a parent of the shared skills folder is a link that loops', async () => {
     const source = makeSource();
     const home = makeHome(['.claude', '.codex']);
     symlinkSync(join(home, '.agents'), join(home, '.agents'));
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.conflicts).toEqual([
       {
@@ -344,13 +354,16 @@ describe('planInstall with folders that share one real location', () => {
     ]);
   });
 
-  test('links skills once when the shared folder will be made inside the Claude Code folder', () => {
+  test('links skills once when the shared folder will be made inside the Claude Code folder', async () => {
     const source = makeSource();
     const home = makeHome(['.claude', '.codex']);
     symlinkSync(join(home, '.claude'), join(home, '.agents'));
 
-    applyInstall(planInstall(pathsFor(home, source)));
+    await runInstall(applyInstall(await runInstall(planInstall(pathsFor(home, source)))));
 
-    expect(planInstall(pathsFor(home, source))).toMatchObject({ actions: [], conflicts: [] });
+    expect(await runInstall(planInstall(pathsFor(home, source)))).toMatchObject({
+      actions: [],
+      conflicts: [],
+    });
   });
 });

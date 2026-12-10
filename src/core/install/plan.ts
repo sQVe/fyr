@@ -1,3 +1,5 @@
+import { Schema } from 'effect';
+
 export type InstallAction =
   | { kind: 'link'; path: string; target: string }
   | { kind: 'relink'; path: string; target: string; previousTarget: string }
@@ -30,6 +32,11 @@ export interface PlanPart {
   actions: InstallAction[];
   conflicts: InstallConflict[];
 }
+
+export class InstallError extends Schema.TaggedError<
+  InstallError,
+  { readonly brand: unique symbol }
+>()('InstallError', { message: Schema.String }) {}
 
 export const noChange: PlanPart = { actions: [], conflicts: [] };
 

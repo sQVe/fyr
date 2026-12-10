@@ -49,19 +49,15 @@ The modules in this list do not follow the layer yet. They keep records of funct
 and their hand-written JSON readers. The list may only shrink: a new module follows the layer from
 its first commit, and a change that ports a module removes it from the list.
 
-`cli`, `cli/output`, `git`, `install`, `process`
+`git`, `process`
 
-`cli/pr`, `pr/feedback`, `pr/gh`, `pr/parent`, `pr/restack` and `pr/stack` are off the list: every
-`pr` command and every `pr/gh` reader and writer runs on Effect services and Effect Schema. `git`
-stays on the list only while `runGitProcess` serves test helpers; `cli`, `cli/output` and `install`
-stay until `fyr install` and the root CLI move off `CliOutput`. An unported command runs inside the
-Effect program as one synchronous step and keeps its output and exit codes, except for a failure it
-does not report, which the defects rule below covers.
+Every CLI command (`cli`, `cli/output`, `install`, `grant`, `review`, `cli/pr`) and every `pr/gh`
+reader and writer runs on Effect services, Effect Schema and Effect's `Console`. `git` stays on the
+list only while `runGitProcess` serves test helpers; `process` stays until it moves.
 
-- **Output:** a ported command writes only through Effect's `Console`, its argument problems
-  included. The entry provides a `Console` that writes each line in full before it returns, as the
-  `CliOutput` record does, so a full pipe never holds a line back while a synchronous call blocks
-  the event loop. `CliOutput` goes when the last command that uses it is ported.
+- **Output:** every command writes only through Effect's `Console`, its argument problems included.
+  The entry provides a `Console` that writes each line in full before it returns, so a full pipe
+  never holds a line back while a synchronous call blocks the event loop.
 - **Signals:** while the program runs, the SIGINT and SIGTERM listeners that `runMain` added are
   gone, so the signals end the process at once, because a blocked event loop never runs those
   listeners. A listener that was there before the runtime started, such as one from a preload,

@@ -11,15 +11,16 @@ import {
   makeHome,
   makeSource,
   pathsFor,
+  runInstall,
 } from './fixtures/scenario.ts';
 import { planInstall } from './install.ts';
 
 describe('planInstall', () => {
-  test('links skills once into the folder Codex and Pi share and writes a block for each', () => {
+  test('links skills once into the folder Codex and Pi share and writes a block for each', async () => {
     const source = makeSource();
     const home = makeHome(['.codex', '.pi/agent']);
 
-    const plan = planInstall(pathsFor(home, source));
+    const plan = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(plan.actions).toEqual([
       {
@@ -50,13 +51,13 @@ describe('planInstall', () => {
     ]);
   });
 
-  test('plans nothing when every link and block is current', () => {
+  test('plans nothing when every link and block is current', async () => {
     const source = makeSource();
     const home = makeHome(allHarnesses);
 
-    applyInstall(planInstall(pathsFor(home, source)));
+    await runInstall(applyInstall(await runInstall(planInstall(pathsFor(home, source)))));
 
-    expect(planInstall(pathsFor(home, source))).toEqual({
+    expect(await runInstall(planInstall(pathsFor(home, source)))).toEqual({
       actions: [],
       conflicts: [],
       skipped: [],
@@ -91,23 +92,30 @@ describe('installing twice', () => {
     ),
   );
 
-  test.each(states)('leaves nothing to do from %o', ({ folders, instructions, skillLink }) => {
-    const source = makeSource();
-    const home = makeHome(folders);
-    const instructionsPath = join(home, '.codex/AGENTS.md');
+  test.each(states)(
+    'leaves nothing to do from %o',
+    async ({ folders, instructions, skillLink }) => {
+      const source = makeSource();
+      const home = makeHome(folders);
+      const instructionsPath = join(home, '.codex/AGENTS.md');
 
-    if (instructions !== undefined && folders.includes('.codex')) {
-      writeFileSync(instructionsPath, instructions);
-    }
+      if (instructions !== undefined && folders.includes('.codex')) {
+        writeFileSync(instructionsPath, instructions);
+      }
 
-    if (skillLink !== 'missing' && folders.includes('.claude')) {
-      const skillName = skillLink === 'wrongSkill' ? 'brainstorm' : 'retired';
-      mkdirSync(join(home, '.claude/skills'));
-      symlinkSync(join(source, 'skills', skillName), join(home, '.claude/skills/tdd'));
-    }
+      if (skillLink !== 'missing' && folders.includes('.claude')) {
+        const skillName = skillLink === 'wrongSkill' ? 'brainstorm' : 'retired';
+        mkdirSync(join(home, '.claude/skills'));
+        symlinkSync(join(source, 'skills', skillName), join(home, '.claude/skills/tdd'));
+      }
 
-    applyInstall(planInstall(pathsFor(home, source)));
+      const plan = await runInstall(planInstall(pathsFor(home, source)));
 
-    expect(planInstall(pathsFor(home, source)).actions).toEqual([]);
-  });
+      await runInstall(applyInstall(plan));
+
+      const next = await runInstall(planInstall(pathsFor(home, source)));
+
+      expect(next.actions).toEqual([]);
+    },
+  );
 });

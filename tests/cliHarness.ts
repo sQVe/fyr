@@ -71,29 +71,17 @@ export const runCliEffect = (
   paths: InstallPaths,
   effects: Partial<CliTestEffects>,
 ): Effect.Effect<CliResult, never, Git | FileSystem.FileSystem> => {
-  let stdout = '';
-  let stderr = '';
-
   const cliEffects: CliTestEffects = { ...refusingEffects, ...effects };
 
-  const output = {
-    stdout: (text: string) => {
-      stdout += text;
-    },
-    stderr: (text: string) => {
-      stderr += text;
-    },
-  };
-
   const run = Effect.gen(function* () {
-    const exitCode = yield* runCli(cliArguments, output, paths, cliEffects);
+    const exitCode = yield* runCli(cliArguments, paths, cliEffects);
     const logLines = yield* TestConsole.logLines;
     const errorLines = yield* TestConsole.errorLines;
 
     return {
       exitCode,
-      stdout: stdout + joinLines(logLines),
-      stderr: stderr + joinLines(errorLines),
+      stdout: joinLines(logLines),
+      stderr: joinLines(errorLines),
     };
   });
 

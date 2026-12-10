@@ -70,7 +70,7 @@ imports = ["git", "lock", "platformError", "pr/gh", "stateFile"]
 
 [modules.install]
 path = "src/core/install"
-imports = []
+imports = ["platformError"]
 
 [modules.lock]
 path = "src/core/lock.ts"

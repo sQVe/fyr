@@ -3,11 +3,6 @@ import type { Result } from 'effect';
 
 import { describePlatformError } from '../core/platformError.ts';
 
-export interface CliOutput {
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-}
-
 export const describeError = (error: unknown): string => {
   if (PlatformError.isPlatformError(error)) {
     return describePlatformError(error);
@@ -26,7 +21,7 @@ export const findLastDefect = <Failure>(
   return Cause.findDefect(latestFirst);
 };
 
-export const describeArgumentProblem = (problem: string, usage: string): string =>
+const describeArgumentProblem = (problem: string, usage: string): string =>
   `fyr: ${problem}\n${usage}`;
 
 export const reportArgumentProblem = (problem: string, usage: string): Effect.Effect<number> => {
@@ -52,17 +47,6 @@ const describeStop = (error: { readonly message: string }): string =>
 const formatStop = (command: string, message: string): string =>
   `fyr: ${command} stopped: ${message}`;
 
-export const writeStop = (
-  output: CliOutput,
-  command: string,
-  error: unknown,
-  exitCode = 2,
-): number => {
-  output.stderr(`${formatStop(command, describeError(error))}\n`);
-
-  return exitCode;
-};
-
 export const reportStop =
   (command: string, options?: { readonly exitCode?: number }) =>
   (error: { readonly message: string }): Effect.Effect<number> =>
@@ -72,11 +56,13 @@ export const reportStop =
 
 // Each failure that reaches here leaves the call to fix or the command unable to run.
 export const catchStops =
-  (command: string) =>
+  (command: string, options?: { readonly exitCode?: number }) =>
   <Value, Services>(
     effect: Effect.Effect<Value, { readonly message: string }, Services>,
   ): Effect.Effect<Value | number, never, Services> =>
     effect.pipe(
-      Effect.catch(reportStop(command)),
-      Effect.catchDefect((defect) => reportStop(command)({ message: describeError(defect) })),
+      Effect.catch(reportStop(command, options)),
+      Effect.catchDefect((defect) =>
+        reportStop(command, options)({ message: describeError(defect) }),
+      ),
     );

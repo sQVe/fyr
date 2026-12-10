@@ -1,12 +1,14 @@
+import { Console, Effect } from 'effect';
+import type { FileSystem, PlatformError } from 'effect';
+
 import {
   applyInstall,
   describePlan,
   listPackageProblems,
   planInstall,
 } from '../core/install/install.ts';
-import type { InstallPaths } from '../core/install/install.ts';
-import { describeArgumentProblem, writeStop } from './output.ts';
-import type { CliOutput } from './output.ts';
+import type { InstallError, InstallPaths } from '../core/install/install.ts';
+import { catchStops, reportArgumentProblem } from './output.ts';
 
 type InstallMode = 'write' | 'dryRun' | 'check';
 
@@ -15,88 +17,87 @@ const installModes = new Map<string, InstallMode>([
   ['--check', 'check'],
 ]);
 
-const runInstallSteps = (mode: InstallMode, output: CliOutput, paths: InstallPaths): number => {
-  const plan = planInstall(paths);
+const runInstallSteps = (
+  mode: InstallMode,
+  paths: InstallPaths,
+): Effect.Effect<number, InstallError | PlatformError.PlatformError, FileSystem.FileSystem> =>
+  Effect.gen(function* () {
+    const plan = yield* planInstall(paths);
+    const summary = `Source: ${paths.source}\n${describePlan(plan, paths.home)}`;
 
-  output.stdout(`Source: ${paths.source}\n${describePlan(plan, paths.home)}`);
+    yield* Console.log(summary.slice(0, -1));
 
-  if (plan.conflicts.length > 0) {
-    output.stderr('fyr: install wrote nothing; move or remove each conflict, then run it again\n');
+    if (plan.conflicts.length > 0) {
+      yield* Console.error(
+        'fyr: install wrote nothing; move or remove each conflict, then run it again',
+      );
 
-    return 1;
-  }
+      return 1;
+    }
 
-  const packageProblems = mode === 'check' ? listPackageProblems(paths.source) : [];
+    const packageProblems = mode === 'check' ? yield* listPackageProblems(paths.source) : [];
 
-  for (const problem of packageProblems) {
-    output.stderr(`fyr: ${problem}; run \`pnpm install\` in ${paths.source}\n`);
-  }
+    for (const problem of packageProblems) {
+      yield* Console.error(`fyr: ${problem}; run \`pnpm install\` in ${paths.source}`);
+    }
 
-  if (plan.actions.length === 0) {
-    output.stdout('Nothing to change.\n');
+    if (plan.actions.length === 0) {
+      yield* Console.log('Nothing to change.');
 
-    return packageProblems.length === 0 ? 0 : 1;
-  }
+      return packageProblems.length === 0 ? 0 : 1;
+    }
 
-  if (mode === 'check') {
-    output.stderr('fyr: the install is out of date; run `fyr install`\n');
+    if (mode === 'check') {
+      yield* Console.error('fyr: the install is out of date; run `fyr install`');
 
-    return 1;
-  }
+      return 1;
+    }
 
-  if (mode === 'dryRun') {
-    output.stdout('Dry run: wrote nothing.\n');
+    if (mode === 'dryRun') {
+      yield* Console.log('Dry run: wrote nothing.');
+
+      return 0;
+    }
+
+    yield* applyInstall(plan);
+    yield* Console.log(`Made ${plan.actions.length} changes.`);
 
     return 0;
-  }
+  });
 
-  applyInstall(plan);
-  output.stdout(`Made ${plan.actions.length} changes.\n`);
+const runInstall = (
+  mode: InstallMode,
+  paths: InstallPaths,
+): Effect.Effect<number, never, FileSystem.FileSystem> =>
+  runInstallSteps(mode, paths).pipe(catchStops('install', { exitCode: 1 }));
 
-  return 0;
-};
-
-const runInstall = (mode: InstallMode, output: CliOutput, paths: InstallPaths): number => {
-  try {
-    return runInstallSteps(mode, output, paths);
-  } catch (error) {
-    return writeStop(output, 'install', error, 1);
-  }
-};
-
-const rejectOption = (option: string, output: CliOutput, usage: string): number => {
-  output.stderr(describeArgumentProblem(`unknown option '${option}' for install`, usage));
-
-  return 2;
-};
+const rejectOption = (option: string, usage: string): Effect.Effect<number> =>
+  reportArgumentProblem(`unknown option '${option}' for install`, usage);
 
 export const runInstallCommand = (
   options: string[],
-  output: CliOutput,
   paths: InstallPaths,
   usage: string,
-): number => {
+): Effect.Effect<number, never, FileSystem.FileSystem> => {
   const [option, extraOption] = options;
 
   if (extraOption !== undefined) {
-    return rejectOption(extraOption, output, usage);
+    return rejectOption(extraOption, usage);
   }
 
   if (option === undefined) {
-    return runInstall('write', output, paths);
+    return runInstall('write', paths);
   }
 
   if (option === '--help') {
-    output.stdout(usage);
-
-    return 0;
+    return Console.log(usage.slice(0, -1)).pipe(Effect.as(0));
   }
 
   const mode = installModes.get(option);
 
   if (mode === undefined) {
-    return rejectOption(option, output, usage);
+    return rejectOption(option, usage);
   }
 
-  return runInstall(mode, output, paths);
+  return runInstall(mode, paths);
 };

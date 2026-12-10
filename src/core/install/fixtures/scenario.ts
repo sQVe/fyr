@@ -1,6 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
+import { Effect } from 'effect';
+import type { FileSystem } from 'effect';
+
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import type { InstallPaths } from '../install.ts';
 import type { InstallAction } from '../plan.ts';
@@ -48,12 +52,14 @@ export const allHarnesses = ['.claude', '.codex', '.pi/agent', '.gemini/config']
 
 export const expectedBlock = '<!-- fyr:start -->\n# Coding\n\n# Writing\n<!-- fyr:end -->';
 
-export const captureError = (action: () => void): unknown => {
-  try {
-    action();
-  } catch (error) {
-    return error;
-  }
+export const runInstall = <Value, Failure>(
+  effect: Effect.Effect<Value, Failure, FileSystem.FileSystem>,
+): Promise<Value> => Effect.runPromise(effect.pipe(Effect.provide(NodeFileSystem.layer)));
 
-  return undefined;
+export const runInstallFailure = <Value, Failure>(
+  effect: Effect.Effect<Value, Failure, FileSystem.FileSystem>,
+): Promise<Failure> => {
+  const flipped = Effect.flip(effect).pipe(Effect.provide(NodeFileSystem.layer));
+
+  return Effect.runPromise(flipped);
 };
