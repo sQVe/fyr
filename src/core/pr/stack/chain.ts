@@ -68,6 +68,7 @@ export const findLayers = (
   }
 
   const layers: PullRequestSummary[] = [];
+  const visited = new Set([bottom.number]);
   let below = bottom;
 
   while (isLayer(below, below.author, defaultBranch)) {
@@ -91,7 +92,7 @@ export const findLayers = (
       return endChain(bottom, layers, next, until);
     }
 
-    if (next.number === bottom.number) {
+    if (visited.has(next.number)) {
       return describeCycle(bottom);
     }
 
@@ -106,6 +107,7 @@ export const findLayers = (
     }
 
     layers.push(next);
+    visited.add(next.number);
 
     if (next.number === until) {
       const isCycle = findChildren(next, open).some((child) => child.number === bottom.number);

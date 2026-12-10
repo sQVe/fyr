@@ -101,6 +101,14 @@ describe('findLayers', () => {
     });
   });
 
+  test('refuses a cycle above the bottom when the open list leaves out the bottom', () => {
+    const open = [pullRequest(2, 'a', 'b'), pullRequest(3, 'b', 'a')];
+
+    expect(chainOf(bottom, open)).toEqual({
+      problem: 'the pull requests above #1 form a cycle',
+    });
+  });
+
   test('refuses a layer whose head another open pull request has', () => {
     const open = [bottom, pullRequest(2, 'a', 'b'), pullRequest(4, 'main', 'b')];
 
