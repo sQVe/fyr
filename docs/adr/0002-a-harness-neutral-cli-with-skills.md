@@ -891,9 +891,9 @@ ADR 0003 decides why the records exist and what they hold.
   `git rev-parse --git-common-dir` prints, named as the report with `.json` for `.md`. The report's
   name is unique in the folder, so it is the record's ID. Every read decodes the record with its
   schema and checks that it holds the record of its own report. A JSON file there is a record only
-  beside the report of its name, and only when that report is a regular file, so an input file kept
-  in the folder is not read. Only fyr writes a JSON file beside a report, so one that fails either
-  check stops the command and names the file.
+  beside the report of its name, and only when that report is a regular file named for a range, so
+  an input file kept in the folder is not read. Only fyr writes a JSON file beside a report, so one
+  that fails either check stops the command and names the file.
 - **Record:** `report`, a Markdown file name with no slash; `base`, `head` and `from` as full commit
   IDs, where `from` is `base` for a whole-range round and the head of the previous round otherwise;
   `previous`, the report of the record whose `head` is `from`, or `null`; `status`, `complete` or
@@ -943,7 +943,9 @@ ADR 0003 decides why the records exist and what they hold.
   `record-exists`, `unknown-from`, `no-record`, `broken-chain`, `unknown-finding` or
   `fixed-outside-range`. Bad arguments, an input file that cannot be read or decoded, a record that
   cannot be read, a lock that another run holds and a failed `git` call also exit 2, on stderr. It
-  exits 4 when `git` is not installed.
+  exits 4 when `git` is not installed. A lock release that fails as the command ends turns its
+  result into a stop on stderr with exit 2. The stop names the refusal when there was one, so it
+  then prints no `Refused:` or `Result:` line, and a record or verdict it saved stays saved.
 
 ### Coding defaults
 

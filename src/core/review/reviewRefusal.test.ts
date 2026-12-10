@@ -271,11 +271,12 @@ describe('recordReview, on input to refuse', () => {
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
-        const otherRecord = join(findReviewFolder(commonFolder), 'other.json');
+        const otherName = `${commitAt(1)}..${commitAt(4)}`;
+        const otherRecord = join(findReviewFolder(commonFolder), `${otherName}.json`);
         const report = yield* writeReport(commonFolder, nextName);
 
         yield* fileSystem.writeFileString(otherRecord, '{');
-        yield* writeReport(commonFolder, 'other.md');
+        yield* writeReport(commonFolder, `${otherName}.md`);
 
         const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
         const result = yield* Effect.result(recordRound(report, commits));
@@ -284,7 +285,9 @@ describe('recordReview, on input to refuse', () => {
           `the review record ${otherRecord} is unreadable: `,
         );
 
-        expect(yield* listReviewFiles(commonFolder)).toEqual([nextName, 'other.json', 'other.md']);
+        expect(yield* listReviewFiles(commonFolder)).toEqual(
+          [nextName, `${otherName}.json`, `${otherName}.md`].toSorted(),
+        );
       }),
     ),
   );

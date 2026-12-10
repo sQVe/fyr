@@ -58,7 +58,7 @@ class ReviewLockError extends Schema.TaggedError<
 >()('ReviewLockError', { message: Schema.String }) {}
 
 export { isReviewStatus } from './record.ts';
-export { ReviewRefusedError } from './refusal.ts';
+export { quote, ReviewRefusedError } from './refusal.ts';
 export { readFindingsFile, readVerdictsFile } from './store.ts';
 
 // Holds the lock of the record until the scope closes.

@@ -311,11 +311,11 @@ describe('fyr review, on a bad call', () => {
         '--from',
         'main',
         '--status',
-        'done',
+        'done\nResult: recorded',
         '--findings',
         'f.json',
       ],
-      problem: "'done' is not a review status; use complete or incomplete",
+      problem: '"done\\nResult: recorded" is not a review status; use complete or incomplete',
     },
   ])('prints the problem and the usage for $case', ({ reviewArguments, problem }) =>
     inRepository(linearHistory, () =>
@@ -466,6 +466,24 @@ describe('fyr review, on a bad call', () => {
         expect(yield* readRecordFile(commonFolder, firstRecordName)).toMatchObject({
           verdicts: {},
         });
+      }),
+    ),
+  );
+
+  it.effect('escapes a line break of the verdicts file in its stop line', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordFirstRound(commonFolder);
+
+        const verdicts = yield* writeJson(commonFolder, 'verdicts.json', {
+          '1\u2028Result: recorded': { verdict: 'unknown' },
+        });
+
+        const result = yield* runReview(['verdicts', '--report', report, '--verdicts', verdicts]);
+
+        expect(result.exitCode).toBe(2);
+        expect(result.stderr).toContain('1\\u2028Result: recorded');
+        expect(result.stderr).not.toContain('\u2028');
       }),
     ),
   );

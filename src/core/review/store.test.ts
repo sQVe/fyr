@@ -18,6 +18,10 @@ const reportName = `${commitAt(1)}..${commitAt(3)}.md`;
 
 const recordName = `${commitAt(1)}..${commitAt(3)}.json`;
 
+const nextReportName = `${commitAt(1)}..${commitAt(5)}.md`;
+
+const nextRecordName = `${commitAt(1)}..${commitAt(5)}.json`;
+
 const makeRecord = (fields: Partial<ReviewRecord> = {}): ReviewRecord => ({
   report: reportName,
   base: commitAt(1),
@@ -102,12 +106,12 @@ describe('readAllRecords', () => {
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
-        const nextRecord = makeRecord({ report: 'next.md', head: commitAt(5) });
+        const nextRecord = makeRecord({ report: nextReportName, head: commitAt(5) });
 
         yield* writeRecordFile(commonFolder, recordName, makeRecord());
         yield* writeReport(commonFolder, reportName);
-        yield* writeRecordFile(commonFolder, 'next.json', nextRecord);
-        yield* writeReport(commonFolder, 'next.md');
+        yield* writeRecordFile(commonFolder, nextRecordName, nextRecord);
+        yield* writeReport(commonFolder, nextReportName);
         yield* fileSystem.writeFileString(join(findReviewFolder(commonFolder), 'notes.txt'), '{');
 
         const records = yield* readAllRecords(findReviewFolder(commonFolder));
@@ -129,6 +133,21 @@ describe('readAllRecords', () => {
         const records = yield* readAllRecords(findReviewFolder(commonFolder));
 
         expect(records).toEqual([makeRecord()]);
+      }),
+    ),
+  );
+
+  it.effect('skips a JSON file beside a report that names no range, such as findings files', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        yield* writeRecordFile(commonFolder, recordName, makeRecord());
+        yield* writeReport(commonFolder, reportName);
+        yield* writeRecordFile(commonFolder, 'findings.json', ['1']);
+        yield* writeReport(commonFolder, 'findings.md');
+
+        const reading = readAllRecords(findReviewFolder(commonFolder));
+
+        expect(yield* Effect.result(reading)).toEqual(Result.succeed([makeRecord()]));
       }),
     ),
   );
@@ -155,9 +174,11 @@ describe('readAllRecords', () => {
       Effect.gen(function* () {
         yield* writeRecordFile(commonFolder, recordName, makeRecord());
 
-        const file = yield* writeRecordFile(commonFolder, 'other.json', { report: 'other.md' });
+        const file = yield* writeRecordFile(commonFolder, nextRecordName, {
+          report: nextReportName,
+        });
 
-        yield* writeReport(commonFolder, 'other.md');
+        yield* writeReport(commonFolder, nextReportName);
         const result = yield* Effect.result(readAllRecords(findReviewFolder(commonFolder)));
 
         expect(Result.isFailure(result) && result.failure.message).toMatch(
@@ -172,9 +193,9 @@ describe('readAllRecords', () => {
       Effect.gen(function* () {
         yield* writeRecordFile(commonFolder, recordName, makeRecord());
 
-        const file = yield* writeRecordFile(commonFolder, 'copy.json', makeRecord());
+        const file = yield* writeRecordFile(commonFolder, nextRecordName, makeRecord());
 
-        yield* writeReport(commonFolder, 'copy.md');
+        yield* writeReport(commonFolder, nextReportName);
         const reading = readAllRecords(findReviewFolder(commonFolder));
 
         expect(yield* Effect.result(reading)).toEqual(

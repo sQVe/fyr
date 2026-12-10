@@ -2,6 +2,7 @@ import { Console, Effect } from 'effect';
 
 import {
   isReviewStatus,
+  quote,
   readFindingsFile,
   readVerdictsFile,
   recordReview,
@@ -67,7 +68,7 @@ const runRecordCommand = (
 
   if (!isReviewStatus(status)) {
     return reportArgumentProblem(
-      `'${status}' is not a review status; use complete or incomplete`,
+      `${quote(status)} is not a review status; use complete or incomplete`,
       usage,
     );
   }

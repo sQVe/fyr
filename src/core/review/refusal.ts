@@ -42,13 +42,12 @@ const rawLineBreaks: Readonly<Record<string, string>> = {
 
 const rawLineBreakPattern = /[\u0085\u2028\u2029]/gu;
 
+export const escapeRawLineBreaks = (text: string): string =>
+  text.replaceAll(rawLineBreakPattern, (character) => rawLineBreaks[character] ?? character);
+
 // A refusal prints input in JSON quotes, so a control character or line break in it cannot start a
 // line of its own, such as a false `Result:` line.
-export const quote = (value: string): string =>
-  JSON.stringify(value).replaceAll(
-    rawLineBreakPattern,
-    (character) => rawLineBreaks[character] ?? character,
-  );
+export const quote = (value: string): string => escapeRawLineBreaks(JSON.stringify(value));
 
 export const refuse = (
   first: ReviewRefusal,

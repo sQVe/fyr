@@ -53,7 +53,7 @@ describe('runCli', () => {
         '--findings',
         'findings.json',
       ],
-      problem: "'done' is not a review status; use complete or incomplete",
+      problem: '"done" is not a review status; use complete or incomplete',
     },
     {
       cliArguments: ['review', 'verdicts', '--report', 'round.md'],

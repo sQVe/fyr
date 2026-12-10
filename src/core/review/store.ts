@@ -9,7 +9,8 @@ import { findStateFolder } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { findingsFile, reviewRecord, verdictsFile } from './record.ts';
 import type { RequestedVerdicts, ReviewRecord } from './record.ts';
-import { quote } from './refusal.ts';
+import { escapeRawLineBreaks, quote } from './refusal.ts';
+import { readReportRange } from './report.ts';
 
 // `records` runs from the record the walk started at back along `previous`. A walk that ends in a
 // `gap` or a `loop` stops at `previous`, the name that the last record holds: no record has it, its
@@ -142,9 +143,9 @@ const isFile = Effect.fn('isFile')(function* (
   return info?.type === 'File';
 });
 
-// A JSON file is a record only beside the report of its name, which is a file, so an input file
-// kept in the folder is not read. Only fyr writes a JSON file beside a report, so one that is no
-// record of its report stops the read.
+// A JSON file is a record only beside the report of its name, which is a file named for a range, so
+// an input file kept in the folder is not read. Only fyr writes a JSON file beside such a report, so
+// one that is no record of its report stops the read.
 export const readAllRecords = Effect.fn('readAllRecords')(function* (
   folder: string,
 ): Effect.fn.Return<
@@ -158,7 +159,7 @@ export const readAllRecords = Effect.fn('readAllRecords')(function* (
   const reports = [...names]
     .filter((name) => name.endsWith(recordExtension))
     .map((name) => `${name.slice(0, -recordExtension.length)}${reportExtension}`)
-    .filter((report) => names.has(report));
+    .filter((report) => names.has(report) && readReportRange(report) !== undefined);
 
   const fileReports = yield* Effect.filter(reports, (report) => isFile(join(folder, report)));
   const records = yield* Effect.forEach(fileReports, (report) => readRecord(folder, report));
@@ -179,8 +180,11 @@ const decodeVerdicts = Schema.decodeUnknownEffect(
   inputOptions,
 );
 
+// A schema problem quotes the input it rejects in JSON, which leaves some line breaks raw.
 const describeInvalid = (kind: string, file: string, problem: string): ReviewFileError =>
-  new ReviewFileError({ message: `the ${kind} file ${file} is invalid: ${problem}` });
+  new ReviewFileError({
+    message: `the ${kind} file ${file} is invalid: ${escapeRawLineBreaks(problem)}`,
+  });
 
 export const readFindingsFile = Effect.fn('readFindingsFile')(function* (
   file: string,
