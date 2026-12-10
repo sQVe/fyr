@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { expect, test } from 'vitest';
@@ -46,6 +46,25 @@ test('reports a dependency whose node_modules entry is a regular file as not ins
   );
 
   writeFileSync(join(source, 'node_modules/first'), 'not a folder\n');
+
+  const problems = await runInstall(listPackageProblems(source));
+
+  expect(problems).toEqual([
+    "the package 'first' is not installed",
+    "the package 'second' is not installed",
+  ]);
+});
+
+test('reports a dependency whose node_modules entry is a looping symlink as not installed', async () => {
+  const source = makeTemporaryFolder('fyr-install-');
+  mkdirSync(join(source, 'node_modules'), { recursive: true });
+
+  writeFileSync(
+    join(source, 'package.json'),
+    JSON.stringify({ dependencies: { first: '1.0.0', second: '2.0.0' } }),
+  );
+
+  symlinkSync(join(source, 'node_modules/first'), join(source, 'node_modules/first'));
 
   const problems = await runInstall(listPackageProblems(source));
 

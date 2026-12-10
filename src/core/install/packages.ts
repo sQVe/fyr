@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Effect, PlatformError, Result, Schema } from 'effect';
 import type { FileSystem } from 'effect';
 
-import { isMissingPath } from './paths.ts';
+import { isLoopError, isMissingPath } from './paths.ts';
 import { InstallError } from './plan.ts';
 import { readUtf8Text } from './utf8.ts';
 
@@ -38,6 +38,14 @@ const readManifestText = Effect.fn('readManifestText')(function* (
   return text;
 });
 
+const isUnreadablePackagePath = (error: unknown): error is PlatformError.PlatformError => {
+  if (!PlatformError.isPlatformError(error)) {
+    return false;
+  }
+
+  return isMissingPath(error) || isLoopError(error);
+};
+
 const readInstalledVersion = Effect.fn('readInstalledVersion')(function* (
   source: string,
   name: string,
@@ -49,11 +57,7 @@ const readInstalledVersion = Effect.fn('readInstalledVersion')(function* (
   const manifestPath = join(source, 'node_modules', name, 'package.json');
 
   const text = yield* readManifestText(manifestPath).pipe(
-    Effect.catchIf(
-      (error): error is PlatformError.PlatformError =>
-        PlatformError.isPlatformError(error) && isMissingPath(error),
-      () => Effect.undefined,
-    ),
+    Effect.catchIf(isUnreadablePackagePath, () => Effect.undefined),
   );
 
   if (text === undefined) {

@@ -57,6 +57,10 @@ const parseRequest = (parentArguments: string[]): ParsedRequest => {
 
   const sha256 = parsed.values.get('--sha256');
 
+  if (sha256?.startsWith('-') === true) {
+    return { problem: 'pr parent --sha256 needs the digest of the checked output' };
+  }
+
   if (sha256 !== undefined) {
     const problem = findDigestProblem(sha256, `'${sha256}'`);
 

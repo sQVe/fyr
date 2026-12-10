@@ -31,7 +31,8 @@ const hasErrorCode = (error: PlatformError.PlatformError, code: string): boolean
 export const isMissingPath = (error: PlatformError.PlatformError): boolean =>
   isNotFound(error) || hasErrorCode(error, 'ENOTDIR');
 
-const isLoopError = (error: PlatformError.PlatformError): boolean => hasErrorCode(error, 'ELOOP');
+export const isLoopError = (error: PlatformError.PlatformError): boolean =>
+  hasErrorCode(error, 'ELOOP');
 
 const splitSegments = (path: string): string[] =>
   path.split(sep).filter((part) => part !== '' && part !== '.');

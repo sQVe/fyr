@@ -294,7 +294,9 @@ describe('the query for branches', () => {
         }),
       );
 
-      const query = calls.flat().join(' ');
+      const queryArgument = calls.flat().find((argument) => argument.startsWith('query=')) ?? '';
+      const trimmedLines = queryArgument.split('\n').map((line) => line.trim());
+      const lines = new Set(trimmedLines);
 
       const fields = [
         'owner { login }',
@@ -312,7 +314,7 @@ describe('the query for branches', () => {
         'stackEntry { position }',
       ];
 
-      expect(fields.filter((field) => !query.includes(field))).toEqual([]);
+      expect(fields.filter((field) => !lines.has(field))).toEqual([]);
     }),
   );
 

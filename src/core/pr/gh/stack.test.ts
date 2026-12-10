@@ -261,7 +261,7 @@ const askedQueries = <Value>(read: GhRead<Value>, response: string) =>
       }),
     );
 
-    return calls.flat().join(' ');
+    return calls.flat().find((argument) => argument.startsWith('query=')) ?? '';
   });
 
 describe('the queries for pull request summaries', () => {
@@ -274,10 +274,27 @@ describe('the queries for pull request summaries', () => {
         makeSummaryResponse(pullRequestNode(42)),
       );
 
-      const fields = ['headRefOid', 'branchProtectionRule { id }', 'nodes { type }'];
+      const openTrimmed = open.split('\n').map((line) => line.trim());
+      const oneTrimmed = one.split('\n').map((line) => line.trim());
+      const openLines = new Set(openTrimmed);
+      const oneLines = new Set(oneTrimmed);
 
-      expect(fields.filter((field) => !open.includes(field))).toEqual([]);
-      expect(fields.filter((field) => !one.includes(field))).toEqual([]);
+      const fields = [
+        'number',
+        'state',
+        'author { login }',
+        'baseRefName',
+        'headRefName',
+        'headRefOid',
+        'isCrossRepository',
+        'branchProtectionRule { id }',
+        'rules(first: 100) { pageInfo { hasNextPage } nodes { type } }',
+      ];
+
+      expect(fields.filter((field) => !openLines.has(field))).toEqual([]);
+      expect(fields.filter((field) => !oneLines.has(field))).toEqual([]);
+      expect(openLines.has('defaultBranchRef { name }')).toBe(true);
+      expect(openLines.has('pageInfo { hasNextPage }')).toBe(true);
       expect(one).toContain('query=query($owner: String!, $name: String!, $number: Int!)');
     }),
   );
