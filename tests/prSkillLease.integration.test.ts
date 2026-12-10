@@ -19,7 +19,8 @@ const readLeaseCommand = (): string => {
   return command.replaceAll(/\s+/gu, ' ');
 };
 
-test('the pr skill reads the remote head from the push URL of the remote', () => {
+// A checkout whose `origin` fetches from one bare repository and pushes to another.
+const makeCheckout = () => {
   const checkout = makeTemporaryFolder('fyr-lease-');
   const fetched = makeTemporaryFolder('fyr-lease-fetch-');
   const pushed = makeTemporaryFolder('fyr-lease-push-');
@@ -32,13 +33,17 @@ test('the pr skill reads the remote head from the push URL of the remote', () =>
     git(['init', '--quiet', '--bare', folder]);
   }
 
-  git(['push', '--quiet', fetched, 'HEAD:refs/heads/topic']);
-  git(['commit', '--quiet', '--allow-empty', '-m', 'two']);
-  git(['push', '--quiet', pushed, 'HEAD:refs/heads/topic']);
   git(['remote', 'add', 'origin', fetched]);
   git(['remote', 'set-url', '--push', 'origin', pushed]);
 
-  const command = readLeaseCommand().replace('<remote>', 'origin').replace('<branch>', 'topic');
+  return { checkout, git, fetched, pushed };
+};
+
+// What the command prints for the branch `topic` of `origin`.
+const readLease = (checkout: string): string => {
+  const command = readLeaseCommand()
+    .replaceAll('<remote>', 'origin')
+    .replaceAll('<branch>', 'topic');
 
   const result = spawnSync('sh', ['-c', command], {
     cwd: checkout,
@@ -46,7 +51,25 @@ test('the pr skill reads the remote head from the push URL of the remote', () =>
     encoding: 'utf8',
   });
 
+  return result.stdout;
+};
+
+test('the pr skill reads the remote head from the push URL of the remote', () => {
+  const { checkout, git, fetched, pushed } = makeCheckout();
+
+  git(['push', '--quiet', fetched, 'HEAD:refs/heads/topic']);
+  git(['commit', '--quiet', '--allow-empty', '-m', 'two']);
+  git(['push', '--quiet', pushed, 'HEAD:refs/heads/topic']);
+
   const head = git(['rev-parse', 'HEAD']).trim();
 
-  expect(result.stdout).toBe(`${head}\trefs/heads/topic\n`);
+  expect(readLease(checkout)).toBe(`${head}\n`);
+});
+
+test('the pr skill reads no remote head from a branch that only ends in its name', () => {
+  const { checkout, git, pushed } = makeCheckout();
+
+  git(['push', '--quiet', pushed, 'HEAD:refs/heads/nested/refs/heads/topic']);
+
+  expect(readLease(checkout)).toBe('');
 });
