@@ -1,12 +1,16 @@
-import { Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
+import { Git } from '../../git.ts';
+import type { GitCommandError } from '../../git.ts';
 import {
   absolutePath,
   argumentText,
   decodeVersionedJson,
   digestOfField,
   fullCommit,
+  inputError,
 } from '../../publish/publish.ts';
+import type { PublishInputError } from '../../publish/publish.ts';
 
 const planVersion = 1;
 
@@ -79,3 +83,29 @@ export const parsePlan: (value: unknown) => PublishPlan = decodeVersionedJson({
   root: 'plan',
   fix: `write the plan again with version ${planVersion}, and run fyr pr publish <plan> --dry-run again`,
 });
+
+// git exits 128 for a name that no branch can have.
+const refusedNameStatus = 128;
+
+const checkBranchName = Effect.fn('checkBranchName')(function* (
+  field: string,
+  name: string,
+): Effect.fn.Return<void, GitCommandError | PublishInputError, Git> {
+  const git = yield* Git;
+
+  yield* git.run(['check-ref-format', '--branch', name]).pipe(
+    Effect.catchIf(
+      (error) => error.exitStatus === refusedNameStatus,
+      () => Effect.fail(inputError(`${field} is no branch name that git accepts`)),
+    ),
+  );
+});
+
+// git has the rules of a branch name, so it judges the names that the schema cannot.
+export const checkBranchNames = (
+  plan: PublishPlan,
+): Effect.Effect<void, GitCommandError | PublishInputError, Git> =>
+  Effect.andThen(
+    checkBranchName('plan.branch', plan.branch),
+    checkBranchName('plan.base', plan.base),
+  );

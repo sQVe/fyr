@@ -29,6 +29,8 @@ export interface PublishGitHub {
   pullRequests: FakePullRequest[];
   // The repository that gh uses, as `owner/name`.
   defaultRepository: string;
+  // Every call, reads included, each as its arguments.
+  calls: string[][];
   // The write calls that reached GitHub, each as its arguments.
   writes: string[][];
   // The bodies that `gh pr create` read from its body file.
@@ -183,6 +185,7 @@ const write = (gitHub: PublishGitHub, kind: GhWriteKind, ghArguments: string[]):
 export const makePublishGitHub = (pullRequests: FakePullRequest[] = []): PublishGitHub => ({
   pullRequests,
   defaultRepository: 'sQVe/fyr',
+  calls: [],
   writes: [],
   createdBodies: [],
 });
@@ -191,6 +194,8 @@ export const makePublishGitHub = (pullRequests: FakePullRequest[] = []): Publish
 export const makePublishGh =
   (gitHub: PublishGitHub): RunGh =>
   (ghArguments) => {
+    gitHub.calls.push(ghArguments);
+
     const kind = findWriteKind(ghArguments);
 
     if (kind !== undefined) {

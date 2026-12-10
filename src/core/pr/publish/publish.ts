@@ -1,4 +1,4 @@
-import type { Effect } from 'effect';
+import { Effect } from 'effect';
 
 import { sha256Of } from '../../digest.ts';
 import type { Lock } from '../../lock.ts';
@@ -13,7 +13,7 @@ import type {
   PublishResult,
   PublishServices,
 } from '../../publish/publish.ts';
-import { parsePlan } from './plan.ts';
+import { checkBranchNames, parsePlan } from './plan.ts';
 import type { PublishPlan } from './plan.ts';
 import { checkPublish } from './preflight.ts';
 import type { PlannedPublish, PublishTarget } from './preflight.ts';
@@ -32,7 +32,10 @@ const makeCommand = (token: string | undefined): Command => ({
   parsePlan,
   findRead: (plan) => ({ file: plan.parent, name: 'the parent output' }),
   loadWrites: (plan: PublishPlan, parent: JsonFile) =>
-    readInput(() => ({ plan, saved: parseSavedParent(parent.parse()), token })),
+    Effect.andThen(
+      checkBranchNames(plan),
+      readInput(() => ({ plan, saved: parseSavedParent(parent.parse()), token })),
+    ),
   findUrl: (_planned, target) => target.url,
   findRepository: ({ plan }) => plan.repository,
   lockFolder: 'pr-publish',

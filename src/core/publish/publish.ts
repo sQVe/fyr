@@ -2,6 +2,7 @@ import { Effect, Schema } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
 
 import { findStateFolder } from '../git.ts';
+import type { Git } from '../git.ts';
 import { holdLock } from '../lock.ts';
 import type { Lock } from '../lock.ts';
 import { describePlatformError } from '../platformError.ts';
@@ -87,7 +88,7 @@ export interface PublishCommand<Plan, Planned, Write, Live> {
   loadWrites: (
     plan: Plan,
     read: JsonFile,
-  ) => Effect.Effect<Planned, PublishError, FileSystem.FileSystem>;
+  ) => Effect.Effect<Planned, PublishError, FileSystem.FileSystem | Git>;
   // `live` is what the preflight of this run returned, so a command may keep what a write learns in it.
   findUrl: (planned: Planned, live: Live) => string | undefined;
   // The repository that a preview names.
@@ -120,7 +121,7 @@ export class PublishReleaseError extends Schema.TaggedError<
 const readPlanned = Effect.fn('readPlanned')(function* <Plan, Planned, Write, Live>(
   planFile: JsonFile,
   command: PublishCommand<Plan, Planned, Write, Live>,
-): Effect.fn.Return<Planned, PublishError, FileSystem.FileSystem> {
+): Effect.fn.Return<Planned, PublishError, FileSystem.FileSystem | Git> {
   const plan = yield* readInput(() => command.parsePlan(planFile.parse()));
   const { file, name } = command.findRead(plan);
   const read = yield* readNamedJsonFile(file, name);
@@ -163,7 +164,7 @@ const loadPreviewed = Effect.fn('loadPreviewed')(function* <Plan, Planned, Write
   planPath: string,
   digest: string,
   command: PublishCommand<Plan, Planned, Write, Live>,
-): Effect.fn.Return<Planned, PublishError, FileSystem.FileSystem> {
+): Effect.fn.Return<Planned, PublishError, FileSystem.FileSystem | Git> {
   const file = yield* readJsonFile(planPath, 'the plan');
 
   if (file.digest !== digest) {

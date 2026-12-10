@@ -358,6 +358,41 @@ describe('fyr pr publish arguments', () => {
     }),
   );
 
+  it.effect.each<[string, Record<string, unknown>]>([
+    ['plan.branch', { branch: 'feat/bad branch' }],
+    ['plan.base', { base: 'main..next' }],
+  ])('cannot run with a %s that git refuses, and reads no remote', ([field, changes]) =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world, changes);
+      const { runGit } = world;
+      const gitCalls: string[][] = [];
+
+      world.gitHub.calls = [];
+
+      world.runGit = (gitArguments, environment) => {
+        gitCalls.push(gitArguments);
+
+        return runGit(gitArguments, environment);
+      };
+
+      const result = yield* preview(world, files);
+
+      const remoteReads = gitCalls.filter(
+        (call) => call.includes('ls-remote') || call.includes('remote'),
+      );
+
+      expect(result).toEqual({
+        exitCode: 2,
+        stdout: 'Result: could-not-run\n',
+        stderr: `fyr: pr publish stopped: ${field} is no branch name that git accepts\n`,
+      });
+
+      expect(remoteReads).toEqual([]);
+      expect(world.gitHub.calls).toEqual([]);
+    }),
+  );
+
   it.effect('cannot run with a parent output that is something else', () =>
     Effect.gen(function* () {
       const world = makePublishWorld();
