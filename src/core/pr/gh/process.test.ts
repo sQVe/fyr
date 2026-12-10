@@ -145,6 +145,14 @@ describe('runGhProcess', () => {
     expect(exitStatus).toBeNull();
   });
 
+  test('names the signal that ended gh when gh prints nothing', () => {
+    vi.stubEnv('PATH', makeGhExecutable('kill -TERM $$'));
+
+    expect(catchThrown(() => runGhProcess(['api']))).toEqual(
+      new GhCommandError({ message: 'gh was ended by signal SIGTERM', exitStatus: null }),
+    );
+  });
+
   test('throws with the spawn error when gh is not installed', () => {
     vi.stubEnv('PATH', makeTemporaryFolder('fyr-no-gh-'));
 
