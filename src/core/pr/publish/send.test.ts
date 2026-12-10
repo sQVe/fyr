@@ -57,7 +57,10 @@ describe('the edit of a pull request', () => {
       const sentNames = sent.map((field) => field.slice(0, field.indexOf('=')));
 
       expect(result.outcome).toBe('published');
+      const isFileRead = world.gitHub.writes.flat().includes('-F');
+
       expect(sentNames).toEqual([changed]);
+      expect(isFileRead).toBe(changed === 'body');
       expect(world.gitHub.pullRequests[0]).toMatchObject(changes);
     }),
   );
