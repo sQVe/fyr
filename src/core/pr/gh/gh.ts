@@ -2,7 +2,7 @@ export type { Author } from './author.ts';
 export { listBaseChanges } from './baseChanges.ts';
 export type { BaseChanges } from './baseChanges.ts';
 
-export { readBranchesSync, readOpenHeadsSync } from './branches.ts';
+export { readBranches, readOpenHeads } from './branches.ts';
 export type { BranchPullRequest, Branches, BranchRepository } from './branches.ts';
 export { findBranchPullRequest, findBranchPullRequestOf } from './branchPullRequest.ts';
 export type { BranchPullRequestError } from './branchPullRequest.ts';

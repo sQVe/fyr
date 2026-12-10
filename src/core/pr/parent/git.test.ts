@@ -1,5 +1,7 @@
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
+import { withGit } from '../../../../tests/gitService.ts';
 import type { RunGit } from '../../git.ts';
 import { CommandFailureError } from '../../process.ts';
 import {
@@ -12,6 +14,30 @@ import {
 } from './git.ts';
 
 const repository = { host: 'github.com', owner: 'sQVe', name: 'fyr' };
+
+const runFindPushRemote = (branch: string, runGit: RunGit) => {
+  const effect = findPushRemote(branch).pipe(withGit(runGit));
+
+  return Effect.runSync(effect);
+};
+
+const runCheckPushRemote = (branch: string, remote: string, runGit: RunGit) => {
+  const effect = checkPushRemote(branch, remote, repository).pipe(withGit(runGit));
+
+  return Effect.runSync(effect);
+};
+
+const runReadPushUrls = (remote: string, runGit: RunGit) => {
+  const effect = readPushUrls(remote).pipe(withGit(runGit));
+
+  return Effect.runSync(effect);
+};
+
+const runReadDigitBranches = (runGit: RunGit) => {
+  const effect = readDigitBranches.pipe(withGit(runGit));
+
+  return Effect.runSync(effect);
+};
 
 // Reads the key of `git config --get <key>`, or the remote of `git remote get-url --push --all <remote>`
 // as `remote.<remote>.url`. Any other call is a mistake of the code under test.
@@ -62,7 +88,7 @@ const brokenGit: RunGit = () => {
 const fork = 'git@github.com:someone/fyr.git';
 
 const checkOrigin = (url: string) =>
-  checkPushRemote('feat/b', 'origin', repository, fakeGit({ 'remote.origin.url': url }));
+  runCheckPushRemote('feat/b', 'origin', fakeGit({ 'remote.origin.url': url }));
 
 describe('findPushRemote', () => {
   const origin = { 'remote.origin.url': 'git@github.com:sQVe/fyr.git' };
@@ -70,14 +96,14 @@ describe('findPushRemote', () => {
   const other = { 'remote.other.url': 'git@github.com:other/fyr.git' };
 
   test('takes origin when no setting names a remote and origin exists', () => {
-    expect(findPushRemote('feat/b', fakeGit({ ...mine, ...origin }))).toEqual({
+    expect(runFindPushRemote('feat/b', fakeGit({ ...mine, ...origin }))).toEqual({
       outcome: 'named',
       name: 'origin',
     });
   });
 
   test('takes the sole remote when no setting names a remote and origin does not exist', () => {
-    expect(findPushRemote('feat/b', fakeGit(mine))).toEqual({ outcome: 'named', name: 'mine' });
+    expect(runFindPushRemote('feat/b', fakeGit(mine))).toEqual({ outcome: 'named', name: 'mine' });
   });
 
   test.each<[string, Record<string, string>]>([
@@ -86,7 +112,7 @@ describe('findPushRemote', () => {
   ])(
     'reports a problem when no setting names a remote and the repository has %s',
     (_name, config) => {
-      expect(findPushRemote('feat/b', fakeGit(config))).toEqual({
+      expect(runFindPushRemote('feat/b', fakeGit(config))).toEqual({
         outcome: 'unusable',
         problem:
           'feat/b has no push remote, since no setting names one, and the repository has no ' +
@@ -104,7 +130,7 @@ describe('findPushRemote', () => {
       'branch.feat/b.remote': 'origin',
     });
 
-    expect(findPushRemote('feat/b', runGit)).toEqual({ outcome: 'named', name: 'mine' });
+    expect(runFindPushRemote('feat/b', runGit)).toEqual({ outcome: 'named', name: 'mine' });
   });
 
   test('takes remote.pushDefault before the remote of the branch', () => {
@@ -115,13 +141,13 @@ describe('findPushRemote', () => {
       'branch.feat/b.remote': 'origin',
     });
 
-    expect(findPushRemote('feat/b', runGit)).toEqual({ outcome: 'named', name: 'mine' });
+    expect(runFindPushRemote('feat/b', runGit)).toEqual({ outcome: 'named', name: 'mine' });
   });
 
   test('takes the remote of the branch before origin', () => {
     const runGit = fakeGit({ ...origin, ...mine, 'branch.feat/b.remote': 'mine' });
 
-    expect(findPushRemote('feat/b', runGit)).toEqual({ outcome: 'named', name: 'mine' });
+    expect(runFindPushRemote('feat/b', runGit)).toEqual({ outcome: 'named', name: 'mine' });
   });
 
   test.each(['branch.feat/b.pushRemote', 'remote.pushDefault', 'branch.feat/b.remote'])(
@@ -129,7 +155,7 @@ describe('findPushRemote', () => {
     (key) => {
       const runGit = fakeGit({ ...origin, [key]: 'https://x-access-token:secret@github.com/a/b' });
 
-      expect(findPushRemote('feat/b', runGit)).toEqual({
+      expect(runFindPushRemote('feat/b', runGit)).toEqual({
         outcome: 'unusable',
         problem: `feat/b pushes to the URL in ${key}, not to a named remote; set it to a remote name`,
       });
@@ -137,7 +163,10 @@ describe('findPushRemote', () => {
   );
 
   test('throws when git config fails for another reason than a missing key', () => {
-    expect(() => findPushRemote('feat/b', brokenGit)).toThrow('bad config line 1');
+    const read = findPushRemote('feat/b').pipe(withGit(brokenGit));
+    const failure = Effect.runSync(Effect.flip(read));
+
+    expect(failure.message).toContain('bad config line 1');
   });
 });
 
@@ -160,7 +189,7 @@ describe('checkPushRemote', () => {
   test('stops when the remote is a fork, and names the remote', () => {
     const runGit = fakeGit({ 'remote.mine.url': fork });
 
-    expect(checkPushRemote('feat/b', 'mine', repository, runGit)).toBe(
+    expect(runCheckPushRemote('feat/b', 'mine', runGit)).toBe(
       "feat/b pushes to the remote 'mine', which is not sQVe/fyr; " +
         'GitHub stacks only branches of the same repository',
     );
@@ -203,7 +232,7 @@ describe('checkPushRemote', () => {
   });
 
   test('stops when the push remote does not exist', () => {
-    expect(checkPushRemote('feat/b', 'origin', repository, fakeGit({}))).toBe(
+    expect(runCheckPushRemote('feat/b', 'origin', fakeGit({}))).toBe(
       "feat/b pushes to the remote 'origin', which does not exist",
     );
   });
@@ -215,14 +244,14 @@ describe('readPushUrls', () => {
       'remote.origin.url': 'git@github.com:sQVe/fyr.git\n/srv/git/fyr.git',
     });
 
-    expect(readPushUrls('origin', runGit)).toEqual([
+    expect(runReadPushUrls('origin', runGit)).toEqual([
       'git@github.com:sQVe/fyr.git',
       '/srv/git/fyr.git',
     ]);
   });
 
   test('returns none for a remote that does not exist', () => {
-    expect(readPushUrls('origin', fakeGit({}))).toBeUndefined();
+    expect(runReadPushUrls('origin', fakeGit({}))).toBeUndefined();
   });
 });
 
@@ -255,7 +284,7 @@ describe('readDigitBranches', () => {
   test('returns the local branches named only with digits', () => {
     const calls: string[][] = [];
 
-    const branches = readDigitBranches((gitArguments) => {
+    const branches = runReadDigitBranches((gitArguments) => {
       calls.push(gitArguments);
 
       return 'main\n46\nfeat/12\n12a\n0\n';

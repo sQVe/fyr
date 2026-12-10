@@ -10,24 +10,25 @@ import {
   makeHeadsResponse,
   stackNode,
 } from '../../../../tests/parentFakes.ts';
-import { readBranches, readBranchesSync, readOpenHeads, readOpenHeadsSync } from './branches.ts';
+import { readBranches, readOpenHeads } from './branches.ts';
 import { GhResponseError } from './response.ts';
 
-const readSecondPage = () =>
-  readBranchesSync('feat/b', 'feat/a', () => makeBranchesResponse({ hasNextPage: true }));
+const readThroughService = (response: string) =>
+  readBranches('feat/b', 'feat/a').pipe(withGh(() => response));
 
-const readSecondHeadPage = () =>
-  readBranchesSync('feat/b', 'feat/a', () => makeBranchesResponse({ hasNextHeadPage: true }));
-
-describe('readBranchesSync', () => {
+describe('readBranches', () => {
   test('passes both branches as text fields, so a branch with a plus sign reaches GitHub whole', () => {
     const calls: string[][] = [];
 
-    readBranchesSync('feat/a+b', '@parent', (ghArguments) => {
-      calls.push(ghArguments);
+    const reading = readBranches('feat/a+b', '@parent').pipe(
+      withGh((ghArguments) => {
+        calls.push(ghArguments);
 
-      return makeBranchesResponse({});
-    });
+        return makeBranchesResponse({});
+      }),
+    );
+
+    Effect.runSync(reading);
 
     const [call = []] = calls;
 
@@ -46,53 +47,56 @@ describe('readBranchesSync', () => {
     ]);
 
     expect(call[11]).toContain('head: pullRequests(headRefName: $head, states: OPEN, first: 100)');
+
     expect(call[11]).toContain('base: pullRequests(headRefName: $base, states: OPEN, first: 100)');
   });
 
-  test('reads the repository, the default branch and each pull request with its stack', () => {
-    const result = readBranchesSync('feat/b', 'feat/a', () =>
-      makeBranchesResponse({
+  it.effect('reads the repository, the default branch and each pull request with its stack', () =>
+    Effect.gen(function* () {
+      const response = makeBranchesResponse({
         head: [branchNode(78, { baseRefName: 'feat/a', headRefName: 'feat/b' })],
         base: [branchNode(77, { headRefName: 'feat/a', ...stackNode(46, 2, 3) })],
         defaultBranch: 'trunk',
-      }),
-    );
+      });
 
-    expect(result).toEqual({
-      repository: { host: 'github.com', owner: 'sQVe', name: 'fyr' },
-      defaultBranch: 'trunk',
-      pullRequests: [
-        {
-          number: 78,
-          baseRefName: 'feat/a',
-          headRepository: 'sQVe/fyr',
-          stack: undefined,
-          hasAutoMerge: false,
-          isInMergeQueue: false,
-        },
-      ],
-      parents: [
-        {
-          number: 77,
-          baseRefName: 'main',
-          headRepository: 'sQVe/fyr',
-          stack: { number: 46, position: 2, size: 3, baseRefName: 'main' },
-          hasAutoMerge: false,
-          isInMergeQueue: false,
-        },
-      ],
-    });
-  });
+      const result = yield* readThroughService(response);
+
+      expect(result).toEqual({
+        repository: { host: 'github.com', owner: 'sQVe', name: 'fyr' },
+        defaultBranch: 'trunk',
+        pullRequests: [
+          {
+            number: 78,
+            baseRefName: 'feat/a',
+            headRepository: 'sQVe/fyr',
+            stack: undefined,
+            hasAutoMerge: false,
+            isInMergeQueue: false,
+          },
+        ],
+        parents: [
+          {
+            number: 77,
+            baseRefName: 'main',
+            headRepository: 'sQVe/fyr',
+            stack: { number: 46, position: 2, size: 3, baseRefName: 'main' },
+            hasAutoMerge: false,
+            isInMergeQueue: false,
+          },
+        ],
+      });
+    }),
+  );
 
   test('keeps pull requests from a fork on the head with their repository, but no fork parent', () => {
     const fork = { isCrossRepository: true, headRepository: { nameWithOwner: 'someone/fyr' } };
 
-    const result = readBranchesSync('feat/b', 'feat/a', () =>
-      makeBranchesResponse({
-        head: [branchNode(78, fork), branchNode(79, { headRepository: null })],
-        base: [branchNode(5, fork), branchNode(6)],
-      }),
-    );
+    const response = makeBranchesResponse({
+      head: [branchNode(78, fork), branchNode(79, { headRepository: null })],
+      base: [branchNode(5, fork), branchNode(6)],
+    });
+
+    const result = Effect.runSync(readThroughService(response));
 
     expect(
       result.pullRequests.map(({ number, headRepository }) => ({ number, headRepository })),
@@ -104,58 +108,58 @@ describe('readBranchesSync', () => {
     expect(result.parents.map((pullRequest) => pullRequest.number)).toEqual([6]);
   });
 
-  test('reads auto-merge and a merge queue entry', () => {
-    const result = readBranchesSync('feat/b', 'feat/a', () =>
-      makeBranchesResponse({
+  it.effect('reads auto-merge and a merge queue entry', () =>
+    Effect.gen(function* () {
+      const response = makeBranchesResponse({
         head: [branchNode(78, { autoMergeRequest: { enabledAt: 'now' } })],
         base: [branchNode(77, { mergeQueueEntry: { id: 'entry' } })],
-      }),
-    );
+      });
 
-    expect(result.pullRequests[0]?.hasAutoMerge).toBe(true);
-    expect(result.pullRequests[0]?.isInMergeQueue).toBe(false);
-    expect(result.parents[0]?.hasAutoMerge).toBe(false);
-    expect(result.parents[0]?.isInMergeQueue).toBe(true);
-  });
+      const result = yield* readThroughService(response);
+
+      expect(result.pullRequests[0]?.hasAutoMerge).toBe(true);
+      expect(result.pullRequests[0]?.isInMergeQueue).toBe(false);
+      expect(result.parents[0]?.hasAutoMerge).toBe(false);
+      expect(result.parents[0]?.isInMergeQueue).toBe(true);
+    }),
+  );
 
   test('reads no parent for the default branch, so many pull requests from main do not fail', () => {
-    const result = readBranchesSync('feat/b', 'main', () =>
-      makeBranchesResponse({ base: [branchNode(5)], hasNextPage: true }),
-    );
+    const response = makeBranchesResponse({ base: [branchNode(5)], hasNextPage: true });
+    const reading = readBranches('feat/b', 'main').pipe(withGh(() => response));
+    const result = Effect.runSync(reading);
 
     expect(result.parents).toEqual([]);
   });
 
-  test('refuses a second page of pull requests', () => {
-    expect(readSecondPage).toThrow("gh returned more than 100 entries in 'base'");
-  });
+  it.effect('refuses a second page of pull requests', () =>
+    Effect.gen(function* () {
+      const failure = yield* failureOf(
+        readThroughService(makeBranchesResponse({ hasNextPage: true })),
+      );
 
-  test('refuses a second page of pull requests with the head as head', () => {
-    expect(readSecondHeadPage).toThrow("gh returned more than 100 entries in 'head'");
-  });
-});
+      expect(failure).toEqual(
+        new GhResponseError({
+          message: "gh returned more than 100 entries in 'base', and fyr reads only the first 100",
+        }),
+      );
+    }),
+  );
 
-describe('readOpenHeadsSync', () => {
-  test('returns the open pull requests of this repository with the branch as head', () => {
-    const calls: string[][] = [];
+  it.effect('refuses a second page of pull requests with the head as head', () =>
+    Effect.gen(function* () {
+      const failure = yield* failureOf(
+        readThroughService(makeBranchesResponse({ hasNextHeadPage: true })),
+      );
 
-    const numbers = readOpenHeadsSync('feat/a+b', (ghArguments) => {
-      calls.push(ghArguments);
+      expect(failure).toEqual(
+        new GhResponseError({
+          message: "gh returned more than 100 entries in 'head', and fyr reads only the first 100",
+        }),
+      );
+    }),
+  );
 
-      return makeHeadsResponse([branchNode(3), branchNode(4, { isCrossRepository: true })]);
-    });
-
-    expect(numbers).toEqual([3]);
-    expect(calls[0]?.slice(6, 8)).toEqual(['-f', 'branch=feat/a+b']);
-
-    expect(calls[0]?.[9]).toContain('pullRequests(headRefName: $branch, states: OPEN, first: 100)');
-  });
-});
-
-const readThroughService = (response: string) =>
-  readBranches('feat/b', 'feat/a').pipe(withGh(() => response));
-
-describe('readBranches', () => {
   it.effect('reads both branches through the Gh service', () =>
     Effect.gen(function* () {
       const response = makeBranchesResponse({ head: [branchNode(78)], base: [branchNode(77)] });
@@ -199,6 +203,27 @@ describe('readBranches', () => {
 });
 
 describe('readOpenHeads', () => {
+  it.effect('returns the open pull requests of this repository with the branch as head', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
+
+      const numbers = yield* readOpenHeads('feat/a+b').pipe(
+        withGh((ghArguments) => {
+          calls.push(ghArguments);
+
+          return makeHeadsResponse([branchNode(3), branchNode(4, { isCrossRepository: true })]);
+        }),
+      );
+
+      expect(numbers).toEqual([3]);
+      expect(calls[0]?.slice(6, 8)).toEqual(['-f', 'branch=feat/a+b']);
+
+      expect(calls[0]?.[9]).toContain(
+        'pullRequests(headRefName: $branch, states: OPEN, first: 100)',
+      );
+    }),
+  );
+
   it.effect('fails on a second page of pull requests', () =>
     Effect.gen(function* () {
       const pullRequests = { pageInfo: { hasNextPage: true }, nodes: [] };
@@ -257,18 +282,22 @@ describe('the shape of an answer for branches', () => {
 });
 
 describe('the query for branches', () => {
-  test('asks for each field that a pull request and its repository are read from', () => {
-    const calls: string[][] = [];
+  it.effect('asks for each field that a pull request and its repository are read from', () =>
+    Effect.gen(function* () {
+      const calls: string[][] = [];
 
-    readBranchesSync('feat/b', 'feat/a', (ghArguments) => {
-      calls.push(ghArguments);
+      yield* readBranches('feat/b', 'feat/a').pipe(
+        withGh((ghArguments) => {
+          calls.push(ghArguments);
 
-      return makeBranchesResponse({});
-    });
+          return makeBranchesResponse({});
+        }),
+      );
 
-    const query = calls.flat().join(' ');
-    const fields = ['owner { login }', 'mergeQueueEntry { id }', 'stackEntry { position }'];
+      const query = calls.flat().join(' ');
+      const fields = ['owner { login }', 'mergeQueueEntry { id }', 'stackEntry { position }'];
 
-    expect(fields.filter((field) => !query.includes(field))).toEqual([]);
-  });
+      expect(fields.filter((field) => !query.includes(field))).toEqual([]);
+    }),
+  );
 });

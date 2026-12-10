@@ -1,14 +1,14 @@
-import { Effect } from 'effect';
+import { Console, Effect } from 'effect';
 
 import { findDigestProblem } from '../../core/digest.ts';
-import { Git, readCurrentBranch, runGitWith } from '../../core/git.ts';
-import type { BranchPullRequest } from '../../core/pr/gh/gh.ts';
+import { readCurrentBranch } from '../../core/git.ts';
+import type { Git } from '../../core/git.ts';
+import type { BranchPullRequest, Gh } from '../../core/pr/gh/gh.ts';
 import { checkParent, compareWithApproved } from '../../core/pr/parent/parent.ts';
 import type { ParentReport } from '../../core/pr/parent/parent.ts';
 import { parseOptions } from '../options.ts';
-import { writeStop } from '../output.ts';
-import type { CliOutput } from '../output.ts';
-import type { CliEffects, RejectPrArguments } from './pr.ts';
+import type { PrArgumentHandling } from './pr.ts';
+import { reportPrStop, stopOnGhFailure } from './stop.ts';
 
 interface ParentRequest {
   base: string | undefined;
@@ -127,35 +127,29 @@ const toJsonReport = (report: ParentReport): string => {
   return `${JSON.stringify(document, null, 2)}\n`;
 };
 
-const runPrParent = (
+const runPrParent: (
   base: string,
   request: ParentRequest,
-  output: CliOutput,
-  effects: CliEffects,
-): number => {
-  try {
-    const currentBranch = readCurrentBranch.pipe(
-      Effect.provideService(Git, { run: runGitWith(effects.runGit) }),
-    );
-
-    const head = request.head ?? Effect.runSync(currentBranch);
+) => Effect.Effect<number, never, Gh | Git> = Effect.fn('runPrParent')(
+  function* (base: string, request: ParentRequest) {
+    const head = request.head ?? (yield* readCurrentBranch);
 
     if (head === undefined) {
-      output.stderr('fyr: pr parent needs --head when no branch is checked out\n');
+      yield* Console.error('fyr: pr parent needs --head when no branch is checked out');
 
       return 2;
     }
 
     if (head === base) {
-      output.stderr(`fyr: pr parent needs a head other than the base ${base}\n`);
+      yield* Console.error(`fyr: pr parent needs a head other than the base ${base}`);
 
       return 2;
     }
 
-    const result = checkParent(head, base, effects);
+    const result = yield* checkParent(head, base);
 
     if (result.outcome === 'noStackTools') {
-      output.stderr(`fyr: pr parent cannot do stack work: ${result.problem}\n`);
+      yield* Console.error(`fyr: pr parent cannot do stack work: ${result.problem}`);
 
       return noStackToolsExitCode;
     }
@@ -166,46 +160,44 @@ const runPrParent = (
       sha256 === undefined ? result.report : compareWithApproved(result.report, sha256);
 
     const text = request.isJson ? toJsonReport(report) : describeReport(report);
+    const lines = text.endsWith('\n') ? text.slice(0, -1) : text;
 
-    output.stdout(text);
+    yield* Console.log(lines);
 
     return report.problems.length > 0 ? 1 : 0;
-  } catch (error) {
-    return writeStop(output, 'pr parent', error);
-  }
-};
+  },
+  Effect.catchTag('GitCommandError', (error) => reportPrStop('parent', error)),
+  stopOnGhFailure('parent'),
+);
 
 export const runPrParentCommand = (
   parentArguments: string[],
-  output: CliOutput,
-  effects: CliEffects,
-  rejectArguments: RejectPrArguments,
-): number => {
+  ghRepository: string | undefined,
+  reportArgumentProblem: PrArgumentHandling['reportArgumentProblem'],
+): Effect.Effect<number, never, Gh | Git> => {
   const parsed = parseRequest(parentArguments);
 
   if ('problem' in parsed) {
-    return rejectArguments(parsed.problem);
+    return reportArgumentProblem(parsed.problem);
   }
 
   const { base } = parsed.request;
 
   if (base === undefined) {
-    return rejectArguments('pr parent needs a base branch');
+    return reportArgumentProblem('pr parent needs a base branch');
   }
 
   if (base === '') {
-    return rejectArguments('pr parent needs a base branch, not an empty name');
+    return reportArgumentProblem('pr parent needs a base branch, not an empty name');
   }
 
-  const isRepositoryOverridden = effects.ghRepository !== undefined && effects.ghRepository !== '';
+  const isRepositoryOverridden = ghRepository !== undefined && ghRepository !== '';
 
   if (isRepositoryOverridden) {
-    output.stderr(
-      'fyr: pr parent reads the local repository, so it cannot run when GH_REPO is set\n',
-    );
-
-    return 2;
+    return Console.error(
+      'fyr: pr parent reads the local repository, so it cannot run when GH_REPO is set',
+    ).pipe(Effect.as(2));
   }
 
-  return runPrParent(base, parsed.request, output, effects);
+  return runPrParent(base, parsed.request);
 };

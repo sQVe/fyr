@@ -1,12 +1,10 @@
-import { Effect } from 'effect';
-import type { FileSystem } from 'effect';
+import type { Effect, FileSystem } from 'effect';
 import type { SecureRandom } from 'effect/crypto';
 
-import type { Git, RunGit } from '../../core/git.ts';
+import type { Git } from '../../core/git.ts';
 import type { Lock } from '../../core/lock.ts';
-import type { Gh, RunGh } from '../../core/pr/gh/gh.ts';
-import { describeArgumentProblem, reportArgumentProblem } from '../output.ts';
-import type { CliOutput } from '../output.ts';
+import type { Gh } from '../../core/pr/gh/gh.ts';
+import { reportArgumentProblem } from '../output.ts';
 import { runPrFeedbackCommand } from './feedback/feedback.ts';
 import { runPrMergeCommand } from './merge.ts';
 import { runPrParentCommand } from './parent.ts';
@@ -16,8 +14,6 @@ import { runPrStatusCommand } from './status.ts';
 import { runPrWaitCommand } from './wait.ts';
 
 export interface CliEffects {
-  runGh: RunGh;
-  runGit: RunGit;
   ghRepository: string | undefined;
   // The folder in which each `pr feedback` read makes a new folder for its full logs.
   temporaryFolder: string;
@@ -25,20 +21,10 @@ export interface CliEffects {
 
 export type ParsedNumber = { number: number } | { problem: string };
 
-export type RejectPrArguments = (problem: string) => number;
-
 export interface PrArgumentHandling {
   parsePullRequestNumber: (number: string) => ParsedNumber;
-  rejectArguments: RejectPrArguments;
-  // The same report as `rejectArguments`, on the console, for a command that runs on Effect.
   reportArgumentProblem: (problem: string) => Effect.Effect<number>;
 }
-
-const rejectPrArguments = (problem: string, output: CliOutput, usage: string): number => {
-  output.stderr(describeArgumentProblem(problem, usage));
-
-  return 2;
-};
 
 const pullRequestNumberPattern = /^[1-9]\d*$/u;
 
@@ -61,25 +47,8 @@ const parsePullRequestNumber = (number: string): ParsedNumber => {
   return { number: parsedNumber };
 };
 
-const runSynchronousPrCommand = (
-  command: string,
-  commandArguments: string[],
-  output: CliOutput,
-  effects: CliEffects,
-  argumentHandling: PrArgumentHandling,
-): number => {
-  const { rejectArguments } = argumentHandling;
-
-  if (command === 'parent') {
-    return runPrParentCommand(commandArguments, output, effects, rejectArguments);
-  }
-
-  return rejectArguments(`unknown pr command '${command}'`);
-};
-
 export const runPrCommand = (
   prArguments: string[],
-  output: CliOutput,
   effects: CliEffects,
   usage: string,
 ): Effect.Effect<
@@ -88,16 +57,15 @@ export const runPrCommand = (
   Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
 > => {
   const [command, ...commandArguments] = prArguments;
-  const rejectArguments = (problem: string): number => rejectPrArguments(problem, output, usage);
+  const reportProblem = (problem: string) => reportArgumentProblem(problem, usage);
 
   const argumentHandling = {
     parsePullRequestNumber,
-    rejectArguments,
-    reportArgumentProblem: (problem: string) => reportArgumentProblem(problem, usage),
+    reportArgumentProblem: reportProblem,
   };
 
   if (command === undefined) {
-    return Effect.sync(() => rejectArguments('pr needs a command'));
+    return reportProblem('pr needs a command');
   }
 
   if (command === 'status') {
@@ -106,6 +74,14 @@ export const runPrCommand = (
 
   if (command === 'stack') {
     return runPrStackCommand(commandArguments, effects.ghRepository, argumentHandling);
+  }
+
+  if (command === 'parent') {
+    return runPrParentCommand(commandArguments, effects.ghRepository, reportProblem);
+  }
+
+  if (command === 'rebased') {
+    return runPrRebasedCommand(commandArguments, reportProblem);
   }
 
   if (command === 'feedback') {
@@ -120,11 +96,5 @@ export const runPrCommand = (
     return runPrMergeCommand(commandArguments, argumentHandling);
   }
 
-  if (command === 'rebased') {
-    return runPrRebasedCommand(commandArguments, argumentHandling.reportArgumentProblem);
-  }
-
-  return Effect.sync(() =>
-    runSynchronousPrCommand(command, commandArguments, output, effects, argumentHandling),
-  );
+  return reportProblem(`unknown pr command '${command}'`);
 };

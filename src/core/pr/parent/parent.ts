@@ -1,23 +1,21 @@
-import type { RunGit } from '../../git.ts';
-import { readBranchesSync, readOpenHeadsSync } from '../gh/gh.ts';
-import type { BranchPullRequest, Branches, RunGh } from '../gh/gh.ts';
+import { Effect } from 'effect';
+
+import type { Git, GitCommandError } from '../../git.ts';
+import { readBranches, readOpenHeads } from '../gh/gh.ts';
+import type { Branches, BranchPullRequest, Gh, GhCommandError, GhResponseError } from '../gh/gh.ts';
 import { digestApprovedState } from './digest.ts';
 import {
-  checkPushRemote,
+  checkParsedPushRemote,
   describeAddress,
-  findPushOwner,
+  findParsedPushOwner,
   findPushRemote,
+  parsePushUrls,
   readDigitBranches,
-  readPushAddresses,
+  readParsedPushAddresses,
   readPushUrls,
 } from './git.ts';
-import type { PushRemote } from './git.ts';
+import type { ParsedPushUrls, PushRemote } from './git.ts';
 import { checkStackTools } from './tools.ts';
-
-export interface ParentEffects {
-  runGh: RunGh;
-  runGit: RunGit;
-}
 
 export interface ParentReport {
   head: string;
@@ -42,7 +40,7 @@ interface ReportPlace {
   base: string;
   remote: string | undefined;
   remoteOwner: string | undefined;
-  pushUrls: string[];
+  pushUrls: ParsedPushUrls;
   pushProblems: string[];
 }
 
@@ -51,10 +49,13 @@ type ReportChanges = Partial<Pick<ParentReport, 'pullRequest' | 'parent' | 'link
 interface LinkInput {
   head: string;
   remote: string | undefined;
+  pushUrls: ParsedPushUrls;
   branches: Branches;
   pullRequest: BranchPullRequest | undefined;
   parent: BranchPullRequest;
 }
+
+type ParentError = GhCommandError | GhResponseError | GitCommandError;
 
 // The caller puts the number of the pull request it creates in place of this word.
 const newPullRequestPlaceholder = '<pr>';
@@ -104,26 +105,28 @@ const describeRefusals = (pullRequest: BranchPullRequest, name: string): string[
 };
 
 // The pull request below a parent in no stack. The default branch is never the head of one.
-const findPullRequestBelow = (parent: BranchPullRequest, branches: Branches, runGh: RunGh) => {
+const findPullRequestBelow = Effect.fn('findPullRequestBelow')(function* (
+  parent: BranchPullRequest,
+  branches: Branches,
+): Effect.fn.Return<number | undefined, GhCommandError | GhResponseError, Gh> {
   if (parent.baseRefName === branches.defaultBranch) {
     return undefined;
   }
 
-  const [below] = readOpenHeadsSync(parent.baseRefName, runGh);
+  const [below] = yield* readOpenHeads(parent.baseRefName);
 
   return below;
-};
+});
 
 // A parent in no stack joins the new stack as its bottom, so `gh stack link` checks it as it checks
 // the new pull request.
-const checkUnstackedParent = (
+const checkUnstackedParent = Effect.fn('checkUnstackedParent')(function* (
   parent: BranchPullRequest,
   branches: Branches,
-  runGh: RunGh,
-): string[] => {
+): Effect.fn.Return<string[], GhCommandError | GhResponseError, Gh> {
   const name = `the parent #${String(parent.number)}`;
   const problems = describeRefusals(parent, name);
-  const below = findPullRequestBelow(parent, branches, runGh);
+  const below = yield* findPullRequestBelow(parent, branches);
 
   if (below !== undefined) {
     problems.push(
@@ -133,13 +136,16 @@ const checkUnstackedParent = (
   }
 
   return problems;
-};
+});
 
-const checkParentPlace = (parent: BranchPullRequest, branches: Branches, runGh: RunGh) => {
+const checkParentPlace = Effect.fn('checkParentPlace')(function* (
+  parent: BranchPullRequest,
+  branches: Branches,
+): Effect.fn.Return<string[], GhCommandError | GhResponseError, Gh> {
   const { stack } = parent;
 
   if (stack === undefined) {
-    return checkUnstackedParent(parent, branches, runGh);
+    return yield* checkUnstackedParent(parent, branches);
   }
 
   if (stack.position < stack.size) {
@@ -150,10 +156,10 @@ const checkParentPlace = (parent: BranchPullRequest, branches: Branches, runGh: 
   }
 
   return [];
-};
+});
 
-const checkDigitBranches = (runGit: RunGit): string[] => {
-  const branches = readDigitBranches(runGit);
+const checkDigitBranches: Effect.Effect<string[], GitCommandError, Git> = Effect.gen(function* () {
+  const branches = yield* readDigitBranches;
 
   if (branches.length === 0) {
     return [];
@@ -163,9 +169,11 @@ const checkDigitBranches = (runGit: RunGit): string[] => {
     `local branches named only with digits: ${branches.join(', ')}; gh stack link pushes a ` +
       'branch that an argument names',
   ];
-};
+});
 
-const checkLink = (input: LinkInput, effects: ParentEffects): string[] => {
+const checkLink = Effect.fn('checkLink')(function* (
+  input: LinkInput,
+): Effect.fn.Return<string[], ParentError, Gh | Git> {
   const { pullRequest, parent } = input;
 
   const pullRequestRefusals =
@@ -176,15 +184,18 @@ const checkLink = (input: LinkInput, effects: ParentEffects): string[] => {
   const pushProblem =
     input.remote === undefined
       ? undefined
-      : checkPushRemote(input.head, input.remote, input.branches.repository, effects.runGit);
+      : checkParsedPushRemote(input.head, input.remote, input.pushUrls, input.branches.repository);
+
+  const parentPlaceProblems = yield* checkParentPlace(parent, input.branches);
+  const digitBranchProblems = yield* checkDigitBranches;
 
   return [
-    ...checkParentPlace(parent, input.branches, effects.runGh),
-    ...checkDigitBranches(effects.runGit),
+    ...parentPlaceProblems,
+    ...digitBranchProblems,
     ...pullRequestRefusals,
     ...(pushProblem === undefined ? [] : [pushProblem]),
   ];
-};
+});
 
 const checkStackedPullRequest = (
   pullRequest: BranchPullRequest,
@@ -239,20 +250,25 @@ const describePushProblems = (
   return [];
 };
 
-const readPlace = (head: string, base: string, host: string, runGit: RunGit): ReportPlace => {
-  const pushRemote = findPushRemote(head, runGit);
+const readPlace = Effect.fn('readPlace')(function* (
+  head: string,
+  base: string,
+  host: string,
+): Effect.fn.Return<ReportPlace, GitCommandError, Git> {
+  const pushRemote = yield* findPushRemote(head);
   const remote = pushRemote.outcome === 'named' ? pushRemote.name : undefined;
-  const pushUrls = remote === undefined ? [] : (readPushUrls(remote, runGit) ?? []);
-  const remoteOwner = findPushOwner(pushUrls, host);
+  const rawPushUrls = remote === undefined ? undefined : yield* readPushUrls(remote);
+  const pushUrls = parsePushUrls(rawPushUrls);
+  const remoteOwner = findParsedPushOwner(pushUrls, host);
   const pushProblems = describePushProblems(head, pushRemote, remoteOwner, host);
 
   return { head, base, remote, remoteOwner, pushUrls, pushProblems };
-};
+});
 
 const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
   const { head, base, remote, remoteOwner, pushUrls, pushProblems } = place;
   const { pullRequest, parent, link, problems = [] } = changes;
-  const digest = digestApprovedState({ remote, pushUrls, pullRequest, parent });
+  const digest = digestApprovedState({ remote, pushUrls: pushUrls.raw ?? [], pullRequest, parent });
 
   return {
     outcome: 'checked',
@@ -271,12 +287,11 @@ const report = (place: ReportPlace, changes: ReportChanges): ParentResult => {
 };
 
 // A missing stack tool stops alone only when nothing else stops, so the owner sees every stop.
-const checkWithParent = (
+const checkWithParent = Effect.fn('checkWithParent')(function* (
   place: ReportPlace,
   input: LinkInput,
   stackProblems: string[],
-  effects: ParentEffects,
-): ParentResult => {
+): Effect.fn.Return<ParentResult, ParentError, Gh | Git> {
   const { pullRequest, parent } = input;
 
   const isInParentStack =
@@ -284,9 +299,9 @@ const checkWithParent = (
 
   // A pull request in another stack than the parent's must leave it and be linked, so the stops of a
   // link apply to it too.
-  const linkProblems = isInParentStack ? [] : checkLink(input, effects);
+  const linkProblems = isInParentStack ? [] : yield* checkLink(input);
   const problems = [...stackProblems, ...linkProblems];
-  const toolProblem = checkStackTools(effects.runGh);
+  const toolProblem = yield* checkStackTools;
   const isOnlyToolProblem = problems.length === 0 && place.pushProblems.length === 0;
 
   if (toolProblem !== undefined && isOnlyToolProblem) {
@@ -300,7 +315,7 @@ const checkWithParent = (
   const link = pullRequest?.stack === undefined ? describeLink(parent, pullRequest) : undefined;
 
   return report(place, { pullRequest, parent, link, problems });
-};
+});
 
 // The pull request of a branch has its head in this repository, or in a repository that the branch
 // pushes to on the same host, as a fork does. A pull request from any other fork only shares the
@@ -321,11 +336,14 @@ const findBranchPullRequests = (
 
 // Reads only what GitHub and the local repository say now, and writes nothing. Running it again
 // right before a write and comparing the reports shows what changed since a preview.
-export const checkParent = (head: string, base: string, effects: ParentEffects): ParentResult => {
-  const branches = readBranchesSync(head, base, effects.runGh);
-  const place = readPlace(head, base, branches.repository.host, effects.runGit);
-  const { remote } = place;
-  const pushAddresses = readPushAddresses(place.pushUrls);
+export const checkParent = Effect.fn('checkParent')(function* (
+  head: string,
+  base: string,
+): Effect.fn.Return<ParentResult, ParentError, Gh | Git> {
+  const branches = yield* readBranches(head, base);
+  const place = yield* readPlace(head, base, branches.repository.host);
+  const { remote, pushUrls } = place;
+  const pushAddresses = readParsedPushAddresses(pushUrls);
   const pullRequests = findBranchPullRequests(branches, pushAddresses);
   const [pullRequest, otherPullRequest] = pullRequests;
 
@@ -354,13 +372,12 @@ export const checkParent = (head: string, base: string, effects: ParentEffects):
     return report(place, { pullRequest, problems: stackProblems });
   }
 
-  return checkWithParent(
+  return yield* checkWithParent(
     place,
-    { head, remote, branches, pullRequest, parent },
+    { head, remote, pushUrls, branches, pullRequest, parent },
     stackProblems,
-    effects,
   );
-};
+});
 
 const changedProblem =
   'the parent, a stack or the remote changed since the checked output; check again';

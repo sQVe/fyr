@@ -1,28 +1,37 @@
-import { exitedWithStatusOne } from '../../git.ts';
-import type { RunGit } from '../../git.ts';
+import { Effect } from 'effect';
+
+import { catchStatusOne, Git } from '../../git.ts';
+import type { GitCommandError } from '../../git.ts';
 import type { BranchRepository } from '../gh/gh.ts';
 
 export type PushRemote =
   | { outcome: 'named'; name: string }
   | { outcome: 'unusable'; problem: string };
 
+export interface ParsedPushUrls {
+  // The raw URL strings that `git remote get-url --push --all` returned, or `undefined` when the
+  // remote does not exist.
+  raw: string[] | undefined;
+  // Each push URL parsed once, keeping `undefined` for URLs that name no GitHub repository.
+  repositories: (BranchRepository | undefined)[];
+}
+
 // Git exits 1 for a key that is not set.
-const readConfig = (key: string, runGit: RunGit): string | undefined => {
-  try {
-    return runGit(['config', '--get', key]).trim();
-  } catch (error) {
-    if (exitedWithStatusOne(error)) {
-      return undefined;
-    }
+const readConfig = Effect.fn('readConfig')(function* (
+  key: string,
+): Effect.fn.Return<string | undefined, GitCommandError, Git> {
+  const git = yield* Git;
+  const output = yield* catchStatusOne(git.run(['config', '--get', key]));
 
-    throw error;
-  }
-};
+  return output?.trim();
+});
 
-const readRemoteNames = (runGit: RunGit): string[] =>
-  runGit(['remote'])
-    .split('\n')
-    .filter((name) => name !== '');
+const readRemoteNames: Effect.Effect<string[], GitCommandError, Git> = Effect.gen(function* () {
+  const git = yield* Git;
+  const output = yield* git.run(['remote']);
+
+  return output.split('\n').filter((name) => name !== '');
+});
 
 // Without a setting, Git pushes to origin, and else to the only remote.
 const findDefaultRemote = (branch: string, names: string[]): PushRemote => {
@@ -44,11 +53,13 @@ const findDefaultRemote = (branch: string, names: string[]): PushRemote => {
   };
 };
 
-const readRemoteSetting = (branch: string, runGit: RunGit) => {
+const readRemoteSetting = Effect.fn('readRemoteSetting')(function* (
+  branch: string,
+): Effect.fn.Return<{ key: string; value: string } | undefined, GitCommandError, Git> {
   const keys = [`branch.${branch}.pushRemote`, 'remote.pushDefault', `branch.${branch}.remote`];
 
   for (const key of keys) {
-    const value = readConfig(key, runGit);
+    const value = yield* readConfig(key);
 
     if (value !== undefined) {
       return { key, value };
@@ -56,13 +67,15 @@ const readRemoteSetting = (branch: string, runGit: RunGit) => {
   }
 
   return undefined;
-};
+});
 
 // The order in which `git push` picks a remote for a branch. Git also takes a URL in place of a
 // remote name, and a URL may hold a token, so the problem names only the setting.
-export const findPushRemote = (branch: string, runGit: RunGit): PushRemote => {
-  const names = readRemoteNames(runGit);
-  const setting = readRemoteSetting(branch, runGit);
+export const findPushRemote = Effect.fn('findPushRemote')(function* (
+  branch: string,
+): Effect.fn.Return<PushRemote, GitCommandError, Git> {
+  const names = yield* readRemoteNames;
+  const setting = yield* readRemoteSetting(branch);
 
   if (setting === undefined) {
     return findDefaultRemote(branch, names);
@@ -76,7 +89,7 @@ export const findPushRemote = (branch: string, runGit: RunGit): PushRemote => {
   }
 
   return { outcome: 'named', name: setting.value };
-};
+});
 
 // Takes the host and the last two path parts of a URL that GitHub serves, after any user and before
 // any port.
@@ -109,61 +122,75 @@ const readUrlRepository = (url: string): BranchRepository | undefined => {
 export const describeAddress = ({ host, owner, name }: BranchRepository): string =>
   `${host}/${owner}/${name}`.toLowerCase();
 
-const readUrlAddress = (url: string): string | undefined => {
-  const repository = readUrlRepository(url);
+export const parsePushUrls = (urls: string[] | undefined): ParsedPushUrls => ({
+  raw: urls,
+  repositories: (urls ?? []).map(readUrlRepository),
+});
 
-  return repository === undefined ? undefined : describeAddress(repository);
-};
-
-// The owner that `gh pr create --head <owner>:<branch>` needs, when every push URL names one
-// repository on the host of this repository.
-export const findPushOwner = (urls: string[], host: string): string | undefined => {
-  const [firstUrl] = urls;
-  const first = firstUrl === undefined ? undefined : readUrlRepository(firstUrl);
+export const findParsedPushOwner = (parsed: ParsedPushUrls, host: string): string | undefined => {
+  const [first] = parsed.repositories;
 
   if (first === undefined || first.host !== host.toLowerCase()) {
     return undefined;
   }
 
   const address = describeAddress(first);
-  const isOneRepository = urls.every((url) => readUrlAddress(url) === address);
+
+  const isOneRepository = parsed.repositories.every(
+    (repository) => repository !== undefined && describeAddress(repository) === address,
+  );
 
   return isOneRepository ? first.owner : undefined;
 };
 
+// The owner that `gh pr create --head <owner>:<branch>` needs, when every push URL names one
+// repository on the host of this repository.
+export const findPushOwner = (urls: string[], host: string): string | undefined =>
+  findParsedPushOwner(parsePushUrls(urls), host);
+
 // Git pushes to every push URL of a remote. None means the remote does not exist.
-export const readPushUrls = (remote: string, runGit: RunGit): string[] | undefined => {
-  if (readConfig(`remote.${remote}.url`, runGit) === undefined) {
+export const readPushUrls = Effect.fn('readPushUrls')(function* (
+  remote: string,
+): Effect.fn.Return<string[] | undefined, GitCommandError, Git> {
+  if ((yield* readConfig(`remote.${remote}.url`)) === undefined) {
     return undefined;
   }
 
-  return runGit(['remote', 'get-url', '--push', '--all', remote])
-    .split('\n')
-    .filter((url) => url !== '');
-};
+  const git = yield* Git;
+  const output = yield* git.run(['remote', 'get-url', '--push', '--all', remote]);
+
+  return output.split('\n').filter((url) => url !== '');
+});
+
+export const readParsedPushAddresses = (parsed: ParsedPushUrls): string[] =>
+  parsed.repositories.flatMap((repository) =>
+    repository === undefined ? [] : [describeAddress(repository)],
+  );
 
 // The repositories that push URLs name, as `host/owner/name` in lower case. A URL that names no
 // repository adds none.
 export const readPushAddresses = (urls: string[]): string[] =>
-  urls.flatMap((url) => readUrlAddress(url) ?? []);
+  readParsedPushAddresses(parsePushUrls(urls));
 
 // A fork's branch cannot join this repository's stack, and the pull request would open before the
 // link fails.
-export const checkPushRemote = (
+export const checkParsedPushRemote = (
   branch: string,
   remote: string,
+  parsed: ParsedPushUrls,
   repository: BranchRepository,
-  runGit: RunGit,
 ): string | undefined => {
-  const urls = readPushUrls(remote, runGit);
-
-  if (urls === undefined) {
+  if (parsed.raw === undefined) {
     return `${branch} pushes to the remote '${remote}', which does not exist`;
   }
 
   const address = describeAddress(repository);
 
-  if (urls.every((url) => readUrlAddress(url) === address)) {
+  if (
+    parsed.repositories.every(
+      (candidate) => candidate !== undefined && describeAddress(candidate) === address,
+    )
+  ) {
     return undefined;
   }
 
@@ -176,10 +203,24 @@ export const checkPushRemote = (
   );
 };
 
+export const checkPushRemote = Effect.fn('checkPushRemote')(function* (
+  branch: string,
+  remote: string,
+  repository: BranchRepository,
+): Effect.fn.Return<string | undefined, GitCommandError, Git> {
+  const urls = yield* readPushUrls(remote);
+
+  return checkParsedPushRemote(branch, remote, parsePushUrls(urls), repository);
+});
+
 const digitsPattern = /^\d+$/u;
 
 // `gh stack link` reads an argument that names a local branch as that branch, and pushes it.
-export const readDigitBranches = (runGit: RunGit): string[] =>
-  runGit(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'])
-    .split('\n')
-    .filter((name) => digitsPattern.test(name));
+export const readDigitBranches: Effect.Effect<string[], GitCommandError, Git> = Effect.gen(
+  function* () {
+    const git = yield* Git;
+    const output = yield* git.run(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/']);
+
+    return output.split('\n').filter((name) => digitsPattern.test(name));
+  },
+);

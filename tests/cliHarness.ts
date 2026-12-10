@@ -19,6 +19,10 @@ export interface CliResult {
   stderr: string;
 }
 
+export interface CliTestEffects extends CliEffects {
+  runGh: RunGh;
+}
+
 export const unusedPaths: InstallPaths = {
   home: '/nonexistent/home',
   source: '/nonexistent/source',
@@ -51,9 +55,8 @@ export const withCliServices = <Value, Failure, Services>(
   );
 
 // Effects that each refuse to run, for a command that must not reach them.
-export const refusingEffects: CliEffects = {
+export const refusingEffects: CliTestEffects = {
   runGh: refuseGh,
-  runGit: refuseGit,
   ghRepository: undefined,
   temporaryFolder: missingTemporaryFolder,
 };
@@ -66,12 +69,12 @@ const joinLines = (lines: readonly unknown[]): string =>
 export const runCliEffect = (
   cliArguments: string[],
   paths: InstallPaths,
-  effects: Partial<CliEffects>,
+  effects: Partial<CliTestEffects>,
 ): Effect.Effect<CliResult, never, Git | FileSystem.FileSystem> => {
   let stdout = '';
   let stderr = '';
 
-  const cliEffects: CliEffects = { ...refusingEffects, ...effects };
+  const cliEffects: CliTestEffects = { ...refusingEffects, ...effects };
 
   const output = {
     stdout: (text: string) => {
@@ -106,7 +109,7 @@ export const runCliEffect = (
 export const runCliWith = (
   cliArguments: string[],
   paths: InstallPaths,
-  effects: Partial<CliEffects>,
+  effects: Partial<CliTestEffects>,
 ): CliResult => {
   const run = runCliEffect(cliArguments, paths, effects);
 

@@ -2,8 +2,6 @@ import { Result, Schema } from 'effect';
 
 import { askForBranchPullRequests, parseBranchPullRequests } from './branchPullRequest.ts';
 import { firstPageAnswer, readFirstPage } from './pages.ts';
-import { runOnRunGh } from './process.ts';
-import type { RunGh } from './process.ts';
 import { repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
 import { decodeGhResponse, failResponse, runAndParse } from './response.ts';
@@ -187,9 +185,3 @@ export const readOpenHeads = (branch: string): GhRead<number[]> =>
     askForBranchPullRequests(repositoryOfGh, ['-f', `branch=${branch}`]),
     parseBranchPullRequests,
   );
-
-export const readBranchesSync = (head: string, base: string, runGh: RunGh): Branches =>
-  runOnRunGh(readBranches(head, base), runGh);
-
-export const readOpenHeadsSync = (branch: string, runGh: RunGh): number[] =>
-  runOnRunGh(readOpenHeads(branch), runGh);

@@ -21,7 +21,7 @@ import {
   upToDateRule,
 } from '../../../tests/pullRequestResponse.ts';
 import { GhCommandError } from '../../core/pr/gh/gh.ts';
-import { runPrCommand } from './pr.ts';
+import { runCli } from '../cli.ts';
 
 describe('fyr pr status', () => {
   test('prints the status of the pull request and exits 0 when it is ready', () => {
@@ -221,7 +221,13 @@ describe('runPrStatusCommand', () => {
     };
 
     const program = Effect.gen(function* () {
-      const exitCode = yield* runPrCommand(['status', '30', '31'], output, refusingEffects, usage);
+      const exitCode = yield* runCli(
+        ['pr', 'status', '30', '31'],
+        output,
+        unusedPaths,
+        refusingEffects,
+      );
+
       const errorLines = yield* TestConsole.errorLines;
 
       return { exitCode, errorLines };

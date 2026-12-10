@@ -1,7 +1,15 @@
+import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { refuseGh, runCliWith, unusedPaths, usage } from '../../../tests/cliHarness.ts';
+import {
+  refuseGh,
+  runCliEffect,
+  unusedPaths,
+  usage,
+  withCliServices,
+} from '../../../tests/cliHarness.ts';
 import type { CliResult } from '../../../tests/cliHarness.ts';
+import { withGit } from '../../../tests/gitService.ts';
 import {
   branchNode,
   fakeParentGh,
@@ -26,7 +34,14 @@ const run = (
   runGh: RunGh,
   runGit: RunGit = fakeParentGit({}),
   ghRepository?: string,
-) => runCliWith(['pr', 'parent', ...cliArguments], unusedPaths, { runGh, runGit, ghRepository });
+) => {
+  const command = runCliEffect(['pr', 'parent', ...cliArguments], unusedPaths, {
+    runGh,
+    ghRepository,
+  }).pipe(withGit(runGit), withCliServices);
+
+  return Effect.runSync(command);
+};
 
 const digestLinePattern = /^Digest: [0-9a-f]{64}$/mu;
 
@@ -39,7 +54,7 @@ const maskDigest = (result: CliResult): CliResult => ({
 const anyDigest: unknown = expect.stringMatching(/^[0-9a-f]{64}$/u);
 
 const unresolvedGh: RunGh = () => {
-  throw new Error('gh: Could not resolve to a Repository');
+  throw new GhCommandError({ message: 'gh: Could not resolve to a Repository', exitStatus: 1 });
 };
 
 const detached: RunGit = (gitArguments) => (gitArguments[0] === 'branch' ? '\n' : 'false\n');

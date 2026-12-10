@@ -53,7 +53,7 @@ export const runCli = (
   const [command, ...options] = cliArguments;
 
   if (command === 'pr') {
-    return runPrCommand(options, output, effects, usage);
+    return runPrCommand(options, effects, usage);
   }
 
   if (command === 'grant') {
