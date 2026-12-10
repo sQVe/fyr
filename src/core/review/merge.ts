@@ -5,7 +5,7 @@ import { isAncestor, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { compareRebase } from '../pr/restack.ts';
-import { choosePreferred, choosePrevious } from './record.ts';
+import { choosePreferred, choosePrevious, isWalkable } from './record.ts';
 import type { ReviewRecord } from './record.ts';
 import { quote } from './refusal.ts';
 import { readAllRecords, reviewFolder, walkChain } from './store.ts';
@@ -30,8 +30,6 @@ interface Covering {
 }
 
 const refuseHead = (message: string): MergeRefusal => ({ tag: 'unreviewed-head', message });
-
-const isWalkable = (record: ReviewRecord): boolean => record.clean && record.status === 'complete';
 
 const findMissingCommit = Effect.fn('findMissingCommit')(function* (
   commits: readonly string[],

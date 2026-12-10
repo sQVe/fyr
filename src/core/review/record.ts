@@ -65,7 +65,8 @@ export const isReportName = Schema.is(reportName);
 // repeated report takes the next number, as `x.md`, `x-2.md`, `x-3.md`. Among equals, the first
 // report name in code point order wins, so the choice never depends on the order the folder lists
 // its files in.
-const isWalkable = (record: ReviewRecord): boolean => record.clean && record.status === 'complete';
+export const isWalkable = (record: ReviewRecord): boolean =>
+  record.clean && record.status === 'complete';
 
 const repeatPattern = /-(?<round>[1-9]\d*)\.md$/u;
 
