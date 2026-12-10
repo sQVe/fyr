@@ -6,7 +6,7 @@ import { isAncestor, isCheckoutAt, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
 import { holdLock } from '../lock.ts';
 import type { Lock } from '../lock.ts';
-import { choosePrevious } from './record.ts';
+import { choosePrevious, listWalkableAt } from './record.ts';
 import type { RecordedVerdict, RequestedVerdicts, ReviewRecord, ReviewStatus } from './record.ts';
 import { quote, refuse, refuseAny } from './refusal.ts';
 import type { ReviewRefusal, ReviewRefusedError } from './refusal.ts';
@@ -149,7 +149,7 @@ const checkAncestry = Effect.fn('checkAncestry')(function* ({
 });
 
 // A whole-range round reads from its base and has no previous round. Another round continues a
-// round of its own base.
+// round of its own base, and only one clean, complete record may end at its `from`.
 const findPrevious = Effect.fn('findPrevious')(function* (
   folder: string,
   range: CommitRange,
@@ -162,7 +162,22 @@ const findPrevious = Effect.fn('findPrevious')(function* (
     return null;
   }
 
-  const previous = choosePrevious(yield* readAllRecords(folder), range);
+  const records = yield* readAllRecords(folder);
+  const walkable = listWalkableAt(records, range);
+
+  if (walkable.length > 1) {
+    const reports = walkable.map((record) => quote(record.report));
+    const listed = `${reports.slice(0, -1).join(', ')} and ${reports.at(-1) ?? ''}`;
+
+    return yield* refuse({
+      tag: 'ambiguous-from',
+      message:
+        `--from ${range.from} is the head of more than one clean, complete review record of ` +
+        `--base ${range.base}: ${listed}; record a whole-range round`,
+    });
+  }
+
+  const previous = choosePrevious(records, range);
 
   if (previous === undefined) {
     return yield* refuse({

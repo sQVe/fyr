@@ -909,6 +909,8 @@ ADR 0003 decides why the records exist and what they hold.
   records match, a clean, complete one wins over the others, then the latest round at that head, by
   the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the first report
   name in code point order, so the choice never depends on the order the folder lists its files in.
+  Only one clean, complete record may end at `from`, because the merge check walks one record back
+  from each round and would miss the findings of a second one.
 - **Input files:** the findings file is a JSON array of distinct, non-empty IDs with no control
   character, such as `["24", "Unsure 1"]`. The verdicts file is a JSON object from finding ID to a
   verdict as the record holds it, where a fixed commit is any name git resolves that has no control
@@ -921,12 +923,13 @@ ADR 0003 decides why the records exist and what they hold.
   IDs, where `-dirty` and a repeat number such as `-2` may come before `.md`; a report named for
   another `base` or `head` than the call, so no record vouches for a head nobody reviewed; a commit
   name that names no commit; a `base` or `from` that is no ancestor of `head`; a report that has a
-  record; and a `from` that is not `base` and that no record of the same `base` has as its head.
-  `verdicts` refuses the same reports, a report without a record, a chain from it through `previous`
-  that reaches a record that does not exist, one whose `head` is not the `from` of the record after
-  it, or one it saw before, a finding ID that no record of the chain lists, and a fixed commit
-  outside `<base>..HEAD`. A fix lands after the round that found it, so the range ends at the
-  checkout, not at the round's head. A later verdict of a finding replaces the earlier one.
+  record; a `from` that is not `base` and that no record of the same `base` has as its head; and a
+  `from` that more than one clean, complete record of the same `base` has as its head. `verdicts`
+  refuses the same reports, a report without a record, a chain from it through `previous` that
+  reaches a record that does not exist, one whose `head` is not the `from` of the record after it,
+  or one it saw before, a finding ID that no record of the chain lists, and a fixed commit outside
+  `<base>..HEAD`. A fix lands after the round that found it, so the range ends at the checkout, not
+  at the round's head. A later verdict of a finding replaces the earlier one.
 - **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
   named by the SHA-256 digest of the report name so a long name fits, and checks and writes under
   it. It writes the record to a part file of a random name and renames it into place, so a reader
@@ -940,10 +943,10 @@ ADR 0003 decides why the records exist and what they hold.
   that another run holds quotes the report name the same way. The tag is one of `missing-report`,
   `report-outside-reviews`, `report-not-markdown`, `report-not-file`, `report-not-range`,
   `report-range-mismatch`, `unknown-commit`, `base-not-ancestor`, `from-not-ancestor`,
-  `record-exists`, `unknown-from`, `no-record`, `broken-chain`, `unknown-finding` or
-  `fixed-outside-range`. Bad arguments, an input file that cannot be read or decoded, a record that
-  cannot be read, a lock that another run holds and a failed `git` call also exit 2, on stderr. It
-  exits 4 when `git` is not installed. A lock release that fails as the command ends turns its
+  `record-exists`, `unknown-from`, `ambiguous-from`, `no-record`, `broken-chain`, `unknown-finding`
+  or `fixed-outside-range`. Bad arguments, an input file that cannot be read or decoded, a record
+  that cannot be read, a lock that another run holds and a failed `git` call also exit 2, on stderr.
+  It exits 4 when `git` is not installed. A lock release that fails as the command ends turns its
   result into a stop on stderr with exit 2. The stop names the refusal when there was one, so it
   then prints no `Refused:` or `Result:` line, and a record or verdict it saved stays saved.
 

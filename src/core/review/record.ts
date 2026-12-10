@@ -85,12 +85,23 @@ const byReport = Order.mapInput(Order.String, (record: ReviewRecord) => record.r
 
 const byPreference = Order.combineAll([byWalkable, byLatestRound, byReport]);
 
-export const choosePrevious = (
+const listRecordsAt = (
   records: readonly ReviewRecord[],
   { base, from }: { base: string; from: string },
+): ReviewRecord[] => records.filter((record) => record.base === base && record.head === from);
+
+export const choosePrevious = (
+  records: readonly ReviewRecord[],
+  range: { base: string; from: string },
 ): ReviewRecord | undefined => {
-  const candidates = records.filter((record) => record.base === base && record.head === from);
-  const [chosen] = candidates.toSorted(byPreference);
+  const [chosen] = listRecordsAt(records, range).toSorted(byPreference);
 
   return chosen;
 };
+
+// The merge check walks one record back from each round, so a second clean, complete record at the
+// same head would leave its findings out of the chain.
+export const listWalkableAt = (
+  records: readonly ReviewRecord[],
+  range: { base: string; from: string },
+): ReviewRecord[] => listRecordsAt(records, range).filter(isWalkable).toSorted(byReport);

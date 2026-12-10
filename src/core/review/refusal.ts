@@ -12,6 +12,7 @@ const refusalTags = [
   'from-not-ancestor',
   'record-exists',
   'unknown-from',
+  'ambiguous-from',
   'no-record',
   'broken-chain',
   'unknown-finding',
