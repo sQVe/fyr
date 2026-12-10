@@ -12,17 +12,12 @@ import type {
   WaitOutcome,
   WaitRequest,
 } from '../../core/pr/wait/wait.ts';
+import { parseOptions } from '../options.ts';
 import { findLastDefect } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
 import { reportPrStop, stopOnGhFailure } from './stop.ts';
 
-interface GivenOption {
-  value: string | undefined;
-}
-
 type ParsedCondition = { condition: WaitCondition } | { problem: string };
-
-type GivenValue = { value: string | undefined } | { problem: string };
 
 type ParsedLimit = { limit: WaitLimit } | { problem: string };
 
@@ -40,74 +35,27 @@ const waitExitCodes: Record<WaitOutcome, number> = {
   'timed-out': 3,
 };
 
-const waitOptionNames: ReadonlySet<string | undefined> = new Set([
-  '--until',
-  '--timeout',
-  '--deadline',
-]);
+const instantExample = '2026-12-09T21:00:00Z';
 
-const isValueAt = (waitArguments: string[], index: number): boolean => {
-  const word = waitArguments[index];
-  const followsOption = waitOptionNames.has(waitArguments[index - 1]);
+const waitOptionNames = {
+  values: ['--until', '--timeout', '--deadline'],
+  flags: [],
+  missingValue: {
+    '--until': '--until needs a condition: ready, green or any-change',
+    '--timeout': '--timeout needs a number of minutes',
+    '--deadline': `--deadline needs an instant, such as ${instantExample}`,
+  },
+} as const;
 
-  return word !== undefined && followsOption && !word.startsWith('--');
-};
-
-const findOption = (waitArguments: string[], name: string): GivenOption[] =>
-  waitArguments.flatMap((word, index) => {
-    const value = isValueAt(waitArguments, index + 1) ? waitArguments[index + 1] : undefined;
-
-    return word === name ? [{ value }] : [];
-  });
-
-const listOtherArguments = (waitArguments: string[]): string[] =>
-  waitArguments.filter(
-    (word, index) => !waitOptionNames.has(word) && !isValueAt(waitArguments, index),
-  );
-
-// The value of an option that may be given once, or the problem with it. A missing value is
-// reported before a repeat.
-const findSingleValue = (
-  waitArguments: string[],
-  name: string,
-  missingProblem: string,
-): GivenValue => {
-  const [given, repeat] = findOption(waitArguments, name);
-
-  if (given === undefined) {
-    return { value: undefined };
-  }
-
-  if (given.value === undefined) {
-    return { problem: missingProblem };
-  }
-
-  if (repeat !== undefined) {
-    return { problem: `${name} was given twice` };
-  }
-
-  return { value: given.value };
-};
-
-const parseCondition = (waitArguments: string[]): ParsedCondition => {
-  const until = findSingleValue(
-    waitArguments,
-    '--until',
-    '--until needs a condition: ready, green or any-change',
-  );
-
-  if ('problem' in until) {
-    return until;
-  }
-
-  if (until.value === undefined) {
+const parseCondition = (until: string | undefined): ParsedCondition => {
+  if (until === undefined) {
     return { condition: 'ready' };
   }
 
-  const condition = waitConditions.get(until.value);
+  const condition = waitConditions.get(until);
 
   if (condition === undefined) {
-    return { problem: `'${until.value}' is not a condition; use ready, green or any-change` };
+    return { problem: `'${until}' is not a condition; use ready, green or any-change` };
   }
 
   return { condition };
@@ -154,8 +102,6 @@ const parseInstant = (text: string): number | undefined => {
   return instantPattern.test(text) && isCalendarTime(dateAndTime) ? Date.parse(text) : undefined;
 };
 
-const instantExample = '2026-12-09T21:00:00Z';
-
 const parseDeadline = (deadline: string): ParsedLimit => {
   const instant = parseInstant(deadline);
 
@@ -170,37 +116,17 @@ const parseDeadline = (deadline: string): ParsedLimit => {
   return { limit: { kind: 'deadline', instant } };
 };
 
-const parseLimit = (waitArguments: string[]): ParsedLimit => {
-  const timeout = findSingleValue(
-    waitArguments,
-    '--timeout',
-    '--timeout needs a number of minutes',
-  );
-
-  if ('problem' in timeout) {
-    return timeout;
-  }
-
-  const deadline = findSingleValue(
-    waitArguments,
-    '--deadline',
-    `--deadline needs an instant, such as ${instantExample}`,
-  );
-
-  if ('problem' in deadline) {
-    return deadline;
-  }
-
-  if (timeout.value !== undefined && deadline.value !== undefined) {
+const parseLimit = (timeout: string | undefined, deadline: string | undefined): ParsedLimit => {
+  if (timeout !== undefined && deadline !== undefined) {
     return { problem: 'give --timeout or --deadline, not both' };
   }
 
-  if (timeout.value !== undefined) {
-    return parseTimeout(timeout.value);
+  if (timeout !== undefined) {
+    return parseTimeout(timeout);
   }
 
-  if (deadline.value !== undefined) {
-    return parseDeadline(deadline.value);
+  if (deadline !== undefined) {
+    return parseDeadline(deadline);
   }
 
   return { limit: { kind: 'none' } };
@@ -210,25 +136,25 @@ const parseWaitArguments = (
   waitArguments: string[],
   parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
 ): WaitRequest | { problem: string } => {
-  const parsedCondition = parseCondition(waitArguments);
+  const parsed = parseOptions(waitArguments, waitOptionNames, 'pr wait');
+
+  if ('problem' in parsed) {
+    return parsed;
+  }
+
+  const parsedCondition = parseCondition(parsed.values.get('--until'));
 
   if ('problem' in parsedCondition) {
     return parsedCondition;
   }
 
-  const parsedLimit = parseLimit(waitArguments);
+  const parsedLimit = parseLimit(parsed.values.get('--timeout'), parsed.values.get('--deadline'));
 
   if ('problem' in parsedLimit) {
     return parsedLimit;
   }
 
-  const others = listOtherArguments(waitArguments);
-  const [number, extraArgument] = others;
-  const unknownOption = others.find((argument) => argument.startsWith('-'));
-
-  if (unknownOption !== undefined) {
-    return { problem: `unknown option '${unknownOption}' for pr wait` };
-  }
+  const [number, extraArgument] = parsed.positionals;
 
   if (extraArgument !== undefined) {
     return { problem: `unexpected argument '${extraArgument}' for pr wait` };

@@ -321,9 +321,9 @@ describe('fyr pr parent', () => {
     [['feat/a', 'feat/c'], "unexpected argument 'feat/c' for pr parent"],
     [['feat/a', '--head'], 'pr parent --head needs a branch'],
     [['feat/a', '--head', '--json'], 'pr parent --head needs a branch'],
-    [['feat/a', '--head', 'x', '--head', 'y'], 'pr parent takes --head once'],
+    [['feat/a', '--head', 'x', '--head', 'y'], '--head was given twice'],
     [['--draft'], "unknown option '--draft' for pr parent"],
-    [['feat/a', '--json', '--json'], 'pr parent takes --json once'],
+    [['feat/a', '--json', '--json'], '--json was given twice'],
     [[''], 'pr parent needs a base branch, not an empty name'],
     [['feat/a', '--head', ''], 'pr parent --head needs a branch, not an empty name'],
     [['feat/a', '--sha256'], 'pr parent --sha256 needs the digest of the checked output'],
@@ -331,7 +331,7 @@ describe('fyr pr parent', () => {
     [['feat/a', '--sha256', 'ABC'], "'ABC' is not a SHA-256 digest of 64 lowercase hex digits"],
     [
       ['feat/a', '--sha256', 'a'.repeat(64), '--sha256', 'a'.repeat(64)],
-      'pr parent takes --sha256 once',
+      '--sha256 was given twice',
     ],
   ])('rejects %j with usage', (parentArguments, problem) => {
     expect(run(parentArguments, answerBranches([], []))).toEqual({

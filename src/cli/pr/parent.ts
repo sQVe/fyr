@@ -2,6 +2,7 @@ import { findDigestProblem } from '../../core/digest.ts';
 import { readCurrentBranch } from '../../core/git.ts';
 import { checkParent, compareWithApproved } from '../../core/pr/parent/parent.ts';
 import type { BranchPullRequest, ParentReport } from '../../core/pr/parent/parent.ts';
+import { parseOptions } from '../options.ts';
 import { writeStop } from '../output.ts';
 import type { CliOutput } from '../output.ts';
 import type { CliEffects, RejectPrArguments } from './pr.ts';
@@ -18,104 +19,47 @@ type ParsedRequest = { request: ParentRequest } | { problem: string };
 
 const noStackToolsExitCode = 4;
 
-const readHead = (request: ParentRequest, words: string[]): string | undefined => {
-  if (request.head !== undefined) {
-    return 'pr parent takes --head once';
-  }
-
-  const value = words.shift();
-
-  if (value === undefined || value.startsWith('-')) {
-    return 'pr parent --head needs a branch';
-  }
-
-  if (value === '') {
-    return 'pr parent --head needs a branch, not an empty name';
-  }
-
-  request.head = value;
-
-  return undefined;
-};
-
-const readDigest = (request: ParentRequest, words: string[]): string | undefined => {
-  if (request.sha256 !== undefined) {
-    return 'pr parent takes --sha256 once';
-  }
-
-  const value = words.shift();
-
-  if (value === undefined || value.startsWith('-')) {
-    return 'pr parent --sha256 needs the digest of the checked output';
-  }
-
-  const problem = findDigestProblem(value, `'${value}'`);
-
-  if (problem !== undefined) {
-    return problem;
-  }
-
-  request.sha256 = value;
-
-  return undefined;
-};
-
-// Takes the value of an option from the front of `words`.
-const readOption = (
-  request: ParentRequest,
-  option: string,
-  words: string[],
-): string | undefined => {
-  if (option === '--head') {
-    return readHead(request, words);
-  }
-
-  if (option === '--sha256') {
-    return readDigest(request, words);
-  }
-
-  if (option !== '--json') {
-    return `unknown option '${option}' for pr parent`;
-  }
-
-  if (request.isJson) {
-    return 'pr parent takes --json once';
-  }
-
-  request.isJson = true;
-
-  return undefined;
-};
+const parentOptionNames = {
+  values: ['--head', '--sha256'],
+  flags: ['--json'],
+  missingValue: {
+    '--head': 'pr parent --head needs a branch',
+    '--sha256': 'pr parent --sha256 needs the digest of the checked output',
+  },
+} as const;
 
 const parseRequest = (parentArguments: string[]): ParsedRequest => {
-  const request: ParentRequest = {
-    base: undefined,
-    head: undefined,
-    sha256: undefined,
-    isJson: false,
-  };
+  const parsed = parseOptions(parentArguments, parentOptionNames, 'pr parent');
 
-  const words = [...parentArguments];
+  if ('problem' in parsed) {
+    return parsed;
+  }
 
-  for (let word = words.shift(); word !== undefined; word = words.shift()) {
-    if (!word.startsWith('-')) {
-      if (request.base !== undefined) {
-        return { problem: `unexpected argument '${word}' for pr parent` };
-      }
+  const [base, extraArgument] = parsed.positionals;
 
-      request.base = word;
+  if (extraArgument !== undefined) {
+    return { problem: `unexpected argument '${extraArgument}' for pr parent` };
+  }
 
-      continue;
-    }
+  const head = parsed.values.get('--head');
 
-    const problem = readOption(request, word, words);
+  if (head === '') {
+    return { problem: 'pr parent --head needs a branch, not an empty name' };
+  }
+
+  const sha256 = parsed.values.get('--sha256');
+
+  if (sha256 !== undefined) {
+    const problem = findDigestProblem(sha256, `'${sha256}'`);
 
     if (problem !== undefined) {
       return { problem };
     }
   }
 
-  return { request };
+  return {
+    request: { base, head, sha256, isJson: parsed.flags.has('--json') },
+  };
 };
 
 const describeStack = (pullRequest: BranchPullRequest): string => {
