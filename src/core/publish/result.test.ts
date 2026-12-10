@@ -21,6 +21,7 @@ const report = (write: CheckedWrite, outcome: WriteReport['outcome']): WriteRepo
 
 const drift = { kind: 'drift', text: 'the thread thread-1 is gone' } as const;
 const refusal = { kind: 'refused', text: 'the run 47 is at attempt 2' } as const;
+const noGrant = { kind: 'needs-approval', text: 'feat/read has no grant' } as const;
 
 describe('findResultTag', () => {
   test.each<[string, Parameters<typeof findResultTag>[0], ResultTag]>([
@@ -44,6 +45,16 @@ describe('findResultTag', () => {
       'a preflight that found only refusals',
       { outcome: 'stopped', problems: [refusal] },
       'refused',
+    ],
+    [
+      'a preflight whose grant does not cover the writes',
+      { outcome: 'stopped', problems: [refusal, noGrant] },
+      'needs-approval',
+    ],
+    [
+      'a preflight that found drift and no grant',
+      { outcome: 'stopped', problems: [noGrant, drift] },
+      'drift',
     ],
     [
       'a run that stopped on drift after a write',

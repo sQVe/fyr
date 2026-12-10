@@ -1,4 +1,5 @@
 import type { PreviewResult, PublishResult } from './publish.ts';
+import type { StopProblem } from './targets.ts';
 
 // The last line of a publish names what acts next.
 export const resultTags = [
@@ -6,11 +7,24 @@ export const resultTags = [
   'done',
   'drift',
   'refused',
+  'needs-approval',
   'failed-call',
   'unknown',
 ] as const;
 
 export type ResultTag = (typeof resultTags)[number];
+
+const findStopTag = (problems: StopProblem[]): ResultTag => {
+  const has = (kind: StopProblem['kind']): boolean =>
+    problems.some((problem) => problem.kind === kind);
+
+  if (has('drift')) {
+    return 'drift';
+  }
+
+  // A fixed plan would still need the grant.
+  return has('needs-approval') ? 'needs-approval' : 'refused';
+};
 
 // A drift outweighs a refusal, because a new read gives a new plan anyway.
 export const findResultTag = (
@@ -21,9 +35,7 @@ export const findResultTag = (
   }
 
   if (result.outcome === 'stopped') {
-    const hasDrift = result.problems.some((problem) => problem.kind === 'drift');
-
-    return hasDrift ? 'drift' : 'refused';
+    return findStopTag(result.problems);
   }
 
   return result.outcome === 'published' ? 'done' : result.stop;

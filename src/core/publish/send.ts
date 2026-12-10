@@ -4,9 +4,9 @@ import type { Git, GitCommandError } from '../git.ts';
 import { isRefusedByGitHub } from '../pr/gh/gh.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../pr/gh/gh.ts';
 import type { PublishInputError } from './json.ts';
-import { isRefusedLease, PushNotSentError } from './push.ts';
+import { isRefusedLease, WriteNotSentError } from './push.ts';
 import { readThatDied } from './targets.ts';
-import type { Problem, WriteState } from './targets.ts';
+import type { StopProblem, WriteState } from './targets.ts';
 
 // `not sent` is a write that GitHub does not hold, and `unknown` one that it may hold.
 type WriteOutcome = 'landed' | 'already' | 'not sent' | 'unknown';
@@ -16,9 +16,9 @@ export interface WriteReport<Write> {
   outcome: WriteOutcome;
 }
 
-// What stopped a run: a target that drifted, a write that the publish rules refuse, a call that
-// failed, or a write that cannot be seen.
-type Stop = 'drift' | 'refused' | 'failed-call' | 'unknown';
+// What stopped a run: a target that drifted, a write that the publish rules refuse or that no grant
+// covers, a call that failed, or a write that cannot be seen.
+type Stop = StopProblem['kind'] | 'failed-call' | 'unknown';
 
 export type SendResult<Write> =
   | { outcome: 'published'; reports: WriteReport<Write>[] }
@@ -30,16 +30,16 @@ export type ReadError =
   | GhResponseError
   | GitCommandError
   | PublishInputError
-  | PushNotSentError;
+  | WriteNotSentError;
 
-export type CallError = GhCommandError | GitCommandError | PushNotSentError;
+export type CallError = GhCommandError | GitCommandError | WriteNotSentError;
 
 // What sends one write, and reads what it changes.
 export interface WriteSender {
   // The state of the target right before the write, with every other condition that the write needs.
-  recheck: Effect.Effect<WriteState | Problem, ReadError, Gh | Git>;
+  recheck: Effect.Effect<WriteState | StopProblem, ReadError, Gh | Git>;
   // The state of the target alone, which settles a write after a failed call.
-  readTarget: Effect.Effect<WriteState | Problem, ReadError, Gh | Git>;
+  readTarget: Effect.Effect<WriteState | StopProblem, ReadError, Gh | Git>;
   send: Effect.Effect<void, CallError, Gh | Git>;
   // Whether a second run would send the write twice when the first one lands after a lost answer.
   isUnsafeToRepeat: boolean;
@@ -55,7 +55,7 @@ type SendCall =
   | { kind: 'sent' }
   | { kind: 'landedAfterFailure'; reason: string }
   | { kind: 'failed'; outcome: Exclude<WriteOutcome, 'landed'>; reason: string; stop: Stop }
-  | { kind: 'notSent'; error: PushNotSentError };
+  | { kind: 'notSent'; error: WriteNotSentError };
 
 type WriteStep<Write> =
   | { kind: 'report'; report: WriteReport<Write>; isPauseDue: boolean }
@@ -74,7 +74,7 @@ const writePause = Effect.sleep(Duration.seconds(1));
 // moved since, which does not undo the write. A read that fails or dies leaves the write unknown.
 const readTargetAfterFailure = (
   sender: WriteSender,
-): Effect.Effect<WriteState | Problem | undefined, never, Gh | Git> =>
+): Effect.Effect<WriteState | StopProblem | undefined, never, Gh | Git> =>
   sender.readTarget.pipe(
     Effect.orElseSucceed(() => undefined),
     Effect.catchDefect(() => Effect.undefined),
@@ -160,7 +160,7 @@ const sendOne = Effect.fn('sendOne')(function* (
   const reason = error.message;
 
   // The writer stopped before its call, so nothing went out.
-  if (error instanceof PushNotSentError) {
+  if (error instanceof WriteNotSentError) {
     return { kind: 'notSent', error };
   }
 

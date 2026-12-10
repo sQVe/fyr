@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+
 import { it } from '@effect/vitest';
 import { Effect, Result } from 'effect';
 import { describe, expect } from 'vitest';
@@ -246,6 +248,62 @@ describe('checkPushTarget', () => {
         },
       ]);
     }),
+  );
+});
+
+const planBranchCreation = () => {
+  const { repository, oldBase, oldHead } = makeRebase();
+  const remote = join(repository.folder, 'remote.git');
+
+  repository.runGit(['init', '--quiet', '--bare', remote]);
+
+  const creation = makeLeasedPush({ sha: oldHead, url: remote, branch: 'feat/read', lease: null });
+
+  return { repository, remote, creation, oldBase, oldHead };
+};
+
+describe('a push to a branch that the remote lacks', () => {
+  it.effect('creates the branch and counts as a fast-forward', () =>
+    Effect.gen(function* () {
+      const { repository, remote, creation, oldHead } = planBranchCreation();
+
+      const check = yield* checkPushTarget(creation, 'planned', 'the read').pipe(
+        withGit(repository.runGit),
+      );
+
+      repository.runGit(creation.gitArguments);
+
+      expect(check.checked.isForcePush).toBe(false);
+      expect(repository.runGit(['ls-remote', remote, 'refs/heads/feat/read'])).toContain(oldHead);
+    }),
+  );
+
+  it.effect('is refused when the branch appeared on the remote', () =>
+    Effect.sync(() => {
+      const { repository, remote, creation, oldBase } = planBranchCreation();
+
+      repository.runGit(['push', '--quiet', remote, `${oldBase}:refs/heads/feat/read`]);
+
+      expect(() => repository.runGit(creation.gitArguments)).toThrow('stale info');
+    }),
+  );
+
+  it.effect(
+    'is planned while the remote has no such branch, and drift once another commit is',
+    () =>
+      Effect.gen(function* () {
+        const { repository, remote, creation, oldBase } = planBranchCreation();
+        const recheck = recheckPushTarget(creation, 'the plan').pipe(withGit(repository.runGit));
+
+        expect(yield* recheck).toBe('planned');
+
+        repository.runGit(['push', '--quiet', remote, `${oldBase}:refs/heads/feat/read`]);
+
+        expect(yield* recheck).toEqual({
+          kind: 'drift',
+          text: `the head is ${oldBase}, and the plan has no such branch`,
+        });
+      }),
   );
 });
 

@@ -10,6 +10,7 @@ const exitCodes: Record<PublishTag, number> = {
   done: 0,
   drift: 1,
   refused: 1,
+  'needs-approval': 1,
   'failed-call': 1,
   unknown: 5,
   'could-not-run': 2,

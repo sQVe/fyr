@@ -12,13 +12,17 @@ export interface Drift {
 // A refusal is a planned write that the publish rules forbid.
 export type Problem = Drift | { kind: 'refused'; text: string };
 
+// What stops a run before a write. `needs-approval` is a write that no grant of the owner covers.
+export type StopProblem = Problem | { kind: 'needs-approval'; text: string };
+
 export const drift = (text: string): Drift => ({ kind: 'drift', text });
 
 export const findState = (isInPlace: boolean): WriteState => (isInPlace ? 'already' : 'planned');
 
-// `head` is the commit that the branch points at now, and `source` names what holds `baselineHead`.
+// `head` is the commit that the branch points at now, and `source` names what holds `baselineHead`,
+// which is `null` for a branch that did not exist.
 export const checkHeadTarget = (
-  baselineHead: string,
+  baselineHead: string | null,
   pushSha: string | undefined,
   head: string | undefined,
   source: string,
@@ -27,16 +31,22 @@ export const checkHeadTarget = (
     return 'already';
   }
 
-  if (head === baselineHead) {
+  if (head === (baselineHead ?? undefined)) {
     return 'planned';
   }
 
-  return drift(`the head is ${String(head)}, and ${source} has ${baselineHead}`);
+  const baseline = baselineHead ?? 'no such branch';
+
+  return drift(`the head is ${String(head)}, and ${source} has ${baseline}`);
 };
 
-const problemLabels: Record<Problem['kind'], string> = { drift: 'Drift', refused: 'Refused' };
+const problemLabels: Record<StopProblem['kind'], string> = {
+  drift: 'Drift',
+  refused: 'Refused',
+  'needs-approval': 'Needs approval',
+};
 
-export const describeProblems = (problems: Problem[]): string =>
+export const describeProblems = (problems: StopProblem[]): string =>
   problems.map((problem) => `${problemLabels[problem.kind]}: ${problem.text}\n`).join('');
 
 // A read that dies after a write gives a reason like a failed read, so the run still reports the

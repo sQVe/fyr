@@ -4,12 +4,12 @@ import { describeProblems, findResultTag } from '../../../core/publish/publish.t
 import type {
   Preview,
   PreviewResult,
-  Problem,
   PublishError,
   PublishLockError,
   PublishReleaseError,
   PublishResult,
   SendResult,
+  StopProblem,
 } from '../../../core/publish/publish.ts';
 import { findLastDefect, printLines } from '../../output.ts';
 import { reportPrStop } from '../stop.ts';
@@ -36,7 +36,7 @@ export const explain = (line: Effect.Effect<unknown>): Effect.Effect<void> =>
 export const endWith = (tag: PublishTag): Effect.Effect<number> =>
   Console.log(`Result: ${tag}`).pipe(Effect.as(findExitCode(tag)));
 
-const reportProblems = (command: string, problems: Problem[]): Effect.Effect<void> =>
+const reportProblems = (command: string, problems: StopProblem[]): Effect.Effect<void> =>
   Effect.gen(function* () {
     yield* printLines(describeProblems(problems));
     yield* explain(Console.error(`fyr: pr ${command} wrote nothing`));

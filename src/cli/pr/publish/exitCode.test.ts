@@ -10,11 +10,12 @@ describe('findExitCode', () => {
       'done',
       'drift',
       'refused',
+      'needs-approval',
       'failed-call',
       'unknown',
       'could-not-run',
     ];
 
-    expect(tags.map(findExitCode)).toEqual([0, 0, 1, 1, 1, 5, 2]);
+    expect(tags.map(findExitCode)).toEqual([0, 0, 1, 1, 1, 1, 5, 2]);
   });
 });

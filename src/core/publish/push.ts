@@ -1,12 +1,13 @@
-import { Duration, Effect, Result, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
 
 import { catchStatusOne, Git, GitCommandError } from '../git.ts';
 import type { Gh } from '../pr/gh/gh.ts';
+import { readBack } from './confirm.ts';
 import { isAncestor, isTagObject, readRemoteHead, resolveCommit } from './git.ts';
 import { inputError } from './json.ts';
 import type { PublishInputError } from './json.ts';
 import type { CallError, Writer } from './send.ts';
-import { checkHeadTarget, readThatDied } from './targets.ts';
+import { checkHeadTarget } from './targets.ts';
 import type { Problem, WriteState } from './targets.ts';
 
 // A push of one commit to one branch of a remote repository.
@@ -14,8 +15,8 @@ export interface PlannedPush {
   sha: string;
   url: string;
   branch: string;
-  // The commit that the branch must still point at.
-  lease: string;
+  // The commit that the branch must still point at, or `null` when the remote must lack the branch.
+  lease: string | null;
   gitArguments: string[];
 }
 
@@ -30,7 +31,7 @@ type LeasedPush = Omit<PlannedPush, 'gitArguments'>;
 
 // Pushes one commit to the branch and nothing else: no tag, and no commit of a submodule, whatever
 // `push.recurseSubmodules` says. The lease makes git refuse the push when the branch no longer
-// points at it.
+// points at it. A lease on nothing makes git refuse the push when the branch exists.
 export const makeLeasedPush = ({ sha, url, branch, lease }: LeasedPush): PlannedPush => {
   const ref = `refs/heads/${branch}`;
 
@@ -43,7 +44,7 @@ export const makeLeasedPush = ({ sha, url, branch, lease }: LeasedPush): Planned
       'push',
       '--no-follow-tags',
       '--no-recurse-submodules',
-      `--force-with-lease=${ref}:${lease}`,
+      `--force-with-lease=${ref}:${lease ?? ''}`,
       url,
       `${sha}:${ref}`,
     ],
@@ -89,12 +90,12 @@ const findPushRewrite = (push: PlannedPush): Effect.Effect<Problem[], GitCommand
     })),
   );
 
-// The push writer stopped before it ran `git push`: it refused a URL that git would rewrite, or it
-// could not read the rules that rewrite it.
-export class PushNotSentError extends Schema.TaggedError<
-  PushNotSentError,
+// A writer stopped before its call. The push writer refuses a URL that git would rewrite, or cannot
+// read the rules that rewrite it.
+export class WriteNotSentError extends Schema.TaggedError<
+  WriteNotSentError,
   { readonly brand: unique symbol }
->()('PushNotSentError', {
+>()('WriteNotSentError', {
   message: Schema.String,
   stop: Schema.Literals(['refused', 'failed-call']),
 }) {}
@@ -109,71 +110,65 @@ const staleLeasePattern = /\[rejected\].*\(stale info\)/u;
 export const isRefusedLease = (error: CallError): boolean =>
   error instanceof GitCommandError && staleLeasePattern.test(error.message);
 
-// GitHub moves the head of the pull request a moment after a push, and at times only seconds later.
-// The pauses before each read of that head add up to 15 seconds.
-const pushConfirmReads = 4;
-
-const pushConfirmPauses = Array.from({ length: pushConfirmReads }, (_, index) =>
-  Duration.seconds(2 ** index),
-);
-
-// git reports on the branch that it pushed to, so a push counts as landed only once the pull request
-// shows its commit. A read that fails or dies is read again after the next pause, because a rate
-// limit or a lost answer can pass. It returns the reason that the push is unknown, if any.
-const confirmPush = Effect.fn('confirmPush')(function* <Services>(
-  sha: string,
-  readHead: Effect.Effect<string, { readonly message: string }, Services>,
-): Effect.fn.Return<string | undefined, never, Services> {
-  let reason = '';
-
-  for (const pause of pushConfirmPauses) {
-    yield* Effect.sleep(pause);
-
-    const read = yield* Effect.result(readHead).pipe(Effect.catchDefect(readThatDied));
-
-    if (Result.isFailure(read)) {
-      reason = read.failure.message;
-    } else if (read.success === sha) {
-      return undefined;
-    } else {
-      reason = `the head of the pull request is ${read.success} after the push of ${sha}`;
-    }
-  }
-
-  return reason;
-});
-
-// `readHead` reads the head of the pull request. Sending a leased push again changes nothing.
+// git reports on the branch that it pushed to, so a push counts as landed only once `readHead` shows
+// its commit. `headName` names what `readHead` reads. Sending a leased push again changes nothing.
 export const makePushWriter = (
   push: PlannedPush,
-  readHead: Effect.Effect<string, { readonly message: string }, Gh>,
+  readHead: Effect.Effect<string | undefined, { readonly message: string }, Gh | Git>,
+  headName = 'the head of the pull request',
 ): Writer => ({
   send: Effect.gen(function* () {
     // The rules are read again right before the push, so a rule added since the recheck counts.
     const [rewrite] = yield* findPushRewrite(push).pipe(
       Effect.mapError(
-        (error) => new PushNotSentError({ message: error.message, stop: 'failed-call' }),
+        (error) => new WriteNotSentError({ message: error.message, stop: 'failed-call' }),
       ),
     );
 
     if (rewrite !== undefined) {
-      return yield* new PushNotSentError({ message: rewrite.text, stop: 'refused' });
+      return yield* new WriteNotSentError({ message: rewrite.text, stop: 'refused' });
     }
 
     const git = yield* Git;
 
     return yield* Effect.asVoid(git.run(push.gitArguments, untranslated));
   }),
-  confirm: confirmPush(push.sha, readHead),
+  confirm: readBack(
+    Effect.map(readHead, (head) =>
+      head === push.sha
+        ? undefined
+        : `${headName} is ${String(head)} after the push of ${push.sha}`,
+    ),
+  ),
   isUnsafeToRepeat: false,
 });
 
+// A push that creates the branch overwrites nothing.
+const isFastForwardOf = Effect.fn('isFastForwardOf')(function* (
+  { lease, sha }: PlannedPush,
+  source: string,
+): Effect.fn.Return<boolean, GitCommandError | PublishInputError, Git> {
+  if (lease === null) {
+    return true;
+  }
+
+  if ((yield* resolveCommit(lease)) === undefined) {
+    return yield* inputError(
+      `this repository lacks ${lease}, the head in ${source}; fetch it first`,
+    );
+  }
+
+  return yield* isAncestor(lease, sha);
+});
+
 // git needs the commit and the lease to tell whether the push only adds commits. `source` names
-// what holds the lease. A rewrite of the URL comes back as a problem beside the checked push.
+// what holds the lease, and `field` the plan key that names the commit. A rewrite of the URL comes
+// back as a problem beside the checked push.
 export const checkPushTarget = Effect.fn('checkPushTarget')(function* (
   push: PlannedPush,
   state: WriteState,
   source: string,
+  field = 'plan.push',
 ): Effect.fn.Return<
   { checked: CheckedPush; problems: Problem[] },
   GitCommandError | PublishInputError,
@@ -182,20 +177,14 @@ export const checkPushTarget = Effect.fn('checkPushTarget')(function* (
   if ((yield* resolveCommit(push.sha)) !== push.sha) {
     if (yield* isTagObject(push.sha)) {
       return yield* inputError(
-        `plan.push names ${push.sha}, which is a tag object; name the commit itself`,
+        `${field} names ${push.sha}, which is a tag object; name the commit itself`,
       );
     }
 
-    return yield* inputError(`plan.push names ${push.sha}, which is no commit in this repository`);
+    return yield* inputError(`${field} names ${push.sha}, which is no commit in this repository`);
   }
 
-  if ((yield* resolveCommit(push.lease)) === undefined) {
-    return yield* inputError(
-      `this repository lacks ${push.lease}, the head in ${source}; fetch it first`,
-    );
-  }
-
-  const isFastForward = yield* isAncestor(push.lease, push.sha);
+  const isFastForward = yield* isFastForwardOf(push, source);
   const problems = yield* findPushRewrite(push);
 
   return { checked: { kind: 'push', state, push, isForcePush: !isFastForward }, problems };

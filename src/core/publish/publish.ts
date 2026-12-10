@@ -13,7 +13,7 @@ import { findResultTag, resultTags } from './result.ts';
 import { sendWrites } from './send.ts';
 import type { ReadError, SendResult, WriteSender } from './send.ts';
 import { describeProblems } from './targets.ts';
-import type { Problem } from './targets.ts';
+import type { StopProblem } from './targets.ts';
 
 export { checkBodyTarget, makeBodyWriter } from './body.ts';
 export type { CheckedBody } from './body.ts';
@@ -25,11 +25,11 @@ export { findResultTag } from './result.ts';
 export type { ResultTag } from './result.ts';
 export type { ReadError, SendResult, WriteReport, WriteSender } from './send.ts';
 export { checkHeadTarget, describeProblems, drift, findState } from './targets.ts';
-export type { Drift, Problem, WriteState } from './targets.ts';
+export type { Drift, Problem, StopProblem, WriteState } from './targets.ts';
 
 interface Stopped {
   outcome: 'stopped';
-  problems: Problem[];
+  problems: StopProblem[];
 }
 
 // A plan whose every target holds, with the digest that a later publish must be given.
