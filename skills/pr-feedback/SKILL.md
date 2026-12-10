@@ -9,8 +9,7 @@ description: >-
 
 ## When to use
 
-Use this skill on a PR you own or were asked to fix. It needs `gh` signed in. It does not review
-someone else's PR.
+Use this skill on a PR you own or were asked to fix, not to review a PR. It needs `gh` signed in.
 
 ## Hard rules
 
@@ -38,8 +37,7 @@ someone else's PR.
    arguments when none are listed). Leave out and report a named PR whose repository is not the one
    `gh repo view --json nameWithOwner` prints. Handle each `open` line in the printed order, report
    the other lines, and keep this list for the whole run. On exit 2, also report the problem and say
-   the list may miss PRs. Stop and ask when no PR is open, or when a thread the request names cannot
-   be found.
+   the list may miss PRs. Stop and ask when no PR is open, or a thread the request names is missing.
    - Save each PR's read with `fyr pr feedback <pr> --json > <file>`, at an absolute path. On exit
      2, report its message and leave that PR out. Stop when `pullRequest.state` is not `open`. Leave
      out and report a PR the owner did not name whose `pullRequest.author` is not
@@ -59,19 +57,21 @@ someone else's PR.
      draft, a pending bot review or a request for changes with nothing left to answer. When no PR
      has work or waits, report and stop.
 
-2. Run steps 2 to 8 once per PR with work, lower layers of a stack first. A stop or a return to step
-   1 applies to that PR only.
-   - Work in a checkout this run owns: the current worktree when it holds `headRefName`, else one
-     worktree per PR added with `git worktree add --detach` at `headRefOid` after fetching
-     `pull/<pr>/head` from the PR's base repository, set up as the repository documents. Name its
-     path in every command. At the end of the run, remove each worktree you added when it is clean
-     and holds no unpushed commit, else report it.
-   - Stop on working tree changes outside this task. Fetch, and drop a rebase this run did not push:
-     note this PR's unpushed fix commits, restart from `headRefOid`, rebase as below when needed,
-     then cherry-pick them. On a conflict, stop and report their SHAs.
-   - When `rebase` is `conflict` or `behind`, or step 4 found a fix on the base, rebase onto the
-     base before you fix anything. When the base is another listed PR's head, rebase onto it only on
-     a conflict or a fix on the base, after its push when it pushes in this round.
+2. Run steps 2 to 8 once per PR with work or whose base is a listed PR that pushed in this round,
+   lower layers first. A stop or a return to step 1 applies to that PR only.
+   - Work in a checkout this run owns: the worktree that holds `headRefName`, else one added with
+     `git worktree add <path> <headRefName>` after a fetch, or for a PR from another repository with
+     `--detach` at `headRefOid` after fetching `pull/<pr>/head`. Set it up as the repository
+     documents and name its path in every command. At the end, remove each worktree you added when
+     it is clean and holds no unpushed commit, else report it.
+   - Stop on working tree changes or unpushed commits outside this task. Fetch, and drop a rebase
+     this run did not push: note this PR's unpushed fix commits, restart from `headRefOid`, rebase
+     as below when needed, then cherry-pick them. On a conflict, stop and report their SHAs.
+   - When `rebase` is `conflict` or `behind`, the base pushed in this round, or step 4 found a fix
+     on the base, rebase onto the base before you fix anything. When the base is another PR's head,
+     run `fyr pr restack <base> --until <pr>` instead, with the base's branch at its pushed head. On
+     a `conflict` line, resolve as below, stage, and run it again with `--continue`. Report a `held`
+     line or exit 2 as a blocker.
    - Resolve each conflict by the intent of both sides, read from their commits. Record each
      resolved file for the report. Stop and ask when the intents cannot both hold.
 3. Split a comment that holds several points, and read the code even for an outdated thread. A
