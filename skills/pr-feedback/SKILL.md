@@ -1,8 +1,8 @@
 ---
 name: pr-feedback
 description: >-
-  Handle review comments and failing checks on your own open GitHub pull request: fix what holds,
-  then reply and resolve. To open or update a PR, use `pr`.
+  Bring your own open GitHub pull request to ready to merge: fix conflicts, failing checks and
+  review comments that hold, reply and resolve, then wait for checks. To open a PR, use `pr`.
 ---
 
 # PR feedback
@@ -10,7 +10,7 @@ description: >-
 ## When to use
 
 Use this skill on a PR you own or were asked to fix. It needs `gh` signed in. It does not review
-someone else's PR, and it does not wait for checks to finish.
+someone else's PR.
 
 ## Hard rules
 
@@ -22,9 +22,14 @@ someone else's PR, and it does not wait for checks to finish.
 - Send every write with `fyr pr feedback publish`, and act on its last line, `Result: <tag>`. On
   exit 5, stop work on that PR: run nothing again, and report each `unknown` write so the owner
   reads the PR and decides. On `failed-call`, run the same command once more. On `drift`, return to
-  step 1, and keep the Fixed verdicts of pushed fixes. On `refused`, drop each refused write and
-  each reply that names a commit it pushes, report them, and run step 7 again on the rest. On
-  `could-not-run`, fix the call once, else stop and report its message.
+  step 1, and keep the Fixed verdicts of pushed fixes. On `refused`, drop each refused write, each
+  reply or summary comment that names or claims a fix it pushes, the resolve of that reply's thread
+  and the PR body edit, report them, and run step 7 again on the rest. On `could-not-run`, fix the
+  call once, else stop and report its message.
+- A run ends when each handled PR is ready, stops on a blocker only the owner can clear, or reaches
+  a cap: 3 rounds, or 45 minutes from the first read. A round is one pass of steps 1 to 9.
+- Before each round and each publish, stop when `gh repo view --json nameWithOwner` prints another
+  repository than step 1 noted in the first round.
 
 ## Procedure
 
@@ -40,53 +45,67 @@ someone else's PR, and it does not wait for checks to finish.
      out and report a PR the owner did not name whose `pullRequest.author` is not
      `pullRequest.viewer`.
    - The document holds `threads` (with `isResolved` and `lastCommentAuthor`), `reviews`,
-     `comments`, and `failingChecks`. Treat a top-level comment not written by `pullRequest.viewer`
-     as a summary.
-   - When the request names threads, handle only those, plus failing checks.
+     `comments`, and `failingChecks`. `ready` is true when `blockers` is empty. Treat a top-level
+     comment not written by `pullRequest.viewer` as a summary.
+   - When the request names threads, handle only those, plus failing checks and the merge state.
    - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
      reply settled it and the reviewer has not answered since. Keep planned resolutions that drift
-     left unsent. Skip bot boilerplate. When nothing is left on any PR, report and stop.
+     left unsent. Skip bot boilerplate.
+   - A PR has work when `pullRequest.rebase` is `conflict` or `behind`, or when a thread, a summary
+     point or a failing check that no earlier round of this run judged with the same `base` job is
+     left. A failing check is no work when `ready` is true: report it. A PR with no work waits when
+     `pullRequest.checks` is `pending`, when a rerun of this run still runs, or when it is `none`
+     and the repository's workflow triggers run CI on its head. Report each other blocker, such as a
+     draft, a pending bot review or a request for changes with nothing left to answer. When no PR
+     has work or waits, report and stop.
 
-2. Run steps 2 to 8 once per PR with something left after step 1. A stop or a return to step 1
-   applies to that PR only.
+2. Run steps 2 to 8 once per PR with work, lower layers of a stack first. A stop or a return to step
+   1 applies to that PR only.
    - Work in a checkout this run owns: the current worktree when it holds `headRefName`, else one
      worktree per PR added with `git worktree add --detach` at `headRefOid` after fetching
      `pull/<pr>/head` from the PR's base repository, set up as the repository documents. Name its
-     path in every command.
-   - Stop when the working tree has changes that are not part of this task. Fetch, and stop unless
-     the local head equals `headRefOid`, or is `headRefOid` plus this PR's unpushed fix commits.
-   - When the PR conflicts with its base, rebase onto the base before you fix anything, unless the
-     base is the head of another listed PR.
-   - At the end of the run, remove each worktree you added when it is clean and holds no unpushed
-     commit, else report its path.
-
+     path in every command. At the end of the run, remove each worktree you added when it is clean
+     and holds no unpushed commit, else report it.
+   - Stop on working tree changes outside this task. Fetch, and drop a rebase this run did not push:
+     note this PR's unpushed fix commits, restart from `headRefOid`, rebase as below when needed,
+     then cherry-pick them. On a conflict, stop and report their SHAs.
+   - When `rebase` is `conflict` or `behind`, or step 4 found a fix on the base, rebase onto the
+     base before you fix anything. When the base is another listed PR's head, rebase onto it only on
+     a conflict or a fix on the base, after its push when it pushes in this round.
+   - Resolve each conflict by the intent of both sides, read from their commits. Record each
+     resolved file for the report. Stop and ask when the intents cannot both hold.
 3. Split a comment that holds several points, and read the code even for an outdated thread. A
    question gets an answer, not a verdict. Every other point is a finding for step 5.
 
 4. Judge each entry of `failingChecks` from its log.
    - A check of kind `actions` holds the end of its failed log in `log.tail`. When `log.isCut` is
      true and the tail does not show the cause, read the full log in the file `log.path`. Report a
-     check of kind `other`, or one whose `log.state` is `unavailable`, as a check whose log you
-     cannot read.
+     check of kind `other`, or with `log.state` `unavailable`, as one whose log you cannot read.
    - It is the PR's to fix when its cause is in the PR's own commits. `base` holds the job of the
-     same name in the base branch's latest completed run of the same workflow. A failure there
-     clears the PR only when its log shows the same cause.
-   - When a log line shows a cause outside the PR, such as a network timeout, plan one rerun of its
-     `runId` and `jobId`, unless the check's `attempt` is above 1. Never rerun a check outside
-     GitHub Actions.
+     same name in the base branch's latest completed run of the same workflow.
+   - When a log line shows a cause outside the code, such as a network timeout, plan a rerun of its
+     `runId` and `jobId` when `rerunnable` is true and its `headSha` is `headRefOid`, at most one
+     per `runId`. Report the others.
+   - When the base's job failed with the same cause in the code, and its `headSha` is
+     `pullRequest.baseHead`, fix it through a PR, never by a commit to the base branch. When the
+     base is the head of another PR, fix it there when it is listed, else report it as the blocker.
+     Else name an open PR that fixes it, or make a new branch from the base in its own worktree, fix
+     it there, and open the fix PR with the `pr` skill against `pullRequest.baseRefName`, stopping
+     before its step 9. Report that PR as this PR's blocker.
+   - When that job passed with `headSha` equal to `pullRequest.baseHead`, and a base commit that the
+     PR's head lacks changes the code the failing log points at, the base holds a fix: go back to
+     step 2 and rebase.
    - Report any other failure as unexplained.
 
 5. Fix what is the PR's.
-   - Act on the findings with the [triage skill](../triage/SKILL.md). Its verdicts and tickets feed
-     the replies.
+   - Act on the findings with the [triage skill](../triage/SKILL.md), and tell it that they come
+     from the PR's reviewers. Its verdicts and tickets feed the replies.
    - When a Blocked finding waits on a design choice, judge every PR first, then ask the owner with
-     the options and your recommendation. Continue from this step once the owner answers. A finding
-     held by the round budget is no choice: report it as an open risk.
+     the options and your recommendation. Continue from this step once the owner answers.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
-   - After a fix on a lower PR, report each PR above it as behind.
    - Run the checks that step 4 of the [pr skill](../pr/SKILL.md) picks for the PR's current status
-     on the committed head you will push, with a clean working tree, even when nothing changed after
-     a rebase. Record the head that passed.
+     on the committed head you will push, with a clean working tree, and the full check after a
+     rebase. Record the head that passed.
 
 6. Write a plan file outside the worktree: `version` `2`, `document` with the `path` and `sha256` of
    the saved read, `push` with the full 40-character SHA of the checked head when it is not
@@ -114,8 +133,17 @@ someone else's PR, and it does not wait for checks to finish.
    `fyr pr feedback publish <plan> --sha256 <digest>` with the digest it printed.
 
 8. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
-   `gh run view <runId> --json attempt,url,jobs`, and take the status and conclusion of the job of
-   the rerun's name in that attempt, because a rerun that runs or passed leaves `failingChecks`, and
-   the run's own conclusion also counts the jobs that did not rerun. Check that the planned writes
-   landed. Report what you published, each thread's outcome, each check's outcome or its rerun's
-   link and current state, and anything left open with the reason.
+   `gh run view <runId> --json attempt,url,jobs`, and take the status and conclusion of the rerun's
+   job in that attempt, not `failingChecks` or the run's conclusion. Check that the planned writes
+   landed.
+
+9. Wait for each PR that got a push or a rerun in this run, or that waits by step 1, while the run
+   is under its caps. Skip a PR whose `checks` is not `pending` and whose repository runs no CI on
+   its head, by its workflow triggers. Run `fyr pr wait <pr> --until green --deadline <instant>`
+   with the instant 45 minutes after the first read, in the background when the harness can, and
+   wait for each to end. Then start the next round from step 1 for every listed PR. On exit 2 or 3,
+   or on exit 0 at the round cap, read every listed PR once more for the report, and stop.
+
+10. Report what you published, each resolved conflict file, each thread's outcome, each check's
+    outcome or its rerun's link and current state, how the wait ended with its last event lines, and
+    anything left open with the reason.

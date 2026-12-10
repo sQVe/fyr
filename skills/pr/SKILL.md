@@ -119,24 +119,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    findings not marked Fixed. Also report whether `structure` ran complete, or why not, and the
    number of review rounds.
 
-9. Settle the PR's feedback. A round is one run of the `pr-feedback` skill with this PR as the PR
-   the owner names. Before each wait or round, stop when `gh repo view --json nameWithOwner` prints
-   another repository than step 7 noted.
-   - When step 7 neither created the PR as ready nor marked it ready, or step 4 found that the
-     repository has no CI or that CI skips this head, start no watch. Run one round when
-     `fyr pr feedback <pr> --json` shows an `open` PR with an unresolved thread, then stop. On exit
-     2, report its message and that no thread was read.
-   - Otherwise set one deadline 30 minutes from now as an ISO instant in whole seconds with offset
-     (such as `2026-12-10T09:30:00Z`), and watch the PR until its checks pass.
-   - Run `fyr pr wait <pr> --until green --deadline <instant>` in the background when the harness
-     can, and wait for it to end.
-   - Wait again with the same `--deadline` after each round while time is left. After 2 rounds, stop
-     at the next exit 1.
-   - Stop on exit 0, 2 or 3, or when the deadline has passed.
-   - On exit 1, stop when `gh pr view <pr> --json state` shows the PR is not open, or when the wait
-     printed no `Check: failed`, `Comment`, `Review` or `Reply` line, because `pr-feedback` does not
-     act on a conflict alone. Otherwise run a round.
-   - Before you stop with the PR open, run a round when none ran yet, unless the stop came from exit
-     2 or a changed repository. The first wait treats a review that landed before it started as
-     already seen.
-   - Report why the watch ended, with the last event lines.
+9. Settle the PR's feedback with one run of the `pr-feedback` skill, with this PR as the PR the
+   owner names, unless `gh repo view --json nameWithOwner` prints another repository than step 7
+   noted. That run waits for the checks and loops. When step 7 neither created the PR as ready nor
+   marked it ready, or step 4 found that the repository has no CI or that CI skips this head, start
+   the run only when `fyr pr feedback <pr> --json` shows an unresolved thread. On exit 2, report its
+   message and that no thread was read. Report how the run ended.
