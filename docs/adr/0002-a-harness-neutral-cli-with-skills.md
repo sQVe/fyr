@@ -612,7 +612,7 @@ listed here.
   status differs. The lease of a new branch is empty, so git refuses the push when someone else made
   the branch. Each write but the push needs the remote branch at `head`. The command reads each
   write back, up to four times with the pauses of the push confirmation, and the write is `unknown`
-  when no read shows it.
+  when no read shows it. The read back of an edit compares only the parts that it sent.
 - **Create:** a create that GitHub applies after a lost answer would open a second pull request on a
   second run. So after a failed call the command looks for it by the head branch. One open pull
   request of the branch with the planned title, body, base and draft status is the create. Without

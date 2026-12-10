@@ -98,6 +98,64 @@ describe('the edit of a pull request', () => {
   );
 });
 
+describe('the read back of an edit of one part', () => {
+  const theirs = { title: 'feat: theirs', body: 'Their body.' };
+
+  // Publishes an edit of one part, while another actor changes the other part during the call.
+  const editBesideAnother = (part: 'title' | 'body', isApplied: boolean | undefined) =>
+    Effect.gen(function* () {
+      const pullRequest = existingPullRequest();
+      const world = makePublishWorld([pullRequest]);
+
+      world.pushToRemote(world.head);
+
+      const changes = { title: 'feat: read all', body: 'New body.\n' };
+
+      const files = yield* writePublishPlan(world, {
+        lease: world.head,
+        pullRequest: asRead(pullRequest),
+        title: pullRequest.title,
+        body: pullRequest.body,
+        draft: pullRequest.isDraft,
+        [part]: changes[part],
+      });
+
+      if (isApplied !== undefined) {
+        world.gitHub.failing = { kind: 'edit', isApplied };
+      }
+
+      const other = part === 'title' ? 'body' : 'title';
+
+      world.gitHub.afterWrite = () => {
+        world.gitHub.pullRequests[0]![other] = theirs[other];
+      };
+
+      return yield* publishInWorld(world, files);
+    });
+
+  it.effect.each<['title' | 'body', string, boolean | undefined]>([
+    ['title', 'answered', undefined],
+    ['body', 'answered', undefined],
+    ['title', 'lost its answer', true],
+  ])('confirms a sent %s that %s beside another change', ([part, _name, isApplied]) =>
+    Effect.gen(function* () {
+      const result = yield* editBesideAnother(part, isApplied);
+
+      expect(describeResult(result)).toContain(`Edit: landed ${part} #30\n`);
+      expect(findResultTag(result)).toBe('done');
+    }),
+  );
+
+  it.effect('counts a failed title edit as not sent beside a change of the body', () =>
+    Effect.gen(function* () {
+      const result = yield* editBesideAnother('title', false);
+
+      expect(describeResult(result)).toContain('Edit: not sent title #30\n');
+      expect(findResultTag(result)).toBe('failed-call');
+    }),
+  );
+});
+
 describe('a failed write', () => {
   it.effect.each(['edit', 'ready'] as const)(
     'reads a failed %s back as not sent, and a retry sends only what did not land',

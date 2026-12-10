@@ -36,6 +36,32 @@ export interface DraftWrite {
 
 export type PublishWrite = CheckedPush | CreateWrite | EditWrite | DraftWrite;
 
+type SentParts = Pick<EditWrite, 'isTitleChanged' | 'isBodyChanged'>;
+
+// An edit sends only its changed parts, so only they tell whether it landed.
+export const holdsEdit = (
+  edit: SentParts & Pick<EditWrite, 'title' | 'body'>,
+  live: HeadPullRequest,
+): boolean => {
+  const isTitleHeld = !edit.isTitleChanged || live.title === edit.title;
+  const isBodyHeld = !edit.isBodyChanged || live.body === edit.body;
+
+  return isTitleHeld && isBodyHeld;
+};
+
+// Whether each part that an edit sends still holds what the plan read.
+export const holdsReadParts = (
+  plan: PublishPlan,
+  edit: SentParts,
+  live: HeadPullRequest,
+): boolean => {
+  const { pullRequest: read } = plan;
+  const isTitleRead = !edit.isTitleChanged || live.title === read?.title;
+  const isBodyRead = !edit.isBodyChanged || sha256Of(live.body) === read?.bodySha256;
+
+  return isTitleRead && isBodyRead;
+};
+
 const planEdit = (plan: PublishPlan, live: HeadPullRequest): EditWrite[] => {
   const { pullRequest: read, title, body } = plan;
   const isTitleChanged = read?.title !== title;
@@ -45,20 +71,10 @@ const planEdit = (plan: PublishPlan, live: HeadPullRequest): EditWrite[] => {
     return [];
   }
 
-  const state = findState(live.title === title && live.body === body);
+  const edit = { title, body, isTitleChanged, isBodyChanged };
+  const state = findState(holdsEdit(edit, live));
 
-  return [
-    {
-      kind: 'edit',
-      state,
-      number: live.number,
-      id: live.id,
-      title,
-      body,
-      isTitleChanged,
-      isBodyChanged,
-    },
-  ];
+  return [{ kind: 'edit', state, number: live.number, id: live.id, ...edit }];
 };
 
 const planDraft = (plan: PublishPlan, live: HeadPullRequest): DraftWrite[] => {

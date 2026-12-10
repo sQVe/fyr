@@ -22,16 +22,11 @@ import type {
 import { createPullRequest, setPullRequestDraft, updatePullRequestText } from '../gh/gh.ts';
 import type { Gh, HeadPullRequest, HeadPullRequests, PullRequestText } from '../gh/gh.ts';
 import { findApproval } from './approval.ts';
-import {
-  findRepositoryProblem,
-  holdsRead,
-  holdsText,
-  holdsWanted,
-  judgePullRequest,
-} from './judge.ts';
+import { findRepositoryProblem, holdsWanted, judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
 import type { PublishPlan } from './plan.ts';
 import type { PlannedPublish, PublishTarget } from './preflight.ts';
+import { holdsEdit, holdsReadParts } from './writes.ts';
 import type { CreateWrite, DraftWrite, EditWrite, PublishWrite } from './writes.ts';
 
 interface SendContext {
@@ -77,7 +72,6 @@ const checkRemoteAtHead = (context: SendContext): Read<StopProblem | undefined> 
 
 const findWriteState = (
   write: PullRequestWrite,
-  context: SendContext,
   pullRequest: HeadPullRequest | undefined,
 ): WriteState => {
   if (write.kind === 'create') {
@@ -85,7 +79,7 @@ const findWriteState = (
   }
 
   if (write.kind === 'edit') {
-    return findState(pullRequest !== undefined && holdsText(context.planned.plan, pullRequest));
+    return findState(pullRequest !== undefined && holdsEdit(write, pullRequest));
   }
 
   return findState(pullRequest?.isDraft === write.isDraft);
@@ -118,7 +112,7 @@ const recheck = Effect.fn('recheck')(function* (
   } else {
     const remoteProblem = yield* checkRemoteAtHead(context);
 
-    state = remoteProblem ?? findWriteState(write, context, judged.pullRequest);
+    state = remoteProblem ?? findWriteState(write, judged.pullRequest);
   }
 
   if (state !== 'planned') {
@@ -143,8 +137,10 @@ const findEditTarget = (
     return drift(`#${write.number} is no longer open`);
   }
 
-  const state = findWriteState(write, context, pullRequest);
-  const isKnown = write.kind === 'draft' || holdsRead(context.planned.plan, pullRequest);
+  const state = findWriteState(write, pullRequest);
+
+  const isKnown =
+    write.kind === 'draft' || holdsReadParts(context.planned.plan, write, pullRequest);
 
   return state === 'already' || isKnown
     ? state
@@ -258,9 +254,9 @@ const makeWriter = (write: PublishWrite, context: SendContext): Writer => {
 
   if (write.kind === 'edit') {
     const confirm = confirmRead(context, (live) =>
-      findWriteState(write, context, findPullRequest(live, number)) === 'already'
+      findWriteState(write, findPullRequest(live, number)) === 'already'
         ? undefined
-        : `#${number} does not show the planned title and body`,
+        : `#${number} does not show the sent edit`,
     );
 
     const send = updatePullRequestText(write.id, findEditText(write));

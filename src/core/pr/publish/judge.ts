@@ -25,11 +25,8 @@ export const findRepositoryProblem = (
   return drift(`gh uses the repository ${nameWithOwner}, and the plan has ${plan.repository}`);
 };
 
-export const holdsText = (plan: PublishPlan, live: HeadPullRequest): boolean =>
+const holdsText = (plan: PublishPlan, live: HeadPullRequest): boolean =>
   live.title === plan.title && live.body === plan.body;
-
-export const holdsRead = (plan: PublishPlan, live: HeadPullRequest): boolean =>
-  live.title === plan.pullRequest?.title && sha256Of(live.body) === plan.pullRequest.bodySha256;
 
 // What the create of the plan leaves.
 export const holdsWanted = (plan: PublishPlan, live: HeadPullRequest): boolean =>
