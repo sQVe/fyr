@@ -78,10 +78,6 @@ const runSynchronousPrCommand = (
     return runPrParentCommand(commandArguments, output, effects, rejectArguments);
   }
 
-  if (command === 'rebased') {
-    return runPrRebasedCommand(commandArguments, output, effects.runGit, rejectArguments);
-  }
-
   return rejectArguments(`unknown pr command '${command}'`);
 };
 
@@ -122,6 +118,10 @@ export const runPrCommand = (
 
   if (command === 'merge') {
     return runPrMergeCommand(commandArguments, argumentHandling);
+  }
+
+  if (command === 'rebased') {
+    return runPrRebasedCommand(commandArguments, argumentHandling.reportArgumentProblem);
   }
 
   return Effect.sync(() =>

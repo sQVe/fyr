@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 
-import { catchStatusOne, Git, ignoreReplacements } from '../git.ts';
+import { catchStatusOne, commitIdPattern, Git, ignoreReplacements } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
 
 export interface RebaseRanges {
@@ -21,7 +21,49 @@ export interface RebaseComparison {
   isBaseOnly: boolean;
 }
 
+export type ResolvedRebaseCommits = { commits: string[] } | { problem: string };
+
 type GitRead<Value> = Effect.Effect<Value, GitCommandError, Git>;
+
+// `--verify` also accepts a revision such as `^<commit>` and prints it with its `^`, so only a bare
+// object ID passes on. `^{}` peels a tag, and peels nothing else.
+const resolveCommit = Effect.fn('resolveCommit')(function* (
+  name: string,
+): Effect.fn.Return<string | undefined, GitCommandError, Git> {
+  const git = yield* Git;
+
+  const objectId = (yield* catchStatusOne(
+    git.run(['rev-parse', '--verify', '--quiet', '--end-of-options', name]),
+  ))?.trim();
+
+  if (objectId === undefined || !commitIdPattern.test(objectId)) {
+    return undefined;
+  }
+
+  const peeled = yield* git.run(['rev-parse', '--verify', '--end-of-options', `${objectId}^{}`]);
+  const commit = peeled.trim();
+  const objectType = (yield* git.run(['cat-file', '-t', commit])).trim();
+
+  return objectType === 'commit' ? commit : undefined;
+});
+
+export const resolveRebaseCommits = Effect.fn('resolveRebaseCommits')(function* (
+  names: readonly string[],
+): Effect.fn.Return<ResolvedRebaseCommits, GitCommandError, Git> {
+  const commits: string[] = [];
+
+  for (const name of names) {
+    const commit = yield* resolveCommit(name);
+
+    if (commit === undefined) {
+      return { problem: `'${name}' is not a commit` };
+    }
+
+    commits.push(commit);
+  }
+
+  return { commits };
+});
 
 const runGit = (gitArguments: readonly string[]): GitRead<string> =>
   Effect.service(Git).pipe(Effect.flatMap((git) => git.run(gitArguments)));
