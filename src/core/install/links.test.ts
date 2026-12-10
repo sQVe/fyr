@@ -186,6 +186,7 @@ describe('planInstall with unusual home folders', () => {
     const next = await runInstall(planInstall(pathsFor(home, source)));
 
     expect(next.actions).toEqual([]);
+    expect(next.conflicts).toEqual([]);
   });
 
   test('reports a conflict when a skills folder is a file', async () => {
