@@ -101,8 +101,16 @@ export const runCli = (
     return printLines(usage).pipe(Effect.as(0));
   }
 
-  // The last match has the longest name, so `pr feedback publish` is not `pr feedback`.
-  const command = commands.findLast((candidate) => isNamedBy(candidate, cliArguments));
+  // The longest matching name wins, so `pr feedback publish` is not `pr feedback`.
+  const command = commands
+    .filter((candidate) => isNamedBy(candidate, cliArguments))
+    .reduce<Command<CliContext, CliServices> | undefined>(
+      (longest, candidate) =>
+        longest === undefined || candidate.spec.name.length > longest.spec.name.length
+          ? candidate
+          : longest,
+      undefined,
+    );
 
   if (command === undefined) {
     return reportArgumentProblem(describeUnknownCommand(name, subcommand), usage);
