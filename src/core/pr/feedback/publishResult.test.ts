@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
-import { findResultTag } from './result.ts';
-import type { ResultTag } from './result.ts';
+import { findResultTag } from '../../publish/result.ts';
+import type { ResultTag } from '../../publish/result.ts';
 import type { WriteReport } from './send.ts';
 import type { CheckedWrite } from './targets.ts';
 

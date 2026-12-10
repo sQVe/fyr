@@ -29,8 +29,8 @@ import {
 import { withGh } from '../../../../tests/ghService.ts';
 import { withGit } from '../../../../tests/gitService.ts';
 import { earlierHead, head } from '../../../../tests/pullRequestResponse.ts';
+import { inputError } from '../../publish/json.ts';
 import { parseBaseline } from './baseline.ts';
-import { inputError } from './json.ts';
 import type { PublishPlan } from './plan.ts';
 import { checkPlan } from './preflight.ts';
 import { planWrites } from './writes.ts';

@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { Schema } from 'effect';
 
 import { findDigestProblem } from '../../digest.ts';
-import { decodeVersionedJson } from './json.ts';
+import { decodeVersionedJson } from '../../publish/publish.ts';
 
 const planVersion = 2;
 

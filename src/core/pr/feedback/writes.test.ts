@@ -6,8 +6,8 @@ import {
   pullRequestId,
   pullRequestUrl,
 } from '../../../../tests/pullRequestResponse.ts';
+import { inputError } from '../../publish/json.ts';
 import type { Baseline, BaselineThread } from './baseline.ts';
-import { inputError } from './json.ts';
 import type { PublishPlan } from './plan.ts';
 import { planWrites } from './writes.ts';
 

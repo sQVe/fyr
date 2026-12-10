@@ -1,5 +1,7 @@
 import { Effect } from 'effect';
 
+import { inputError } from '../../publish/publish.ts';
+import type { PublishInputError } from '../../publish/publish.ts';
 import {
   readConversationComments,
   readPullRequestDetails,
@@ -15,8 +17,6 @@ import type {
   ReviewSummary,
   ReviewThread,
 } from '../gh/gh.ts';
-import { inputError } from './json.ts';
-import type { PublishInputError } from './json.ts';
 import type { PlannedWrites } from './writes.ts';
 
 // What the pull request holds now, for the targets of a publish.

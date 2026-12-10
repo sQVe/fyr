@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
-import { Effect, Predicate, Result, Schema } from 'effect';
-import type { SchemaAST, SchemaIssue } from 'effect';
+import { Effect, FileSystem, Predicate, Result, Schema } from 'effect';
+import type { PlatformError, SchemaAST, SchemaIssue } from 'effect';
 
 // A JSON file that publish was handed, with the SHA-256 digest of its bytes.
 export interface JsonFile {
@@ -389,7 +389,7 @@ const parseJson = (text: string, name: string): unknown => {
 };
 
 // The digest covers the bytes of the file, so any change to the file changes it.
-export const toJsonFile = (bytes: Uint8Array, path: string, name: string): JsonFile => {
+const toJsonFile = (bytes: Uint8Array, path: string, name: string): JsonFile => {
   const label = `${name} ${path}`;
 
   return {
@@ -397,6 +397,35 @@ export const toJsonFile = (bytes: Uint8Array, path: string, name: string): JsonF
     parse: () => parseJson(decodeText(bytes, label), label),
   };
 };
+
+export const readJsonFile = (
+  path: string,
+  name: string,
+): Effect.Effect<JsonFile, PlatformError.PlatformError, FileSystem.FileSystem> =>
+  Effect.flatMap(Effect.service(FileSystem.FileSystem), (files) =>
+    Effect.map(files.readFile(path), (bytes) => toJsonFile(bytes, path, name)),
+  );
+
+// A plan names the digest of each read that it was judged from. A file that changed since is another
+// read, so the plan no longer says what was judged.
+export const readNamedJsonFile = Effect.fn('readNamedJsonFile')(function* (
+  { path, sha256 }: { readonly path: string; readonly sha256: string },
+  name: string,
+): Effect.fn.Return<
+  JsonFile,
+  PlatformError.PlatformError | PublishInputError,
+  FileSystem.FileSystem
+> {
+  const file = yield* readJsonFile(path, name);
+
+  if (file.digest !== sha256) {
+    return yield* inputError(
+      `${name} ${path} has the digest ${file.digest}, and the plan names ${sha256}`,
+    );
+  }
+
+  return file;
+});
 
 // Runs a reader of the plan or the document. Its refusal fails the effect, and any other throw is a
 // bug.

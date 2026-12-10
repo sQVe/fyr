@@ -1,41 +1,36 @@
 import { Effect } from 'effect';
 
 import type { Git, GitCommandError } from '../../git.ts';
+import {
+  checkBodyTarget,
+  drift,
+  findPushRewrite,
+  findState,
+  inputError,
+} from '../../publish/publish.ts';
+import type {
+  CheckedPush,
+  Drift,
+  Preflight,
+  Problem,
+  PublishInputError,
+  ReadError,
+  WriteState,
+} from '../../publish/publish.ts';
 import type { Gh } from '../gh/gh.ts';
 import type { BaselineThread } from './baseline.ts';
 import { isAncestor, isTagObject, resolveCommit } from './git.ts';
-import { inputError } from './json.ts';
-import type { PublishInputError } from './json.ts';
 import { readLive } from './live.ts';
-import type { GhFailure, LivePullRequest } from './live.ts';
+import type { LivePullRequest } from './live.ts';
 import {
-  checkBodyTarget,
   checkHeadTarget,
   checkOpen,
   checkRerun,
   checkSummaryTarget,
-  drift,
-  findPushRewrite,
-  findState,
   readThread,
 } from './targets.ts';
-import type {
-  Checked,
-  CheckedPush,
-  CheckedThread,
-  CheckedWrite,
-  Drift,
-  Problem,
-  WriteState,
-} from './targets.ts';
+import type { Checked, CheckedThread, CheckedWrite } from './targets.ts';
 import type { PlannedWrites } from './writes.ts';
-
-// A clear preflight hands on what it read, so each later write rereads only its own target.
-export type Preflight =
-  | { outcome: 'clear'; writes: CheckedWrite[]; live: LivePullRequest }
-  | { outcome: 'stopped'; problems: Problem[] };
-
-export type PreflightError = GhFailure | GitCommandError | PublishInputError;
 
 const checkHead = (writes: PlannedWrites, live: LivePullRequest) => {
   const { push, pullRequest } = writes;
@@ -172,7 +167,7 @@ const checkSummaryComment = (writes: PlannedWrites, live: LivePullRequest): Chec
 // must hold the state of the document, or the state that its planned write leaves.
 export const checkPlan = Effect.fn('checkPlan')(function* (
   writes: PlannedWrites,
-): Effect.fn.Return<Preflight, PreflightError, Gh | Git> {
+): Effect.fn.Return<Preflight<CheckedWrite, LivePullRequest>, ReadError, Gh | Git> {
   const live = yield* readLive(writes);
   const openProblem = checkOpen(live.details);
 

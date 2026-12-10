@@ -7,17 +7,13 @@ import {
   describePreview,
   describeProblems,
   describeReports,
-  findResultTag,
   previewPublish,
   publishFeedback,
 } from '../../../core/pr/feedback/feedback.ts';
-import type {
-  PreviewResult,
-  PublishProblem,
-  PublishReleaseError,
-  PublishResult,
-} from '../../../core/pr/feedback/feedback.ts';
+import type { PreviewResult, PublishResult } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
+import { findResultTag } from '../../../core/publish/publish.ts';
+import type { Problem, PublishReleaseError } from '../../../core/publish/publish.ts';
 import { parseDigestChoice } from '../../digest.ts';
 import { parseOptions } from '../../options.ts';
 import { findLastDefect, printLines } from '../../output.ts';
@@ -86,7 +82,7 @@ const explain = (line: Effect.Effect<unknown>): Effect.Effect<void> =>
 const endWith = (tag: PublishTag): Effect.Effect<number> =>
   Console.log(`Result: ${tag}`).pipe(Effect.as(findExitCode(tag)));
 
-const reportProblems = (problems: PublishProblem[]): Effect.Effect<void> =>
+const reportProblems = (problems: Problem[]): Effect.Effect<void> =>
   Effect.gen(function* () {
     yield* printLines(describeProblems(problems));
     yield* explain(Console.error('fyr: pr feedback publish wrote nothing'));

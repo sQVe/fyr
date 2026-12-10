@@ -13,7 +13,9 @@ export const resultTags = [
 export type ResultTag = (typeof resultTags)[number];
 
 // A drift outweighs a refusal, because a new read gives a new plan anyway.
-export const findResultTag = (result: PreviewResult | PublishResult): ResultTag => {
+export const findResultTag = (
+  result: PreviewResult<unknown> | PublishResult<unknown>,
+): ResultTag => {
   if (result.outcome === 'clear') {
     return 'previewed';
   }
