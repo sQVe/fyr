@@ -1,5 +1,5 @@
 import { it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Console, Effect } from 'effect';
 import { TestConsole } from 'effect/testing';
 import { describe, expect } from 'vitest';
 
@@ -7,6 +7,7 @@ import { runCliEffect, unusedPaths, usage, withCliServices } from '../../../test
 import { makePullRequestResponse } from '../../../tests/pullRequestResponse.ts';
 import { commitAt } from '../../../tests/reviewRepository.ts';
 import type { MergeResult } from '../../core/pr/merge/merge.ts';
+import { catchStops } from '../output.ts';
 import { parseMergeArguments, reportResult } from './merge.ts';
 
 const head = commitAt(5);
@@ -111,6 +112,27 @@ describe('fyr pr merge output', () => {
         expect(reported).toBe(exitCode);
         expect(printed).toEqual(lines);
       }).pipe(Effect.provide(TestConsole.layer)),
+  );
+
+  const closedPipe: Console.Console = {
+    ...globalThis.console,
+    log: () => {
+      throw new Error('EPIPE: broken pipe, write');
+    },
+    error: () => {},
+  };
+
+  it.effect.each(
+    mergeResults.map(({ result }) => ({
+      result,
+      exitCode: result.outcome === 'refused' ? 2 : 5,
+    })),
+  )('exits $exitCode when printing the $result.outcome result fails', ({ result, exitCode }) =>
+    Effect.gen(function* () {
+      const reported = yield* reportResult(result).pipe(catchStops('pr merge'));
+
+      expect(reported).toBe(exitCode);
+    }).pipe(Effect.provideService(Console.Console, closedPipe)),
   );
 
   it.effect('reports the result of the merge that the command runs', () =>

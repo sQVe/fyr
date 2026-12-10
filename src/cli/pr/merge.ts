@@ -9,7 +9,7 @@ import type { PrArgumentHandling } from './pr.ts';
 
 const unknownOutcomeExitCode = 5;
 
-export const reportResult = Effect.fn('reportResult')(function* (
+const printResult = Effect.fn('printResult')(function* (
   result: MergeResult,
 ): Effect.fn.Return<number> {
   if (result.outcome === 'merged') {
@@ -38,6 +38,17 @@ export const reportResult = Effect.fn('reportResult')(function* (
 
   return 1;
 });
+
+export const reportResult = (result: MergeResult): Effect.Effect<number> => {
+  const printed = printResult(result);
+
+  if (result.outcome === 'refused') {
+    return printed;
+  }
+
+  // The merge call was sent, so a failed print must not read as a stop before it.
+  return printed.pipe(Effect.catchDefect(() => Effect.succeed(unknownOutcomeExitCode)));
+};
 
 const runPrMerge = (request: MergeRequest): Effect.Effect<number, never, MergeServices> =>
   mergePullRequest(request).pipe(Effect.flatMap(reportResult), catchStops('pr merge'));
