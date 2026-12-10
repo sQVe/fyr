@@ -19,7 +19,7 @@ import type {
 import type { Gh, GhCommandError, GhResponseError } from '../gh/gh.ts';
 import { checkParent, compareWithApproved, parsePushUrls } from '../parent/parent.ts';
 import { findApproval } from './approval.ts';
-import { findRepositoryProblem, judgePullRequest } from './judge.ts';
+import { judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
 import type { PublishPlan } from './plan.ts';
 import type { SavedParent } from './savedParent.ts';
@@ -188,11 +188,10 @@ export const checkPublish = Effect.fn('checkPublish')(function* (
   }
 
   const { headRepository, headOwner, push } = target;
-  const live = yield* readLive(plan.branch, headRepository);
-  const repositoryProblem = findRepositoryProblem(plan, live);
+  const live = yield* readLive(plan, headRepository);
 
-  if (repositoryProblem !== undefined) {
-    return stop([repositoryProblem]);
+  if ('kind' in live) {
+    return stop([live]);
   }
 
   const head = `${headRepository}:${plan.branch}`;

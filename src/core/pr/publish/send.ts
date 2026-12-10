@@ -27,7 +27,7 @@ import {
 } from '../gh/gh.ts';
 import type { Gh, HeadPullRequest, HeadPullRequests } from '../gh/gh.ts';
 import { findApproval } from './approval.ts';
-import { findRepositoryProblem, holdsWanted, judgePullRequest } from './judge.ts';
+import { holdsWanted, judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
 import type { PublishPlan } from './plan.ts';
 import type { PlannedPublish, PublishTarget } from './preflight.ts';
@@ -45,7 +45,7 @@ const describeHead = ({ planned, target }: SendContext): string =>
   `${target.headRepository}:${planned.plan.branch}`;
 
 const readPullRequests = ({ planned, target }: SendContext) =>
-  readLive(planned.plan.branch, target.headRepository);
+  readLive(planned.plan, target.headRepository);
 
 const findPullRequest = (live: HeadPullRequests, number: number): HeadPullRequest | undefined =>
   live.pullRequests.find((pullRequest) => pullRequest.number === number);
@@ -108,10 +108,9 @@ const recheck = Effect.fn('recheck')(function* (
   context: SendContext,
 ): Effect.fn.Return<WriteState | StopProblem, ReadError, PublishServices> {
   const live = yield* readPullRequests(context);
-  const repositoryProblem = findRepositoryProblem(context.planned.plan, live);
 
-  if (repositoryProblem !== undefined) {
-    return repositoryProblem;
+  if ('kind' in live) {
+    return live;
   }
 
   const judged = judgePullRequest(context.planned.plan, live.pullRequests, describeHead(context));
@@ -178,10 +177,8 @@ const readTarget = (write: PublishWrite, context: SendContext): Read<WriteState 
   }
 
   return Effect.map(readPullRequests(context), (live) => {
-    const repositoryProblem = findRepositoryProblem(context.planned.plan, live);
-
-    if (repositoryProblem !== undefined) {
-      return repositoryProblem;
+    if ('kind' in live) {
+      return live;
     }
 
     return write.kind === 'create'
@@ -196,9 +193,8 @@ const confirmRead = (
   findProblem: (live: HeadPullRequests) => string | undefined,
 ) =>
   readBack(
-    Effect.map(
-      readPullRequests(context),
-      (live) => findRepositoryProblem(context.planned.plan, live)?.text ?? findProblem(live),
+    Effect.map(readPullRequests(context), (live) =>
+      'kind' in live ? live.text : findProblem(live),
     ),
   );
 

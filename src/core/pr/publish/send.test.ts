@@ -555,6 +555,23 @@ describe('the repository that gh uses during a run', () => {
       expect(findResultTag(result)).toBe('unknown');
     }),
   );
+
+  it.effect('names the other repository as why a sent create is unknown', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+
+      world.gitHub.afterWrite = () => {
+        world.gitHub.defaultRepository = 'sQVe/other';
+      };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(describeResult(result)).toContain(
+        'Stopped: gh uses the repository sQVe/other, and the plan has sQVe/fyr\n',
+      );
+    }),
+  );
 });
 
 describe('the read back of a write', () => {

@@ -1,7 +1,7 @@
 import { sha256Of } from '../../digest.ts';
 import { drift } from '../../publish/publish.ts';
 import type { Drift } from '../../publish/publish.ts';
-import type { HeadPullRequest, HeadPullRequests } from '../gh/gh.ts';
+import type { HeadPullRequest } from '../gh/gh.ts';
 import type { PublishPlan } from './plan.ts';
 
 export interface Judged {
@@ -11,19 +11,6 @@ export interface Judged {
 }
 
 type ReadPullRequest = NonNullable<PublishPlan['pullRequest']>;
-
-// gh picks its repository again for every call, so what a read shows may be of another repository
-// than the plan was written for, as after `gh repo set-default`. GitHub ignores case in a name.
-export const findRepositoryProblem = (
-  plan: PublishPlan,
-  { nameWithOwner }: HeadPullRequests,
-): Drift | undefined => {
-  if (nameWithOwner.toLowerCase() === plan.repository.toLowerCase()) {
-    return undefined;
-  }
-
-  return drift(`gh uses the repository ${nameWithOwner}, and the plan has ${plan.repository}`);
-};
 
 const holdsText = (plan: PublishPlan, live: HeadPullRequest): boolean =>
   live.title === plan.title && live.body === plan.body;
