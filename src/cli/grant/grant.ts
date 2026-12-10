@@ -28,9 +28,10 @@ import type {
 } from '../../core/grant/grant.ts';
 import type { Lock } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
-import { parseDigestChoice } from '../digest.ts';
-import { findMissingOption, parseOptions, parseRequiredOptions } from '../options.ts';
-import { catchStops, describeError, reportArgumentProblem, reportStop } from '../output.ts';
+import { makeDigestChoice } from '../digest.ts';
+import { requireText } from '../options.ts';
+import type { Command, ParsedCommand } from '../options.ts';
+import { catchStops, describeError, reportStop } from '../output.ts';
 
 type StoreServices = Git | FileSystem.FileSystem;
 
@@ -44,78 +45,36 @@ interface StartRequest {
   digest: string | undefined;
 }
 
-type Parsed<Value> = Value | { problem: string };
+const parseKind = (kind: string): { kind: GrantKind } | { problem: string } =>
+  isGrantKind(kind)
+    ? { kind }
+    : { problem: `'${kind}' is not a grant kind; use full-stop or full-send` };
 
-const startValueOptions = ['--branch', '--task', '--words', '--source', '--sha256'];
+const parseStartRequest = ({
+  positionals: [kindText = ''],
+  values,
+}: ParsedCommand): StartRequest | { problem: string } => {
+  const parsedKind = parseKind(kindText);
 
-// The message when a required option is missing or blank.
-const requiredStartOptions = new Map([
-  ['--branch', 'grant start needs --branch <branch>'],
-  ['--task', 'grant start needs --task <text>'],
-  ['--words', 'grant start needs --words <text>, the words of the owner'],
-  ['--source', 'grant start needs --source <owner|schedule>'],
-]);
-
-const parseKind = (positionals: string[]): Parsed<GrantKind> => {
-  const [kind, extraArgument] = positionals;
-
-  if (kind === undefined) {
-    return { problem: 'grant start needs a kind: full-stop or full-send' };
+  if ('problem' in parsedKind) {
+    return parsedKind;
   }
 
-  if (extraArgument !== undefined) {
-    return { problem: `unexpected argument '${extraArgument}' for grant start` };
-  }
-
-  if (!isGrantKind(kind)) {
-    return { problem: `'${kind}' is not a grant kind; use full-stop or full-send` };
-  }
-
-  return kind;
-};
-
-const parseStartArguments = (startArguments: string[]): Parsed<StartRequest> => {
-  const names = { values: startValueOptions, flags: ['--dry-run'] };
-  const parsed = parseOptions(startArguments, names, 'grant start');
-
-  if ('problem' in parsed) {
-    return parsed;
-  }
-
-  const kind = parseKind(parsed.positionals);
-
-  if (typeof kind === 'object') {
-    return kind;
-  }
-
-  const missingOption = findMissingOption(parsed.values, requiredStartOptions);
-
-  if (missingOption !== undefined) {
-    return { problem: missingOption };
-  }
-
-  const source = parsed.values.get('--source') ?? '';
+  const source = values.get('--source') ?? '';
 
   if (!isGrantSource(source)) {
     return { problem: `'${source}' is not a grant source; use owner or schedule` };
   }
 
-  const isDryRun = parsed.flags.has('--dry-run');
-  const digestChoice = parseDigestChoice('grant start', isDryRun, parsed.values.get('--sha256'));
-
-  if ('problem' in digestChoice) {
-    return digestChoice;
-  }
-
   const input = {
-    kind,
-    branch: parsed.values.get('--branch') ?? '',
-    task: parsed.values.get('--task') ?? '',
-    words: parsed.values.get('--words') ?? '',
+    kind: parsedKind.kind,
+    branch: values.get('--branch') ?? '',
+    task: values.get('--task') ?? '',
+    words: values.get('--words') ?? '',
     source,
   };
 
-  return { input, digest: digestChoice.digest };
+  return { input, digest: values.get('--sha256') };
 };
 
 const reportRefusals = Effect.fn('reportRefusals')(function* (
@@ -260,22 +219,37 @@ const runEnd = Effect.fn('runEnd')(function* (
   return exitCode;
 });
 
-const runStartCommand = (
-  startArguments: string[],
-  usage: string,
-): Effect.Effect<number, never, GrantServices> => {
-  const request = parseStartArguments(startArguments);
+const grantStartCommand: Command<unknown, GrantServices> = {
+  spec: {
+    name: 'grant start',
+    positionals: [
+      {
+        name: '<full-stop|full-send>',
+        missing: 'grant start needs a kind: full-stop or full-send',
+      },
+    ],
+    options: [
+      requireText('--branch', '<branch>', 'grant start needs --branch <branch>'),
+      requireText('--task', '<text>', 'grant start needs --task <text>'),
+      requireText('--words', '<text>', 'grant start needs --words <text>, the words of the owner'),
+      requireText('--source', '<owner|schedule>', 'grant start needs --source <owner|schedule>'),
+      makeDigestChoice('grant start'),
+    ],
+  },
+  run: (parsed) => {
+    const request = parseStartRequest(parsed);
 
-  if ('problem' in request) {
-    return reportArgumentProblem(request.problem, usage);
-  }
+    if ('problem' in request) {
+      return request;
+    }
 
-  const run =
-    request.digest === undefined
-      ? runDryRun(request.input)
-      : runStart(request.input, request.digest);
+    const run =
+      request.digest === undefined
+        ? runDryRun(request.input)
+        : runStart(request.input, request.digest);
 
-  return run.pipe(catchStops('grant start'));
+    return run.pipe(catchStops('grant start'));
+  },
 };
 
 // A caller of --json reads stdout, so the problem goes there too, as the one document.
@@ -289,73 +263,42 @@ const reportUnreadableJson = Effect.fn('reportUnreadableJson')(function* (
   return yield* reportStop('grant show')(error);
 });
 
-const runShowCommand = (
-  showArguments: string[],
-  usage: string,
-): Effect.Effect<number, never, StoreServices> => {
-  const names = { values: ['--branch'], flags: ['--json'] };
-  const parsed = parseOptions(showArguments, names, 'grant show');
+const grantShowCommand: Command<unknown, StoreServices> = {
+  spec: {
+    name: 'grant show',
+    options: [{ name: '--branch', value: '<branch>' }, { name: '--json' }],
+  },
+  run: ({ values, flags }) => {
+    const branch = values.get('--branch');
+    const isJson = flags.has('--json');
+    const show = runShow(branch, isJson);
 
-  if ('problem' in parsed) {
-    return reportArgumentProblem(parsed.problem, usage);
-  }
+    const shown = isJson
+      ? show.pipe(Effect.catchTag('GrantFileError', reportUnreadableJson))
+      : show;
 
-  const [extraArgument] = parsed.positionals;
-
-  if (extraArgument !== undefined) {
-    return reportArgumentProblem(`unexpected argument '${extraArgument}' for grant show`, usage);
-  }
-
-  const branch = parsed.values.get('--branch');
-  const isJson = parsed.flags.has('--json');
-  const show = runShow(branch, isJson);
-  const shown = isJson ? show.pipe(Effect.catchTag('GrantFileError', reportUnreadableJson)) : show;
-
-  return shown.pipe(catchStops('grant show'));
+    return shown.pipe(catchStops('grant show'));
+  },
 };
 
-const requiredEndOptions = {
-  '--branch': 'grant end needs --branch <branch>',
-  '--token': 'grant end needs --token <token>',
+const grantEndCommand: Command<unknown, LockedServices> = {
+  spec: {
+    name: 'grant end',
+    options: [
+      requireText('--branch', '<branch>', 'grant end needs --branch <branch>'),
+      requireText('--token', '<token>', 'grant end needs --token <token>'),
+    ],
+  },
+  run: ({ values }) => {
+    const branch = values.get('--branch') ?? '';
+    const token = values.get('--token') ?? '';
+
+    return runEnd(branch, token).pipe(catchStops('grant end'));
+  },
 };
 
-const runEndCommand = (
-  endArguments: string[],
-  usage: string,
-): Effect.Effect<number, never, LockedServices> => {
-  const parsed = parseRequiredOptions(endArguments, requiredEndOptions, 'grant end');
-
-  if ('problem' in parsed) {
-    return reportArgumentProblem(parsed.problem, usage);
-  }
-
-  const branch = parsed.values['--branch'];
-  const token = parsed.values['--token'];
-
-  return runEnd(branch, token).pipe(catchStops('grant end'));
-};
-
-export const runGrantCommand = (
-  grantArguments: string[],
-  usage: string,
-): Effect.Effect<number, never, GrantServices> => {
-  const [command, ...commandArguments] = grantArguments;
-
-  if (command === undefined) {
-    return reportArgumentProblem('grant needs a command: start, show or end', usage);
-  }
-
-  if (command === 'start') {
-    return runStartCommand(commandArguments, usage);
-  }
-
-  if (command === 'show') {
-    return runShowCommand(commandArguments, usage);
-  }
-
-  if (command === 'end') {
-    return runEndCommand(commandArguments, usage);
-  }
-
-  return reportArgumentProblem(`unknown grant command '${command}'`, usage);
-};
+export const grantCommands: readonly Command<unknown, GrantServices>[] = [
+  grantStartCommand,
+  grantShowCommand,
+  grantEndCommand,
+];

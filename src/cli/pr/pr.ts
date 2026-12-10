@@ -1,12 +1,10 @@
-import type { Effect, FileSystem } from 'effect';
+import type { FileSystem } from 'effect';
 import type { SecureRandom } from 'effect/crypto';
 
 import type { Git } from '../../core/git.ts';
 import type { Lock } from '../../core/lock.ts';
 import type { Gh } from '../../core/pr/gh/gh.ts';
-import { parseCommand } from '../options.ts';
 import type { Command } from '../options.ts';
-import { reportArgumentProblem } from '../output.ts';
 import { prFeedbackCommand } from './feedback/feedback.ts';
 import { prFeedbackPublishCommand } from './feedback/publish.ts';
 import { prMergeCommand } from './merge.ts';
@@ -23,9 +21,10 @@ export interface CliEffects {
   temporaryFolder: string;
 }
 
-type PrServices = Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom;
-
-const prCommands: readonly Command<CliEffects, PrServices>[] = [
+export const prCommands: readonly Command<
+  CliEffects,
+  Gh | Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom
+>[] = [
   prStatusCommand,
   prStackCommand,
   prStackOnlyCommand,
@@ -37,35 +36,3 @@ const prCommands: readonly Command<CliEffects, PrServices>[] = [
   prWaitCommand,
   prMergeCommand,
 ];
-
-const isNamedBy = ({ spec }: Command<CliEffects, PrServices>, words: readonly string[]): boolean =>
-  spec.name.split(' ').every((word, index) => words[index] === word);
-
-export const runPrCommand = (
-  prArguments: string[],
-  effects: CliEffects,
-  usage: string,
-): Effect.Effect<number, never, PrServices> => {
-  const words = ['pr', ...prArguments];
-
-  // The longest name wins, so `pr feedback publish` is not `pr feedback` of a pull request.
-  const command = prCommands.findLast((candidate) => isNamedBy(candidate, words));
-
-  if (command === undefined) {
-    const [name] = prArguments;
-    const problem = name === undefined ? 'pr needs a command' : `unknown pr command '${name}'`;
-
-    return reportArgumentProblem(problem, usage);
-  }
-
-  const parsed = parseCommand(command.spec, words.slice(command.spec.name.split(' ').length));
-  const outcome = 'problem' in parsed ? parsed : command.run(parsed, effects);
-
-  if (!('problem' in outcome)) {
-    return outcome;
-  }
-
-  const report = reportArgumentProblem(outcome.problem, usage);
-
-  return command.endProblem?.(report) ?? report;
-};

@@ -3,10 +3,12 @@ import { pid } from 'node:process';
 
 import { it } from '@effect/vitest';
 import { Effect, FileSystem } from 'effect';
+import { SecureRandom } from 'effect/crypto';
 import { TestConsole } from 'effect/testing';
 import { describe, expect } from 'vitest';
 
-import { usage } from '../../../tests/cliHarness.ts';
+import { refuseGh, refusingEffects, unusedPaths, usage } from '../../../tests/cliHarness.ts';
+import { withGh } from '../../../tests/ghService.ts';
 import { failLockRemoval, takeLock, withLockFiles } from '../../../tests/lockFiles.ts';
 import {
   commitAt,
@@ -21,7 +23,7 @@ import {
 } from '../../../tests/reviewRepository.ts';
 import type { FakeHistory, ReviewServices } from '../../../tests/reviewRepository.ts';
 import { nameRecordLock } from '../../core/review/store.ts';
-import { runReviewCommand } from './review.ts';
+import { runCli } from '../cli.ts';
 
 const firstName = `${commitAt(1)}..${commitAt(3)}.md`;
 const firstRecordName = `${commitAt(1)}..${commitAt(3)}.json`;
@@ -37,7 +39,13 @@ const runReview = (reviewArguments: string[]) =>
   Effect.gen(function* () {
     const logsBefore = (yield* TestConsole.logLines).length;
     const errorsBefore = (yield* TestConsole.errorLines).length;
-    const exitCode = yield* runReviewCommand(reviewArguments, usage);
+
+    const exitCode = yield* runCli(
+      ['review', ...reviewArguments],
+      unusedPaths,
+      refusingEffects,
+    ).pipe(withGh(refuseGh), Effect.provide(SecureRandom.layerWebCrypto));
+
     const logLines = yield* TestConsole.logLines;
     const errorLines = yield* TestConsole.errorLines;
 

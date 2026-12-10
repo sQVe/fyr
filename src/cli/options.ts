@@ -1,11 +1,4 @@
-import { Record } from 'effect';
 import type { Effect } from 'effect';
-
-interface OptionNames {
-  values: readonly string[];
-  flags: readonly string[];
-  missingValue?: Readonly<Record<string, string>>;
-}
 
 export interface ParsedCommand {
   positionals: string[];
@@ -59,100 +52,6 @@ export interface Command<Context, Services> {
   // Wraps the report of an argument problem, for a command that ends its output with a result line.
   endProblem?: (report: Effect.Effect<number>) => Effect.Effect<number>;
 }
-
-export const parseOptions = (
-  commandArguments: readonly string[],
-  names: OptionNames,
-  command: string,
-): ParseResult => {
-  const parsed: ParsedCommand = { positionals: [], values: new Map(), flags: new Set() };
-  let index = 0;
-
-  while (index < commandArguments.length) {
-    const argument = commandArguments[index] ?? '';
-    const isGiven = parsed.values.has(argument) || parsed.flags.has(argument);
-
-    if (isGiven) {
-      return { problem: `${argument} was given twice` };
-    }
-
-    if (names.values.includes(argument)) {
-      const value = commandArguments[index + 1];
-
-      // A value that starts with `--` is the next option, so this option lacks its value.
-      if (value === undefined || value.startsWith('--')) {
-        return { problem: names.missingValue?.[argument] ?? `${argument} needs a value` };
-      }
-
-      parsed.values.set(argument, value);
-      index += 2;
-
-      continue;
-    }
-
-    if (names.flags.includes(argument)) {
-      parsed.flags.add(argument);
-    } else if (argument.startsWith('-')) {
-      return { problem: `unknown option '${argument}' for ${command}` };
-    } else {
-      parsed.positionals.push(argument);
-    }
-
-    index += 1;
-  }
-
-  return parsed;
-};
-
-// The message of the first required option that is missing or blank.
-export const findMissingOption = (
-  values: Map<string, string>,
-  required: Iterable<readonly [string, string]>,
-): string | undefined => {
-  for (const [option, problem] of required) {
-    const value = values.get(option);
-
-    if (value === undefined || value.trim() === '') {
-      return problem;
-    }
-  }
-
-  return undefined;
-};
-
-// `required` maps each option to the problem that names it missing, in the order to report them.
-export const parseRequiredOptions = <Name extends string>(
-  commandArguments: readonly string[],
-  required: Readonly<Record<Name, string>>,
-  command: string,
-): { values: Record<Name, string> } | { problem: string } => {
-  const names = { values: Object.keys(required), flags: [] };
-  const parsed = parseOptions(commandArguments, names, command);
-
-  if ('problem' in parsed) {
-    return parsed;
-  }
-
-  const [extraArgument] = parsed.positionals;
-
-  if (extraArgument !== undefined) {
-    return { problem: `unexpected argument '${extraArgument}' for ${command}` };
-  }
-
-  const missingOption = findMissingOption(parsed.values, Object.entries(required));
-
-  if (missingOption !== undefined) {
-    return { problem: missingOption };
-  }
-
-  // The check above found every option, so the fallback never applies.
-  const values = Record.map(
-    required,
-    (_problem: string, option: Name) => parsed.values.get(option) ?? '',
-  );
-
-  return { values };
-};
 
 const listOptions = (spec: CommandSpec): Option[] =>
   (spec.options ?? []).flatMap((entry) => ('oneOf' in entry ? entry.oneOf : [entry]));
@@ -309,4 +208,59 @@ export const parseCommand = (
     findPositionalProblem(spec, parsed.positionals);
 
   return problem === undefined ? parsed : { problem };
+};
+
+// An option that must be given with more than blank text.
+export const requireText = (name: string, value: string, problem: string): Option => ({
+  name,
+  value,
+  missing: problem,
+  check: (text) => (text.trim() === '' ? problem : undefined),
+});
+
+const writeOption = ({ name, value }: Option): string =>
+  value === undefined ? name : `${name} ${value}`;
+
+const writeUsageEntry = (entry: Option | OptionGroup): string => {
+  if ('oneOf' in entry) {
+    const alternatives = entry.oneOf.map(writeOption).join(' | ');
+
+    return entry.missing === undefined ? `[${alternatives}]` : `(${alternatives})`;
+  }
+
+  const written = writeOption(entry);
+
+  return entry.missing === undefined ? `[${written}]` : written;
+};
+
+const writeUsagePositional = ({ name, missing, isRepeated }: Positional): string => {
+  const written = isRepeated === true ? `${name}...` : name;
+
+  return missing === undefined ? `[${written}]` : written;
+};
+
+const usageWidth = 110;
+
+const continuationIndent = '         ';
+
+export const formatUsageLines = (spec: CommandSpec): string[] => {
+  const positionals = (spec.positionals ?? []).map(writeUsagePositional);
+  const options = (spec.options ?? []).map(writeUsageEntry);
+  const lines: string[] = [];
+  let line = `       fyr ${spec.name}`;
+
+  for (const part of [...positionals, ...options]) {
+    const joined = `${line} ${part}`;
+
+    if (joined.length > usageWidth) {
+      lines.push(line);
+      line = `${continuationIndent}${part}`;
+    } else {
+      line = joined;
+    }
+  }
+
+  const notes = (spec.notes ?? []).map((note) => `${continuationIndent}${note}`);
+
+  return [...lines, line, ...notes];
 };

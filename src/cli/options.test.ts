@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { parseCommand } from './options.ts';
+import { formatUsageLines, parseCommand, requireText } from './options.ts';
 import type { CommandSpec } from './options.ts';
 
 const checkDigits = (value: string) =>
@@ -154,5 +154,59 @@ describe('parseCommand', () => {
     const parsed = parseCommand(listSpec, commandArguments);
 
     expect(parsed).toEqual({ problem });
+  });
+});
+
+describe('requireText', () => {
+  const textSpec: CommandSpec = {
+    name: 'end',
+    options: [requireText('--token', '<token>', 'end needs --token <token>')],
+  };
+
+  test.each([
+    { case: 'not given', commandArguments: [] },
+    { case: 'empty', commandArguments: ['--token', ''] },
+    { case: 'blank', commandArguments: ['--token', '  '] },
+  ])('reports its problem for a value that is $case', ({ commandArguments }) => {
+    const parsed = parseCommand(textSpec, commandArguments);
+
+    expect(parsed).toEqual({ problem: 'end needs --token <token>' });
+  });
+});
+
+describe('formatUsageLines', () => {
+  test('brackets what is optional and writes the notes under the command', () => {
+    const lines = formatUsageLines({
+      name: 'send',
+      positionals: [
+        { name: '<pr>', missing: 'needs a pull request' },
+        { name: '<branch>', isRepeated: true },
+      ],
+      options: [
+        { name: '--token', value: '<token>', missing: 'needs a token' },
+        { name: '--json' },
+        { oneOf: [{ name: '--yes' }, { name: '--no' }], conflict: () => 'not both' },
+        {
+          oneOf: [{ name: '--dry-run' }, { name: '--sha256', value: '<digest>' }],
+          missing: 'needs one',
+          conflict: () => 'not both',
+        },
+      ],
+      notes: ['exits 1 when it sends nothing'],
+    });
+
+    expect(lines).toEqual([
+      '       fyr send <pr> [<branch>...] --token <token> [--json] [--yes | --no] (--dry-run | --sha256 <digest>)',
+      '         exits 1 when it sends nothing',
+    ]);
+  });
+
+  test.each([
+    { length: 110, lines: [`       fyr send [${'x'.repeat(92)}]`] },
+    { length: 111, lines: ['       fyr send', `         [${'x'.repeat(93)}]`] },
+  ])('keeps a line of $length characters within 110', ({ length, lines }) => {
+    const name = 'x'.repeat(length - '       fyr send []'.length);
+
+    expect(formatUsageLines({ name: 'send', positionals: [{ name }] })).toEqual(lines);
   });
 });
