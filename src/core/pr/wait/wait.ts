@@ -22,6 +22,7 @@ import {
   readWatchedPullRequest,
 } from '../gh/gh.ts';
 import type {
+  BaseChanges,
   BranchPullRequestError,
   Gh,
   GhCommandError,
@@ -259,9 +260,9 @@ const reportWatchedRead = Effect.fn('reportWatchedRead')(function* (
 ): Effect.fn.Return<ReadReport, GhCommandError, Gh> {
   const move = findBaseMoveToCompare(snapshot, facts);
 
-  const baseChanges =
+  const baseChanges: BaseChanges =
     move === undefined
-      ? undefined
+      ? { outcome: 'unknown' }
       : yield* listBaseChanges(watch.repository, move.earlierHead, move.head);
 
   return reportRead(snapshot, facts, baseChanges);

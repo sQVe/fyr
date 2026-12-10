@@ -11,9 +11,11 @@ import {
   takeStartSnapshot,
 } from './events.ts';
 import type { ReadReport } from './events.ts';
-import type { Activity, BotReview, PullRequestFacts } from './gh/gh.ts';
+import type { Activity, BaseChanges, BotReview, PullRequestFacts } from './gh/gh.ts';
 
 type Changes = Partial<PullRequestFacts>;
+
+const unknownBaseChanges: BaseChanges = { outcome: 'unknown' };
 
 const earlierBaseHead = '8d5d440d6b7802a899220ed134f646d3dbbda777';
 
@@ -98,7 +100,7 @@ describe('takeNextSnapshot', () => {
     const cleared = withBots(botReview(bot, 'this-head', ['review-1', 'review-2']));
     const snapshot = takeNextSnapshot(takeSnapshot(asked), askedAfterReview);
 
-    const events = listEvents(snapshot, cleared);
+    const events = listEvents(snapshot, cleared, unknownBaseChanges);
 
     expect({ ids: snapshot.botReviewIds, events }).toEqual({
       ids: ['review-1'],
@@ -486,7 +488,7 @@ describe('listEvents', () => {
     const previous = takeSnapshot({ ...readyFacts, ...movedBase });
     const facts = { ...readyFacts, changedFiles: undefined };
 
-    expect(listEvents(previous, facts)).toEqual(['Base: moved']);
+    expect(listEvents(previous, facts, unknownBaseChanges)).toEqual(['Base: moved']);
   });
 
   test('reports no move of the base branch that touches no file of the pull request', () => {
@@ -500,7 +502,7 @@ describe('listEvents', () => {
   ])('reports no move of the base branch when $name', ({ before, after }) => {
     const previous = takeSnapshot({ ...readyFacts, ...before });
 
-    expect(listEvents(previous, { ...readyFacts, ...after })).toEqual([]);
+    expect(listEvents(previous, { ...readyFacts, ...after }, unknownBaseChanges)).toEqual([]);
   });
 
   test.each(['merged', 'closed'] as const)(
@@ -508,7 +510,9 @@ describe('listEvents', () => {
     (state) => {
       const previous = takeSnapshot({ ...readyFacts, ...movedBase });
 
-      expect(listEvents(previous, { ...readyFacts, state })).toEqual([`State: ${state}`]);
+      expect(listEvents(previous, { ...readyFacts, state }, unknownBaseChanges)).toEqual([
+        `State: ${state}`,
+      ]);
     },
   );
 
@@ -595,7 +599,7 @@ const reportBetween = (before: Changes, after: Changes, baseChanges: string[] = 
 const reportFirstRead = (changes: Changes): ReadReport => {
   const facts = { ...readyFacts, ...changes };
 
-  return reportRead(takeStartSnapshot(facts), facts);
+  return reportRead(takeStartSnapshot(facts), facts, unknownBaseChanges);
 };
 
 // The lines of such a first read, which holds no event of a pull request that is open.

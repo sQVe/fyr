@@ -73,13 +73,10 @@ const listBaseChanges = (earlierHead: string, baseHead: string): BaseChanges => 
 };
 
 // Lists the files of a move of the base branch, as a watcher asks gh for them.
-const listChangesForRead = (
-  snapshot: Snapshot,
-  facts: PullRequestFacts,
-): BaseChanges | undefined => {
+const listChangesForRead = (snapshot: Snapshot, facts: PullRequestFacts): BaseChanges => {
   const move = findBaseMoveToCompare(snapshot, facts);
 
-  return move === undefined ? undefined : listBaseChanges(move.earlierHead, move.head);
+  return move === undefined ? { outcome: 'unknown' } : listBaseChanges(move.earlierHead, move.head);
 };
 
 const describeBaseMove = (earlier: PullRequestFacts, facts: PullRequestFacts): string[] => {

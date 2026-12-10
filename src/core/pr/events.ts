@@ -176,7 +176,7 @@ export const findBaseMoveToCompare = (
 const listBaseEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
-  baseChanges?: BaseChanges,
+  baseChanges: BaseChanges,
 ): string[] => {
   const move = findBaseMove(previous, facts);
 
@@ -186,7 +186,7 @@ const listBaseEvents = (
 
   const { changedFiles } = facts;
 
-  if (changedFiles === undefined || baseChanges === undefined) {
+  if (changedFiles === undefined) {
     return [unknownMoveLine];
   }
 
@@ -232,7 +232,7 @@ const listEarlierReviewIds = (previous: Snapshot, facts: PullRequestFacts): stri
 export const listEvents = (
   previous: Snapshot,
   facts: PullRequestFacts,
-  baseChanges?: BaseChanges,
+  baseChanges: BaseChanges,
 ): string[] => {
   const earlierRows = listEarlierRows(previous, facts);
   const earlierReviewIds = listEarlierReviewIds(previous, facts);
@@ -281,7 +281,7 @@ const isActionNeeded = (previous: Snapshot, facts: PullRequestFacts): boolean =>
 export const reportRead = (
   previous: Snapshot,
   facts: PullRequestFacts,
-  baseChanges?: BaseChanges,
+  baseChanges: BaseChanges,
 ): ReadReport => {
   const events = listEvents(previous, facts, baseChanges);
 
