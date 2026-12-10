@@ -86,6 +86,11 @@ const answerGit = (
     return Effect.succeed(`# branch.oid ${checkedOut}\n# branch.head topic\n${history.changes}`);
   }
 
+  // No file of the fake index is assumed unchanged.
+  if (call === 'ls-files -v -z') {
+    return Effect.succeed('H base.txt\0');
+  }
+
   const [command, option, , ...rest] = gitArguments;
 
   if (command === 'rev-parse' && option === '--verify' && rest.length === 2) {

@@ -139,13 +139,23 @@ const isStatusAt = (status: string, head: string): boolean => {
   return checkedOut === head && !hasChange;
 };
 
+// `git ls-files -v` marks a file that git assumes unchanged with a lowercase letter.
+const assumedUnchangedPattern = /^[a-z] /u;
+
 // The checkout holds exactly `head`, with no change and no untracked file. One call reads both, so
 // a checkout between two reads cannot pass as clean. A submodule counts with every change, whatever
-// its `ignore` setting.
+// its `ignore` setting. `git status` skips a file that git assumes unchanged, so such a file counts
+// as a change.
 export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
   head: string,
 ): Effect.fn.Return<boolean, GitCommandError, Git> {
   const git = yield* Git;
+  const listing = yield* git.run(['ls-files', '-v', '-z']);
+  const entries = listing.split('\0');
+
+  if (entries.some((entry) => assumedUnchangedPattern.test(entry))) {
+    return false;
+  }
 
   const status = yield* git.run([
     'status',

@@ -127,6 +127,29 @@ describe('review records in a real repository', () => {
     }),
   );
 
+  it.effect('records a round as not clean while git assumes an edited file unchanged', () =>
+    Effect.gen(function* () {
+      const repository = makeRepository();
+      const base = runGitIn(repository.worktree)(['rev-parse', 'HEAD']).trim();
+      const head = commitFile(repository.worktree, 'one.txt', 'one');
+      const report = writeReport(repository, `${base}..${head}.md`);
+
+      runGitIn(repository.worktree)(['update-index', '--assume-unchanged', 'one.txt']);
+      writeFileSync(join(repository.worktree, 'one.txt'), 'edited\n');
+
+      const record = yield* recordReview({
+        report,
+        base,
+        head,
+        from: base,
+        status: 'complete',
+        findings: [],
+      }).pipe(inFolder(repository.worktree));
+
+      expect(record.clean).toBe(false);
+    }),
+  );
+
   it.effect('records a round as not clean while a submodule that status ignores has a change', () =>
     Effect.gen(function* () {
       const repository = makeRepository();

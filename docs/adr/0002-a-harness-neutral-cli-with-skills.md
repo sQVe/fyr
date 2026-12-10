@@ -903,7 +903,8 @@ ADR 0003 decides why the records exist and what they hold.
 - **Clean:** fyr sets it when the round is recorded: `HEAD` is `head` and `git status` shows no
   change, untracked files and every submodule change included. One
   `git status --porcelain=v2 --branch` call reads both, so a checkout between two reads cannot pass
-  as clean. The merge check ignores a record that is not clean.
+  as clean. `git status` skips a file that git assumes unchanged, so such a file, which
+  `git ls-files -v` shows, counts as a change. The merge check ignores a record that is not clean.
 - **Previous:** a round continues only a record of its own `base` whose head is `from`. When several
   records match, a clean, complete one wins over the others, then the latest round at that head, by
   the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the first report
