@@ -7,6 +7,7 @@ import type { Gh } from '../../core/pr/gh/gh.ts';
 import { describeLayer, restackChain } from '../../core/pr/restack/restack.ts';
 import type { LayerReport } from '../../core/pr/restack/restack.ts';
 import { findLayers } from '../../core/pr/stack/chain.ts';
+import { parseOptions } from '../options.ts';
 import type { PrArgumentHandling } from './pr.ts';
 import { isRepositoryOverridden } from './repositoryOverride.ts';
 import { catchPrStops } from './stop.ts';
@@ -16,8 +17,6 @@ interface RestackRequest {
   until: number | undefined;
   isContinue: boolean;
 }
-
-type ParsedUntil = { until: number | undefined; otherWords: string[] } | { problem: string };
 
 type ParsedRequest = { request: RestackRequest } | { problem: string };
 
@@ -51,55 +50,23 @@ const runPrRestack: (
   catchPrStops('restack'),
 );
 
-const parseUntil = (
-  restackArguments: string[],
-  parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
-): ParsedUntil => {
-  const index = restackArguments.indexOf('--until');
-
-  if (index === -1) {
-    return { until: undefined, otherWords: restackArguments };
-  }
-
-  const text = restackArguments[index + 1];
-
-  if (text === undefined || text.startsWith('--')) {
-    return { problem: 'pr restack --until needs a pull request number' };
-  }
-
-  const otherWords = restackArguments.toSpliced(index, 2);
-
-  if (otherWords.includes('--until')) {
-    return { problem: 'pr restack takes --until once' };
-  }
-
-  const parsed = parsePullRequestNumber(text);
-
-  if ('problem' in parsed) {
-    return parsed;
-  }
-
-  return { until: parsed.number, otherWords };
-};
+const restackOptionNames = {
+  values: ['--until'],
+  flags: ['--continue'],
+  missingValue: { '--until': 'pr restack --until needs a pull request number' },
+} as const;
 
 const parseRequest = (
   restackArguments: string[],
   parsePullRequestNumber: PrArgumentHandling['parsePullRequestNumber'],
 ): ParsedRequest => {
-  const parsedUntil = parseUntil(restackArguments, parsePullRequestNumber);
+  const parsed = parseOptions(restackArguments, restackOptionNames, 'pr restack');
 
-  if ('problem' in parsedUntil) {
-    return parsedUntil;
+  if ('problem' in parsed) {
+    return parsed;
   }
 
-  const { until, otherWords } = parsedUntil;
-  const words = otherWords.filter((word) => word !== '--continue');
-  const continueCount = otherWords.length - words.length;
-  const [text, extraWord] = words;
-
-  if (continueCount > 1) {
-    return { problem: 'pr restack takes --continue once' };
-  }
+  const [text, extraWord] = parsed.positionals;
 
   if (text === undefined) {
     return { problem: 'pr restack needs a pull request number' };
@@ -109,13 +76,22 @@ const parseRequest = (
     return { problem: `unexpected argument '${extraWord}' for pr restack` };
   }
 
-  const parsed = parsePullRequestNumber(text);
+  const parsedNumber = parsePullRequestNumber(text);
 
-  if ('problem' in parsed) {
-    return parsed;
+  if ('problem' in parsedNumber) {
+    return parsedNumber;
   }
 
-  return { request: { number: parsed.number, until, isContinue: continueCount === 1 } };
+  const untilText = parsed.values.get('--until');
+  const parsedUntil = untilText === undefined ? undefined : parsePullRequestNumber(untilText);
+
+  if (parsedUntil !== undefined && 'problem' in parsedUntil) {
+    return parsedUntil;
+  }
+
+  const isContinue = parsed.flags.has('--continue');
+
+  return { request: { number: parsedNumber.number, until: parsedUntil?.number, isContinue } };
 };
 
 export const runPrRestackCommand = (

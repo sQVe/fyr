@@ -950,10 +950,11 @@ describe('fyr pr restack arguments', () => {
     { restackArguments: ['--continue'], problem: 'pr restack needs a pull request number' },
     { restackArguments: ['x'], problem: "'x' is not a pull request number" },
     { restackArguments: ['1', '2'], problem: "unexpected argument '2' for pr restack" },
-    { restackArguments: ['1', '--push'], problem: "unexpected argument '--push' for pr restack" },
+    { restackArguments: ['1', '--push'], problem: "unknown option '--push' for pr restack" },
+    { restackArguments: ['-x'], problem: "unknown option '-x' for pr restack" },
     {
       restackArguments: ['1', '--continue', '--continue'],
-      problem: 'pr restack takes --continue once',
+      problem: '--continue was given twice',
     },
     {
       restackArguments: ['1', '--until'],
@@ -966,7 +967,7 @@ describe('fyr pr restack arguments', () => {
     { restackArguments: ['1', '--until', 'x'], problem: "'x' is not a pull request number" },
     {
       restackArguments: ['1', '--until', '2', '--until', '3'],
-      problem: 'pr restack takes --until once',
+      problem: '--until was given twice',
     },
     { restackArguments: ['--until', '2'], problem: 'pr restack needs a pull request number' },
   ])('refuses the arguments $restackArguments', ({ restackArguments, problem }) =>
