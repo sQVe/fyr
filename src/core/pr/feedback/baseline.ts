@@ -42,6 +42,7 @@ export interface Baseline {
     number: number;
     id: string;
     url: string;
+    baseRefName: string;
     headRefName: string;
     headRefOid: string;
     headRepositoryUrl: string | null;
@@ -241,6 +242,7 @@ const parsePullRequest = (value: unknown): Baseline['pullRequest'] => {
     number: readNumber(pullRequest.number, `${name}.number`),
     id: readString(pullRequest.id, `${name}.id`),
     url: readString(pullRequest.url, `${name}.url`),
+    baseRefName: readString(pullRequest.baseRefName, `${name}.baseRefName`),
     headRefName: readString(pullRequest.headRefName, `${name}.headRefName`),
     headRefOid: readString(pullRequest.headRefOid, `${name}.headRefOid`),
     headRepositoryUrl: readNullable(

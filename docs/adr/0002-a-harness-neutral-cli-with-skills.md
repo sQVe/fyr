@@ -453,9 +453,9 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
 - **Preflight:** the command reads the live pull request, its threads, its top-level comments and
   its review summaries. It exits 2 when `gh` reads another pull request than the one of the
   document, by the node ID. The pull request must be open and have the head of the document or the
-  pushed head. The head branch and repository must match the document. Each target must then hold
-  the state of the document, or the state that its planned write leaves. Anything else is drift, the
-  command names each drift, and nothing is written.
+  pushed head. The base branch, the head branch and the head repository must match the document.
+  Each target must then hold the state of the document, or the state that its planned write leaves.
+  Anything else is drift, the command names each drift, and nothing is written.
   - The body is the one of the document or the planned one.
   - A thread holds the comments of the document, each with its ID, its body and its edit time. It
     may hold one more: the planned reply, by the signed-in account, as the last comment. It is
@@ -536,7 +536,9 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
   - The writes were tested against an in-memory GitHub, not the live one. A reply may join a pending
     review of the signed-in account and stay hidden, and the command does not refuse a plan then.
     The replay of a reply assumes that GitHub returns its body as sent.
-  - The command does not compare the base branch or the draft state with the document.
+  - The command does not compare the draft state with the document.
+  - Only the preflight compares the base branch, so a pull request that moves to another base during
+    the writes does not stop the run.
   - A bot that edits its top-level comment during a run, such as after a push, stops the run before
     the summary comment.
   - A dry run and the run after it read the pull request apart, so a change between them shows only

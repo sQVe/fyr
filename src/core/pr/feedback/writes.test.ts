@@ -30,6 +30,7 @@ const baseline: Baseline = {
     number: 30,
     id: pullRequestId,
     url: pullRequestUrl,
+    baseRefName: 'main',
     headRefName: 'feat/read',
     headRefOid: head,
     headRepositoryUrl: 'https://github.com/sQVe/fyr',

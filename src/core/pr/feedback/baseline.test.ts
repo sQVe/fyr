@@ -83,6 +83,7 @@ describe('parseBaseline', () => {
         number: 30,
         id: pullRequestId,
         url: pullRequestUrl,
+        baseRefName: 'main',
         headRefName: 'feat/read',
         headRefOid: head,
         headRepositoryUrl: 'https://github.com/sQVe/fyr',
@@ -221,6 +222,7 @@ describe('parseBaseline', () => {
     [change(['pullRequest', 'number'], '30'), 'document.pullRequest.number is not a number'],
     [change(['pullRequest', 'id'], 30), 'document.pullRequest.id is not a string'],
     [change(['pullRequest', 'url'], null), 'document.pullRequest.url is not a string'],
+    [change(['pullRequest', 'baseRefName'], 1), 'document.pullRequest.baseRefName is not a string'],
     [change(['pullRequest', 'headRefName'], 1), 'document.pullRequest.headRefName is not a string'],
     [change(['pullRequest', 'headRefOid'], 1), 'document.pullRequest.headRefOid is not a string'],
     [

@@ -8,7 +8,14 @@ import { describe, expect } from 'vitest';
 import { refuseGit } from '../../../../tests/cliHarness.ts';
 import { makeFeedbackGh } from '../../../../tests/feedbackGh.ts';
 import type { FeedbackGitHub } from '../../../../tests/feedbackGh.ts';
-import { makeHistory, readDocumentText } from '../../../../tests/feedbackPublish.ts';
+import { makeGitHubFake } from '../../../../tests/feedbackGitHub.ts';
+import {
+  effectsWith,
+  makeHistory,
+  publishWithLock,
+  readDocumentText,
+  writePlan,
+} from '../../../../tests/feedbackPublish.ts';
 import {
   account,
   actionsCheckRun,
@@ -320,6 +327,23 @@ describe('checkPlan', () => {
           },
         ],
       });
+    }),
+  );
+
+  it.effect('stops before any write when the pull request moved to another base branch', () =>
+    Effect.gen(function* () {
+      const { planPath, digest } = writePlan({ replies }, open);
+      const retargeted = { ...open, details: { baseRefName: 'release/1.x' } };
+      const gitHub = makeGitHubFake(retargeted, makeHistory().runGit);
+      const fakes = effectsWith(gitHub.runGh, gitHub.runGit);
+
+      const result = yield* publishWithLock(planPath, digest, fakes);
+
+      expect(result).toMatchObject(
+        drift('the base branch is release/1.x, and the document has main'),
+      );
+
+      expect(gitHub.writeCalls).toBe(0);
     }),
   );
 
