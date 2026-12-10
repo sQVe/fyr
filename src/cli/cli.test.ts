@@ -109,6 +109,8 @@ describe('fyr argument errors', () => {
       cliArguments: ['install', '--help', '--check'],
       problem: "unknown option '--check' for install",
     },
+    { cliArguments: ['install', 'foo'], problem: "unexpected argument 'foo' for install" },
+    { cliArguments: ['install', '--check', '--check'], problem: '--check was given twice' },
     {
       cliArguments: ['grant', 'start', 'full-stop', '--source', 'owner'],
       problem: 'grant start needs --branch <branch>',
