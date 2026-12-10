@@ -5,9 +5,8 @@ import type { Git } from '../../../core/git.ts';
 import type { Lock } from '../../../core/lock.ts';
 import { readFeedback } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
-import { describeError } from '../../output.ts';
 import type { CliEffects, ParsedNumber, PrArgumentHandling } from '../pr.ts';
-import { reportStop, stopOnGhFailure } from '../stop.ts';
+import { reportPrStop, stopOnGhFailure } from '../stop.ts';
 import { runPrFeedbackPublishCommand } from './publish.ts';
 
 const runPrFeedback: (
@@ -21,7 +20,7 @@ const runPrFeedback: (
 
     return 0;
   },
-  Effect.catchTag('PlatformError', (error) => reportStop('feedback', describeError(error))),
+  Effect.catchTag('PlatformError', (error) => reportPrStop('feedback', error)),
   stopOnGhFailure('feedback'),
 );
 

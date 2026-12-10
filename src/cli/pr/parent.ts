@@ -2,7 +2,7 @@ import { findDigestProblem } from '../../core/digest.ts';
 import { readCurrentBranch } from '../../core/git.ts';
 import { checkParent, compareWithApproved } from '../../core/pr/parent/parent.ts';
 import type { BranchPullRequest, ParentReport } from '../../core/pr/parent/parent.ts';
-import { describeError } from '../output.ts';
+import { writeStop } from '../output.ts';
 import type { CliOutput } from '../output.ts';
 import type { CliEffects, RejectPrArguments } from './pr.ts';
 
@@ -220,9 +220,7 @@ const runPrParent = (
 
     return report.problems.length > 0 ? 1 : 0;
   } catch (error) {
-    output.stderr(`fyr: pr parent stopped: ${describeError(error)}\n`);
-
-    return 2;
+    return writeStop(output, 'pr parent', error);
   }
 };
 

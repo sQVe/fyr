@@ -2,7 +2,7 @@ import { readCurrentBranch } from '../../core/git.ts';
 import { readOpenPullRequests, readPullRequestSummary } from '../../core/pr/stack/reads.ts';
 import { describeStack, planStack } from '../../core/pr/stack/stack.ts';
 import type { StackInput, StackPlan } from '../../core/pr/stack/stack.ts';
-import { describeError } from '../output.ts';
+import { writeStop } from '../output.ts';
 import type { CliOutput } from '../output.ts';
 import type { CliEffects, PrArgumentHandling } from './pr.ts';
 
@@ -51,9 +51,7 @@ const runPrStack = (
 
     return findStackExitCode(plan);
   } catch (error) {
-    output.stderr(`fyr: pr stack stopped: ${describeError(error)}\n`);
-
-    return 2;
+    return writeStop(output, 'pr stack', error);
   }
 };
 

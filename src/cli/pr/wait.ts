@@ -12,9 +12,9 @@ import type {
   WaitOutcome,
   WaitRequest,
 } from '../../core/pr/wait/wait.ts';
-import { describeError, findLastDefect } from '../output.ts';
+import { findLastDefect } from '../output.ts';
 import type { PrArgumentHandling } from './pr.ts';
-import { reportStop, stopOnGhFailure } from './stop.ts';
+import { reportPrStop, stopOnGhFailure } from './stop.ts';
 
 interface GivenOption {
   value: string | undefined;
@@ -247,7 +247,7 @@ const parseWaitArguments = (
   };
 };
 
-const stopWait = (error: unknown) => reportStop('wait', describeError(error));
+const stopWait = (error: unknown) => reportPrStop('wait', error);
 
 const runPrWait: (
   request: WaitRequest,
@@ -269,7 +269,7 @@ const runPrWait: (
     SavedStateError: stopWait,
     StateFolderError: stopWait,
   }),
-  Effect.catchCauseFilter(findLastDefect, (defect) => reportStop('wait', describeError(defect))),
+  Effect.catchCauseFilter(findLastDefect, (defect) => reportPrStop('wait', defect)),
   stopOnGhFailure('wait'),
 );
 

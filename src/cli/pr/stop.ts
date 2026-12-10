@@ -1,12 +1,12 @@
-import { Console, Effect } from 'effect';
+import { Effect } from 'effect';
 
 import { GhCommandError, GhResponseError } from '../../core/pr/gh/gh.ts';
-import { describeError } from '../output.ts';
+import { describeError, reportStop } from '../output.ts';
 
 type GhFailure = GhCommandError | GhResponseError;
 
-export const reportStop = (command: string, message: string): Effect.Effect<number> =>
-  Console.error(`fyr: pr ${command} stopped: ${message}`).pipe(Effect.as(2));
+export const reportPrStop = (command: string, error: unknown): Effect.Effect<number> =>
+  reportStop(`pr ${command}`, { exitCode: 2 })({ message: describeError(error) });
 
 const isGhFailure = <Failure>(error: Failure): error is Extract<Failure, GhFailure> =>
   error instanceof GhCommandError || error instanceof GhResponseError;
@@ -19,6 +19,6 @@ export const stopOnGhFailure =
     effect: Effect.Effect<Value, Failure, Services>,
   ): Effect.Effect<Value | number, Exclude<Failure, Extract<Failure, GhFailure>>, Services> =>
     effect.pipe(
-      Effect.catchIf(isGhFailure, (error) => reportStop(command, error.message)),
-      Effect.catchDefect((defect) => reportStop(command, describeError(defect))),
+      Effect.catchIf(isGhFailure, (error) => reportPrStop(command, error)),
+      Effect.catchDefect((defect) => reportPrStop(command, defect)),
     );

@@ -5,7 +5,7 @@ import {
   planInstall,
 } from '../core/install/install.ts';
 import type { InstallPaths } from '../core/install/install.ts';
-import { describeArgumentProblem, describeError } from './output.ts';
+import { describeArgumentProblem, writeStop } from './output.ts';
 import type { CliOutput } from './output.ts';
 
 type InstallMode = 'write' | 'dryRun' | 'check';
@@ -60,9 +60,7 @@ const runInstall = (mode: InstallMode, output: CliOutput, paths: InstallPaths): 
   try {
     return runInstallSteps(mode, output, paths);
   } catch (error) {
-    output.stderr(`fyr: install stopped: ${describeError(error)}\n`);
-
-    return 1;
+    return writeStop(output, 'install', error, 1);
   }
 };
 

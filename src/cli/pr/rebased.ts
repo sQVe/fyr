@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { exitedWithStatusOne, Git, GitCommandError } from '../../core/git.ts';
 import type { RunGit } from '../../core/git.ts';
 import { compareRebase, describeRebase } from '../../core/pr/restack.ts';
-import { describeError } from '../output.ts';
+import { describeError, writeStop } from '../output.ts';
 import type { CliOutput } from '../output.ts';
 import type { RejectPrArguments } from './pr.ts';
 
@@ -94,9 +94,7 @@ const runPrRebased = (commits: string[], output: CliOutput, runGit: RunGit): num
 
     return comparison.isBaseOnly ? 0 : 1;
   } catch (error) {
-    output.stderr(`fyr: pr rebased stopped: ${describeError(error)}\n`);
-
-    return 2;
+    return writeStop(output, 'pr rebased', error);
   }
 };
 
@@ -115,9 +113,7 @@ export const runPrRebasedCommand = (
   try {
     resolved = resolveCommits(rebasedArguments, runGit);
   } catch (error) {
-    output.stderr(`fyr: pr rebased stopped: ${describeError(error)}\n`);
-
-    return 2;
+    return writeStop(output, 'pr rebased', error);
   }
 
   if ('problem' in resolved) {

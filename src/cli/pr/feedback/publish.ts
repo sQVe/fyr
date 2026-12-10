@@ -19,9 +19,9 @@ import type {
 } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
 import { parseDigestChoice } from '../../digest.ts';
-import { describeError, findLastDefect } from '../../output.ts';
+import { findLastDefect } from '../../output.ts';
 import type { PrArgumentHandling } from '../pr.ts';
-import { reportStop } from '../stop.ts';
+import { reportPrStop } from '../stop.ts';
 import { findExitCode } from './exitCode.ts';
 import type { PublishTag } from './exitCode.ts';
 
@@ -151,9 +151,7 @@ const reportPublish = (result: PublishResult): Effect.Effect<number> =>
   });
 
 const stopPublish = (error: unknown): Effect.Effect<number> =>
-  explain(reportStop('feedback publish', describeError(error))).pipe(
-    Effect.andThen(endWith('could-not-run')),
-  );
+  explain(reportPrStop('feedback publish', error)).pipe(Effect.andThen(endWith('could-not-run')));
 
 // A failure or a defect ends the command with exit 2 and its message. A lock that is not given back
 // dies after the failure that ended the command, so the last defect says why it remains.
@@ -169,7 +167,7 @@ const runDryRun = (planPath: string): Effect.Effect<number, never, PublishServic
 const reportStayedLock = (error: PublishReleaseError): Effect.Effect<number> =>
   Effect.gen(function* () {
     yield* printLines(error.reports);
-    yield* explain(reportStop('feedback publish', error.message));
+    yield* explain(reportPrStop('feedback publish', error));
 
     const tag = error.tag === 'unknown' ? 'unknown' : 'could-not-run';
 

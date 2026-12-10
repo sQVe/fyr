@@ -49,11 +49,25 @@ const findStopExitCode = (stop: unknown): number => {
 const describeStop = (error: { readonly message: string }): string =>
   PlatformError.isPlatformError(error) ? describeError(error) : error.message;
 
+const formatStop = (command: string, message: string): string =>
+  `fyr: ${command} stopped: ${message}`;
+
+export const writeStop = (
+  output: CliOutput,
+  command: string,
+  error: unknown,
+  exitCode = 2,
+): number => {
+  output.stderr(`${formatStop(command, describeError(error))}\n`);
+
+  return exitCode;
+};
+
 export const reportStop =
-  (command: string) =>
+  (command: string, options?: { readonly exitCode?: number }) =>
   (error: { readonly message: string }): Effect.Effect<number> =>
-    Console.error(`fyr: ${command} stopped: ${describeStop(error)}`).pipe(
-      Effect.as(findStopExitCode(error)),
+    Console.error(formatStop(command, describeStop(error))).pipe(
+      Effect.as(options?.exitCode ?? findStopExitCode(error)),
     );
 
 // Each failure that reaches here leaves the call to fix or the command unable to run.
