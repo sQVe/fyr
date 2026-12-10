@@ -5,7 +5,7 @@ import { ignoreReplacements, isAncestor, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { compareRebase } from '../pr/restack.ts';
-import { choosePreferred, choosePrevious, isWalkable } from './record.ts';
+import { choosePreferred, isWalkable, listWalkableAt } from './record.ts';
 import type { ReviewRecord } from './record.ts';
 import { quote } from './refusal.ts';
 import { readAllRecords, reviewFolder, walkChain } from './store.ts';
@@ -80,17 +80,16 @@ const carryRecord = Effect.fn('carryRecord')(function* (
   return { record, base: record.base, replayed };
 });
 
-// A walkable round of the merged range stands alone. Otherwise every record that a rebase carries
-// over counts, since each reviewed the same commits.
+// The walkable rounds of the merged range stand alone. Otherwise every record that a rebase carries
+// over counts. Either way each record counts, since each reviewed the same commits.
 const listCoverings = Effect.fn('listCoverings')(function* (
   records: readonly ReviewRecord[],
   range: MergeRange,
 ): Effect.fn.Return<Covering[], GitCommandError, Git> {
-  const merged = { base: range.base, from: range.head };
-  const atHead = choosePrevious(records, merged);
+  const atHead = listWalkableAt(records, { base: range.base, from: range.head });
 
-  if (atHead !== undefined && isWalkable(atHead)) {
-    return [{ record: atHead, base: range.base, replayed: new Map() }];
+  if (atHead.length > 0) {
+    return atHead.map((record) => ({ record, base: range.base, replayed: new Map() }));
   }
 
   const carried: Covering[] = [];

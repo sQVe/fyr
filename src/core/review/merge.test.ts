@@ -266,4 +266,16 @@ describe('findMergeRefusal', () => {
       expect(refusal?.tag).toBe('untriaged-finding');
     }),
   );
+
+  it.effect('refuses a blocked finding of an earlier round at the head that a repeat passes', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        firstRound,
+        { ...nextRound, findings: ['1'], verdicts: { '1': { verdict: 'blocked' } } },
+        { ...nextRound, report: repeatName },
+      ]);
+
+      expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+    }),
+  );
 });
