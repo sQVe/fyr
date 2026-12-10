@@ -42,6 +42,8 @@ const runPublish = (
     withCliServices,
   );
 
+const reportArgumentProblem = (problem: string) => Console.error(problem).pipe(Effect.as(2));
+
 // Runs a publish on a console whose stderr throws, as on a full disk. The stderr report of a
 // bad argument goes there too. `stdout` joins each line that the console logged.
 const publishWithFullStderr = (
@@ -62,8 +64,6 @@ const publishWithFullStderr = (
         throw new Error('ENOSPC: no space left on device, write');
       },
     };
-
-    const reportArgumentProblem = (problem: string) => Console.error(problem).pipe(Effect.as(2));
 
     const exitCode = yield* runPrFeedbackPublishCommand(
       publishArguments,
