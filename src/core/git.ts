@@ -84,6 +84,13 @@ export class Git extends Context.Service<
   });
 }
 
+// A push sends the objects themselves, so a check of what a push sends must not read their
+// replacements.
+export const ignoreReplacements = Effect.updateService(Git, (git) => ({
+  run: (gitArguments, environment) =>
+    git.run(['--no-replace-objects', ...gitArguments], environment),
+}));
+
 export const findStateFolder = Effect.fn('findStateFolder')(function* (
   name: string,
 ): Effect.fn.Return<string, GitCommandError, Git> {

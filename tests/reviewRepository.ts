@@ -72,8 +72,10 @@ const commitSuffix = '^{commit}';
 const answerGit = (
   commonFolder: string,
   history: FakeHistory,
-  gitArguments: readonly string[],
+  receivedArguments: readonly string[],
 ): Effect.Effect<string, GitCommandError> => {
+  // The fake history has no replacement, so the option that turns them off changes nothing.
+  const gitArguments = receivedArguments.filter((argument) => argument !== '--no-replace-objects');
   const call = gitArguments.join(' ');
 
   if (call === 'rev-parse --path-format=absolute --git-common-dir') {

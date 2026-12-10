@@ -2,7 +2,7 @@ import { Effect, Schema } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
 import type { SecureRandom } from 'effect/crypto';
 
-import { isAncestor, isCheckoutAt, resolveCommit } from '../git.ts';
+import { ignoreReplacements, isAncestor, isCheckoutAt, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
 import { holdLock } from '../lock.ts';
 import type { Lock } from '../lock.ts';
@@ -229,6 +229,7 @@ export const recordReview: (
     return record;
   },
   Effect.scoped,
+  ignoreReplacements,
 );
 
 // The findings of a chain with a gap or a loop are unknown, so a verdict on any of them is refused.
@@ -359,4 +360,5 @@ export const recordVerdicts: (
     return updated;
   },
   Effect.scoped,
+  ignoreReplacements,
 );
