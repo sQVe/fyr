@@ -1,0 +1,358 @@
+import { Effect, Schema } from 'effect';
+import type { FileSystem, PlatformError } from 'effect';
+import type { SecureRandom } from 'effect/crypto';
+
+import { isAncestor, isCheckoutAt, resolveCommit } from '../git.ts';
+import type { Git, GitCommandError } from '../git.ts';
+import { holdLock } from '../lock.ts';
+import type { Lock } from '../lock.ts';
+import { choosePrevious, listWalkableAt } from './record.ts';
+import type { RecordedVerdict, RequestedVerdicts, ReviewRecord, ReviewStatus } from './record.ts';
+import { quote, refuse, refuseAny } from './refusal.ts';
+import type { ReviewRefusal, ReviewRefusedError } from './refusal.ts';
+import { findReportName, readReportRange } from './report.ts';
+import {
+  nameRecordLock,
+  readAllRecords,
+  readRecord,
+  reviewFolder,
+  walkChain,
+  writeRecord,
+} from './store.ts';
+import type { ReviewFileError } from './store.ts';
+
+export interface RecordRequest {
+  report: string;
+  base: string;
+  head: string;
+  from: string;
+  status: ReviewStatus;
+  findings: readonly string[];
+}
+
+export interface VerdictsRequest {
+  report: string;
+  verdicts: RequestedVerdicts;
+}
+
+export type ReviewError =
+  | GitCommandError
+  | ReviewFileError
+  | ReviewLockError
+  | ReviewRefusedError
+  | PlatformError.PlatformError;
+
+export type ReviewServices = Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom;
+
+type CheckedVerdict = { recorded: RecordedVerdict } | { refusal: ReviewRefusal };
+
+interface CommitRange {
+  base: string;
+  head: string;
+  from: string;
+}
+
+class ReviewLockError extends Schema.TaggedError<
+  ReviewLockError,
+  { readonly brand: unique symbol }
+>()('ReviewLockError', { message: Schema.String }) {}
+
+export { isReviewStatus } from './record.ts';
+export { quote, ReviewRefusedError } from './refusal.ts';
+export { readFindingsFile, readVerdictsFile } from './store.ts';
+
+// Holds the lock of the record until the scope closes.
+const holdRecordLock = (folder: string, report: string) =>
+  holdLock(
+    folder,
+    nameRecordLock(report),
+    (holder) =>
+      new ReviewLockError({
+        message: `process ${String(holder)} holds the lock of the review record of ${quote(report)}`,
+      }),
+  );
+
+const requireCommit = Effect.fn('requireCommit')(function* (
+  option: string,
+  name: string,
+): Effect.fn.Return<string, ReviewRefusedError | GitCommandError, Git> {
+  const commit = yield* resolveCommit(name);
+
+  if (commit === undefined) {
+    return yield* refuse({
+      tag: 'unknown-commit',
+      message: `${option} ${quote(name)} names no commit`,
+    });
+  }
+
+  return commit;
+});
+
+const resolveRange = Effect.fn('resolveRange')(function* (
+  request: RecordRequest,
+): Effect.fn.Return<CommitRange, ReviewRefusedError | GitCommandError, Git> {
+  const base = yield* requireCommit('--base', request.base);
+  const head = yield* requireCommit('--head', request.head);
+  const from = yield* requireCommit('--from', request.from);
+
+  return { base, head, from };
+});
+
+// A record vouches for the range it names, so the report must be the review of that range.
+const checkReportRange = (
+  report: string,
+  { base, head }: CommitRange,
+): Effect.Effect<void, ReviewRefusedError> => {
+  const named = readReportRange(report);
+
+  if (named === undefined) {
+    return refuse({
+      tag: 'report-not-range',
+      message: `the report ${quote(report)} is not named <base>..<head>.md with full commit IDs`,
+    });
+  }
+
+  if (named.base !== base || named.head !== head) {
+    return refuse({
+      tag: 'report-range-mismatch',
+      message:
+        `the report ${quote(report)} is named for ${named.base}..${named.head}, not for ` +
+        `--base ${base} and --head ${head}`,
+    });
+  }
+
+  return Effect.void;
+};
+
+const checkAncestry = Effect.fn('checkAncestry')(function* ({
+  base,
+  head,
+  from,
+}: CommitRange): Effect.fn.Return<void, ReviewRefusedError | GitCommandError, Git> {
+  const refusals: ReviewRefusal[] = [];
+
+  if (!(yield* isAncestor(base, head))) {
+    refusals.push({
+      tag: 'base-not-ancestor',
+      message: `--base ${base} is not an ancestor of --head ${head}`,
+    });
+  }
+
+  if (!(yield* isAncestor(from, head))) {
+    refusals.push({
+      tag: 'from-not-ancestor',
+      message: `--from ${from} is not an ancestor of --head ${head}`,
+    });
+  }
+
+  yield* refuseAny(refusals);
+});
+
+// A whole-range round reads from its base and has no previous round. Another round continues a
+// round of its own base, and only one clean, complete record may end at its `from`.
+const findPrevious = Effect.fn('findPrevious')(function* (
+  folder: string,
+  range: CommitRange,
+): Effect.fn.Return<
+  string | null,
+  ReviewRefusedError | ReviewFileError | PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
+  if (range.from === range.base) {
+    return null;
+  }
+
+  const records = yield* readAllRecords(folder);
+  const walkable = listWalkableAt(records, range);
+
+  if (walkable.length > 1) {
+    const reports = walkable.map((record) => quote(record.report));
+    const listed = `${reports.slice(0, -1).join(', ')} and ${reports.at(-1) ?? ''}`;
+
+    return yield* refuse({
+      tag: 'ambiguous-from',
+      message:
+        `--from ${range.from} is the head of more than one clean, complete review record of ` +
+        `--base ${range.base}: ${listed}; record a whole-range round`,
+    });
+  }
+
+  const previous = choosePrevious(records, range);
+
+  if (previous === undefined) {
+    return yield* refuse({
+      tag: 'unknown-from',
+      message:
+        `--from ${range.from} is not --base, and no review record of --base ${range.base} has it ` +
+        'as its head',
+    });
+  }
+
+  return previous.report;
+});
+
+export const recordReview: (
+  request: RecordRequest,
+) => Effect.Effect<ReviewRecord, ReviewError, ReviewServices> = Effect.fn('recordReview')(
+  function* (request: RecordRequest) {
+    const folder = yield* reviewFolder;
+    const report = yield* findReportName(folder, request.report);
+    const range = yield* resolveRange(request);
+
+    yield* checkReportRange(report, range);
+    yield* checkAncestry(range);
+    yield* holdRecordLock(folder, report);
+
+    if ((yield* readRecord(folder, report)) !== undefined) {
+      return yield* refuse({
+        tag: 'record-exists',
+        message: `the report ${quote(report)} already has a record`,
+      });
+    }
+
+    const record = {
+      report,
+      ...range,
+      previous: yield* findPrevious(folder, range),
+      status: request.status,
+      clean: yield* isCheckoutAt(range.head),
+      findings: request.findings,
+      verdicts: {},
+    };
+
+    yield* writeRecord(folder, record);
+
+    return record;
+  },
+  Effect.scoped,
+);
+
+// The findings of a chain with a gap or a loop are unknown, so a verdict on any of them is refused.
+const listChainFindings = Effect.fn('listChainFindings')(function* (
+  folder: string,
+  record: ReviewRecord,
+): Effect.fn.Return<
+  Set<string>,
+  ReviewRefusedError | ReviewFileError | PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
+  const chain = yield* walkChain(folder, record);
+
+  if (chain.end === 'gap') {
+    return yield* refuse({
+      tag: 'broken-chain',
+      message:
+        `the chain of ${quote(record.report)} needs the record of ${quote(chain.previous)}, which does not ` +
+        'exist or ends at another commit than the round after it reads from; record a whole-range ' +
+        'round',
+    });
+  }
+
+  if (chain.end === 'loop') {
+    return yield* refuse({
+      tag: 'broken-chain',
+      message: `the chain of ${quote(record.report)} returns to ${quote(chain.previous)}; record a whole-range round`,
+    });
+  }
+
+  return new Set(chain.records.flatMap((walked) => walked.findings));
+});
+
+// A fix lands after the round that found it, so its commit is in the range from the base to
+// `head`, the checkout, not to the head of the round.
+const checkVerdict = Effect.fn('checkVerdict')(function* (
+  id: string,
+  verdict: RequestedVerdicts[string],
+  { base, head }: { base: string; head: string | undefined },
+): Effect.fn.Return<CheckedVerdict, GitCommandError, Git> {
+  if (verdict.verdict !== 'fixed') {
+    return { recorded: verdict };
+  }
+
+  const commit = yield* resolveCommit(verdict.commit);
+
+  if (commit === undefined) {
+    const message = `the fixed commit ${quote(verdict.commit)} of finding ${quote(id)} names no commit`;
+
+    return { refusal: { tag: 'unknown-commit', message } };
+  }
+
+  const isOnBranch = head !== undefined && (yield* isAncestor(commit, head));
+  const isInRange = isOnBranch && !(yield* isAncestor(commit, base));
+
+  if (!isInRange) {
+    const message = `the fixed commit ${commit} of finding ${quote(id)} is not in ${base}..HEAD`;
+
+    return { refusal: { tag: 'fixed-outside-range', message } };
+  }
+
+  return { recorded: { verdict: 'fixed', commit } };
+});
+
+const checkVerdicts = Effect.fn('checkVerdicts')(function* (
+  folder: string,
+  record: ReviewRecord,
+  verdicts: RequestedVerdicts,
+): Effect.fn.Return<
+  Record<string, RecordedVerdict>,
+  ReviewRefusedError | ReviewFileError | GitCommandError | PlatformError.PlatformError,
+  Git | FileSystem.FileSystem
+> {
+  const known = yield* listChainFindings(folder, record);
+
+  // One read of the checkout ends the range of every verdict, so a checkout during the call cannot
+  // end two verdicts' ranges at different commits.
+  const head = yield* resolveCommit('HEAD');
+  const refusals: ReviewRefusal[] = [];
+  const recorded: [string, RecordedVerdict][] = [];
+
+  for (const [id, verdict] of Object.entries(verdicts)) {
+    if (!known.has(id)) {
+      const message = `finding ${quote(id)} is in no record of the chain of ${quote(record.report)}`;
+
+      refusals.push({ tag: 'unknown-finding', message });
+    }
+
+    const checked = yield* checkVerdict(id, verdict, { base: record.base, head });
+
+    if ('refusal' in checked) {
+      refusals.push(checked.refusal);
+    } else {
+      recorded.push([id, checked.recorded]);
+    }
+  }
+
+  yield* refuseAny(refusals);
+
+  // Assigning the finding ID `__proto__` would set the prototype, and an entry makes it a key.
+  return Object.fromEntries(recorded);
+});
+
+// A later verdict of a finding replaces its earlier one.
+export const recordVerdicts: (
+  request: VerdictsRequest,
+) => Effect.Effect<ReviewRecord, ReviewError, ReviewServices> = Effect.fn('recordVerdicts')(
+  function* (request: VerdictsRequest) {
+    const folder = yield* reviewFolder;
+    const report = yield* findReportName(folder, request.report);
+
+    yield* holdRecordLock(folder, report);
+
+    const record = yield* readRecord(folder, report);
+
+    if (record === undefined) {
+      return yield* refuse({
+        tag: 'no-record',
+        message: `the report ${quote(report)} has no review record; run fyr review record first`,
+      });
+    }
+
+    const verdicts = yield* checkVerdicts(folder, record, request.verdicts);
+    const updated = { ...record, verdicts: { ...record.verdicts, ...verdicts } };
+
+    yield* writeRecord(folder, updated);
+
+    return updated;
+  },
+  Effect.scoped,
+);

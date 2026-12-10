@@ -39,8 +39,30 @@ export const reportArgumentProblem = (problem: string, usage: string): Effect.Ef
 const missingToolExitCode = 4;
 
 // A command that could not run exits 4 when a tool it runs is not installed, and 2 otherwise.
-export const findStopExitCode = (stop: unknown): number => {
+const findStopExitCode = (stop: unknown): number => {
   const isToolMissing = Predicate.hasProperty(stop, 'isToolMissing') && stop.isToolMissing === true;
 
   return isToolMissing ? missingToolExitCode : 2;
 };
+
+// A platform failure reads as the system's message, as `pr wait` and `pr feedback publish` print it.
+const describeStop = (error: { readonly message: string }): string =>
+  PlatformError.isPlatformError(error) ? describeError(error) : error.message;
+
+export const reportStop =
+  (command: string) =>
+  (error: { readonly message: string }): Effect.Effect<number> =>
+    Console.error(`fyr: ${command} stopped: ${describeStop(error)}`).pipe(
+      Effect.as(findStopExitCode(error)),
+    );
+
+// Each failure that reaches here leaves the call to fix or the command unable to run.
+export const catchStops =
+  (command: string) =>
+  <Value, Services>(
+    effect: Effect.Effect<Value, { readonly message: string }, Services>,
+  ): Effect.Effect<Value | number, never, Services> =>
+    effect.pipe(
+      Effect.catch(reportStop(command)),
+      Effect.catchDefect((defect) => reportStop(command)({ message: describeError(defect) })),
+    );

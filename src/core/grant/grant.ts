@@ -4,8 +4,8 @@ import { SecureRandom } from 'effect/crypto';
 
 import { Git } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
-import { Lock } from '../lock.ts';
-import type { LockOutcome } from '../lock.ts';
+import { holdLock } from '../lock.ts';
+import type { Lock, TakenLock } from '../lock.ts';
 import { readCurrentRepository } from '../pr/gh/gh.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../pr/gh/gh.ts';
 import {
@@ -66,8 +66,6 @@ export { GrantConfigError, GrantFileError } from './store.ts';
 export type { Grant, GrantKind, StartRefusal } from './record.ts';
 export { describeExpiry, isGrantKind, isGrantSource } from './record.ts';
 
-type TakenLock = Extract<LockOutcome, { outcome: 'taken' }>;
-
 export class GrantDigestError extends Schema.TaggedError<
   GrantDigestError,
   { readonly brand: unique symbol }
@@ -115,17 +113,12 @@ const holdBranchLock = Effect.fn('holdBranchLock')(function* (
 > {
   yield* makeGrantFolder(folder);
 
-  const lock = yield* Lock;
-
-  const outcome = yield* lock.take(folder, nameGrantFile(branch));
-
-  if (outcome.outcome === 'held') {
-    const message = `process ${outcome.pid} holds the lock of the grant of ${branch}`;
-
-    return yield* new GrantLockError({ message });
-  }
-
-  return outcome;
+  return yield* holdLock(
+    folder,
+    nameGrantFile(branch),
+    (holder) =>
+      new GrantLockError({ message: `process ${holder} holds the lock of the grant of ${branch}` }),
+  );
 });
 
 const releaseBranchLock = (

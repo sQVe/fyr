@@ -1,11 +1,11 @@
 import { Clock, Console, Duration, Effect, Schema } from 'effect';
-import type { Scope, FileSystem } from 'effect';
+import type { FileSystem } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
 import { findStateFolder as findGitStateFolder } from '../../git.ts';
 import type { Git, GitCommandError } from '../../git.ts';
-import { Lock } from '../../lock.ts';
-import type { LockOutcome } from '../../lock.ts';
+import { holdLock } from '../../lock.ts';
+import type { Lock } from '../../lock.ts';
 import { reportRead, takeNextSnapshot, takeStartSnapshot } from '../events.ts';
 import type { ReadReport, Snapshot } from '../events.ts';
 import {
@@ -298,22 +298,6 @@ const watchPullRequest = Effect.fn('watchPullRequest')(function* (
   }
 });
 
-const failWhenHeld = (outcome: LockOutcome, url: string): Effect.Effect<void, LockHeldError> =>
-  outcome.outcome === 'held'
-    ? Effect.fail(new LockHeldError({ message: `process ${outcome.pid} already waits for ${url}` }))
-    : Effect.void;
-
-// Holds the lock of the pull request until the scope closes.
-const holdLock = (
-  folder: string,
-  id: string,
-  url: string,
-): Effect.Effect<void, LockHeldError | PlatformError, Lock | Scope.Scope> =>
-  Effect.service(Lock).pipe(
-    Effect.flatMap((lock) => lock.take(folder, id)),
-    Effect.flatMap((outcome) => failWhenHeld(outcome, url)),
-  );
-
 // One watcher at a time may wait for a pull request.
 export const waitForPullRequest = Effect.fn('waitForPullRequest')(function* (
   request: WaitRequest,
@@ -328,7 +312,12 @@ export const waitForPullRequest = Effect.fn('waitForPullRequest')(function* (
   const { id, url } = yield* readWatchedPullRequest(repository, number);
   const folder = yield* findStateFolder;
   const watch = { repository, number, condition, folder, id, url, deadline };
-  const locked = holdLock(folder, id, url);
+
+  const locked = holdLock(
+    folder,
+    id,
+    (holder) => new LockHeldError({ message: `process ${holder} already waits for ${url}` }),
+  );
 
   return yield* Effect.scoped(Effect.andThen(locked, watchPullRequest(watch)));
 });

@@ -37,6 +37,8 @@ Code holds only what text cannot guarantee:
 - PR wait, which reports what changes on a pull request;
 - the grant of the owner for one task on one branch, which a write without a per-write approval
   checks;
+- review records: the range each review round read and the triage verdicts of its findings, for the
+  merge check;
 - resumable Linear slice writes.
 
 Everything else is a skill, a rule, or a short brief per role. The brief names its model size and,
@@ -879,6 +881,77 @@ Result: <dry-run|started|active|none|ended|above-ceiling|scheduled-full-send|def
 `startedAt` and `expiresAt`, and `result`. On a record or grant folder that cannot be read, it
 prints `problem` and `result` `unreadable` instead, and exits 2. A refused dry run or start ends
 with the tag of its first refusal, in the order ceiling, schedule, default branch, active grant.
+
+### Review records
+
+`fyr review record --report <file> --base <commit> --head <commit> --from <commit> --status <complete|incomplete> --findings <json-file>`
+records one review round of a range, and
+`fyr review verdicts --report <file> --verdicts <json-file>` adds the triage verdicts of a report.
+ADR 0003 decides why the records exist and what they hold.
+
+- **Store:** one JSON file per report, beside it in `fyr/reviews/` inside the folder that
+  `git rev-parse --git-common-dir` prints, named as the report with `.json` for `.md`. The report's
+  name is unique in the folder, so it is the record's ID. Every read decodes the record with its
+  schema and checks that it holds the record of its own report. A JSON file there is a record only
+  beside the report of its name, and only when that report is a regular file named for a range, so
+  an input file kept in the folder is not read. Only fyr writes a JSON file beside a report, so one
+  that fails either check stops the command and names the file.
+- **Record:** `report`, a Markdown file name with no slash; `base`, `head` and `from` as full commit
+  IDs, where `from` is `base` for a whole-range round and the head of the previous round otherwise;
+  `previous`, the report of the record whose `head` is `from`, or `null`; `status`, `complete` or
+  `incomplete`; `clean`; `findings`, the IDs the report numbers; and `verdicts`, by finding ID,
+  `{ "verdict": "fixed", "commit": <full ID> }` or
+  `{ "verdict": "not-worth-changing" | "incorrect" | "blocked" }`.
+- **Clean:** fyr sets it when the round is recorded: `HEAD` is `head` and `git status` shows no
+  change, untracked files and every submodule change included. One
+  `git status --porcelain=v2 --branch` call reads both, so a checkout between two reads cannot pass
+  as clean. `git status` skips a file that git assumes unchanged or skips, so such a file, which
+  `git ls-files -v` shows for the whole tree, counts as a change, also in a sparse checkout. The
+  merge check ignores a record that is not clean.
+- **Previous:** a round continues only a record of its own `base` whose head is `from`. When several
+  records match, a clean, complete one wins over the others, then the latest round at that head, by
+  the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the first report
+  name in code point order, so the choice never depends on the order the folder lists its files in.
+  Only one clean, complete record may end at `from`, because the merge check walks one record back
+  from each round and would miss the findings of a second one.
+- **Input files:** the findings file is a JSON array of distinct, non-empty IDs with no control
+  character, such as `["24", "Unsure 1"]`. The verdicts file is a JSON object from finding ID to a
+  verdict as the record holds it, where a fixed commit is any name git resolves that has no control
+  character. A `--base`, `--head` or `--from` that holds a NUL is a bad argument, since git takes no
+  argument with a NUL. A key that the schema does not name fails the call, so a typo shows in the
+  round that made it. A key that an object of the verdicts file holds twice fails the call, since
+  JSON readers keep only the last value.
+- **Refusals:** `record` refuses a report that does not exist, is not in `fyr/reviews/`, is not a
+  Markdown file or is not a regular file; a report not named `<base>..<head>.md` with full commit
+  IDs, where `-dirty` and a repeat number such as `-2` may come before `.md`; a report named for
+  another `base` or `head` than the call, so no record vouches for a head nobody reviewed; a commit
+  name that names no commit; a `base` or `from` that is no ancestor of `head`; a report that has a
+  record; a `from` that is not `base` and that no record of the same `base` has as its head; and a
+  `from` that more than one clean, complete record of the same `base` has as its head. `verdicts`
+  refuses the same reports, a report without a record, a chain from it through `previous` that
+  reaches a record that does not exist, one whose `head` is not the `from` of the record after it,
+  or one it saw before, a finding ID that no record of the chain lists, and a fixed commit outside
+  `<base>..HEAD`. A fix lands after the round that found it, so the range ends at the checkout, not
+  at the round's head. A later verdict of a finding replaces the earlier one.
+- **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
+  named by the SHA-256 digest of the report name so a long name fits, and checks and writes under
+  it. It writes the record to a part file of a random name and renames it into place, so a reader
+  never sees a part of it and no planted link can redirect the write. A failed write removes the
+  part file. The commands write local state that no owner approves, so they have no `--dry-run` and
+  `--sha256` pair.
+- **Exit codes:** 0 with `Result: recorded`. Each refusal is a call to fix, so it exits 2 and prints
+  one `Refused:` line per refusal and the tag of the first as `Result:`. A refusal prints each path,
+  report name, commit name and finding ID in JSON quotes, with U+0085, U+2028 and U+2029 escaped
+  too, so a control character or line break in it cannot start a false line. The stop line of a lock
+  that another run holds quotes the report name the same way. The tag is one of `missing-report`,
+  `report-outside-reviews`, `report-not-markdown`, `report-not-file`, `report-not-range`,
+  `report-range-mismatch`, `unknown-commit`, `base-not-ancestor`, `from-not-ancestor`,
+  `record-exists`, `unknown-from`, `ambiguous-from`, `no-record`, `broken-chain`, `unknown-finding`
+  or `fixed-outside-range`. Bad arguments, an input file that cannot be read or decoded, a record
+  that cannot be read, a lock that another run holds and a failed `git` call also exit 2, on stderr.
+  It exits 4 when `git` is not installed. A lock release that fails as the command ends turns its
+  result into a stop on stderr with exit 2. The stop names the refusal when there was one, so it
+  then prints no `Refused:` or `Result:` line, and a record or verdict it saved stays saved.
 
 ### Coding defaults
 

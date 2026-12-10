@@ -2,7 +2,8 @@ import { Effect, Schema } from 'effect';
 import type { PlatformError } from 'effect';
 
 import type { RunGit } from '../../git.ts';
-import { Lock } from '../../lock.ts';
+import { holdLock } from '../../lock.ts';
+import type { Lock } from '../../lock.ts';
 import type { RunGh } from '../gh/gh.ts';
 import { parseBaseline } from './baseline.ts';
 import { findLockFolder } from './git.ts';
@@ -115,14 +116,13 @@ export const publishFeedback: (
   const writes = yield* Effect.sync(() => loadPreviewedWrites(planPath, digest, effects));
   const { id, url } = writes.pullRequest;
   const folder = yield* Effect.sync(() => findLockFolder(effects.runGit));
-  const lock = yield* Lock;
-  const outcome = yield* lock.take(folder, id);
 
-  if (outcome.outcome === 'held') {
-    const message = `process ${outcome.pid} already publishes feedback on ${url}`;
-
-    return yield* new PublishLockError({ message });
-  }
+  yield* holdLock(
+    folder,
+    id,
+    (holder) =>
+      new PublishLockError({ message: `process ${holder} already publishes feedback on ${url}` }),
+  );
 
   return yield* Effect.sync(() => sendPlannedWrites(writes, effects));
 }, Effect.scoped);

@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 
-import { Clock, Effect, FileSystem, Predicate, Schema } from 'effect';
+import { Clock, Effect, FileSystem, Schema } from 'effect';
 import type { PlatformError } from 'effect';
 
-import { Git, findStateFolder } from '../git.ts';
+import { Git, catchStatusOne, findStateFolder } from '../git.ts';
 import type { GitCommandError } from '../git.ts';
-import { describePlatformError } from '../platformError.ts';
+import { describePlatformError, isNotFound } from '../platformError.ts';
 import { findFutureStart, grantRecord, isGrantKind } from './record.ts';
 import type { Grant, GrantKind } from './record.ts';
 
@@ -22,9 +22,6 @@ export class GrantFileError extends Schema.TaggedError<
 
 const decodeGrant = Schema.decodeUnknownEffect(Schema.fromJsonString(grantRecord));
 
-const isNotFound = (error: PlatformError.PlatformError): boolean =>
-  Predicate.isTagged(error.reason, 'NotFound');
-
 export const grantFolder = findStateFolder('grants');
 
 // A branch name can hold a slash, and two names can differ only in letter case, which some file
@@ -35,7 +32,7 @@ export const nameGrantFile = (branch: string): string =>
 const findGrantFile = (folder: string, branch: string): string =>
   join(folder, `${nameGrantFile(branch)}.json`);
 
-// Unset allows no grant. git exits 1 when the key is unset. Only the config of the clone counts, so
+// Unset allows no grant. Only the config of the clone counts, so
 // a global or system value never grants on a clone whose owner set nothing.
 export const readCeiling = Effect.fn('readCeiling')(function* (): Effect.fn.Return<
   GrantKind | undefined,
@@ -44,12 +41,7 @@ export const readCeiling = Effect.fn('readCeiling')(function* (): Effect.fn.Retu
 > {
   const git = yield* Git;
 
-  const output = yield* git.run(['config', '--local', '--get', 'fyr.grant.max']).pipe(
-    Effect.catchIf(
-      (error) => error.exitStatus === 1,
-      () => Effect.undefined,
-    ),
-  );
+  const output = yield* catchStatusOne(git.run(['config', '--local', '--get', 'fyr.grant.max']));
 
   if (output === undefined) {
     return undefined;

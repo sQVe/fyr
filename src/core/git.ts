@@ -6,10 +6,19 @@ import { CommandFailureError, isMissingCommand, runCommandResult } from './proce
 
 export type RunGit = (gitArguments: string[], environment?: NodeJS.ProcessEnv) => string;
 
-// Exit status 1 is an answer for some calls: `--verify --quiet` finds no object, and `merge-tree`
-// finds a conflict. Git exits with another status on an error.
-export const exitedWithStatusOne = (error: unknown): boolean =>
-  error instanceof CommandFailureError && error.exitStatus === 1;
+// A full commit ID: SHA-1 or SHA-256 in lowercase hex.
+export const commitIdSource = '(?:[0-9a-f]{40}|[0-9a-f]{64})';
+
+export const commitIdPattern = new RegExp(`^${commitIdSource}$`, 'u');
+
+// Exit status 1 is an answer for some calls: `--verify --quiet` finds no object, `merge-tree` finds
+// a conflict, `merge-base --is-ancestor` finds no ancestor, and `config --get` finds no value. Git
+// exits with another status on an error.
+export const exitedWithStatusOne = (error: unknown): boolean => {
+  const isGitFailure = error instanceof CommandFailureError || error instanceof GitCommandError;
+
+  return isGitFailure && error.exitStatus === 1;
+};
 
 const runGitResult = (gitArguments: readonly string[], environment?: NodeJS.ProcessEnv) =>
   runCommandResult('git', gitArguments, environment);
@@ -82,4 +91,86 @@ export const findStateFolder = Effect.fn('findStateFolder')(function* (
   const output = yield* git.run(['rev-parse', '--path-format=absolute', '--git-common-dir']);
 
   return joinStateFolder(output, name);
+});
+
+// The call answers no with `undefined`.
+export const catchStatusOne = <Value, Services>(
+  effect: Effect.Effect<Value, GitCommandError, Services>,
+): Effect.Effect<Value | undefined, GitCommandError, Services> =>
+  effect.pipe(Effect.catchIf(exitedWithStatusOne, () => Effect.undefined));
+
+// A name such as `^<commit>` verifies too, and git prints it with its `^`, so only a bare object ID
+// names a commit.
+export const resolveCommit = Effect.fn('resolveCommit')(function* (
+  name: string,
+): Effect.fn.Return<string | undefined, GitCommandError, Git> {
+  const git = yield* Git;
+  const revision = `${name}^{commit}`;
+
+  const output = yield* catchStatusOne(
+    git.run(['rev-parse', '--verify', '--quiet', '--end-of-options', revision]),
+  );
+
+  const commit = (output ?? '').trimEnd();
+
+  return commitIdPattern.test(commit) ? commit : undefined;
+});
+
+export const isAncestor = Effect.fn('isAncestor')(function* (
+  ancestor: string,
+  descendant: string,
+): Effect.fn.Return<boolean, GitCommandError, Git> {
+  const git = yield* Git;
+
+  const output = yield* catchStatusOne(
+    git.run(['merge-base', '--is-ancestor', ancestor, descendant]),
+  );
+
+  return output !== undefined;
+});
+
+const checkedOutHeader = '# branch.oid ';
+
+// `status` is what `git status --porcelain=v2 --branch` prints: header lines that start with `# `,
+// then one line per change.
+const isStatusAt = (status: string, head: string): boolean => {
+  const lines = status.split('\n').filter((line) => line !== '');
+  const checkedOutLine = lines.find((line) => line.startsWith(checkedOutHeader));
+  const checkedOut = checkedOutLine?.slice(checkedOutHeader.length);
+  const hasChange = lines.some((line) => !line.startsWith('# '));
+
+  return checkedOut === head && !hasChange;
+};
+
+// `git ls-files -v` marks a file that git assumes unchanged with a lowercase letter, and one that git
+// skips with `S`. `git status` shows a change of neither.
+const hiddenFilePattern = /^(?:[a-z]|S) /u;
+
+// The checkout holds exactly `head`, with no change and no untracked file. One `git status` call
+// reads both, so a checkout between two reads cannot pass as clean. A submodule counts with every
+// change, whatever its `ignore` setting. `git status` skips a file that git assumes unchanged or
+// skips, so such a file counts as a change. The listing runs after the status, so a file marked between the
+// two calls still counts: the status saw its edit, or the listing sees its mark.
+export const isCheckoutAt = Effect.fn('isCheckoutAt')(function* (
+  head: string,
+): Effect.fn.Return<boolean, GitCommandError, Git> {
+  const git = yield* Git;
+
+  const status = yield* git.run([
+    'status',
+    '--porcelain=v2',
+    '--branch',
+    '--untracked-files=all',
+    '--ignore-submodules=none',
+  ]);
+
+  if (!isStatusAt(status, head)) {
+    return false;
+  }
+
+  // The `:/` pathspec lists the whole tree, not only the folder fyr runs in.
+  const listing = yield* git.run(['ls-files', '-v', '-z', '--', ':/']);
+  const entries = listing.split('\0');
+
+  return !entries.some((entry) => hiddenFilePattern.test(entry));
 });

@@ -12,6 +12,7 @@ import { describeArgumentProblem } from './output.ts';
 import type { CliOutput } from './output.ts';
 import { runPrCommand } from './pr/pr.ts';
 import type { CliEffects } from './pr/pr.ts';
+import { runReviewCommand } from './review/review.ts';
 
 export const usage = [
   'Usage: fyr [--help]',
@@ -20,6 +21,9 @@ export const usage = [
   '         --source <owner|schedule> (--dry-run | --sha256 <digest>)',
   '       fyr grant show [--branch <branch>] [--json]',
   '       fyr grant end --branch <branch> --token <token>',
+  '       fyr review record --report <file> --base <commit> --head <commit> --from <commit>',
+  '         --status <complete|incomplete> --findings <json-file>',
+  '       fyr review verdicts --report <file> --verdicts <json-file>',
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',
@@ -51,6 +55,10 @@ export const runCli = (
 
   if (command === 'grant') {
     return runGrantCommand(options, usage);
+  }
+
+  if (command === 'review') {
+    return runReviewCommand(options, usage);
   }
 
   return Effect.sync(() => {

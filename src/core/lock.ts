@@ -4,6 +4,7 @@ import { pid } from 'node:process';
 import { Context, Effect, FileSystem, Layer, Predicate, Ref } from 'effect';
 import type { PlatformError, Scope } from 'effect';
 
+import { isNotFound } from './platformError.ts';
 import { processHasExited } from './process.ts';
 
 // `release` lets go of the lock before the scope closes, and fails when it cannot. The scope then
@@ -11,6 +12,8 @@ import { processHasExited } from './process.ts';
 export type LockOutcome =
   | { outcome: 'taken'; release: Effect.Effect<void, PlatformError.PlatformError> }
   | { outcome: 'held'; pid: number };
+
+export type TakenLock = Extract<LockOutcome, { outcome: 'taken' }>;
 
 type FileLockOutcome = { outcome: 'taken' } | { outcome: 'held'; pid: number };
 
@@ -31,9 +34,6 @@ const largestProcessId = 2_147_483_647;
 // An ID can hold a slash, as a node ID of the older format does, and encoded it holds none.
 export const findIdFile = (folder: string, id: string, extension: string): string =>
   join(folder, `${encodeURIComponent(id)}${extension}`);
-
-const isNotFound = (error: PlatformError.PlatformError): boolean =>
-  Predicate.isTagged(error.reason, 'NotFound');
 
 const isAlreadyExisting = (error: PlatformError.PlatformError): boolean =>
   Predicate.isTagged(error.reason, 'AlreadyExists');
@@ -227,3 +227,20 @@ export class Lock extends Context.Service<
     }),
   );
 }
+
+// Takes the lock until the scope closes, and fails with `onHeld` while another running process holds
+// it. The taken lock can be released before the scope closes.
+export const holdLock = Effect.fn('holdLock')(function* <Failure>(
+  folder: string,
+  id: string,
+  onHeld: (holder: number) => Failure,
+): Effect.fn.Return<TakenLock, Failure | PlatformError.PlatformError, Lock | Scope.Scope> {
+  const lock = yield* Lock;
+  const outcome = yield* lock.take(folder, id);
+
+  if (outcome.outcome === 'held') {
+    return yield* Effect.fail(onHeld(outcome.pid));
+  }
+
+  return outcome;
+});

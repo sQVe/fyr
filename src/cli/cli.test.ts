@@ -25,6 +25,46 @@ describe('runCli', () => {
     });
   });
 
+  test('runs fyr review', () => {
+    const result = run(['review']);
+
+    expect(result).toEqual({
+      exitCode: 2,
+      stdout: '',
+      stderr: `fyr: review needs a command: record or verdicts\n${usage}`,
+    });
+  });
+
+  test.each([
+    {
+      cliArguments: [
+        'review',
+        'record',
+        '--report',
+        'round.md',
+        '--base',
+        'main',
+        '--head',
+        'HEAD',
+        '--from',
+        'main',
+        '--status',
+        'done',
+        '--findings',
+        'findings.json',
+      ],
+      problem: '"done" is not a review status; use complete or incomplete',
+    },
+    {
+      cliArguments: ['review', 'verdicts', '--report', 'round.md'],
+      problem: 'review verdicts needs --verdicts <json-file>',
+    },
+  ])('runs $cliArguments.1 of fyr review with its options', ({ cliArguments, problem }) => {
+    const result = run(cliArguments);
+
+    expect(result).toEqual({ exitCode: 2, stdout: '', stderr: `fyr: ${problem}\n${usage}` });
+  });
+
   test('rejects an unknown command with its name and the usage on stderr', () => {
     const result = run(['deploy']);
 
