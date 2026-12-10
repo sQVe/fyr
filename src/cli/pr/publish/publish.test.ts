@@ -519,6 +519,7 @@ describe('fyr pr publish --sha256 writes', () => {
 
       expect(result.exitCode).toBe(5);
       expect(result.stdout).toContain('Create: unknown ready');
+      expect(result.stdout).toContain('Stopped: the answer was lost\n');
       expect(result.stdout).toContain('Result: unknown\n');
       expect(writeNames(world)).toEqual(['pr create']);
     }),

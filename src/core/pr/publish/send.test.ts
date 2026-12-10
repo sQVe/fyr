@@ -199,6 +199,12 @@ describe('a failed write', () => {
         world.gitHub.pullRequests[0]!.title = 'feat: theirs';
       },
     ],
+    [
+      'got another body',
+      (world) => {
+        world.gitHub.pullRequests[0]!.body = 'Their body.';
+      },
+    ],
   ])('leaves a failed edit unknown when the pull request %s', ([_name, change]) =>
     Effect.gen(function* () {
       const { world, ...files } = yield* makeUpdate;
@@ -286,7 +292,11 @@ describe('the recheck of a write after another actor', () => {
 
       const result = yield* publishInWorld(world, files);
 
-      expect(describeResult(result)).toContain('Create: already ready');
+      // The run neither read nor created this pull request, so it names no URL.
+      expect(describeResult(result)).toBe(
+        'Push: landed new-branch\nCreate: already ready sQVe:feat/read into main\n',
+      );
+
       expect(world.gitHub.writes).toEqual([]);
     }),
   );
@@ -340,6 +350,26 @@ describe('the read back of a write', () => {
       expect(findResultTag(result)).toBe('unknown');
       expect(describeResult(result)).toContain('Push: unknown fast-forward');
       expect(world.gitHub.writes).toEqual([]);
+    }),
+  );
+
+  it.effect('reports a create that it does not show as unknown', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const files = yield* writePublishPlan(world);
+
+      world.gitHub.afterWrite = () => {
+        world.gitHub.pullRequests[0]!.title = 'feat: theirs';
+      };
+
+      const result = yield* publishInWorld(world, files);
+
+      expect(describeResult(result)).toContain(
+        'Create: unknown ready sQVe:feat/read into main\n' +
+          'Stopped: no single open pull request of sQVe/fyr:feat/read with the planned title shows\n',
+      );
+
+      expect(findResultTag(result)).toBe('unknown');
     }),
   );
 

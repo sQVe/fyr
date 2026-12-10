@@ -205,6 +205,21 @@ describe('the live state of a preflight', () => {
     }),
   );
 
+  it.effect('cannot run with a lease that the repository lacks', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      world.pushToRemote(world.head);
+
+      const files = yield* writePublishPlan(world, { lease: 'f'.repeat(40) });
+      const failure = yield* previewInWorld(world, files).pipe(Effect.flip);
+
+      expect(failure.message).toBe(
+        `this repository lacks ${'f'.repeat(40)}, the head in the plan; fetch it first`,
+      );
+    }),
+  );
+
   it.effect('finds writes that landed before already in place', () =>
     Effect.gen(function* () {
       const { world, ...files } = yield* makeUpdate;
