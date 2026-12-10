@@ -1002,6 +1002,8 @@ ADR 0003 decides why the records exist and what they hold.
   `git ls-files -v` shows for the whole tree, counts as a change, also in a sparse checkout. The
   merge check ignores a record that is not clean. A `-dirty` report reviewed changes no commit
   holds, so its record is never clean.
+- **Objects:** `record` and `verdicts` read commits and the checkout without replacement refs, which
+  a push does not send.
 - **Previous:** a round continues only a record of its own `base` whose head is `from`. When several
   records match, a clean, complete one wins over the others, then the latest round at that head, by
   the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the first report
@@ -1053,25 +1055,33 @@ ADR 0003 decides why the records exist and what they hold.
 watching, so the command, not a skill, checks that a grant covers the merge and that a complete,
 triaged review saw the exact head.
 
+- **Repository:** the command first reads which repository `gh` uses, and every later read and write
+  names that one. The default of `gh` can change between two calls.
 - **Refusals:** the command checks in this order, and the first check that fails ends the run with
   its tag and no merge:
   - `not-ready`: `fyr pr status` does not call the head ready.
   - `no-grant`: the head is in a fork, or no active `full-send` grant with the token covers the head
     branch in this repository. A fork can have a branch of the same name as a granted one.
   - `stacked`: the base is not the default branch.
-  - `not-verified`: a line of the body starts with `**Not verified:**` and has text after the colon,
-    or the next text below it is a list.
+  - `not-verified`: a line of the body holds the marker `**Not verified:**` or `**Not verified**:`,
+    with an item. The marker counts in any letter case, after up to three spaces, and at the start
+    of a list item. Text after it is an item. So is the first line below it that is not blank,
+    unless that line is a heading or holds only a bold label.
   - `merge-method`: the repository allows no merge method, or more than one while
     `git config fyr.merge.method` names none of them as `merge`, `squash` or `rebase`.
   - `unreviewed-head`, `untriaged-finding` or `blocked-finding`: the merge check refuses.
+
+  The grant is checked again right before the merge call, since it can expire or end while the other
+  checks read.
+
 - **Merge check:** it takes the merge base from GitHub's compare of the base and the head, and the
   head that the status read judged. Both must be in the local repository, and the command fetches
-  nothing.
+  nothing. It reads commits without their replacements, which a push does not send.
   - It takes the clean, complete review record of that merge base and head, by the order of
     **Previous** under Review records. Without one, it compares each clean, complete record whose
     commits are local with the merged range, as `fyr pr rebased` does. A `base-only` result carries
-    the record over, and the same order picks among several. Only the chain of that one record is
-    checked.
+    the record over. The chain and findings of every carried record must pass, and the refusal is
+    that of the first failing record in the same order.
   - The chain runs back through `previous` to a round that reads from its base. That base is the
     merge base, or the base of the carried record, and every round is clean and complete. Otherwise
     the head is unreviewed.
@@ -1081,12 +1091,18 @@ triaged review saw the exact head.
     before a blocked one.
 - **Merge:** `gh pr merge <pr> --match-head-commit <head>` with `--merge`, `--squash` or `--rebase`,
   and never `--admin` or `--auto`. The command then reads the pull request back, also after a call
-  that failed. A pull request merged at that head is a merge, and one in a merge queue is
-  `merge-queued`. A call that GitHub refuses because the head branch was modified is `head-changed`.
-  Every other state or failure leaves the outcome unknown.
+  that failed. A pull request merged at that head is a merge, and one in a merge queue at that head
+  is `merge-queued`. A call that GitHub refuses because the head branch was modified is
+  `head-changed`. Every other state or failure leaves the outcome unknown, a queue entry at another
+  head included.
+- **Auto-merge:** on a branch with a merge queue, the merge call can turn auto-merge on. When the
+  outcome is unknown and the read did not show the pull request merged, the command runs
+  `gh pr merge <pr> --disable-auto`. The outcome stays unknown, and its message says whether the
+  call worked.
 - **Exit codes:** 0 with the merge commit. 1 for a refusal, `merge-queued` and `head-changed`. 2 for
   bad arguments, and for a `gh` or `git` call that fails or a grant or record that cannot be read
-  before the merge call. 4 when `gh` or `git` is not installed. 5 when the outcome is unknown.
+  before the merge call. 4 when `gh` or `git` is not installed. 5 when the outcome is unknown, or
+  when the result of a sent merge call cannot be printed.
 - **Limits:**
   - `--match-head-commit` holds the head only. A change of the base branch or of the body between
     the checks and the merge is not seen.
