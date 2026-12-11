@@ -32,5 +32,5 @@ Use this skill when the owner's message says "full send" for a task. A schedule 
    budget, but they do not lift the growth stop. When the report is incomplete, lost its
    independence, or confirms any finding, report that as the blocker. Else run step 2 again.
 
-4. When the PR is not merged, repeat step 2 of the full-stop skill. Then end the grant, and report
-   the merge commit or the blocker, with what that skill's last step lists.
+4. When step 2 never ran, repeat step 2 of the full-stop skill. End the grant, and report the merge
+   commit or the blocker, with what the last step of the full-stop skill lists.

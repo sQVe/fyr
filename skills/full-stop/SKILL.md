@@ -30,19 +30,18 @@ a task. It needs `fyr` and a signed-in `gh`.
    the default branch. Run
    `fyr grant start full-stop --branch <branch> --task <task> --words <words> --source <owner|schedule> --dry-run`,
    with the words exact and quoted for the shell, and keep the digest. On a refusal, stop and report
-   it. On `above-ceiling`, name the owner's command: `git config --local fyr.grant.max full-stop`.
+   it.
 
-2. Keep the PR from merging on its own. When the branch has an open PR, read its `autoMergeRequest`
-   and `isInMergeQueue` with `gh api graphql`. When auto-merge is on, run
-   `gh pr merge <pr> --disable-auto` and read both again. When it stays on, or the PR is in a merge
-   queue, stop and report it.
+2. Make sure an open PR of the branch cannot merge on its own. Turn auto-merge off, and read back
+   that it is off and that no merge queue holds the PR. Else stop and report it.
 
 3. Finish the change with the `tdd` or `fix-bug` skill. On a blocker, commit what holds, and go to
    step 4 when a draft PR can show it, else to step 5.
 
-4. Run the `pr` skill. Right before its step 7, repeat step 2, then run step 1's command with
-   `--sha256 <digest>` in place of `--dry-run`, and pass the token it prints to that step. Its
-   status and its `pr-feedback` run decide whether the PR ends ready.
+4. Run the `pr` skill. Before its step 7 publishes the first time, repeat step 2, then run step 1's
+   command with `--sha256 <digest>` in place of `--dry-run`. Pass the token it prints to each
+   publish of that step, also after `drift`. Its status and its `pr-feedback` run decide whether the
+   PR ends ready.
 
 5. Repeat step 2. Then run `fyr grant end --branch <branch> --token <token>` when the grant started.
    Report the PR, its head and status, the proof, the review rounds and what stays unverified, or
