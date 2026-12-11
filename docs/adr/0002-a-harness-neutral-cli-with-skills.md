@@ -624,7 +624,8 @@ listed here.
   repository, as "Grant" checks it. The head must be in that repository, and the signed-in account
   must be the author of the pull request. A force push drops each commit that `lease` reaches and
   `head` does not, and each of them must have the author email that `git config user.email` prints,
-  so an unset email covers no force push. The preflight checks this, and so does each write right
+  so an unset or empty email covers no force push. A shallow clone can hide a dropped commit, so a
+  grant covers no force push from one. The preflight checks this, and so does each write right
   before it is sent. A write that the grant does not cover ends the run with `needs-approval`.
   Without `--token` the command checks no grant and no author. The command does not attach files or
   link a stack, so a skill reports both as blockers under a grant.

@@ -20,6 +20,11 @@ export interface ApprovalRequest {
   push: CheckedPush | undefined;
 }
 
+interface DroppedCommit {
+  commit: string;
+  authorEmail: string;
+}
+
 const needsApproval = (text: string): StopProblem => ({ kind: 'needs-approval', text });
 
 // A grant covers the owner's own pull requests, on a branch of the granted repository.
@@ -56,7 +61,15 @@ const readUserEmail: Effect.Effect<string | undefined, GitCommandError, Git> = E
     ),
 );
 
-const parseDroppedCommit = (line: string) => {
+const readIsShallow: Effect.Effect<boolean, GitCommandError, Git> = Effect.flatMap(
+  Effect.service(Git),
+  (git) =>
+    git
+      .run(['rev-parse', '--is-shallow-repository'])
+      .pipe(Effect.map((output) => output === 'true\n')),
+);
+
+const parseDroppedCommit = (line: string): DroppedCommit => {
   const split = line.indexOf('\t');
 
   return { commit: line.slice(0, split), authorEmail: line.slice(split + 1) };
@@ -75,6 +88,12 @@ const listDroppedCommits = (from: string, to: string) =>
     ),
   ).pipe(ignoreReplacements);
 
+const describeDroppedCommit = ({ commit, authorEmail }: DroppedCommit): string => {
+  const author = authorEmail === '' ? 'an author without an email' : authorEmail;
+
+  return `${commit} by ${author}`;
+};
+
 // A grant covers a force push only over commits that the owner wrote, as `user.email` names them.
 const findAuthorProblem = Effect.fn('findAuthorProblem')(function* (
   checked: CheckedPush | undefined,
@@ -86,11 +105,17 @@ const findAuthorProblem = Effect.fn('findAuthorProblem')(function* (
     return undefined;
   }
 
+  if (yield* readIsShallow) {
+    return needsApproval(
+      'the clone is shallow, so it can hide commits by other authors that the force push drops',
+    );
+  }
+
   const email = yield* readUserEmail;
 
-  if (email === undefined) {
+  if (email === undefined || email === '') {
     return needsApproval(
-      'git config user.email is unset, so no commit that the force push drops is known to be yours',
+      'git config user.email is unset or empty, so no commit that the force push drops is known to be yours',
     );
   }
 
@@ -101,7 +126,7 @@ const findAuthorProblem = Effect.fn('findAuthorProblem')(function* (
     return undefined;
   }
 
-  const list = others.map(({ commit, authorEmail }) => `${commit} by ${authorEmail}`).join(', ');
+  const list = others.map(describeDroppedCommit).join(', ');
 
   return needsApproval(
     `the force push drops ${list}, and a grant covers a force push only over commits by ${email}`,

@@ -1,3 +1,6 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect } from 'vitest';
@@ -125,12 +128,71 @@ describe('a force push under a grant', () => {
 
       expect(yield* publishInWorld(world, files, token)).toEqual(
         needsApproval(
-          'git config user.email is unset, so no commit that the force push drops is known to be ' +
+          'git config user.email is unset or empty, so no commit that the force push drops is known to be ' +
             'yours',
         ),
       );
 
       expectNoWrite(world, dropped);
+    }),
+  );
+
+  it.effect(
+    'needs approval when user.email is empty, also for a commit without an author email',
+    () =>
+      Effect.gen(function* () {
+        const { world, dropped, files } = yield* makeForcePush(['--author=Octocat <>']);
+        const token = yield* startGrant(world);
+
+        world.git(['config', 'user.email', '']);
+
+        expect(yield* publishInWorld(world, files, token)).toEqual(
+          needsApproval(
+            'git config user.email is unset or empty, so no commit that the force push drops is ' +
+              'known to be yours',
+          ),
+        );
+
+        expectNoWrite(world, dropped);
+      }),
+  );
+
+  it.effect('names a dropped commit that has no author email', () =>
+    Effect.gen(function* () {
+      const { world, dropped, files } = yield* makeForcePush(['--author=Octocat <>']);
+      const token = yield* startGrant(world);
+
+      expect(yield* publishInWorld(world, files, token)).toEqual(
+        needsApproval(
+          `the force push drops ${dropped} by an author without an email, and a grant covers a ` +
+            `force push only over commits by ${ownerEmail}`,
+        ),
+      );
+
+      expectNoWrite(world, dropped);
+    }),
+  );
+
+  it.effect('needs approval in a shallow clone, which can hide a commit by another author', () =>
+    Effect.gen(function* () {
+      const { world, dropped } = yield* makeForcePushOverTheirs;
+      const token = yield* startGrant(world);
+      const own = commitBeside(world, [], dropped);
+
+      world.pushToRemote(own);
+
+      const files = yield* writePublishPlan(world, { lease: own });
+      const gitFolder = world.git(['rev-parse', '--absolute-git-dir']).trim();
+
+      writeFileSync(join(gitFolder, 'shallow'), `${own}\n`);
+
+      expect(yield* publishInWorld(world, files, token)).toEqual(
+        needsApproval(
+          'the clone is shallow, so it can hide commits by other authors that the force push drops',
+        ),
+      );
+
+      expectNoWrite(world, own);
     }),
   );
 
