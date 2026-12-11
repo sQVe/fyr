@@ -36,11 +36,26 @@ the choice to the agent that started it.
 Before a write that drops someone else's work, such as a force-push over their commit, the agent
 asks with the question prompt like a choice, and leads with that effect in plain words.
 
+### Approval up front
+
+The owner can start a task with "full stop" or "full send", and the agent then finishes it without
+asking. `full-stop` ends at a ready pull request, and `full-send` merges it. Where the agent would
+ask, it stops and reports the choice as the blocker.
+
+The words are the grant. `fyr grant` records them for one task on one branch, up to the ceiling that
+the owner set for the clone, as ADR 0002 describes. A brief, a helper or a schedule that an agent
+made never carries one. A schedule that the owner wrote may grant `full-stop`, never `full-send`.
+`fyr pr merge`, not the agent's judgment, decides whether the head may merge.
+
+The agent starts the grant right before its first publish, because a grant expires after 90 minutes
+and the reviews before it can take longer.
+
 ## Consequences
 
 ### Positive
 
 - The owner answers everything in one place, next to the work it concerns.
+- A task can run to a ready or merged pull request with nobody watching.
 
 ### Negative
 
@@ -62,7 +77,7 @@ Send choices to the Plannotator Inbox, where the agent keeps working and the ans
 Deferred because T3 already shows every waiting thread, and two places to answer cost more than the
 work an agent saves by not stopping. Revisit if agents often run outside T3.
 
-### A blanket up-front grant
+### An up-front grant that skips the gate
 
-Approve merging for a whole task up front, as tstack's full send does. Rejected because it overrides
-the repository's own rules and leaves the merge to an agent's judgement.
+Let the owner's words alone approve the merge, as tstack's full send does. Rejected because it
+overrides the repository's own rules and leaves the merge to an agent's judgment.
