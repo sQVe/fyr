@@ -14,8 +14,6 @@ import type { PublishServices, ReadError, SendResult, WriteSender } from './send
 import { describeProblems } from './targets.ts';
 import type { StopProblem } from './targets.ts';
 
-export { checkBodyTarget, makeBodyWriter } from './body.ts';
-export type { CheckedBody } from './body.ts';
 export { decodeVersionedJson, inputError, readInput } from './json.ts';
 export type { JsonFile, PublishInputError } from './json.ts';
 export { readBack } from './confirm.ts';
@@ -30,7 +28,7 @@ export {
 } from './describe.ts';
 
 export { absolutePath, argumentText, digestOfField, fullCommit } from './fields.ts';
-export { listDroppedCommits, readRemoteHead } from './git.ts';
+export { readRemoteHead } from './git.ts';
 
 export {
   checkPushCommit,

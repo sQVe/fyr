@@ -1,16 +1,11 @@
 import { Effect } from 'effect';
 
 import type { Git } from '../../git.ts';
-import {
-  checkBodyTarget,
-  checkHeadTarget,
-  checkPushTarget,
-  drift,
-  findState,
-} from '../../publish/publish.ts';
+import { checkHeadTarget, checkPushTarget, drift, findState } from '../../publish/publish.ts';
 import type { Drift, Preflight, Problem, ReadError } from '../../publish/publish.ts';
 import type { Gh } from '../gh/gh.ts';
 import type { BaselineThread } from './baseline.ts';
+import { checkBodyTarget } from './body.ts';
 import { readLive } from './live.ts';
 import type { LivePullRequest } from './live.ts';
 import { checkOpen, checkRerun, checkSummaryTarget, readThread } from './targets.ts';

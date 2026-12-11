@@ -1,11 +1,11 @@
 import type { FileSystem } from 'effect';
 import { Effect, PlatformError } from 'effect';
 
-import { catchStatusOne, Git } from '../../git.ts';
+import { catchStatusOne, Git, ignoreReplacements } from '../../git.ts';
 import type { GitCommandError } from '../../git.ts';
 import { checkGrant } from '../../grant/grant.ts';
 import { describePlatformError } from '../../platformError.ts';
-import { inputError, listDroppedCommits } from '../../publish/publish.ts';
+import { inputError } from '../../publish/publish.ts';
 import type { CheckedPush, PublishInputError, StopProblem } from '../../publish/publish.ts';
 import type { HeadPullRequest, HeadPullRequests } from '../gh/gh.ts';
 
@@ -55,6 +55,25 @@ const readUserEmail: Effect.Effect<string | undefined, GitCommandError, Git> = E
       Effect.map((output) => output?.trimEnd()),
     ),
 );
+
+const parseDroppedCommit = (line: string) => {
+  const split = line.indexOf('\t');
+
+  return { commit: line.slice(0, split), authorEmail: line.slice(split + 1) };
+};
+
+// The commits that a branch loses when it moves from `from` to `to`.
+const listDroppedCommits = (from: string, to: string) =>
+  Effect.flatMap(Effect.service(Git), (git) =>
+    git.run(['rev-list', '--no-commit-header', '--format=%H%x09%ae', from, `^${to}`]).pipe(
+      Effect.map((output) =>
+        output
+          .split('\n')
+          .filter((line) => line !== '')
+          .map(parseDroppedCommit),
+      ),
+    ),
+  ).pipe(ignoreReplacements);
 
 // A grant covers a force push only over commits that the owner wrote, as `user.email` names them.
 const findAuthorProblem = Effect.fn('findAuthorProblem')(function* (

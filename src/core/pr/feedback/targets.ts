@@ -1,16 +1,11 @@
 import { Effect } from 'effect';
 
 import { drift, findState } from '../../publish/publish.ts';
-import type {
-  CheckedBody,
-  CheckedPush,
-  Drift,
-  Problem,
-  WriteState,
-} from '../../publish/publish.ts';
+import type { CheckedPush, Drift, Problem, WriteState } from '../../publish/publish.ts';
 import { readJob, readLatestAttempt, readRunJobs } from '../gh/gh.ts';
 import type { Gh, PullRequestDetails } from '../gh/gh.ts';
 import type { BaselineCheck, BaselineComment, BaselineThread } from './baseline.ts';
+import type { CheckedBody } from './body.ts';
 import type { GhFailure, LivePullRequest } from './live.ts';
 import { judgeRerun } from './rerun.ts';
 import type { PlannedWrites, SummarySources } from './writes.ts';

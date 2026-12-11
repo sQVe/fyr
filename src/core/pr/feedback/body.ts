@@ -1,7 +1,6 @@
-import { updatePullRequestBody } from '../pr/gh/gh.ts';
-import type { Writer } from './send.ts';
-import { drift, findState } from './targets.ts';
-import type { Drift, WriteState } from './targets.ts';
+import { drift, findState } from '../../publish/publish.ts';
+import type { Drift, Writer, WriteState } from '../../publish/publish.ts';
+import { updatePullRequestBody } from '../gh/gh.ts';
 
 export interface CheckedBody {
   kind: 'body';

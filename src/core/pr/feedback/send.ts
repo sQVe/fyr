@@ -1,12 +1,7 @@
 import { Effect } from 'effect';
 
 import type { Git } from '../../git.ts';
-import {
-  checkBodyTarget,
-  makeBodyWriter,
-  makePushWriter,
-  recheckPushTarget,
-} from '../../publish/publish.ts';
+import { makePushWriter, recheckPushTarget } from '../../publish/publish.ts';
 import type { Problem, ReadError, WriteSender, WriteState } from '../../publish/publish.ts';
 import type { Gh, PullRequestDetails } from '../gh/gh.ts';
 import {
@@ -18,6 +13,7 @@ import {
   rerunJob,
   resolveThread,
 } from '../gh/gh.ts';
+import { checkBodyTarget, makeBodyWriter } from './body.ts';
 import { readLiveDetails } from './live.ts';
 import type { LivePullRequest } from './live.ts';
 import { checkOpen, checkRerun, checkSummaryTarget, recheckThread } from './targets.ts';
