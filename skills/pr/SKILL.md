@@ -135,7 +135,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 9. Settle the PR's feedback with one run of the `pr-feedback` skill, with this PR as the PR the
    owner names, unless `gh repo view --json nameWithOwner` prints another repository than step 7
-   noted. That run waits for the checks and loops. When step 7 neither created the PR as ready nor
-   marked it ready, or step 4 found that the repository has no CI or that CI skips this head, start
-   the run only when `fyr pr feedback <pr> --json` shows an unresolved thread. On exit 2, report its
-   message and that no thread was read. Report how the run ended.
+   noted. That run waits for the checks and loops. Except for a ready PR under a grant, when step 7
+   neither created the PR as ready nor marked it ready, or step 4 found that the repository has no
+   CI or that CI skips this head, start the run only when `fyr pr feedback <pr> --json` shows an
+   unresolved thread. On exit 2, report its message and that no thread was read. Report how the run
+   ended.

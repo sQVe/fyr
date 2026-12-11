@@ -20,18 +20,18 @@ Use this skill when the owner's message says "full send" for a task. A schedule 
 ## Procedure
 
 1. Run steps 1 to 4 of the [full-stop skill](../full-stop/SKILL.md), with `full-send` in place of
-   `full-stop` in its commands. When the PR did not end ready, or the latest review report of the
-   branch says the review lost its independence, go to step 4.
+   `full-stop` in its commands. Report a blocker and go to step 4 when the PR did not end ready,
+   when a publish ended with an unknown write, or when any review report of the branch says the
+   review lost its independence.
 
-2. Run `fyr pr merge <pr> --token <token>`, and act on what it prints.
-   - On `unreviewed-head`, the first time, go to step 3.
-   - On exit 5, never run it again. The owner reads the PR and decides.
-   - On `merge-queued`, leave the PR in the queue, and report that GitHub has not merged it yet.
-   - On any other refusal or failure, report it as the blocker.
+2. Run `fyr pr merge <pr> --token <token>`. On `unreviewed-head`, the first time, go to step 3. On
+   anything else, note the outcome and go to step 4. Never run it again after exit 5, so the owner
+   reads the PR and decides. On `merge-queued`, leave the PR in the queue, and report that GitHub
+   has not merged it yet.
 
 3. Run the `review` skill once on the final head. The owner's words add this one round to its
-   budget, but they do not lift the growth stop. When the report is incomplete, lost its
-   independence, or confirms any finding, report that as the blocker. Else run step 2 again.
+   budget, but they do not lift the growth stop. When the round gives a complete, independent report
+   with no confirmed finding, run step 2 again. Else report the blocker and go to step 4.
 
 4. Run step 5 of the full-stop skill, without its step 2 when the PR merged or joined the queue. Add
    the merge commit to the report.
