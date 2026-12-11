@@ -17,7 +17,8 @@ import type {
   StopProblem,
 } from '../../publish/publish.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../gh/gh.ts';
-import { checkParent, compareWithApproved, parsePushUrls } from '../parent/parent.ts';
+import { checkParent, compareWithApproved } from '../parent/parent.ts';
+import type { ParsedPushUrls } from '../parent/parent.ts';
 import { findApproval } from './approval.ts';
 import { judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
@@ -99,10 +100,10 @@ const checkSavedParent = (plan: PublishPlan, saved: SavedParent): Drift[] => {
 const findTarget = (
   plan: PublishPlan,
   remote: string,
-  urls: string[],
+  { raw: urls = [], repositories }: ParsedPushUrls,
 ): PushTarget | StopProblem => {
   const [url, otherUrl] = urls;
-  const repository = parsePushUrls(urls).repositories[0];
+  const [repository] = repositories;
 
   if (url === undefined || otherUrl !== undefined) {
     const text = `the remote ${remote} has ${urls.length} push URLs, and publish needs exactly one`;
