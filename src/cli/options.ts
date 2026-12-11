@@ -78,6 +78,13 @@ const findConflict = (spec: CommandSpec, option: Option, parsed: ParsedCommand) 
   return hasOtherMember ? group.conflict(option.name) : undefined;
 };
 
+// A value that is joined to an option, as in `--token=<value>`, can be a secret.
+const hideJoinedValue = (argument: string): string => {
+  const [name] = argument.split('=', 1);
+
+  return name === argument ? argument : `${name}=...`;
+};
+
 const scanArguments = (spec: CommandSpec, commandArguments: readonly string[]): ParseResult => {
   const options = listOptions(spec);
   const parsed: ParsedCommand = { positionals: [], values: new Map(), flags: new Set() };
@@ -97,7 +104,7 @@ const scanArguments = (spec: CommandSpec, commandArguments: readonly string[]): 
       const isUnknownOption = options.length > 0 && argument.startsWith('-');
 
       if (isUnknownOption) {
-        return { problem: `unknown option '${argument}' for ${spec.name}` };
+        return { problem: `unknown option '${hideJoinedValue(argument)}' for ${spec.name}` };
       }
 
       parsed.positionals.push(argument);
