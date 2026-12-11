@@ -35,15 +35,16 @@ a task. It needs `fyr` and a signed-in `gh`.
 2. Make sure the owner's open PR of the branch, if any, cannot merge on its own. Turn auto-merge
    off, and read back that it is off and that no merge queue holds the PR. Else stop and report it.
 
-3. Finish the change with the `tdd` or `fix-bug` skill. On a blocker, commit what holds, and go to
-   step 4 with draft as the status and the blocker in the PR body when a PR can show it, else to
-   step 5.
+3. Finish the change with the `tdd` or `fix-bug` skill. On a blocker, commit what holds. When a PR
+   can show it, go to step 4: the owner names draft as its status, and its body names the blocker.
+   Else go to step 5.
 
-4. Run the `pr` skill. Repeat step 2 before each publish or rerun of it and of its `pr-feedback`
-   run. Before the first publish of its step 7, also run step 1's command with `--sha256 <digest>`
-   in place of `--dry-run`. Pass the token it prints to each publish of that step.
+4. Run the `pr` skill. Repeat step 2 before and after each publish or rerun that it or its
+   `pr-feedback` run makes. Before the first publish of its step 7, also run step 1's command with
+   `--sha256 <digest>` in place of `--dry-run`. Pass the token it prints to each publish of that
+   step.
 
 5. When the grant started, run `fyr grant end --branch <branch> --token <token>`. Then repeat
    step 2. Report the PR, its head and status, the proof, the review rounds and what stays
    unverified, or the blocker and the branch that holds the work. Also report a grant that did not
-   end.
+   end, or a PR that merged on its own.
