@@ -1,8 +1,10 @@
 {
-  "rules": 4713,
+  "rules": 4757,
   "skills/brainstorm": 1044,
   "skills/delegate": 772,
   "skills/fix-bug": 326,
+  "skills/full-send": 280,
+  "skills/full-stop": 453,
   "skills/huddle": 503,
   "skills/pr-feedback": 1890,
   "skills/pr": 2181,

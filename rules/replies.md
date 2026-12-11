@@ -55,7 +55,8 @@ owner reverts a wrong one. Report each write with its link.
 
 Ask first only before a write the owner cannot revert or that drops someone else's work: a merge, a
 release, a deleted branch or tag, or a force-push over a commit someone else wrote. Ask with the
-harness's question prompt, and open it with that effect in plain words.
+harness's question prompt, and open it with that effect in plain words. The owner's "full send"
+approves the merge that the `full-send` skill makes.
 
 ## Ask for choices
 
