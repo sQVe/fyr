@@ -32,17 +32,17 @@ a task. It needs `fyr` and a signed-in `gh`.
    with the words exact and quoted for the shell, and keep the digest. On a refusal, stop and report
    it.
 
-2. Make sure an open PR of the branch cannot merge on its own. Turn auto-merge off, and read back
-   that it is off and that no merge queue holds the PR. Else stop and report it.
+2. Make sure the owner's open PR of the branch, if any, cannot merge on its own. Turn auto-merge
+   off, and read back that it is off and that no merge queue holds the PR. Else stop and report it.
 
 3. Finish the change with the `tdd` or `fix-bug` skill. On a blocker, commit what holds, and go to
-   step 4 when a draft PR can show it, else to step 5.
+   step 4 with draft as the status when a PR can show it, else to step 5.
 
-4. Run the `pr` skill. Before its step 7 publishes the first time, repeat step 2, then run step 1's
-   command with `--sha256 <digest>` in place of `--dry-run`. Pass the token it prints to each
-   publish of that step, also after `drift`. Its status and its `pr-feedback` run decide whether the
-   PR ends ready.
+4. Run the `pr` skill. Before each publish of its step 7, repeat step 2. Before the first one, also
+   run step 1's command with `--sha256 <digest>` in place of `--dry-run`. Pass the token it prints
+   to each publish. When the PR is ready and `pr` skipped its `pr-feedback` run, run that skill.
 
-5. Repeat step 2. Then run `fyr grant end --branch <branch> --token <token>` when the grant started.
-   Report the PR, its head and status, the proof, the review rounds and what stays unverified, or
-   the blocker and the branch that holds the work.
+5. When the grant started, run `fyr grant end --branch <branch> --token <token>`. Then repeat
+   step 2. Report the PR, its head and status, the proof, the review rounds and what stays
+   unverified, or the blocker and the branch that holds the work. Also report a grant that did not
+   end.

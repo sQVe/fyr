@@ -47,8 +47,8 @@ the owner set for the clone, as ADR 0002 describes. A brief, a helper or a sched
 made never carries one. A schedule that the owner wrote may grant `full-stop`, never `full-send`.
 `fyr pr merge`, not the agent's judgment, decides whether the head may merge.
 
-The agent starts the grant right before its first write outside the clone, because a grant expires
-after 90 minutes and the reviews before that write can take longer.
+The agent starts the grant right before its first publish, because a grant expires after 90 minutes
+and the reviews before it can take longer.
 
 ## Consequences
 

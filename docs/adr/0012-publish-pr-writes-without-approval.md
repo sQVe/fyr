@@ -27,11 +27,11 @@ This covers fixes that touch CI workflows, lockfiles, dependency manifests or ch
 fixes for comments from accounts without write access to the repository.
 
 Agents still ask before a write the owner cannot revert or that drops someone else's work: a merge,
-a release, a deleted branch or tag, or a force-push over another author's commit. The up-front grant
-of [ADR 0004](./0004-ask-the-owner-in-the-thread.md) approves one merge. A force-push first lists
-the commits it drops and leases the remote head it read. `pr-feedback` writes only to the owner's
-own PRs and to PRs the owner names. Agents never request reviewers, and helper agents never push,
-publish or write to a tracker.
+a release, a deleted branch or tag, or a force-push over another author's commit. A `full-send`
+grant of [ADR 0004](./0004-ask-the-owner-in-the-thread.md) approves one merge. A force-push first
+lists the commits it drops and leases the remote head it read. `pr-feedback` writes only to the
+owner's own PRs and to PRs the owner names. Agents never request reviewers, and helper agents never
+push, publish or write to a tracker.
 
 ## Consequences
 
