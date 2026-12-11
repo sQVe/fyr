@@ -6,43 +6,71 @@ import type { Git } from '../git.ts';
 import { holdLock } from '../lock.ts';
 import type { Lock } from '../lock.ts';
 import { describePlatformError } from '../platformError.ts';
-import type { Gh } from '../pr/gh/gh.ts';
 import { inputError, readInput, readJsonFile, readNamedJsonFile } from './json.ts';
 import type { JsonFile } from './json.ts';
 import { findResultTag, resultTags } from './result.ts';
 import { sendWrites } from './send.ts';
-import type { ReadError, SendResult, WriteSender } from './send.ts';
+import type { PublishServices, ReadError, SendResult, WriteSender } from './send.ts';
 import { describeProblems } from './targets.ts';
-import type { Problem } from './targets.ts';
+import type { StopProblem } from './targets.ts';
 
-export { checkBodyTarget, makeBodyWriter } from './body.ts';
-export type { CheckedBody } from './body.ts';
 export { decodeVersionedJson, inputError, readInput } from './json.ts';
 export type { JsonFile, PublishInputError } from './json.ts';
-export { checkPushTarget, makeLeasedPush, makePushWriter, recheckPushTarget } from './push.ts';
+export { readBack } from './confirm.ts';
+export { hideCredentials } from './text.ts';
+
+export {
+  describePlanned,
+  describePushCommand,
+  describePushHeader,
+  describeSent,
+  indent,
+  toUnicodeEscape,
+} from './describe.ts';
+
+export { absolutePath, argumentText, digestOfField, fullCommit } from './fields.ts';
+export { readRemoteHead } from './git.ts';
+
+export {
+  checkPushCommit,
+  checkPushTarget,
+  makeLeasedPush,
+  makePushWriter,
+  recheckPushTarget,
+} from './push.ts';
+
 export type { CheckedPush, PlannedPush } from './push.ts';
 export { findResultTag } from './result.ts';
 export type { ResultTag } from './result.ts';
-export type { ReadError, SendResult, WriteReport, WriteSender } from './send.ts';
+export { WriteNotSentError } from './send.ts';
+
+export type { PublishServices, ReadError, SendResult, WriteSender, Writer } from './send.ts';
+
 export { checkHeadTarget, describeProblems, drift, findState } from './targets.ts';
-export type { Drift, Problem, WriteState } from './targets.ts';
+export type { Drift, Problem, StopProblem, WriteState } from './targets.ts';
 
 interface Stopped {
   outcome: 'stopped';
-  problems: Problem[];
+  problems: StopProblem[];
 }
 
 // A plan whose every target holds, with the digest that a later publish must be given.
 export interface Preview<Write> {
-  url: string;
+  // `owner/name` of the repository of the pull request, for a command whose plan names it.
+  repository?: string;
+  // `undefined` before the pull request exists.
+  url: string | undefined;
   writes: Write[];
   digest: string;
 }
 
 export type PreviewResult<Write> = ({ outcome: 'clear' } & Preview<Write>) | Stopped;
 
-// `stopped` sent nothing. A publish that sent a write reports every write of the plan.
-export type PublishResult<Write> = Stopped | SendResult<Write>;
+// A publish that sent a write reports every write of the plan, and the URL of the pull request.
+export type SentResult<Write> = SendResult<Write> & { url: string | undefined };
+
+// `stopped` sent nothing.
+export type PublishResult<Write> = Stopped | SentResult<Write>;
 
 // A clear preflight hands on what it read, so each later write rereads only its own target.
 export type Preflight<Write, Live> = { outcome: 'clear'; writes: Write[]; live: Live } | Stopped;
@@ -59,14 +87,19 @@ export interface PublishCommand<Plan, Planned, Write, Live> {
   loadWrites: (
     plan: Plan,
     read: JsonFile,
-  ) => Effect.Effect<Planned, PublishError, FileSystem.FileSystem>;
-  findUrl: (planned: Planned) => string;
+  ) => Effect.Effect<Planned, PublishError, FileSystem.FileSystem | Git>;
+  // `live` is what the preflight of this run returned, so a command may keep what a write learns in it.
+  findUrl: (planned: Planned, live: Live) => string | undefined;
+  // The repository that a preview names.
+  findRepository?: (planned: Planned) => string;
   // The folder of the command's locks in the Git common folder. No two commands share one.
   lockFolder: string;
   findLock: (planned: Planned) => { id: string; describeHolder: (holder: number) => string };
-  preflight: (planned: Planned) => Effect.Effect<Preflight<Write, Live>, PublishError, Gh | Git>;
+  preflight: (
+    planned: Planned,
+  ) => Effect.Effect<Preflight<Write, Live>, PublishError, PublishServices>;
   makeSender: (planned: Planned, live: Live) => (write: Write) => WriteSender;
-  describeReports: (result: SendResult<Write>) => string;
+  describeReports: (result: SentResult<Write>) => string;
 }
 
 export class PublishLockError extends Schema.TaggedError<
@@ -87,7 +120,7 @@ export class PublishReleaseError extends Schema.TaggedError<
 const readPlanned = Effect.fn('readPlanned')(function* <Plan, Planned, Write, Live>(
   planFile: JsonFile,
   command: PublishCommand<Plan, Planned, Write, Live>,
-): Effect.fn.Return<Planned, PublishError, FileSystem.FileSystem> {
+): Effect.fn.Return<Planned, PublishError, FileSystem.FileSystem | Git> {
   const plan = yield* readInput(() => command.parsePlan(planFile.parse()));
   const { file, name } = command.findRead(plan);
   const read = yield* readNamedJsonFile(file, name);
@@ -100,8 +133,8 @@ const readPlanned = Effect.fn('readPlanned')(function* <Plan, Planned, Write, Li
 export const previewPlan: <Plan, Planned, Write, Live>(
   planPath: string,
   command: PublishCommand<Plan, Planned, Write, Live>,
-) => Effect.Effect<PreviewResult<Write>, PublishError, Gh | Git | FileSystem.FileSystem> =
-  Effect.fn('previewPlan')(function* <Plan, Planned, Write, Live>(
+) => Effect.Effect<PreviewResult<Write>, PublishError, PublishServices> = Effect.fn('previewPlan')(
+  function* <Plan, Planned, Write, Live>(
     planPath: string,
     command: PublishCommand<Plan, Planned, Write, Live>,
   ) {
@@ -113,20 +146,24 @@ export const previewPlan: <Plan, Planned, Write, Live>(
       return preflight;
     }
 
+    const repository = command.findRepository?.(planned);
+
     return {
       outcome: 'clear' as const,
-      url: command.findUrl(planned),
+      ...(repository === undefined ? {} : { repository }),
+      url: command.findUrl(planned, preflight.live),
       writes: preflight.writes,
       digest: file.digest,
     };
-  });
+  },
+);
 
 // The plan file must have `digest`, which is the plan file that was previewed.
 const loadPreviewed = Effect.fn('loadPreviewed')(function* <Plan, Planned, Write, Live>(
   planPath: string,
   digest: string,
   command: PublishCommand<Plan, Planned, Write, Live>,
-): Effect.fn.Return<Planned, PublishError, FileSystem.FileSystem> {
+): Effect.fn.Return<Planned, PublishError, FileSystem.FileSystem | Git> {
   const file = yield* readJsonFile(planPath, 'the plan');
 
   if (file.digest !== digest) {
@@ -141,9 +178,20 @@ const loadPreviewed = Effect.fn('loadPreviewed')(function* <Plan, Planned, Write
 
 const describeResult = <Write>(
   result: PublishResult<Write>,
-  describeReports: (result: SendResult<Write>) => string,
+  describeReports: (result: SentResult<Write>) => string,
 ): string =>
   result.outcome === 'stopped' ? describeProblems(result.problems) : describeReports(result);
+
+// The URL is asked for after the writes, because a write can be what creates the pull request.
+const sendPlanned = Effect.fn('sendPlanned')(function* <Plan, Planned, Write, Live>(
+  planned: Planned,
+  { writes, live }: { writes: Write[]; live: Live },
+  command: PublishCommand<Plan, Planned, Write, Live>,
+): Effect.fn.Return<SentResult<Write>, ReadError, PublishServices> {
+  const sent = yield* sendWrites(writes, command.makeSender(planned, live));
+
+  return { ...sent, url: command.findUrl(planned, live) };
+});
 
 // Publishes the plan file that has `digest`, which is the one that was previewed. Each command has
 // its own lock folder, so the lock allows one publish per target of the same command, among checkouts
@@ -155,7 +203,7 @@ export const publishPlan: <Plan, Planned, Write, Live>(
 ) => Effect.Effect<
   PublishResult<Write>,
   PublishError | PublishLockError | PublishReleaseError,
-  Gh | Git | FileSystem.FileSystem | Lock
+  PublishServices | Lock
 > = Effect.fn('publishPlan')(function* <Plan, Planned, Write, Live>(
   planPath: string,
   digest: string,
@@ -175,9 +223,7 @@ export const publishPlan: <Plan, Planned, Write, Live>(
   const preflight = yield* command.preflight(planned);
 
   const result: PublishResult<Write> =
-    preflight.outcome === 'stopped'
-      ? preflight
-      : yield* sendWrites(preflight.writes, command.makeSender(planned, preflight.live));
+    preflight.outcome === 'stopped' ? preflight : yield* sendPlanned(planned, preflight, command);
 
   // A lock that stays must not hide the writes that went out before it.
   yield* lock.release.pipe(

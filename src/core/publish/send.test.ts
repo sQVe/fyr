@@ -1,3 +1,4 @@
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
 import { Effect, Schema } from 'effect';
 import { describe, expect } from 'vitest';
@@ -49,6 +50,7 @@ const send = (writes: FakeWrite[], findSender: (write: FakeWrite) => WriteSender
     withGh(refuseGh),
     withGit(refuseGit),
     withTime({ now: () => 0, sleep: () => undefined }),
+    Effect.provide(NodeFileSystem.layer),
   );
 
 const behaviorList = Schema.Array(Schema.Literals(['lands', 'fails', 'lands, then fails']));

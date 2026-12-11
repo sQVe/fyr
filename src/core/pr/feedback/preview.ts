@@ -1,24 +1,18 @@
+import {
+  describePlanned,
+  describePushCommand,
+  describePushHeader,
+  describeSent,
+  toUnicodeEscape,
+} from '../../publish/publish.ts';
 import type { Preview, SendResult } from '../../publish/publish.ts';
 import type { BaselineThread } from './baseline.ts';
 import { diffLines } from './diff.ts';
-import type { WriteReport } from './send.ts';
 import type { CheckedWrite } from './targets.ts';
-
-const hexadecimalRadix = 16;
-const unicodeEscapeWidth = 4;
-
-const toUnicodeEscape = (character: string): string => {
-  const code = character.charCodeAt(0);
-  const hex = code.toString(hexadecimalRadix).padStart(unicodeEscapeWidth, '0');
-
-  return `\\u${hex}`;
-};
 
 // A value from GitHub or Git that a header line names. It may hold a line break, so every control
 // character is escaped here to keep it on its header line.
 const escapeValue = (value: string): string => value.replaceAll(/\p{Cc}/gu, toUnicodeEscape);
-
-const indent = (lines: string[]): string[] => lines.map((line) => `  ${line}`);
 
 const placeThread = (thread: BaselineThread): string => {
   const path = escapeValue(thread.path);
@@ -27,12 +21,9 @@ const placeThread = (thread: BaselineThread): string => {
   return `${escapeValue(thread.id)} ${place}`;
 };
 
-// The first line of a write names its state, or its outcome, before anything else.
 const describeHeader = (write: CheckedWrite, state: string): string => {
   if (write.kind === 'push') {
-    const kind = write.isForcePush ? 'force-push' : 'fast-forward';
-
-    return `Push: ${state} ${kind}`;
+    return describePushHeader(write, state);
   }
 
   if (write.kind === 'body') {
@@ -56,10 +47,9 @@ const describeHeader = (write: CheckedWrite, state: string): string => {
   return `Resolve: ${state} ${placeThread(write.thread)}`;
 };
 
-// The lines after the header of a write, each behind two spaces, hold what the write sends in full.
 const describeContent = (write: CheckedWrite): string[] => {
   if (write.kind === 'push') {
-    return [`git ${write.push.gitArguments.join(' ')}`];
+    return [describePushCommand(write)];
   }
 
   if (write.kind === 'body') {
@@ -73,33 +63,8 @@ const describeContent = (write: CheckedWrite): string[] => {
   return [];
 };
 
-const describeWrite = (write: CheckedWrite): string[] => [
-  describeHeader(write, write.state),
-  ...indent(describeContent(write)),
-];
+export const describePreview = (preview: Preview<CheckedWrite>): string =>
+  describePlanned(preview, { describeHeader, describeContent });
 
-const escapeControls = (text: string): string =>
-  text.replaceAll(/(?![\n\t])\p{Cc}/gu, toUnicodeEscape);
-
-export const describePreview = (preview: Preview<CheckedWrite>): string => {
-  const lines = [
-    `Pull request: ${preview.url}`,
-    ...preview.writes.flatMap(describeWrite),
-    `Digest: ${preview.digest}`,
-  ];
-
-  return escapeControls(`${lines.join('\n')}\n`);
-};
-
-const describeReport = ({ write, outcome }: WriteReport): string => describeHeader(write, outcome);
-
-// One line per write with its outcome, and the reason of a stop last.
-export const describeReports = (result: SendResult<CheckedWrite>): string => {
-  const lines = result.reports.map(describeReport);
-
-  if (result.outcome === 'halted') {
-    lines.push(`Stopped: ${result.reason}`);
-  }
-
-  return escapeControls(`${lines.join('\n')}\n`);
-};
+export const describeReports = (result: SendResult<CheckedWrite>): string =>
+  describeSent(result, describeHeader);

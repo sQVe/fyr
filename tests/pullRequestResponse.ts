@@ -162,7 +162,29 @@ const readyPullRequest = {
   },
 };
 
-// What `gh api graphql` prints for the open pull requests that have one branch as their head.
+const headNode = (node: JsonRecord): JsonRecord => ({
+  id: 'PR_1',
+  url: 'https://github.com/sQVe/fyr/pull/1',
+  title: 'feat: read',
+  body: '',
+  isDraft: false,
+  author: { login: 'sQVe' },
+  baseRefName: 'main',
+  headRepository: { nameWithOwner: 'sQVe/fyr' },
+  isCrossRepository: false,
+  ...node,
+});
+
+// What `gh api graphql` prints for the open pull requests that have one branch as their head. Each
+// node needs only the fields that a test is about.
+export const makeHeadsAnswer = (nodes: JsonRecord[], hasNextPage = false): string => {
+  const pullRequests = connection(nodes.map(headNode), hasNextPage);
+  const url = 'https://github.com/sQVe/fyr';
+  const answered = { nameWithOwner: 'sQVe/fyr', url, pullRequests };
+
+  return JSON.stringify({ data: { viewer: { login: 'sQVe' }, repository: answered } });
+};
+
 // Fork pull requests come first, as nothing promises that the repository's own come first.
 export const makeBranchResponse = (ownNumbers: number[], forkNumbers: number[] = []): string => {
   const nodes = [
@@ -170,7 +192,7 @@ export const makeBranchResponse = (ownNumbers: number[], forkNumbers: number[] =
     ...ownNumbers.map((number) => ({ number, isCrossRepository: false })),
   ];
 
-  return JSON.stringify({ data: { repository: { pullRequests: connection(nodes) } } });
+  return makeHeadsAnswer(nodes);
 };
 
 // What `gh api graphql` prints for a pull request that is ready, with `changes` laid over it. The

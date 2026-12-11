@@ -1,12 +1,13 @@
-import { Duration, Effect, Result } from 'effect';
+import { Duration, Effect, Result, Schema } from 'effect';
+import type { FileSystem } from 'effect';
 
-import type { Git, GitCommandError } from '../git.ts';
+import { GitCommandError } from '../git.ts';
+import type { Git } from '../git.ts';
 import { isRefusedByGitHub } from '../pr/gh/gh.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../pr/gh/gh.ts';
 import type { PublishInputError } from './json.ts';
-import { isRefusedLease, PushNotSentError } from './push.ts';
 import { readThatDied } from './targets.ts';
-import type { Problem, WriteState } from './targets.ts';
+import type { StopProblem, WriteState } from './targets.ts';
 
 // `not sent` is a write that GitHub does not hold, and `unknown` one that it may hold.
 type WriteOutcome = 'landed' | 'already' | 'not sent' | 'unknown';
@@ -16,9 +17,9 @@ export interface WriteReport<Write> {
   outcome: WriteOutcome;
 }
 
-// What stopped a run: a target that drifted, a write that the publish rules refuse, a call that
-// failed, or a write that cannot be seen.
-type Stop = 'drift' | 'refused' | 'failed-call' | 'unknown';
+// What stopped a run: a target that drifted, a write that the publish rules refuse or that no grant
+// covers, a call that failed, or a write that cannot be seen.
+type Stop = StopProblem['kind'] | 'failed-call' | 'unknown';
 
 export type SendResult<Write> =
   | { outcome: 'published'; reports: WriteReport<Write>[] }
@@ -30,22 +31,25 @@ export type ReadError =
   | GhResponseError
   | GitCommandError
   | PublishInputError
-  | PushNotSentError;
+  | WriteNotSentError;
 
-export type CallError = GhCommandError | GitCommandError | PushNotSentError;
+type CallError = GhCommandError | GitCommandError | WriteNotSentError;
+
+// What the reads and the writes of a publish command run on.
+export type PublishServices = Gh | Git | FileSystem.FileSystem;
 
 // What sends one write, and reads what it changes.
 export interface WriteSender {
   // The state of the target right before the write, with every other condition that the write needs.
-  recheck: Effect.Effect<WriteState | Problem, ReadError, Gh | Git>;
+  recheck: Effect.Effect<WriteState | StopProblem, ReadError, PublishServices>;
   // The state of the target alone, which settles a write after a failed call.
-  readTarget: Effect.Effect<WriteState | Problem, ReadError, Gh | Git>;
-  send: Effect.Effect<void, CallError, Gh | Git>;
+  readTarget: Effect.Effect<WriteState | StopProblem, ReadError, PublishServices>;
+  send: Effect.Effect<void, CallError, PublishServices>;
   // Whether a second run would send the write twice when the first one lands after a lost answer.
   isUnsafeToRepeat: boolean;
   // Waits until a sent write shows, and gives the reason that it is unknown otherwise. It pauses
   // itself, so no write pause follows it.
-  confirm?: Effect.Effect<string | undefined, never, Gh | Git>;
+  confirm?: Effect.Effect<string | undefined, never, PublishServices>;
 }
 
 // The parts of a sender that every command shares for one kind of write.
@@ -55,7 +59,7 @@ type SendCall =
   | { kind: 'sent' }
   | { kind: 'landedAfterFailure'; reason: string }
   | { kind: 'failed'; outcome: Exclude<WriteOutcome, 'landed'>; reason: string; stop: Stop }
-  | { kind: 'notSent'; error: PushNotSentError };
+  | { kind: 'notSent'; error: WriteNotSentError };
 
 type WriteStep<Write> =
   | { kind: 'report'; report: WriteReport<Write>; isPauseDue: boolean }
@@ -67,14 +71,32 @@ interface Halt {
   stop: Stop;
 }
 
+// A writer knows that nothing went out. The push writer refuses a URL that git would rewrite, or
+// cannot read the rules that rewrite it. The create writer of `pr publish` reports that gh refused a
+// create because the pull request exists.
+export class WriteNotSentError extends Schema.TaggedError<
+  WriteNotSentError,
+  { readonly brand: unique symbol }
+>()('WriteNotSentError', {
+  message: Schema.String,
+  stop: Schema.Literals(['drift', 'refused', 'failed-call']),
+}) {}
+
 // GitHub asks for at least one second between writes, to stay under its secondary rate limit.
 const writePause = Effect.sleep(Duration.seconds(1));
+
+// git prints this status when it refuses a push because its lease does not hold.
+const staleLeasePattern = /\[rejected\].*\(stale info\)/u;
+
+// Only a push runs git.
+const isRefusedLease = (error: CallError): boolean =>
+  error instanceof GitCommandError && staleLeasePattern.test(error.message);
 
 // After a failed call, only the target tells whether a write is in place. The pull request may have
 // moved since, which does not undo the write. A read that fails or dies leaves the write unknown.
 const readTargetAfterFailure = (
   sender: WriteSender,
-): Effect.Effect<WriteState | Problem | undefined, never, Gh | Git> =>
+): Effect.Effect<WriteState | StopProblem | undefined, never, PublishServices> =>
   sender.readTarget.pipe(
     Effect.orElseSucceed(() => undefined),
     Effect.catchDefect(() => Effect.undefined),
@@ -85,7 +107,7 @@ const readTargetAfterFailure = (
 const settleFailedWrite = Effect.fn('settleFailedWrite')(function* (
   sender: WriteSender,
   error: CallError,
-): Effect.fn.Return<WriteOutcome, never, Gh | Git> {
+): Effect.fn.Return<WriteOutcome, never, PublishServices> {
   if (isRefusedLease(error) || isRefusedByGitHub(error)) {
     return 'not sent';
   }
@@ -130,7 +152,7 @@ const settleRest = Effect.fn('settleRest')(function* <Write>(
   rest: Write[],
   reason: string,
   findSender: (write: Write) => WriteSender,
-): Effect.fn.Return<SendResult<Write>, never, Gh | Git> {
+): Effect.fn.Return<SendResult<Write>, never, PublishServices> {
   const restReports = yield* Effect.forEach(rest, (write) =>
     Effect.map(readTargetAfterFailure(findSender(write)), (state): WriteReport<Write> => {
       const outcome = state === 'already' ? 'already' : 'not sent';
@@ -149,7 +171,7 @@ const settleRest = Effect.fn('settleRest')(function* <Write>(
 
 const sendOne = Effect.fn('sendOne')(function* (
   sender: WriteSender,
-): Effect.fn.Return<SendCall, never, Gh | Git> {
+): Effect.fn.Return<SendCall, never, PublishServices> {
   const call = yield* Effect.result(sender.send);
 
   if (Result.isSuccess(call)) {
@@ -159,8 +181,8 @@ const sendOne = Effect.fn('sendOne')(function* (
   const error = call.failure;
   const reason = error.message;
 
-  // The writer stopped before its call, so nothing went out.
-  if (error instanceof PushNotSentError) {
+  // The writer knows that nothing went out, so no target needs a read.
+  if (error instanceof WriteNotSentError) {
     return { kind: 'notSent', error };
   }
 
@@ -186,7 +208,7 @@ const recheckAndSend = Effect.fn('recheckAndSend')(function* <Write>(
   rest: Write[],
   reports: WriteReport<Write>[],
   findSender: (write: Write) => WriteSender,
-): Effect.fn.Return<WriteStep<Write>, ReadError, Gh | Git> {
+): Effect.fn.Return<WriteStep<Write>, ReadError, PublishServices> {
   const sender = findSender(write);
 
   const checked = hasSent(reports)
@@ -254,28 +276,28 @@ const recheckAndSend = Effect.fn('recheckAndSend')(function* <Write>(
 export const sendWrites: <Write>(
   writes: Write[],
   findSender: (write: Write) => WriteSender,
-) => Effect.Effect<SendResult<Write>, ReadError, Gh | Git> = Effect.fn('sendWrites')(function* <
-  Write,
->(writes: Write[], findSender: (write: Write) => WriteSender) {
-  const reports: WriteReport<Write>[] = [];
-  let isPauseDue = false;
+) => Effect.Effect<SendResult<Write>, ReadError, PublishServices> = Effect.fn('sendWrites')(
+  function* <Write>(writes: Write[], findSender: (write: Write) => WriteSender) {
+    const reports: WriteReport<Write>[] = [];
+    let isPauseDue = false;
 
-  for (const [index, write] of writes.entries()) {
-    // The pause comes before the read, so the read stays right before the write.
-    if (isPauseDue) {
-      yield* writePause;
+    for (const [index, write] of writes.entries()) {
+      // The pause comes before the read, so the read stays right before the write.
+      if (isPauseDue) {
+        yield* writePause;
+      }
+
+      const rest = writes.slice(index + 1);
+      const step = yield* recheckAndSend(write, rest, reports, findSender);
+
+      if (step.kind === 'end') {
+        return step.result;
+      }
+
+      reports.push(step.report);
+      isPauseDue = step.isPauseDue;
     }
 
-    const rest = writes.slice(index + 1);
-    const step = yield* recheckAndSend(write, rest, reports, findSender);
-
-    if (step.kind === 'end') {
-      return step.result;
-    }
-
-    reports.push(step.report);
-    isPauseDue = step.isPauseDue;
-  }
-
-  return { outcome: 'published' as const, reports };
-});
+    return { outcome: 'published' as const, reports };
+  },
+);

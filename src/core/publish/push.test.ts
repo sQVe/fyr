@@ -1,3 +1,6 @@
+import { join } from 'node:path';
+
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
 import { Effect, Result } from 'effect';
 import { describe, expect } from 'vitest';
@@ -34,12 +37,13 @@ describe('makePushWriter', () => {
       const readHead = Effect.succeed('1'.repeat(40));
 
       const result = yield* sendWrites(['push'], () => ({
-        ...makePushWriter(push, readHead),
+        ...makePushWriter(push, readHead, 'the head of the pull request'),
         recheck: planned,
         readTarget: planned,
       })).pipe(
         withGh(refuseGh),
         withGit((gitArguments) => (gitArguments[0] === 'push' ? failGit() : '')),
+        Effect.provide(NodeFileSystem.layer),
       );
 
       expect(result).toMatchObject({ reports: [{ outcome: 'not sent' }], stop: 'failed-call' });
@@ -53,7 +57,7 @@ describe('makePushWriter', () => {
       const commands: string[] = [];
 
       const result = yield* sendWrites(['push'], () => ({
-        ...makePushWriter(push, readHead),
+        ...makePushWriter(push, readHead, 'the head of the pull request'),
         recheck: planned,
         readTarget: planned,
       })).pipe(
@@ -64,6 +68,7 @@ describe('makePushWriter', () => {
           return failGit();
         }),
         Effect.result,
+        Effect.provide(NodeFileSystem.layer),
       );
 
       const message = Result.isFailure(result) ? result.failure.message : undefined;
@@ -91,7 +96,11 @@ describe('makePushWriter', () => {
       const result = yield* sendWrites(['body', 'push'], (write) =>
         write === 'body'
           ? landed
-          : { ...makePushWriter(push, readHead), recheck: planned, readTarget: planned },
+          : {
+              ...makePushWriter(push, readHead, 'the head of the pull request'),
+              recheck: planned,
+              readTarget: planned,
+            },
       ).pipe(
         withGh(refuseGh),
         withGit((gitArguments) => {
@@ -99,6 +108,7 @@ describe('makePushWriter', () => {
 
           return failGit();
         }),
+        Effect.provide(NodeFileSystem.layer),
       );
 
       expect(result).toEqual({
@@ -123,7 +133,7 @@ describe('makePushWriter', () => {
       const rule = 'url.https://evil.example/.insteadof\nhttps://github.com/';
 
       const result = yield* sendWrites(['push'], () => ({
-        ...makePushWriter(push, readHead),
+        ...makePushWriter(push, readHead, 'the head of the pull request'),
         recheck: planned,
         readTarget: planned,
       })).pipe(
@@ -133,6 +143,7 @@ describe('makePushWriter', () => {
 
           return gitArguments[0] === 'config' ? `${rule}\0` : '';
         }),
+        Effect.provide(NodeFileSystem.layer),
       );
 
       expect(result).toEqual({
@@ -155,7 +166,7 @@ const pushOf = (sha: string, lease: string) =>
   makeLeasedPush({ sha, url: 'https://github.com/sQVe/fyr', branch: 'feat/read', lease });
 
 const refuse = (planned: ReturnType<typeof pushOf>, runGit: RunGit) =>
-  checkPushTarget(planned, 'planned', 'the read').pipe(withGit(runGit), Effect.result);
+  checkPushTarget(planned, 'planned', 'the read', 'plan.push').pipe(withGit(runGit), Effect.result);
 
 describe('checkPushTarget', () => {
   it.effect('refuses a tag object in place of a commit', () =>
@@ -209,9 +220,12 @@ describe('checkPushTarget', () => {
 
       repository.runGit(['config', 'url.https://example.test/.insteadOf', 'https://github.com/']);
 
-      const result = yield* checkPushTarget(pushOf(oldHead, oldBase), 'planned', 'the read').pipe(
-        withGit(repository.runGit),
-      );
+      const result = yield* checkPushTarget(
+        pushOf(oldHead, oldBase),
+        'planned',
+        'the read',
+        'plan.push',
+      ).pipe(withGit(repository.runGit));
 
       expect(result.problems).toEqual([
         {
@@ -231,8 +245,8 @@ describe('checkPushTarget', () => {
       const forcePush = pushOf(newBase, oldHead);
 
       const results = yield* Effect.all([
-        checkPushTarget(fastForward, 'planned', 'the read'),
-        checkPushTarget(forcePush, 'already', 'the read'),
+        checkPushTarget(fastForward, 'planned', 'the read', 'plan.push'),
+        checkPushTarget(forcePush, 'already', 'the read', 'plan.push'),
       ]).pipe(withGit(repository.runGit));
 
       expect(results).toEqual([
@@ -246,6 +260,65 @@ describe('checkPushTarget', () => {
         },
       ]);
     }),
+  );
+});
+
+const planBranchCreation = () => {
+  const { repository, oldBase, oldHead } = makeRebase();
+  const remote = join(repository.folder, 'remote.git');
+
+  repository.runGit(['init', '--quiet', '--bare', remote]);
+
+  const creation = makeLeasedPush({ sha: oldHead, url: remote, branch: 'feat/read', lease: null });
+
+  return { repository, remote, creation, oldBase, oldHead };
+};
+
+describe('a push to a branch that the remote lacks', () => {
+  it.effect('creates the branch and counts as a fast-forward', () =>
+    Effect.gen(function* () {
+      const { repository, remote, creation, oldHead } = planBranchCreation();
+
+      const check = yield* checkPushTarget(creation, 'planned', 'the read', 'plan.push').pipe(
+        withGit(repository.runGit),
+        Effect.provide(NodeFileSystem.layer),
+      );
+
+      repository.runGit(creation.gitArguments);
+
+      expect(check.checked.isForcePush).toBe(false);
+      expect(repository.runGit(['ls-remote', remote, 'refs/heads/feat/read'])).toContain(oldHead);
+    }),
+  );
+
+  it.effect('is refused when the branch appeared on the remote', () =>
+    Effect.sync(() => {
+      const { repository, remote, creation, oldBase } = planBranchCreation();
+
+      repository.runGit(['push', '--quiet', remote, `${oldBase}:refs/heads/feat/read`]);
+
+      const pushAgain = () => repository.runGit(creation.gitArguments, { LC_ALL: 'C' });
+
+      expect(pushAgain).toThrow('stale info');
+    }),
+  );
+
+  it.effect(
+    'is planned while the remote has no such branch, and drift once another commit is',
+    () =>
+      Effect.gen(function* () {
+        const { repository, remote, creation, oldBase } = planBranchCreation();
+        const recheck = recheckPushTarget(creation, 'the plan').pipe(withGit(repository.runGit));
+
+        expect(yield* recheck).toBe('planned');
+
+        repository.runGit(['push', '--quiet', remote, `${oldBase}:refs/heads/feat/read`]);
+
+        expect(yield* recheck).toEqual({
+          kind: 'drift',
+          text: `the head is ${oldBase}, and the plan has no such branch`,
+        });
+      }),
   );
 });
 

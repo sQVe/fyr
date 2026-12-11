@@ -1,13 +1,14 @@
+import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
 import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { refuseGit } from '../../../tests/cliHarness.ts';
-import { withGh } from '../../../tests/ghService.ts';
-import { withGit } from '../../../tests/gitService.ts';
-import { GhCommandError } from '../pr/gh/gh.ts';
+import { refuseGit } from '../../../../tests/cliHarness.ts';
+import { withGh } from '../../../../tests/ghService.ts';
+import { withGit } from '../../../../tests/gitService.ts';
+import { sendWrites } from '../../publish/send.ts';
+import { GhCommandError } from '../gh/gh.ts';
 import { checkBodyTarget, makeBodyWriter } from './body.ts';
-import { sendWrites } from './send.ts';
 
 describe('checkBodyTarget', () => {
   test.each([
@@ -45,7 +46,7 @@ describe('makeBodyWriter', () => {
         ...makeBodyWriter('pull-request-1', 'New body.'),
         recheck,
         readTarget,
-      })).pipe(withGh(failGh), withGit(refuseGit));
+      })).pipe(withGh(failGh), withGit(refuseGit), Effect.provide(NodeFileSystem.layer));
 
       expect(result).toMatchObject({ reports: [{ outcome: 'not sent' }], stop: 'failed-call' });
     }),

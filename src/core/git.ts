@@ -156,6 +156,26 @@ export const resolveCommit = Effect.fn('resolveCommit')(function* (
   return commitIdPattern.test(commit) ? commit : undefined;
 });
 
+// git exits 128 for a name that no branch can have.
+const refusedBranchNameStatus = 128;
+
+// git prints the name that it checked, and expands a name such as `@{-1}` to another branch, so only
+// a name that comes back as given is a branch name.
+export const isBranchName = Effect.fn('isBranchName')(function* (
+  name: string,
+): Effect.fn.Return<boolean, GitCommandError, Git> {
+  const git = yield* Git;
+
+  const output = yield* git.run(['check-ref-format', '--branch', name]).pipe(
+    Effect.catchIf(
+      (error) => error.exitStatus === refusedBranchNameStatus,
+      () => Effect.undefined,
+    ),
+  );
+
+  return output === `${name}\n`;
+});
+
 export const isAncestor = Effect.fn('isAncestor')(function* (
   ancestor: string,
   descendant: string,

@@ -4,12 +4,8 @@ import { describe, expect, test } from 'vitest';
 
 import { failureOf } from '../../../../tests/ghFailure.ts';
 import { withGh } from '../../../../tests/ghService.ts';
-import {
-  branchNode,
-  makeBranchesResponse,
-  makeHeadsResponse,
-  stackNode,
-} from '../../../../tests/parentFakes.ts';
+import { branchNode, makeBranchesResponse, stackNode } from '../../../../tests/parentFakes.ts';
+import { makeHeadsAnswer } from '../../../../tests/pullRequestResponse.ts';
 import { readBranches, readOpenHeads } from './branches.ts';
 import { GhResponseError } from './response.ts';
 
@@ -211,7 +207,7 @@ describe('readOpenHeads', () => {
         withGh((ghArguments) => {
           calls.push(ghArguments);
 
-          return makeHeadsResponse([branchNode(3), branchNode(4, { isCrossRepository: true })]);
+          return makeHeadsAnswer([branchNode(3), branchNode(4, { isCrossRepository: true })]);
         }),
       );
 
@@ -226,8 +222,7 @@ describe('readOpenHeads', () => {
 
   it.effect('fails on a second page of pull requests', () =>
     Effect.gen(function* () {
-      const pullRequests = { pageInfo: { hasNextPage: true }, nodes: [] };
-      const response = JSON.stringify({ data: { repository: { pullRequests } } });
+      const response = makeHeadsAnswer([], true);
       const reading = readOpenHeads('feat/a').pipe(withGh(() => response));
       const failure = yield* failureOf(reading);
 

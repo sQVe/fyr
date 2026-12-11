@@ -29,9 +29,12 @@ place of `gh`. `pr/events` compares two reads and touches no file or process. `p
 parent of a branch's pull request, its stack, and the local branches and push remote that a stack
 link depends on. `pr/feedback` builds the document that `fyr pr feedback` prints, with the ready
 verdict of `pr/status`, and it writes the full logs of failed jobs only through the functions its
-caller passes. It also checks a publish plan against that document and the live pull request.
-`publish` owns the run that publish commands share: the plan digest, the digest of the read a plan
-names, the lock, the ordered send, the push and body writers, and the push checks, which read
+caller passes. It also checks a publish plan against that document and the live pull request, and
+owns the writer of a body edit. `pr/publish` checks the plan of `fyr pr publish` against a saved
+`pr/parent` output and the live pull request, and runs the grant check from `grant` for a plan that
+goes out under one. `publish` owns the run that publish commands share: the plan digest, the digest
+of the read a plan names, the lock, the ordered send, the read back of a write, the push writer, the
+field checks of a plan, the lines of a preview and its reports, and the push checks, which read
 commits and the remote head through `git`. Once a plan passes preflight, it sends the GitHub writes
 through the `pr/gh` write functions and pushes with `git push`. `pr/merge` runs the checks of
 `fyr pr merge` and sends the merge through `pr/gh`. It takes the ready verdict from `pr/status`, the

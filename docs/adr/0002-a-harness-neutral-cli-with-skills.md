@@ -51,6 +51,8 @@ By that test, code holds:
 - the read of the feedback on a PR: its threads, review summaries and failing checks;
 - PR feedback publish: a plan of writes to a PR, checked against the live PR before any write, and
   sent in a fixed order that a second run can resume;
+- PR publish: the push, the create or edit and the draft change of a branch's pull request, checked
+  and resumed the same way, and covered by a grant when the run holds one;
 - the PRs a task covers, with their stack;
 - the parent of a stacked PR, the stops before it joins the parent's stack, and the link command;
 - PR wait, which reports what changes on a pull request;
@@ -71,13 +73,12 @@ Domain code lives in `src/core`, and parsing and output in `src/cli`. Each `fyr 
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
 | Read    | `--json`, one document, paged to the end, facts plus verdicts. A verdict whose read cannot finish fails closed                                                                       | `pr feedback`                                      |
 | Verdict | A verdict on stdout, exit 0 for yes and 1 for no                                                                                                                                     | `pr status`, `pr rebased`, `pr parent`, `pr stack` |
-| Publish | The engine in `src/core/publish/` runs it: a plan names its read and digest, `--dry-run` prints the exact writes, `--sha256` sends them after a preflight, under a lock, with replay | `pr feedback publish`                              |
+| Publish | The engine in `src/core/publish/` runs it: a plan names its read and digest, `--dry-run` prints the exact writes, `--sha256` sends them after a preflight, under a lock, with replay | `pr publish`, `pr feedback publish`                |
 | Restack | Rewrites only local branches, one report line per branch, and never pushes                                                                                                           | `pr restack`                                       |
 | Wait    | Blocks until its condition holds or the pull request needs the agent, exit 3 on timeout                                                                                              | `pr wait`                                          |
 
-`install`, `grant`, `review` and `pr merge` set their own contracts in their sections below. A
-second publish command shares the engine in `src/core/publish/` with `pr feedback publish`: plan,
-digest, preflight, ordered writes, replay and lock.
+`install`, `grant`, `review` and `pr merge` set their own contracts in their sections below. Each
+publish command shares one engine: plan, digest, preflight, ordered writes, replay and lock.
 
 The exit code says who acts next. A command that ends with a result tag prints it as the last stdout
 line, or as `result` in its `--json` document, and the tag names the exact action.
@@ -562,6 +563,92 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
   - A dry run and the run after it read the pull request apart, so a change between them shows only
     in the second one.
 
+### PR publish
+
+`fyr pr publish <plan> [--token <token>] (--dry-run | --sha256 <digest>)` pushes a branch, creates
+its pull request or edits the title and body, and changes the draft status, in that order. A skill
+that sends these writes by hand can push over a branch that moved, replace a title that someone else
+changed or open a second pull request after a lost answer. The plan, the digest, the dry run, the
+URL rules of a push, the replay and the output follow "PR feedback publish", apart from what is
+listed here.
+
+- **Plan:** a JSON file, with every key required and no other key.
+
+  ```text
+  version: 1
+  repository: <owner/name>
+  parent: path <absolute>, sha256 <64 lowercase hex digits>
+  branch, base: <branch>
+  head: <full commit SHA>
+  lease: <full commit SHA>, or null when the remote lacks the branch
+  pullRequest: number, title, bodySha256, isDraft, or null when the branch has none
+  title: <one line>
+  body: <text>
+  draft: true or false
+  ```
+
+  `lease` and `pullRequest` are what the skill read, and `title`, `body` and `draft` what it wants.
+  `bodySha256` is the SHA-256 of the body as read. `parent` names a saved
+  `fyr pr parent <base> --json` output. A `branch` or `base` that `git check-ref-format --branch`
+  refuses or expands to another name, such as `@{-1}`, is bad input.
+
+- **Repository:** `repository` is the one that `gh repo view` names, and the preview prints it. `gh`
+  picks its repository again for every call, so `gh repo set-default` between the dry run and the
+  send would open the pull request elsewhere. The preflight and each write's recheck stop with drift
+  when `gh` uses another one, and a read back from another one settles nothing.
+- **Parent:** the saved output must have no problem, be for the branch and the base of the plan and
+  name the pull request of the plan. The command then runs the check of `fyr pr parent` with the
+  saved `digest`, so a parent, stack or remote that changed since is drift.
+- **Remote:** the push goes to the push URL that the check of `fyr pr parent` read, so the digest
+  that it compares covers the URL. The command refuses a remote that has no push URL or more than
+  one, because git would push to each of them.
+- **Targets:** the pull request is the open one whose head is the branch in the repository of that
+  URL. Its title, body and draft status each hold what the plan read or what the plan wants. For a
+  plan without a pull request, one that opened since the read is drift, unless it is the only one
+  and holds the wanted title, body, base and draft status. The remote branch is at `lease` or at
+  `head`. `head` is a commit of the local repository.
+- **Writes:** only what changes goes out. The push is left out when `lease` is `head`. A plan
+  without a pull request sends `gh pr create`. Otherwise one GraphQL mutation sends the title and
+  the body that differ from what was read, and no other, and `gh pr ready` goes out when the draft
+  status differs. The lease of a new branch is empty, so git refuses the push when someone else made
+  the branch. Each write but the push needs the remote branch at `head`. The command reads each
+  write back, up to four times with the pauses of the push confirmation, and the write is `unknown`
+  when no read shows it. The read back of an edit compares only the parts that it sent.
+- **Create:** a create that GitHub applies after a lost answer would open a second pull request on a
+  second run. So after a failed call the command looks for it by the head branch. One open pull
+  request of the branch with the planned title, body, base and draft status is the create. Without
+  one, the create is `unknown`, unless the error holds an HTTP status from 400 to 499. GitHub allows
+  one open pull request per head and base, and `gh pr create` looks for it before it sends. So its
+  refusal that one exists for the planned head and base is `not sent`, and the run ends with drift.
+- **Grant:** with `--token`, every write needs the active `full-stop` grant of the branch and the
+  repository, as "Grant" checks it. The head must be in that repository, and the signed-in account
+  must be the author of the pull request. A force push drops each commit that `lease` reaches and
+  `head` does not, and each of them must have the author email that `git config user.email` prints,
+  so an unset email covers no force push. The preflight checks this, and so does each write right
+  before it is sent. A write that the grant does not cover ends the run with `needs-approval`.
+  Without `--token` the command checks no grant and no author. The command does not attach files or
+  link a stack, so a skill reports both as blockers under a grant.
+- **Lock:** one publish at a time for a branch of a clone, in `fyr/pr-publish` in the git folder
+  that the worktrees share. A create has no pull request ID yet, so the branch names the lock.
+- **Output:** one line per write, and the URL of the pull request after the last one. The result
+  tags are those of `fyr pr feedback publish` and `needs-approval`, which exits 1: the agent asks
+  the owner, or stops. Drift wins over `needs-approval`, and `needs-approval` over `refused`,
+  because a fixed plan would still need the grant.
+- **Credentials:** a push URL may hold a token, so both publish commands remove the user part of
+  every URL from what they print and from their stop messages. That includes the SSH form
+  `<user>@<host>:<path>`, also with no path after the `:`, so an email address stays only when no
+  `:` follows it. A URL with a user part in a title or body is printed without it, and is sent as
+  the plan has it.
+- **GH_REPO:** the command reads the local repository, so it exits 2 when `GH_REPO` is set.
+- **Limits:**
+  - The writes were tested against an in-memory GitHub, not the live one. The replay assumes that
+    GitHub returns a title and a body as sent.
+  - The command neither compares nor changes the base of a pull request that the plan read.
+    `fyr pr parent` reports a base that would change only for a pull request in a stack.
+  - It reads one page of open pull requests per head branch.
+  - GitHub cannot take a title, a body or a draft change only when the old value still holds, so a
+    change between the read before a write and the write itself is lost.
+
 ### PR stack
 
 `fyr pr stack [<pr>...]` and `fyr pr stack --only <pr>...` print the open pull requests a skill
@@ -1007,9 +1094,10 @@ approval checks it, so a skill cannot skip a preview on its own say.
   takes the same lock. When the lock cannot be released after the step, the command still prints its
   result and exit code, and names the lock problem on stderr. The lock then names an ended process,
   so the next run removes it.
-- **Check:** `fyr pr merge` calls one check, and the publish commands will call it too: an active
-  grant of at least the needed kind, for the branch and the repository, with the token. Each other
-  case is its own refusal: no grant, expired, another repository, a wrong token or a lower kind.
+- **Check:** `fyr pr merge` and `fyr pr publish --token` call one check. `fyr pr feedback publish`
+  does not call it yet. The check asks for an active grant of at least the needed kind, for the
+  branch and the repository, with the token. Each other case is its own refusal: no grant, expired,
+  another repository, a wrong token or a lower kind.
 - **Scope:** a grant covers the writes to the pull request of its branch in its repository. It never
   covers closing a pull request or another branch. Linear writes need no grant, as ADR 0011 decides.
 - **Trust:** the record stops honest mistakes, not forgery. Any agent can run `fyr grant start` or

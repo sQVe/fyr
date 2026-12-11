@@ -134,6 +134,7 @@ describe('publishPlan', () => {
         Result.succeed({
           outcome: 'published',
           reports: [{ write: 'first', outcome: 'landed' }],
+          url,
         }),
       );
 

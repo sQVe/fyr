@@ -1,19 +1,8 @@
 import { Effect } from 'effect';
 
 import type { Git } from '../../git.ts';
-import {
-  checkBodyTarget,
-  makeBodyWriter,
-  makePushWriter,
-  recheckPushTarget,
-} from '../../publish/publish.ts';
-import type {
-  Problem,
-  ReadError,
-  WriteReport as EngineWriteReport,
-  WriteSender,
-  WriteState,
-} from '../../publish/publish.ts';
+import { makePushWriter, recheckPushTarget } from '../../publish/publish.ts';
+import type { Problem, ReadError, WriteSender, WriteState } from '../../publish/publish.ts';
 import type { Gh, PullRequestDetails } from '../gh/gh.ts';
 import {
   addPullRequestComment,
@@ -24,13 +13,12 @@ import {
   rerunJob,
   resolveThread,
 } from '../gh/gh.ts';
+import { checkBodyTarget, makeBodyWriter } from './body.ts';
 import { readLiveDetails } from './live.ts';
 import type { LivePullRequest } from './live.ts';
 import { checkOpen, checkRerun, checkSummaryTarget, recheckThread } from './targets.ts';
 import type { Checked, CheckedWrite } from './targets.ts';
 import type { PlannedWrites } from './writes.ts';
-
-export type WriteReport = EngineWriteReport<CheckedWrite>;
 
 interface SendContext {
   writes: PlannedWrites;
@@ -118,7 +106,7 @@ const makeWriter = (write: CheckedWrite, { writes, live }: SendContext) => {
   if (write.kind === 'push') {
     const readHead = Effect.map(readLiveDetails(writes), ({ headRefOid }) => headRefOid);
 
-    return makePushWriter(write.push, readHead);
+    return makePushWriter(write.push, readHead, 'the head of the pull request');
   }
 
   if (write.kind === 'body') {

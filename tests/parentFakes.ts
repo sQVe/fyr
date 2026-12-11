@@ -70,9 +70,6 @@ export const makeBranchesResponse = ({
     },
   });
 
-export const makeHeadsResponse = (nodes: JsonRecord[]): string =>
-  JSON.stringify({ data: { repository: { pullRequests: connection(nodes) } } });
-
 const refuse = (ghArguments: string[]): Error =>
   new GhCommandError({ message: `unexpected gh call: ${ghArguments.join(' ')}`, exitStatus: 1 });
 

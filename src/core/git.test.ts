@@ -17,6 +17,7 @@ import {
   GitCommandError,
   ignoreReplacements,
   isAncestor,
+  isBranchName,
   readCurrentBranch,
   runGitProcess,
   runGitWith,
@@ -266,6 +267,32 @@ describe('ignoreReplacements', () => {
       );
 
       expect([grafted, original]).toEqual([true, false]);
+    }),
+  );
+});
+
+const failWith =
+  (status: number): RunGit =>
+  () => {
+    throw new CommandFailureError('git failed', status);
+  };
+
+describe('isBranchName', () => {
+  it.effect.each<[string, string, RunGit, boolean]>([
+    ['a name that git prints as given', 'feat/read', () => 'feat/read\n', true],
+    ['a name that git refuses', 'two words', failWith(128), false],
+    ['a name that git expands', '@{-1}', () => 'feat/read\n', false],
+  ])('answers for %s', ([_name, branch, runGit, expected]) =>
+    Effect.gen(function* () {
+      expect(yield* isBranchName(branch).pipe(withGit(runGit))).toBe(expected);
+    }),
+  );
+
+  it.effect('passes on a failure of git that is no answer', () =>
+    Effect.gen(function* () {
+      const failure = yield* isBranchName('feat/read').pipe(withGit(failWith(129)), Effect.flip);
+
+      expect(failure.exitStatus).toBe(129);
     }),
   );
 });

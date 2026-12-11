@@ -13,6 +13,8 @@ export { readConversationComments, readReviews } from './conversation.ts';
 
 export type { ConversationComment, ReviewSummary } from './conversation.ts';
 export { readPullRequestDetails } from './details.ts';
+export { readHeadPullRequests } from './headPullRequests.ts';
+export type { HeadPullRequest, HeadPullRequests } from './headPullRequests.ts';
 export type { PullRequestDetails } from './details.ts';
 export { readFailingChecks } from './failingChecks.ts';
 export type { FailingCheck } from './failingChecks.ts';
@@ -68,8 +70,12 @@ export type { ReviewThread } from './threads.ts';
 
 export {
   addPullRequestComment,
+  createPullRequest,
+  isRefusedAsExisting,
   replyToThread,
   rerunJob,
   resolveThread,
+  setPullRequestDraft,
   updatePullRequestBody,
+  updatePullRequestText,
 } from './writes.ts';

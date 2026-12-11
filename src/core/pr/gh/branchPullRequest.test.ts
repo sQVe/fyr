@@ -4,8 +4,8 @@ import { describe, expect } from 'vitest';
 
 import { withGh } from '../../../../tests/ghService.ts';
 import {
-  connection,
   makeBranchResponse,
+  makeHeadsAnswer,
   repository,
 } from '../../../../tests/pullRequestResponse.ts';
 import {
@@ -27,6 +27,14 @@ const namedBranchCall = [
   '-f',
   expect.stringMatching(/^query=query\(\$owner: String!, \$name: String!, \$branch: String!\)/u),
 ];
+
+const viewer = { login: 'sQVe' };
+
+const answerWith = (pullRequests: unknown): string => {
+  const answered = { nameWithOwner: 'sQVe/fyr', url: 'https://github.com/sQVe/fyr', pullRequests };
+
+  return JSON.stringify({ data: { viewer, repository: answered } });
+};
 
 const noOwnPullRequest = new BranchPullRequestError({
   message:
@@ -66,10 +74,24 @@ describe('findBranchPullRequest', () => {
           '-f',
           [
             'query=query($owner: String!, $name: String!, $branch: String!) {',
+            '  viewer { login }',
             '  repository(owner: $owner, name: $name) {',
+            '    nameWithOwner',
+            '    url',
             '    pullRequests(headRefName: $branch, states: OPEN, first: 100) {',
             '      pageInfo { hasNextPage }',
-            '      nodes { number isCrossRepository }',
+            '      nodes {',
+            '        number',
+            '        id',
+            '        url',
+            '        title',
+            '        body',
+            '        isDraft',
+            '        author { login }',
+            '        baseRefName',
+            '        headRepository { nameWithOwner }',
+            '        isCrossRepository',
+            '      }',
             '    }',
             '  }',
             '}',
@@ -166,52 +188,36 @@ describe('findBranchPullRequest', () => {
     },
     {
       name: 'no repository',
-      output: JSON.stringify({ data: {} }),
+      output: JSON.stringify({ data: { viewer } }),
       message: 'gh returned an unexpected response at data.repository: Missing key',
     },
     {
       name: 'pull requests that are not a list',
-      output: JSON.stringify({
-        data: { repository: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: null } } },
-      }),
+      output: answerWith({ pageInfo: { hasNextPage: false }, nodes: null }),
       message:
         'gh returned an unexpected response at data.repository.pullRequests.nodes: Expected array',
     },
     {
       name: 'more pull requests than one page holds',
-      output: JSON.stringify({ data: { repository: { pullRequests: connection([], true) } } }),
+      output: makeHeadsAnswer([], true),
       message:
         "gh returned more than 100 entries in 'pullRequests', and fyr reads only the first 100",
     },
     {
       name: 'a pull request number that is not a number',
-      output: JSON.stringify({
-        data: {
-          repository: {
-            pullRequests: connection([{ number: '31', isCrossRepository: false }]),
-          },
-        },
-      }),
+      output: makeHeadsAnswer([{ number: '31' }]),
       message:
         'gh returned an unexpected response at data.repository.pullRequests.nodes[0].number: Expected number',
     },
     {
       name: 'a pull request number that is not a whole number',
-      output: JSON.stringify({
-        data: {
-          repository: {
-            pullRequests: connection([{ number: 31.5, isCrossRepository: false }]),
-          },
-        },
-      }),
+      output: makeHeadsAnswer([{ number: 31.5 }]),
       message:
         'gh returned an unexpected response at data.repository.pullRequests.nodes[0].number: Expected an integer',
     },
     {
       name: 'a pull request without its fork flag',
-      output: JSON.stringify({
-        data: { repository: { pullRequests: connection([{ number: 31 }]) } },
-      }),
+      output: makeHeadsAnswer([{ number: 31, isCrossRepository: undefined }]),
       message:
         'gh returned an unexpected response at data.repository.pullRequests.nodes[0].isCrossRepository: Missing key',
     },

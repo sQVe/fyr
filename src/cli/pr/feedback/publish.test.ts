@@ -566,6 +566,10 @@ describe('fyr pr feedback publish, with arguments it cannot use', () => {
       ['plan.json', '--sha256', 'D'.repeat(64)],
       `'${'D'.repeat(64)}' is not a SHA-256 digest of 64 lowercase hex digits`,
     ],
+    [
+      ['plan.json', '--sha256', 'https://alice:secret@example.test/'],
+      "'https://example.test/' is not a SHA-256 digest of 64 lowercase hex digits",
+    ],
   ] as const)('rejects %j without reading a file or running gh', ([publishArguments, problem]) =>
     Effect.gen(function* () {
       expect(yield* runPublish([...publishArguments])).toEqual({

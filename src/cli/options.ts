@@ -50,8 +50,9 @@ export interface Command<Context, Services> {
     parsed: ParsedCommand,
     context: Context,
   ) => Effect.Effect<number, never, Services> | { problem: string };
-  // Wraps the report of an argument problem, for a command that ends its output with a result line.
-  endProblem?: (report: Effect.Effect<number>) => Effect.Effect<number>;
+  // Reports an argument problem in place of the shared report, for a command that ends its output
+  // with a result line or whose arguments may hold a credential.
+  reportProblem?: (problem: string, usage: string) => Effect.Effect<number>;
 }
 
 const listOptions = (spec: CommandSpec): Option[] =>
@@ -77,6 +78,13 @@ const findConflict = (spec: CommandSpec, option: Option, parsed: ParsedCommand) 
   return hasOtherMember ? group.conflict(option.name) : undefined;
 };
 
+// A value that is joined to an option, as in `--token=<value>`, can be a secret.
+const hideJoinedValue = (argument: string): string => {
+  const [name] = argument.split('=', 1);
+
+  return name === argument ? argument : `${name}=...`;
+};
+
 const scanArguments = (spec: CommandSpec, commandArguments: readonly string[]): ParseResult => {
   const options = listOptions(spec);
   const parsed: ParsedCommand = { positionals: [], values: new Map(), flags: new Set() };
@@ -96,7 +104,7 @@ const scanArguments = (spec: CommandSpec, commandArguments: readonly string[]): 
       const isUnknownOption = options.length > 0 && argument.startsWith('-');
 
       if (isUnknownOption) {
-        return { problem: `unknown option '${argument}' for ${spec.name}` };
+        return { problem: `unknown option '${hideJoinedValue(argument)}' for ${spec.name}` };
       }
 
       parsed.positionals.push(argument);

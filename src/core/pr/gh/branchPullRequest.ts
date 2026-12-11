@@ -1,11 +1,10 @@
 import { Effect, Result, Schema } from 'effect';
 
-import { firstPageAnswer, readFirstPage } from './pages.ts';
+import { readPullRequestsOfBranch } from './headPullRequests.ts';
 import type { Gh, GhCommandError } from './process.ts';
 import { nameRepository, repositoryOfGh } from './repository.ts';
 import type { Repository } from './repository.ts';
-import { decodeGhResponse, runAndParse } from './response.ts';
-import type { GhResponseError } from './response.ts';
+import type { GhRead, GhResponseError } from './response.ts';
 
 // The current branch is the head of no open pull request, or of several.
 export class BranchPullRequestError extends Schema.TaggedError<
@@ -13,53 +12,20 @@ export class BranchPullRequestError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('BranchPullRequestError', { message: Schema.String }) {}
 
-const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
-  repository(owner: $owner, name: $name) {
-    pullRequests(headRefName: $branch, states: OPEN, first: 100) {
-      pageInfo { hasNextPage }
-      nodes { number isCrossRepository }
-    }
-  }
-}`;
-
-export const askForBranchPullRequests = (
-  repositoryFields: string[],
-  branchFields: string[],
-): string[] => [
-  'api',
-  'graphql',
-  ...repositoryFields,
-  ...branchFields,
-  '-f',
-  `query=${branchQuery}`,
-];
-
 // gh fills `{branch}` from the branch that is checked out in the working directory.
 const checkedOutBranch = ['-F', 'branch={branch}'];
 
-const decodeBranchPullRequests = decodeGhResponse(
-  Schema.Struct({
-    data: Schema.Struct({
-      repository: Schema.Struct({
-        pullRequests: firstPageAnswer(
-          Schema.Struct({ number: Schema.Int, isCrossRepository: Schema.Boolean }),
-        ),
-      }),
-    }),
-  }),
-);
-
 // A fork can open a pull request from a branch of the same name, and that one is never the
 // caller's.
-export const parseBranchPullRequests = (output: string): Result.Result<number[], GhResponseError> =>
-  Result.gen(function* () {
-    const answer = yield* decodeBranchPullRequests(output);
-    const pullRequests = yield* readFirstPage(answer.data.repository.pullRequests, 'pullRequests');
-
-    return pullRequests
+export const readOwnHeads = (
+  repositoryFields: string[],
+  branchFields: string[],
+): GhRead<number[]> =>
+  Effect.map(readPullRequestsOfBranch(repositoryFields, branchFields), ({ pullRequests }) =>
+    pullRequests
       .filter((pullRequest) => !pullRequest.isCrossRepository)
-      .map((pullRequest) => pullRequest.number);
-  });
+      .map((pullRequest) => pullRequest.number),
+  );
 
 const pickBranchPullRequest = ([first, second]: number[]): Result.Result<
   number,
@@ -91,10 +57,9 @@ const pickBranchPullRequest = ([first, second]: number[]): Result.Result<
 const findBranchPullRequestIn = (
   repositoryFields: string[],
 ): Effect.Effect<number, GhCommandError | GhResponseError | BranchPullRequestError, Gh> =>
-  runAndParse(
-    askForBranchPullRequests(repositoryFields, checkedOutBranch),
-    parseBranchPullRequests,
-  ).pipe(Effect.flatMap((numbers) => Effect.fromResult(pickBranchPullRequest(numbers))));
+  readOwnHeads(repositoryFields, checkedOutBranch).pipe(
+    Effect.flatMap((numbers) => Effect.fromResult(pickBranchPullRequest(numbers))),
+  );
 
 export const findBranchPullRequest: Effect.Effect<
   number,

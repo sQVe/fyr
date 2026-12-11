@@ -60,6 +60,11 @@ describe('parseCommand', () => {
       problem: "unknown option '--force' for send",
     },
     {
+      case: 'a value joined to an option',
+      commandArguments: ['30', '--token=secret'],
+      problem: "unknown option '--token=...' for send",
+    },
+    {
       case: 'a repeated option',
       commandArguments: ['30', '--dry-run', '--dry-run'],
       problem: '--dry-run was given twice',

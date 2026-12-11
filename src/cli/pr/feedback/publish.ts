@@ -1,4 +1,3 @@
-import { Effect } from 'effect';
 import type { FileSystem } from 'effect';
 
 import type { Git } from '../../../core/git.ts';
@@ -10,14 +9,20 @@ import {
   publishFeedback,
 } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
+import { hideCredentials } from '../../../core/publish/publish.ts';
 import { makeDigestChoice } from '../../digest.ts';
 import { readRequired } from '../../options.ts';
 import type { Command } from '../../options.ts';
-import { endWith, explain, runDryRun, runPublish } from '../publish/run.ts';
+import { makeProblemReporter, runDryRun, runPublish } from '../publish/run.ts';
 
 type PublishServices = Gh | Git | FileSystem.FileSystem;
 
-const feedbackOutput = { command: 'feedback publish', describePreview, describeReports };
+const feedbackOutput = {
+  command: 'feedback publish',
+  describePreview,
+  describeReports,
+  redact: hideCredentials,
+};
 
 export const prFeedbackPublishCommand: Command<unknown, PublishServices | Lock> = {
   spec: {
@@ -37,5 +42,5 @@ export const prFeedbackPublishCommand: Command<unknown, PublishServices | Lock> 
       ? runDryRun(feedbackOutput, previewPublish(planPath))
       : runPublish(feedbackOutput, publishFeedback(planPath, digest));
   },
-  endProblem: (report) => explain(report).pipe(Effect.andThen(endWith('could-not-run'))),
+  reportProblem: makeProblemReporter(feedbackOutput),
 };

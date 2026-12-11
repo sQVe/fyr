@@ -9,6 +9,7 @@ import { prFeedbackCommand } from './feedback/feedback.ts';
 import { prFeedbackPublishCommand } from './feedback/publish.ts';
 import { prMergeCommand } from './merge.ts';
 import { prParentCommand } from './parent.ts';
+import { prPublishCommand } from './publish/publish.ts';
 import { prRebasedCommand } from './rebased.ts';
 import { prRestackCommand } from './restack.ts';
 import { prStackCommand, prStackOnlyCommand } from './stack.ts';
@@ -31,6 +32,7 @@ export const prCommands: readonly Command<
   prParentCommand,
   prRebasedCommand,
   prRestackCommand,
+  prPublishCommand,
   prFeedbackCommand,
   prFeedbackPublishCommand,
   prWaitCommand,
