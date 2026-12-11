@@ -7,10 +7,10 @@ import type { Gh } from '../../../core/pr/gh/gh.ts';
 import {
   describePreview,
   describeReports,
-  hideCredentials,
   previewPublish,
   publishPullRequest,
 } from '../../../core/pr/publish/publish.ts';
+import { hideCredentials } from '../../../core/publish/publish.ts';
 import { makeDigestChoice } from '../../digest.ts';
 import { readRequired } from '../../options.ts';
 import type { Command } from '../../options.ts';

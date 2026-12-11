@@ -9,6 +9,7 @@ import {
   publishFeedback,
 } from '../../../core/pr/feedback/feedback.ts';
 import type { Gh } from '../../../core/pr/gh/gh.ts';
+import { hideCredentials } from '../../../core/publish/publish.ts';
 import { makeDigestChoice } from '../../digest.ts';
 import { readRequired } from '../../options.ts';
 import type { Command } from '../../options.ts';
@@ -20,6 +21,7 @@ const feedbackOutput = {
   command: 'feedback publish',
   describePreview,
   describeReports,
+  redact: hideCredentials,
 };
 
 export const prFeedbackPublishCommand: Command<unknown, PublishServices | Lock> = {

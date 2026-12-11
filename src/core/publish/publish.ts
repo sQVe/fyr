@@ -17,6 +17,7 @@ import type { StopProblem } from './targets.ts';
 export { decodeVersionedJson, inputError, readInput } from './json.ts';
 export type { JsonFile, PublishInputError } from './json.ts';
 export { readBack } from './confirm.ts';
+export { hideCredentials } from './text.ts';
 
 export {
   describePlanned,

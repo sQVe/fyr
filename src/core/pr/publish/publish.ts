@@ -25,7 +25,6 @@ import type { PublishWrite } from './writes.ts';
 type Command = PublishCommand<PublishPlan, PlannedPublish, PublishWrite, PublishTarget>;
 
 export { describePreview, describeReports } from './preview.ts';
-export { hideCredentials } from './text.ts';
 
 // With a token, each write must be covered by the grant it names.
 const makeCommand = (token: string | undefined): Command => ({
