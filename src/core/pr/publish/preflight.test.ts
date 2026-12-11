@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
@@ -7,7 +7,7 @@ import { describe, expect } from 'vitest';
 
 import {
   describeResult,
-  digestOf,
+  editSavedParent,
   existingPullRequest,
   expectNoWrite,
   makePublishWorld,
@@ -17,29 +17,12 @@ import {
   startGrant,
   writePublishPlan,
 } from '../../../../tests/publishWorld.ts';
-import type { PlanFiles, PublishWorld } from '../../../../tests/publishWorld.ts';
+import type { PublishWorld } from '../../../../tests/publishWorld.ts';
 import { findResultTag } from '../../publish/publish.ts';
 
 const drift = (text: string) => ({ outcome: 'stopped', problems: [{ kind: 'drift', text }] });
 
 const refused = (text: string) => ({ outcome: 'stopped', problems: [{ kind: 'refused', text }] });
-
-// Changes the saved parent output, and names its new digest in the plan.
-const editSavedParent = (
-  { planPath, parentPath }: PlanFiles,
-  change: (text: string) => string,
-): PlanFiles => {
-  const parentText = readFileSync(parentPath, 'utf8');
-  const editedParent = change(parentText);
-  const parentDigest = digestOf(parentText);
-  const editedDigest = digestOf(editedParent);
-  const planText = readFileSync(planPath, 'utf8').replace(parentDigest, editedDigest);
-
-  writeFileSync(parentPath, editedParent);
-  writeFileSync(planPath, planText);
-
-  return { planPath, parentPath, digest: digestOf(planText) };
-};
 
 describe('the saved parent output of a preflight', () => {
   it.effect.each<[string, Record<string, unknown>, string]>([

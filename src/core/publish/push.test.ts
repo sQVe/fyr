@@ -297,7 +297,9 @@ describe('a push to a branch that the remote lacks', () => {
 
       repository.runGit(['push', '--quiet', remote, `${oldBase}:refs/heads/feat/read`]);
 
-      expect(() => repository.runGit(creation.gitArguments)).toThrow('stale info');
+      const pushAgain = () => repository.runGit(creation.gitArguments, { LC_ALL: 'C' });
+
+      expect(pushAgain).toThrow('stale info');
     }),
   );
 

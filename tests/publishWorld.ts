@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
@@ -156,6 +156,10 @@ export const makePublishWorld = (pullRequests: FakePullRequest[] = []): PublishW
         argument.startsWith('https://github.com/') ? remote : argument,
       );
 
+      if (!local.includes(remote)) {
+        throw new Error(`the test has no remote for git ${gitArguments.join(' ')}`);
+      }
+
       const output = git(local, environment);
 
       if (gitArguments.includes('push')) {
@@ -276,6 +280,23 @@ export const writePublishPlan = (
 
     return { planPath, parentPath, digest };
   });
+
+// Changes the saved parent output, and names its new digest in the plan.
+export const editSavedParent = (
+  { planPath, parentPath }: PlanFiles,
+  change: (text: string) => string,
+): PlanFiles => {
+  const parentText = readFileSync(parentPath, 'utf8');
+  const editedParent = change(parentText);
+  const parentDigest = digestOf(parentText);
+  const editedDigest = digestOf(editedParent);
+  const planText = readFileSync(planPath, 'utf8').replace(parentDigest, editedDigest);
+
+  writeFileSync(parentPath, editedParent);
+  writeFileSync(planPath, planText);
+
+  return { planPath, parentPath, digest: digestOf(planText) };
+};
 
 export const existingPullRequest = (changes: Partial<FakePullRequest> = {}): FakePullRequest => ({
   number: 30,

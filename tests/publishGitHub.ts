@@ -45,7 +45,8 @@ export interface PublishGitHub {
   afterWrite?: (kind: GhWriteKind) => void;
 }
 
-const pullRequestUrlOf = (number: number): string => `https://github.com/sQVe/fyr/pull/${number}`;
+const repositoryUrlOf = ({ defaultRepository }: PublishGitHub): string =>
+  `https://github.com/${defaultRepository}`;
 
 const firstNumber = 30;
 
@@ -85,24 +86,27 @@ const findPullRequest = (gitHub: PublishGitHub, number: number): FakePullRequest
 const toHeadRepository = ({ headRepository }: FakePullRequest) =>
   headRepository === null ? null : { nameWithOwner: headRepository };
 
-const toHeadNode = (pullRequest: FakePullRequest) => ({
+const isCrossRepository = (gitHub: PublishGitHub, { headRepository }: FakePullRequest): boolean =>
+  headRepository !== gitHub.defaultRepository;
+
+const toHeadNode = (gitHub: PublishGitHub, pullRequest: FakePullRequest) => ({
   number: pullRequest.number,
   id: `PR_${pullRequest.number}`,
-  url: pullRequestUrlOf(pullRequest.number),
+  url: `${repositoryUrlOf(gitHub)}/pull/${pullRequest.number}`,
   title: pullRequest.title,
   body: pullRequest.body,
   isDraft: pullRequest.isDraft,
   author: pullRequest.author === null ? null : { login: pullRequest.author },
   baseRefName: pullRequest.base,
   headRepository: toHeadRepository(pullRequest),
-  isCrossRepository: pullRequest.headRepository !== 'sQVe/fyr',
+  isCrossRepository: isCrossRepository(gitHub, pullRequest),
 });
 
 const answerHeads = (gitHub: PublishGitHub): string => {
-  const nodes = gitHub.pullRequests.map(toHeadNode);
+  const nodes = gitHub.pullRequests.map((pullRequest) => toHeadNode(gitHub, pullRequest));
   const pullRequests = connection(nodes);
   const { defaultRepository } = gitHub;
-  const url = `https://github.com/${defaultRepository}`;
+  const url = repositoryUrlOf(gitHub);
   const repository = { nameWithOwner: defaultRepository, url, pullRequests };
 
   return JSON.stringify({ data: { viewer: { login: 'sQVe' }, repository } });
@@ -117,6 +121,7 @@ const answerBranches = (gitHub: PublishGitHub): string =>
       branchNode(pullRequest.number, {
         baseRefName: pullRequest.base,
         headRepository: toHeadRepository(pullRequest),
+        isCrossRepository: isCrossRepository(gitHub, pullRequest),
       }),
     ),
     ...(gitHub.isParentWithoutStackTools === true ? parentBranches : {}),
@@ -139,6 +144,7 @@ const answerQuery = (gitHub: PublishGitHub, query: string): string => {
 const createFromArguments = (gitHub: PublishGitHub, ghArguments: string[]): void => {
   const body = readFileSync(readOption(ghArguments, '--body-file'), 'utf8');
   const [owner] = readOption(ghArguments, '--head').split(':');
+  const [, repositoryName] = gitHub.defaultRepository.split('/');
 
   gitHub.createdBodies.push(body);
 
@@ -149,7 +155,7 @@ const createFromArguments = (gitHub: PublishGitHub, ghArguments: string[]): void
     isDraft: ghArguments.includes('--draft'),
     author: 'sQVe',
     base: readOption(ghArguments, '--base'),
-    headRepository: `${String(owner)}/fyr`,
+    headRepository: `${String(owner)}/${String(repositoryName)}`,
   });
 };
 

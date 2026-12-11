@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
@@ -9,6 +9,7 @@ import { runCliEffect, unusedPaths, withCliServices } from '../../../../tests/cl
 import {
   asRead,
   digestOf,
+  editSavedParent,
   existingPullRequest,
   expectNoWrite,
   makePublishWorld,
@@ -269,23 +270,6 @@ describe('fyr pr publish credentials', () => {
     }),
   );
 });
-
-// Changes the saved parent output, and names its new digest in the plan.
-const editSavedParent = (
-  { planPath, parentPath }: PlanFiles,
-  change: (text: string) => string,
-): PlanFiles => {
-  const parentText = readFileSync(parentPath, 'utf8');
-  const editedParent = change(parentText);
-  const parentDigest = digestOf(parentText);
-  const editedDigest = digestOf(editedParent);
-  const planText = readFileSync(planPath, 'utf8').replace(parentDigest, editedDigest);
-
-  writeFileSync(parentPath, editedParent);
-  writeFileSync(planPath, planText);
-
-  return { planPath, parentPath, digest: digestOf(planText) };
-};
 
 describe('fyr pr publish arguments', () => {
   const digest = 'd'.repeat(64);

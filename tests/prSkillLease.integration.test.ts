@@ -41,21 +41,29 @@ const makeCheckout = () => {
   return { checkout, git, fetched, pushed };
 };
 
-// Runs the commands for a branch of a remote.
+// Runs the commands for a branch of a remote, quoted for the shell as the skill says.
 const runLeaseCommand = (checkout: string, remote: string, branch: string) => {
+  const quotedBranch = branch.replaceAll("'", String.raw`'\''`);
   const headsFile = join(makeTemporaryFolder('fyr-lease-heads-'), 'heads');
 
   const command = readLeaseCommand()
     .replaceAll('<remote>', remote)
-    .replaceAll('<branch>', branch)
+    .replaceAll('<branch>', () => quotedBranch)
     .replaceAll('<heads-file>', headsFile);
 
   return spawnSync('sh', ['-c', command], { cwd: checkout, env: gitEnvironment, encoding: 'utf8' });
 };
 
 // What the commands print for a branch of `origin`.
-const readLease = (checkout: string, branch = 'topic'): string =>
-  runLeaseCommand(checkout, 'origin', branch).stdout;
+const readLease = (checkout: string, branch = 'topic'): string => {
+  const { status, stderr, stdout } = runLeaseCommand(checkout, 'origin', branch);
+
+  if (status !== 0) {
+    throw new Error(stderr);
+  }
+
+  return stdout;
+};
 
 test('the pr skill reads the remote head from the push URL of the remote', () => {
   const { checkout, git, fetched, pushed } = makeCheckout();
@@ -77,7 +85,7 @@ test('the pr skill reads no remote head from a branch that only ends in its name
   expect(readLease(checkout)).toBe('');
 });
 
-test.each(['feat/$HOME', 'topic"one'])(
+test.each(['feat/$HOME', 'topic"one', "it's"])(
   'the pr skill reads the remote head of the branch %s',
   (branch) => {
     const { checkout, git, pushed } = makeCheckout();
