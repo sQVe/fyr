@@ -15,17 +15,15 @@ export interface CreateWrite {
   isDraft: boolean;
 }
 
-export interface EditWrite {
+// The parts that an edit sends. At least one is there, and a part that is left out keeps its value.
+type EditedText = { title: string; body?: string } | { title?: never; body: string };
+
+export type EditWrite = {
   kind: 'edit';
   state: WriteState;
   number: number;
   id: string;
-  // What the pull request holds after the edit, and which part of it the plan changes.
-  title: string;
-  body: string;
-  isTitleChanged: boolean;
-  isBodyChanged: boolean;
-}
+} & EditedText;
 
 export interface DraftWrite {
   kind: 'draft';
@@ -36,15 +34,10 @@ export interface DraftWrite {
 
 export type PublishWrite = CheckedPush | CreateWrite | EditWrite | DraftWrite;
 
-type SentParts = Pick<EditWrite, 'isTitleChanged' | 'isBodyChanged'>;
-
 // An edit sends only its changed parts, so only they tell whether it landed.
-export const holdsEdit = (
-  edit: SentParts & Pick<EditWrite, 'title' | 'body'>,
-  live: HeadPullRequest,
-): boolean => {
-  const isTitleHeld = !edit.isTitleChanged || live.title === edit.title;
-  const isBodyHeld = !edit.isBodyChanged || live.body === edit.body;
+export const holdsEdit = (edit: EditedText, live: HeadPullRequest): boolean => {
+  const isTitleHeld = edit.title === undefined || live.title === edit.title;
+  const isBodyHeld = edit.body === undefined || live.body === edit.body;
 
   return isTitleHeld && isBodyHeld;
 };
@@ -52,29 +45,38 @@ export const holdsEdit = (
 // Whether each part that an edit sends still holds what the plan read.
 export const holdsReadParts = (
   plan: PublishPlan,
-  edit: SentParts,
+  edit: EditedText,
   live: HeadPullRequest,
 ): boolean => {
   const { pullRequest: read } = plan;
-  const isTitleRead = !edit.isTitleChanged || live.title === read?.title;
-  const isBodyRead = !edit.isBodyChanged || sha256Of(live.body) === read?.bodySha256;
+  const isTitleRead = edit.title === undefined || live.title === read?.title;
+  const isBodyRead = edit.body === undefined || sha256Of(live.body) === read?.bodySha256;
 
   return isTitleRead && isBodyRead;
 };
 
-const planEdit = (plan: PublishPlan, live: HeadPullRequest): EditWrite[] => {
+const findEditedText = (plan: PublishPlan): EditedText | undefined => {
   const { pullRequest: read, title, body } = plan;
   const isTitleChanged = read?.title !== title;
   const isBodyChanged = read?.bodySha256 !== sha256Of(body);
 
-  if (!isTitleChanged && !isBodyChanged) {
+  if (isTitleChanged) {
+    return isBodyChanged ? { title, body } : { title };
+  }
+
+  return isBodyChanged ? { body } : undefined;
+};
+
+const planEdit = (plan: PublishPlan, live: HeadPullRequest): EditWrite[] => {
+  const text = findEditedText(plan);
+
+  if (text === undefined) {
     return [];
   }
 
-  const edit = { title, body, isTitleChanged, isBodyChanged };
-  const state = findState(holdsEdit(edit, live));
+  const state = findState(holdsEdit(text, live));
 
-  return [{ kind: 'edit', state, number: live.number, id: live.id, ...edit }];
+  return [{ kind: 'edit', state, number: live.number, id: live.id, ...text }];
 };
 
 const planDraft = (plan: PublishPlan, live: HeadPullRequest): DraftWrite[] => {

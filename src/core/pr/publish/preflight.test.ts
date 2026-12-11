@@ -298,7 +298,7 @@ describe('the live state of a preflight', () => {
       expect(yield* previewInWorld(world, files)).toMatchObject({
         writes: [
           { kind: 'push', state: 'already', isForcePush: false },
-          { kind: 'edit', state: 'already', isTitleChanged: true, isBodyChanged: true },
+          { kind: 'edit', state: 'already', title: 'feat: read all', body: 'New body.\n' },
           { kind: 'draft', state: 'already', isDraft: false },
         ],
       });

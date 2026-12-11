@@ -21,8 +21,8 @@ const describeHeader = (write: PublishWrite, state: string): string => {
 
   if (write.kind === 'edit') {
     const parts = [
-      ...(write.isTitleChanged ? ['title'] : []),
-      ...(write.isBodyChanged ? ['body'] : []),
+      ...(write.title === undefined ? [] : ['title']),
+      ...(write.body === undefined ? [] : ['body']),
     ];
 
     return `Edit: ${state} ${parts.join(' ')} #${write.number}`;
@@ -43,15 +43,8 @@ const describeContent = (write: PublishWrite): string[] => {
     return [describePushCommand(write)];
   }
 
-  if (write.kind === 'create') {
+  if (write.kind === 'create' || write.kind === 'edit') {
     return describeText(write.title, write.body);
-  }
-
-  if (write.kind === 'edit') {
-    const title = write.isTitleChanged ? write.title : undefined;
-    const body = write.isBodyChanged ? write.body : undefined;
-
-    return describeText(title, body);
   }
 
   return [];

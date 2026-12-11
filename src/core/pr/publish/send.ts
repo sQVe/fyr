@@ -247,15 +247,21 @@ const makePush = (context: SendContext): Writer => {
 // Only a changed part goes out, so an edit never overwrites the part that the plan left alone.
 const findEditText = (write: EditWrite) =>
   Effect.gen(function* () {
-    const { title, body, isTitleChanged, isBodyChanged } = write;
+    if (write.title === undefined) {
+      const bodyPath = yield* writeBodyFile(write.body);
 
-    if (!isBodyChanged) {
+      return { bodyPath };
+    }
+
+    const { title, body } = write;
+
+    if (body === undefined) {
       return { title };
     }
 
     const bodyPath = yield* writeBodyFile(body);
 
-    return isTitleChanged ? { title, bodyPath } : { bodyPath };
+    return { title, bodyPath };
   });
 
 const sendEdit = (write: EditWrite) =>

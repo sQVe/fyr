@@ -37,26 +37,18 @@ describe('the writes of a plan with a pull request', () => {
       ...changes,
     });
 
-  const edit = {
-    kind: 'edit',
-    number: 30,
-    id: 'PR_30',
-    title: read.title,
-    body: read.body,
-    isTitleChanged: false,
-    isBodyChanged: false,
-  };
+  const edit = { kind: 'edit', number: 30, id: 'PR_30' };
 
   test('has none for what the pull request already holds', () => {
     expect(planPullRequestWrites(planOf(), 'sQVe', read)).toEqual([]);
   });
 
-  test.each<[string, Partial<PublishPlan>, Record<string, unknown>]>([
-    ['title', { title: 'feat: read all' }, { title: 'feat: read all', isTitleChanged: true }],
-    ['body', { body: 'New body.\n' }, { body: 'New body.\n', isBodyChanged: true }],
-  ])('edits a changed %s alone', (_part, changes, expected) => {
+  test.each<[string, Partial<PublishPlan>]>([
+    ['title', { title: 'feat: read all' }],
+    ['body', { body: 'New body.\n' }],
+  ])('edits a changed %s alone', (_part, changes) => {
     expect(planPullRequestWrites(planOf(changes), 'sQVe', read)).toEqual([
-      { ...edit, state: 'planned', ...expected },
+      { ...edit, state: 'planned', ...changes },
     ]);
   });
 
