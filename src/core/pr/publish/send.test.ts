@@ -270,20 +270,22 @@ describe('a failed write', () => {
     }),
   );
 
-  it.effect('stops with drift when gh refuses a create for an open pull request', () =>
-    Effect.gen(function* () {
-      const world = makePublishWorld();
-      const files = yield* writePublishPlan(world);
-      const message = existsRefusal('sQVe:feat/read', 'main');
+  it.effect.each(['sQVe:feat/read', 'feat/read'])(
+    'stops with drift when gh refuses a create for an open pull request of %s',
+    (head) =>
+      Effect.gen(function* () {
+        const world = makePublishWorld();
+        const files = yield* writePublishPlan(world);
+        const message = existsRefusal(head, 'main');
 
-      world.gitHub.failing = { kind: 'create', isApplied: false, message };
+        world.gitHub.failing = { kind: 'create', isApplied: false, message };
 
-      const result = yield* publishInWorld(world, files);
+        const result = yield* publishInWorld(world, files);
 
-      expect(describeResult(result)).toContain('Create: not sent ready');
-      expect(describeResult(result)).toContain(`Stopped: ${message}\n`);
-      expect(findResultTag(result)).toBe('drift');
-    }),
+        expect(describeResult(result)).toContain('Create: not sent ready');
+        expect(describeResult(result)).toContain(`Stopped: ${message}\n`);
+        expect(findResultTag(result)).toBe('drift');
+      }),
   );
 
   it.effect.each<[string, string]>([
