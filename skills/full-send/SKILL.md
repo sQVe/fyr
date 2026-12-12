@@ -21,8 +21,7 @@ Use this skill when the owner's message says "full send" for a task. A schedule 
 
 1. Run steps 1 to 4 of the [full-stop skill](../full-stop/SKILL.md), with `full-send` in place of
    `full-stop` in its commands. Go on only when the PR ended ready, the run met no blocker, refused
-   write or unknown write, and no review report of the branch's commits lost its independence. Else
-   report the blocker and go to step 4.
+   write or unknown write. Else report the blocker and go to step 4.
 
 2. Run `fyr pr merge <pr> --token <token>`. On `unreviewed-head`, the first time, go to step 3. On
    anything else, note the outcome and go to step 4. Never run it again after exit 5, so the owner

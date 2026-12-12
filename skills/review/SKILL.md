@@ -93,11 +93,12 @@ say so, because a review by the agent that wrote the change is not independent.
      checker's rating. In a follow-up round, start past the highest ID of the previous report, and
      re-list each still-open ledger entry in the section it came from with its original ID.
    - For a range report, run
-     `fyr review record --report <file> --base <base> --head <head> --from <from> --status <status> --findings <json-file>`,
+     `fyr review record --report <file> --base <base> --head <head> --from <from> --status <status> --independence <kept|lost> --findings <json-file>`,
      where `--from` is `<base>` for a first or whole-range round (or the previous report's head for
      an incremental follow-up) and `<json-file>` sits outside the worktree with a JSON array of
-     every ID, such as `["14", "15", "9"]`. On a refusal or a stop, fix what it names and run it
-     again. When it refuses `--from`, run the round on the whole range.
+     every ID, such as `["14", "15", "9"]`. Pass `lost` when the report's Helpers section names lost
+     independence, else `kept`. On a refusal or a stop, fix what it names and run it again. When it
+     refuses `--from`, run the round on the whole range.
 
 7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
    neither, say that no defects were found in what was read. Never say the change is correct.
