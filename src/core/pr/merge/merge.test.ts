@@ -73,6 +73,7 @@ const round = {
   previous: null,
   status: 'complete',
   clean: true,
+  independent: true,
   findings: [],
   verdicts: {},
 };
@@ -446,6 +447,16 @@ describe('the refusals of mergePullRequest', () => {
       });
 
       expect(result).toEqual(refused(reason, 'merge-method'));
+      expect(ghWrites).toEqual([]);
+    }),
+  );
+
+  it.effect('refuses a record that lost independence as unreviewed-head, and merges nothing', () =>
+    Effect.gen(function* () {
+      const { result, ghWrites } = yield* runMerge({ round: { ...round, independent: false } });
+      const reason = `no clean, complete, independent review record covers ${mergeBase}..${head}`;
+
+      expect(result).toEqual(refused(reason, 'unreviewed-head'));
       expect(ghWrites).toEqual([]);
     }),
   );

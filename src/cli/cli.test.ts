@@ -55,6 +55,8 @@ describe('runCli', () => {
         'main',
         '--status',
         'done',
+        '--independence',
+        'kept',
         '--findings',
         'findings.json',
       ],

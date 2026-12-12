@@ -131,7 +131,8 @@ const listTips = (candidates: readonly Candidate[]): Candidate[] =>
       !candidates.some((other) => other !== tip && other.record.previous === tip.record.report),
   );
 
-// The chain must cover every commit from `base` to its head, each in a clean, complete round.
+// The chain must cover every commit from `base` to its head, each in a clean, complete, independent
+// round.
 const findChainProblem = ({ records, end }: Chain, base: string): string | undefined => {
   const [newest] = records;
   const first = records.at(-1) ?? newest;
@@ -142,7 +143,7 @@ const findChainProblem = ({ records, end }: Chain, base: string): string | undef
   }
 
   if (unusable !== undefined) {
-    return `the round ${quote(unusable.report)} is incomplete or not clean`;
+    return `the round ${quote(unusable.report)} is incomplete, not clean or not independent`;
   }
 
   if (first.from !== first.base) {
@@ -226,7 +227,7 @@ const findCoverageRefusal = Effect.fn('findCoverageRefusal')(function* (
     problems.set(record, problem);
   }
 
-  const uncovered = `no clean, complete review record covers ${range.base}..${range.head}`;
+  const uncovered = `no clean, complete, independent review record covers ${range.base}..${range.head}`;
 
   return refuseHead(findPreferred(problems) ?? uncovered);
 });

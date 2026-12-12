@@ -205,6 +205,7 @@ export const recordTwoRounds = (
       head: commitAt(3),
       from: commitAt(1),
       status: 'complete',
+      independent: true,
       findings: ['1', '2'],
     });
 
@@ -214,6 +215,7 @@ export const recordTwoRounds = (
       head: commitAt(5),
       from: commitAt(3),
       status: 'complete',
+      independent: true,
       findings: ['Unsure 1'],
     });
 

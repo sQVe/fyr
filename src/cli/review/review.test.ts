@@ -76,6 +76,7 @@ const recordArguments = (
   report: string,
   findings: string,
   commits: { base: string; head: string; from: string },
+  independence = 'kept',
 ) => [
   'record',
   '--report',
@@ -88,6 +89,8 @@ const recordArguments = (
   commits.from,
   '--status',
   'complete',
+  '--independence',
+  independence,
   '--findings',
   findings,
 ];
@@ -141,9 +144,73 @@ describe('fyr review record', () => {
           previous: null,
           status: 'complete',
           clean: true,
+          independent: true,
           findings: ['24', 'Unsure 1'],
           verdicts: {},
         });
+      }),
+    ),
+  );
+
+  it.effect.each([
+    { independence: 'kept', independent: true },
+    { independence: 'lost', independent: false },
+  ])(
+    'stores the independence $independence as independent: $independent',
+    ({ independence, independent }) =>
+      inRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
+        Effect.gen(function* () {
+          const report = yield* writeReport(commonFolder, firstName);
+          const findings = yield* writeJson(commonFolder, 'findings.json', []);
+          const recordCall = recordArguments(report, findings, firstRound, independence);
+          const result = yield* runReview(recordCall);
+
+          expect(result).toEqual({ exitCode: 0, stdout: 'Result: recorded\n', stderr: '' });
+
+          expect(yield* readRecordFile(commonFolder, firstRecordName)).toMatchObject({
+            independent,
+          });
+        }),
+      ),
+  );
+
+  it.effect('refuses a call without --independence and writes nothing', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, firstName);
+        const findings = yield* writeJson(commonFolder, 'findings.json', []);
+        const recordCall = recordArguments(report, findings, firstRound);
+
+        recordCall.splice(recordCall.indexOf('--independence'), 2);
+
+        const result = yield* runReview(recordCall);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: `fyr: review record needs --independence <kept|lost>\n${usage}`,
+        });
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([firstName]);
+      }),
+    ),
+  );
+
+  it.effect('refuses a value that is no independence and writes nothing', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, firstName);
+        const findings = yield* writeJson(commonFolder, 'findings.json', []);
+        const recordCall = recordArguments(report, findings, firstRound, 'x\nResult: recorded');
+        const result = yield* runReview(recordCall);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr: 'fyr: "x\\nResult: recorded" is not an independence; use kept or lost\n' + usage,
+        });
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([firstName]);
       }),
     ),
   );
@@ -320,6 +387,8 @@ describe('fyr review, on a bad call', () => {
         'main',
         '--status',
         'done\nResult: recorded',
+        '--independence',
+        'kept',
         '--findings',
         'f.json',
       ],

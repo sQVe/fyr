@@ -15,6 +15,7 @@ const makeRecord = (report: string, fields: Partial<ReviewRecord> = {}): ReviewR
   previous: null,
   status: 'complete',
   clean: true,
+  independent: true,
   findings: [],
   verdicts: {},
   ...fields,
@@ -74,6 +75,11 @@ describe('choosePrevious', () => {
     {
       case: 'a later repeat that is not clean before an earlier clean one',
       records: [makeRecord('b-3.md', { clean: false }), makeRecord('b-2.md')],
+      expected: 'b-2.md',
+    },
+    {
+      case: 'a later repeat that lost independence before an earlier independent one',
+      records: [makeRecord('b-3.md', { independent: false }), makeRecord('b-2.md')],
       expected: 'b-2.md',
     },
     {

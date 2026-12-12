@@ -40,6 +40,7 @@ describe('recordReview', () => {
           head: shortCommitAt(3),
           from: shortCommitAt(1),
           status: 'complete',
+          independent: true,
           findings: ['1', 'Unsure 1'],
         });
 
@@ -51,6 +52,7 @@ describe('recordReview', () => {
           previous: null,
           status: 'complete',
           clean: true,
+          independent: true,
           findings: ['1', 'Unsure 1'],
           verdicts: {},
         };
@@ -79,6 +81,7 @@ describe('recordReview', () => {
           head: commitAt(3),
           from: commitAt(1),
           status: 'complete',
+          independent: true,
           findings: [],
         });
 
@@ -99,6 +102,7 @@ describe('recordReview', () => {
           head: commitAt(3),
           from: commitAt(1),
           status: 'complete',
+          independent: true,
           findings: ['1'],
         });
 
@@ -108,6 +112,7 @@ describe('recordReview', () => {
           head: commitAt(5),
           from: commitAt(3),
           status: 'incomplete',
+          independent: true,
           findings: ['2'],
         });
 
@@ -119,6 +124,7 @@ describe('recordReview', () => {
           previous: wholeRangeName,
           status: 'incomplete',
           clean: true,
+          independent: true,
           findings: ['2'],
           verdicts: {},
         });
@@ -139,6 +145,7 @@ describe('recordReview', () => {
           report: firstReport,
           ...firstRound,
           status: 'complete',
+          independent: true,
           findings: ['1'],
         });
 
@@ -146,6 +153,7 @@ describe('recordReview', () => {
           report: repeatReport,
           ...firstRound,
           status: 'incomplete',
+          independent: true,
           findings: ['1'],
         });
 
@@ -155,6 +163,7 @@ describe('recordReview', () => {
           head: commitAt(5),
           from: commitAt(3),
           status: 'complete',
+          independent: true,
           findings: ['2'],
         });
 
@@ -179,6 +188,7 @@ describe('recordReview', () => {
           head: commitAt(3),
           from: commitAt(1),
           status: 'complete',
+          independent: true,
           findings: [],
         });
 
@@ -199,6 +209,7 @@ describe('recordReview', () => {
           head: commitAt(3),
           from: commitAt(1),
           status: 'complete',
+          independent: true,
           findings: [],
         });
 
@@ -229,6 +240,7 @@ describe('recordReview', () => {
           head: commitAt(3),
           from: commitAt(1),
           status: 'complete',
+          independent: true,
           findings: [],
         }).pipe(
           Effect.updateService(Git, (git) => ({
@@ -262,6 +274,7 @@ describe('recordReview', () => {
           head: commitAt(3),
           from: commitAt(1),
           status: 'complete',
+          independent: true,
           findings: [],
         });
 
@@ -287,6 +300,7 @@ describe('recordReview', () => {
           head: commitAt(3),
           from: commitAt(1),
           status: 'complete',
+          independent: true,
           findings: [],
         }).pipe(
           Effect.updateService(FileSystem.FileSystem, (files) => ({
@@ -326,6 +340,7 @@ describe('recordVerdicts', () => {
           previous: wholeRangeName,
           status: 'complete',
           clean: true,
+          independent: true,
           findings: ['Unsure 1'],
           verdicts: {
             '1': { verdict: 'fixed', commit: commitAt(4) },
@@ -376,6 +391,7 @@ describe('recordVerdicts', () => {
           head: commitAt(3),
           from: commitAt(1),
           status: 'complete',
+          independent: true,
           findings: ['__proto__'],
         });
 
@@ -478,6 +494,7 @@ describe('recordVerdicts', () => {
           previous: nextName,
           status: 'complete',
           clean: true,
+          independent: true,
           findings: ['1', '2'],
           verdicts: {},
         };

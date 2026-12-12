@@ -28,6 +28,7 @@ const firstRound: ReviewRecord = {
   previous: null,
   status: 'complete',
   clean: true,
+  independent: true,
   findings: [],
   verdicts: {},
 };
@@ -108,11 +109,11 @@ const checkRounds = (rounds: readonly ReviewRecord[], checked = range) =>
     return writeRounds(commonFolder, rounds).pipe(Effect.andThen(check));
   });
 
-const uncovered = `no clean, complete review record covers ${range.base}..${range.head}`;
+const uncovered = `no clean, complete, independent review record covers ${range.base}..${range.head}`;
 
 const broken = `the chain of "${nextName}" does not reach a first round`;
 
-const unusable = `the round "${wholeRangeName}" is incomplete or not clean`;
+const unusable = `the round "${wholeRangeName}" is incomplete, not clean or not independent`;
 
 const otherBase = `the first round "${wholeRangeName}" starts at ${commitAt(2)}, not at ${commitAt(1)}`;
 
@@ -125,6 +126,11 @@ const unreviewedCases: readonly {
   {
     case: 'the only round at the head is incomplete',
     rounds: [{ ...nextRound, status: 'incomplete' }],
+    message: uncovered,
+  },
+  {
+    case: 'the only round covering the range lost independence',
+    rounds: [{ ...wholeRound, independent: false }],
     message: uncovered,
   },
   { case: 'a round before the head is missing', rounds: [nextRound], message: broken },
@@ -141,6 +147,11 @@ const unreviewedCases: readonly {
   {
     case: 'an earlier round is not clean',
     rounds: [{ ...firstRound, clean: false }, nextRound],
+    message: unusable,
+  },
+  {
+    case: 'an earlier round lost independence',
+    rounds: [{ ...firstRound, independent: false }, nextRound],
     message: unusable,
   },
   {

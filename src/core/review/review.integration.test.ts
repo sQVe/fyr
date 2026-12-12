@@ -96,6 +96,7 @@ describe('review records in a real repository', () => {
         head: head.slice(0, 7),
         from: 'main',
         status: 'complete',
+        independent: true,
         findings: ['1'],
       }).pipe(inFolder(repository.worktree), Effect.result);
 
@@ -120,6 +121,7 @@ describe('review records in a real repository', () => {
         head,
         from: base,
         status: 'complete',
+        independent: true,
         findings: [],
       }).pipe(inFolder(repository.worktree));
 
@@ -143,6 +145,7 @@ describe('review records in a real repository', () => {
         head,
         from: base,
         status: 'complete',
+        independent: true,
         findings: [],
       }).pipe(inFolder(repository.worktree));
 
@@ -177,6 +180,7 @@ describe('review records in a real repository', () => {
         head,
         from: base,
         status: 'complete',
+        independent: true,
         findings: [],
       }).pipe(inFolder(join(repository.worktree, runIn)));
 
@@ -220,6 +224,7 @@ describe('review records in a real repository', () => {
         head,
         from: base,
         status: 'complete',
+        independent: true,
         findings: [],
       }).pipe(inFolder(repository.worktree));
 
@@ -250,6 +255,7 @@ describe('review records in a real repository', () => {
         head,
         from: base,
         status: 'complete',
+        independent: true,
         findings: [],
       }).pipe(inFolder(repository.worktree));
 
@@ -292,6 +298,7 @@ describe('review records in a real repository', () => {
         head,
         from: base,
         status: 'complete',
+        independent: true,
         findings: [],
       }).pipe(inFolder(repository.worktree));
 
@@ -316,6 +323,7 @@ describe('review records in a real repository', () => {
         head,
         from: side,
         status: 'complete',
+        independent: true,
         findings: [],
       }).pipe(inFolder(repository.worktree));
 
@@ -343,6 +351,7 @@ describe('review records in a real repository', () => {
         head,
         from: base,
         status: 'complete',
+        independent: true,
         findings: ['1'],
       }).pipe(inFolder(repository.worktree));
 
@@ -374,6 +383,7 @@ describe('review records in a real repository', () => {
         head,
         from: base,
         status: 'complete',
+        independent: true,
         findings: [],
       }).pipe(inFolder(repository.worktree));
 
@@ -402,6 +412,7 @@ describe('review records in a real repository', () => {
         head,
         from: base,
         status: 'complete',
+        independent: true,
         findings: ['1', '2'],
       }).pipe(inFolder(repository.worktree));
 

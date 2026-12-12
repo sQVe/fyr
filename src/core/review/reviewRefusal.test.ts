@@ -28,7 +28,7 @@ const recordRound = (
   report: string,
   commits: { base: string; head: string; from: string },
   findings: readonly string[] = [],
-) => recordReview({ report, ...commits, status: 'complete', findings });
+) => recordReview({ report, ...commits, status: 'complete', independent: true, findings });
 
 const refusedWith = (tag: ReviewRefusal['tag'], message: string) =>
   Result.fail(new ReviewRefusedError({ refusals: [{ tag, message }] }));

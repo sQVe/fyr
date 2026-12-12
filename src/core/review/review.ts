@@ -29,6 +29,7 @@ export interface RecordRequest {
   head: string;
   from: string;
   status: ReviewStatus;
+  independent: boolean;
   findings: readonly string[];
 }
 
@@ -61,7 +62,7 @@ class ReviewLockError extends Schema.TaggedError<
 
 export { findMergeRefusal } from './merge.ts';
 export type { MergeRefusal } from './merge.ts';
-export { isReviewStatus } from './record.ts';
+export { isReviewIndependence, isReviewStatus } from './record.ts';
 export { quote, ReviewRefusedError } from './refusal.ts';
 export { readFindingsFile, readVerdictsFile } from './store.ts';
 export type { ReviewFileError } from './store.ts';
@@ -155,7 +156,7 @@ const checkAncestry = Effect.fn('checkAncestry')(function* ({
 });
 
 // A whole-range round reads from its base and has no previous round. Another round continues a
-// round of its own base, and only one clean, complete record may end at its `from`.
+// round of its own base, and only one clean, complete, independent record may end at its `from`.
 const findPrevious = Effect.fn('findPrevious')(function* (
   folder: string,
   range: CommitRange,
@@ -243,6 +244,7 @@ export const recordReview: (
       previous: yield* findPrevious(folder, range),
       status: request.status,
       clean: !isDirtyReport && (yield* isCheckoutAt(range.head)) && !(yield* hasReplacedHistory()),
+      independent: request.independent,
       findings: request.findings,
       verdicts: {},
     };

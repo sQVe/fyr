@@ -1,6 +1,7 @@
 import { Console, Effect } from 'effect';
 
 import {
+  isReviewIndependence,
   isReviewStatus,
   quote,
   readFindingsFile,
@@ -42,6 +43,11 @@ const reviewRecordCommand: Command<unknown, ReviewServices> = {
         '<complete|incomplete>',
         'review record needs --status <complete|incomplete>',
       ),
+      requireText(
+        '--independence',
+        '<kept|lost>',
+        'review record needs --independence <kept|lost>',
+      ),
       requireText('--findings', '<json-file>', 'review record needs --findings <json-file>'),
     ],
   },
@@ -61,6 +67,12 @@ const reviewRecordCommand: Command<unknown, ReviewServices> = {
       return { problem: `${quote(status)} is not a review status; use complete or incomplete` };
     }
 
+    const independence = read('--independence');
+
+    if (!isReviewIndependence(independence)) {
+      return { problem: `${quote(independence)} is not an independence; use kept or lost` };
+    }
+
     const record = Effect.gen(function* () {
       const findings = yield* readFindingsFile(read('--findings'));
 
@@ -70,6 +82,7 @@ const reviewRecordCommand: Command<unknown, ReviewServices> = {
         head: read('--head'),
         from: read('--from'),
         status,
+        independent: independence === 'kept',
         findings,
       });
 

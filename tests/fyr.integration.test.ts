@@ -53,7 +53,7 @@ const usage = [
   '       fyr grant show [--branch <branch>] [--json]',
   '       fyr grant end --branch <branch> --token <token>',
   '       fyr review record --report <file> --base <commit> --head <commit> --from <commit>',
-  '         --status <complete|incomplete> --findings <json-file>',
+  '         --status <complete|incomplete> --independence <kept|lost> --findings <json-file>',
   '       fyr review verdicts --report <file> --verdicts <json-file>',
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',

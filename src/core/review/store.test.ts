@@ -30,6 +30,7 @@ const makeRecord = (fields: Partial<ReviewRecord> = {}): ReviewRecord => ({
   previous: null,
   status: 'complete',
   clean: true,
+  independent: true,
   findings: [],
   verdicts: {},
   ...fields,
@@ -57,6 +58,20 @@ describe('readRecord', () => {
         const record = yield* readRecord(findReviewFolder(commonFolder), reportName);
 
         expect(record).toEqual(makeRecord());
+      }),
+    ),
+  );
+
+  it.effect('reads a record without the independent key as not independent', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const { independent: _independent, ...stored } = makeRecord();
+
+        yield* writeRecordFile(commonFolder, recordName, stored);
+
+        const record = yield* readRecord(findReviewFolder(commonFolder), reportName);
+
+        expect(record).toEqual(makeRecord({ independent: false }));
       }),
     ),
   );
