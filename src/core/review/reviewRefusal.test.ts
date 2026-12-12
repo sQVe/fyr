@@ -264,6 +264,33 @@ describe('recordReview, on input to refuse', () => {
     ),
   );
 
+  it.effect('records an incremental round beside a second round that lost independence', () =>
+    inReviewRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
+      Effect.gen(function* () {
+        const repeatName = `${commitAt(1)}..${commitAt(3)}-2.md`;
+        const firstReport = yield* writeReport(commonFolder, wholeRangeName);
+        const repeatReport = yield* writeReport(commonFolder, repeatName);
+
+        yield* recordRound(firstReport, firstRound, ['1', '2']);
+
+        yield* recordReview({
+          report: repeatReport,
+          ...firstRound,
+          status: 'complete',
+          independent: false,
+          findings: ['1'],
+        });
+
+        const report = yield* writeReport(commonFolder, nextName);
+        const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
+
+        yield* recordRound(report, commits, ['3']);
+
+        expect(yield* listReviewFiles(commonFolder)).toContain(nextRecordName);
+      }),
+    ),
+  );
+
   it.effect(
     'refuses an incremental round whose from is the head only of a round of another base',
     () =>

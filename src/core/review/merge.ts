@@ -126,7 +126,7 @@ const listCandidates = Effect.fn('listCandidates')(function* (
 });
 
 // A candidate that no other walkable one continues ends a chain of its own, so a round that lost
-// independence never hides the verdicts of the round it continues.
+// independence never hides the verdicts of a candidate it continues.
 const isContinuedBy = (tip: Candidate, other: Candidate) =>
   other !== tip && isWalkable(other.record) && other.record.previous === tip.record.report;
 
