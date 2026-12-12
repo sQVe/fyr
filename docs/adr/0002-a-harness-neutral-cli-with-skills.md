@@ -1152,9 +1152,9 @@ ADR 0003 decides why the records exist and what they hold.
   `incomplete`; `clean`; `independent`, true for `kept`; `findings`, the IDs the report numbers; and
   `verdicts`, by finding ID, `{ "verdict": "fixed", "commit": <full ID> }` or
   `{ "verdict": "not-worth-changing" | "incorrect" | "blocked" }`.
-- **Independent:** a record saved before the field existed reads as not independent. The merge check
-  treats a record that is not independent as one that is not clean, also after a rebase carried it
-  over, so it never vouches for a merge.
+- **Independent:** a record saved before the field existed reads as not independent. A record that
+  is not independent never covers a range for the merge check, also after a rebase carried it over.
+  Its findings still count, and its verdicts never settle a finding of the round it continues.
 - **Clean:** fyr sets it when the round is recorded: `HEAD` is `head` and `git status` shows no
   change, untracked files and every submodule change included. One
   `git status --porcelain=v2 --branch` call reads both, so a checkout between two reads cannot pass
@@ -1241,22 +1241,23 @@ triaged review saw the exact head.
 - **Merge check:** it takes the merge base from GitHub's compare of the base and the head, and the
   head that the status read judged. Both must be in the local repository, and the command fetches
   nothing. It reads commits without replacements or grafts, which a push does not send.
-  - Its candidates are the clean, complete, independent review records of that merge base whose head
-    is the merged head or a commit that the head holds. It also compares each clean, complete,
-    independent record that does not end at the merged head, and whose commits are local, with the
-    merged range, as `fyr pr rebased` does. A `base-only` result carries the record over and makes
-    it a candidate.
-  - It needs one sound chain from the merge base to the head. The chain starts at a candidate of the
-    merged head or at a carried record. It runs back through `previous` to a round that reads from
-    its base. That base is the merge base, or the base of the carried record, and every round is
-    clean, complete and independent. Without such a chain the head is unreviewed. The refusal names
-    the problem of the first failing record, by the order of **Previous** under Review records.
-  - The findings of every tip must be settled. A tip is a candidate that no other candidate names in
-    `previous`. Its chain is checked as far as it runs, also when it is broken. Every finding of the
-    chain needs a verdict, and the one in the record nearest the tip counts. A finding without a
-    verdict, or fixed in a commit that the head does not hold, is untriaged. For a carried record, a
-    fix commit counts as the commit that replays it. In one chain, an untriaged finding is named
-    before a blocked one. The refusal is that of the first failing tip, in the same order.
+  - Its candidates are the clean, complete review records of that merge base whose head is the
+    merged head or a commit that the head holds. It also compares each clean, complete record that
+    does not end at the merged head, and whose commits are local, with the merged range, as
+    `fyr pr rebased` does. A `base-only` result carries the record over and makes it a candidate.
+  - It needs one sound chain from the merge base to the head. The chain starts at an independent
+    candidate of the merged head or at a carried record. It runs back through `previous` to a round
+    that reads from its base. That base is the merge base, or the base of the carried record, and
+    every round is clean, complete and independent. Without such a chain the head is unreviewed. The
+    refusal names the problem of the first failing record, by the order of **Previous** under Review
+    records.
+  - The findings of every tip must be settled. A tip is a candidate that no other independent
+    candidate names in `previous`. Its chain is checked as far as it runs, also when it is broken.
+    Every finding of the chain needs a verdict, and the one in the record nearest the tip counts. A
+    finding without a verdict, or fixed in a commit that the head does not hold, is untriaged. For a
+    carried record, a fix commit counts as the commit that replays it. In one chain, an untriaged
+    finding is named before a blocked one. The refusal is that of the first failing tip, in the same
+    order.
 - **Merge:** `gh pr merge <pr> --match-head-commit <head>` with `--merge`, `--squash` or `--rebase`,
   and never `--admin` or `--auto`. The command then reads the pull request back, also after a call
   that failed. A pull request merged at that head is a merge, and one in a merge queue at that head

@@ -125,12 +125,13 @@ const listCandidates = Effect.fn('listCandidates')(function* (
   return found.filter(Predicate.isNotUndefined);
 });
 
-// A candidate that no other one continues ends a chain of its own.
+// A candidate that no other walkable one continues ends a chain of its own, so a round that lost
+// independence never hides the verdicts of the round it continues.
+const isContinuedBy = (tip: Candidate, other: Candidate) =>
+  other !== tip && isWalkable(other.record) && other.record.previous === tip.record.report;
+
 const listTips = (candidates: readonly Candidate[]): Candidate[] =>
-  candidates.filter(
-    (tip) =>
-      !candidates.some((other) => other !== tip && other.record.previous === tip.record.report),
-  );
+  candidates.filter((tip) => !candidates.some((other) => isContinuedBy(tip, other)));
 
 // The chain must cover every commit from `base` to its head, each in a walkable round.
 const findChainProblem = ({ records, end }: Chain, base: string): string | undefined => {

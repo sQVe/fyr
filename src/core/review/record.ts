@@ -65,8 +65,8 @@ export const isReportName = Schema.is(reportName);
 export const isCleanAndComplete = (record: ReviewRecord): boolean =>
   record.clean && record.status === 'complete';
 
-// A round continues only a round of its own base. The merge check starts and continues chains only
-// at clean, complete, independent records, so one of those wins over the others. Among those, the
+// A round continues only a round of its own base. A merge chain covers only through clean,
+// complete, independent records, so one of those wins over the others. Among those, the
 // latest round at the head wins: a repeated report takes the next number, as `x.md`, `x-2.md`,
 // `x-3.md`. Among equals, the first report name in code point order wins, so the choice never
 // depends on the order the folder lists its files in.
