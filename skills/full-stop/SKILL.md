@@ -32,11 +32,12 @@ a task. It needs `fyr` and a signed-in `gh`.
    with the words exact and quoted for the shell, and keep the digest and the time it ran. On a
    refusal, stop and report it.
 
-2. Make sure the owner's open PR of the branch, if any, cannot merge on its own. Turn auto-merge
-   off, and read back that it is off and that no merge queue holds the PR. Else stop and report it.
-   Then read the branch's PRs in every state with
-   `gh pr list --repo <owner/name> --head <branch> --state all --limit 1000 --json number,headRepositoryOwner,mergedAt,closedAt`.
-   Note each one from the owner's repository that merged or closed after step 1 ran.
+2. Read the branch's PRs in every state with
+   `gh pr list --repo <owner/name> --head <branch> --state all --limit 1000 --json number,headRepositoryOwner,mergedAt,closedAt`,
+   with the branch quoted for the shell. Note each one from the owner's repository that merged or
+   closed at or after the time step 1 ran. Then make sure the owner's open PR of the branch, if any,
+   cannot merge on its own. Turn auto-merge off, and read back that it is off and that no merge
+   queue holds the PR. Else stop and report it.
 
 3. Finish the change with the `tdd` or `fix-bug` skill. On a blocker, commit what holds. When a PR
    can show it, go to step 4: the owner names draft as its status, and its body names the blocker.
