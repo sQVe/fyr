@@ -29,9 +29,8 @@ Use this skill when the owner's message says "full send" for a task. A schedule 
    has not merged it yet.
 
 3. Run the `review` skill once on the final head. The owner's words add this one round to its
-   budget, so save it as that skill says. They do not lift the growth stop. When the round gives a
-   complete, independent report with no confirmed finding, run step 2 again. Else report the blocker
-   and go to step 4.
+   budget, so save it as that skill says. They do not lift the growth stop. When the round confirms
+   no finding, run step 2 again. Else report the blocker and go to step 4.
 
 4. Run step 5 of the full-stop skill, without its step 2 when the PR merged or joined the queue. Add
    the merge commit to the report.
