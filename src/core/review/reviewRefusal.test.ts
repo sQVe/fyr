@@ -253,7 +253,7 @@ describe('recordReview, on input to refuse', () => {
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
             'ambiguous-from',
-            `--from ${commitAt(3)} is the head of more than one clean, complete review record ` +
+            `--from ${commitAt(3)} is the head of more than one clean, complete, independent review record ` +
               `of --base ${commitAt(1)}: "${repeatName}" and "${wholeRangeName}"; record a ` +
               'whole-range round',
           ),

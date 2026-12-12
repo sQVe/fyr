@@ -179,7 +179,7 @@ const findPrevious = Effect.fn('findPrevious')(function* (
     return yield* refuse({
       tag: 'ambiguous-from',
       message:
-        `--from ${range.from} is the head of more than one clean, complete review record of ` +
+        `--from ${range.from} is the head of more than one clean, complete, independent review record of ` +
         `--base ${range.base}: ${listed}; record a whole-range round`,
     });
   }
