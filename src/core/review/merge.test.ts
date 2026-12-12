@@ -365,6 +365,24 @@ describe('findMergeRefusal', () => {
     }),
   );
 
+  it.effect('refuses a blocked finding of a second round that lost independence', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        firstRound,
+        nextRound,
+        {
+          ...firstRound,
+          report: secondFirstName,
+          independent: false,
+          findings: ['1'],
+          verdicts: { '1': { verdict: 'blocked' } },
+        },
+      ]);
+
+      expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+    }),
+  );
+
   it.effect('refuses a blocked finding of a round that names itself as its previous round', () =>
     Effect.gen(function* () {
       const refusal = yield* checkRounds([

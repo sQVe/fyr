@@ -5,7 +5,7 @@ import { ignoreReplacements, isAncestor, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { compareRebase } from '../pr/restack/compare.ts';
-import { choosePreferred, isWalkable } from './record.ts';
+import { choosePreferred, isCleanAndComplete, isWalkable } from './record.ts';
 import type { ReviewRecord } from './record.ts';
 import { quote } from './refusal.ts';
 import { readAllRecords, reviewFolder, walkChain } from './store.ts';
@@ -118,8 +118,9 @@ const listCandidates = Effect.fn('listCandidates')(function* (
   records: readonly ReviewRecord[],
   range: MergeRange,
 ): Effect.fn.Return<Candidate[], GitCommandError, Git> {
-  const walkable = records.filter(isWalkable);
-  const found = yield* Effect.forEach(walkable, (record) => findCandidate(record, range));
+  // A round that lost independence covers nothing, but its findings must still be settled.
+  const finished = records.filter(isCleanAndComplete);
+  const found = yield* Effect.forEach(finished, (record) => findCandidate(record, range));
 
   return found.filter(Predicate.isNotUndefined);
 });
@@ -212,7 +213,10 @@ const findCoverageRefusal = Effect.fn('findCoverageRefusal')(function* (
   candidates: readonly Candidate[],
   range: MergeRange,
 ) {
-  const coverings = candidates.filter((candidate) => candidate.coversHead);
+  const coverings = candidates.filter(
+    (candidate) => candidate.coversHead && isWalkable(candidate.record),
+  );
+
   const problems = new Map<ReviewRecord, string>();
 
   for (const { record, base } of coverings) {
