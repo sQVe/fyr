@@ -1,7 +1,6 @@
 import { Console, Effect } from 'effect';
 
 import {
-  isReviewIndependence,
   isReviewStatus,
   quote,
   readFindingsFile,
@@ -69,7 +68,7 @@ const reviewRecordCommand: Command<unknown, ReviewServices> = {
 
     const independence = read('--independence');
 
-    if (!isReviewIndependence(independence)) {
+    if (independence !== 'kept' && independence !== 'lost') {
       return { problem: `${quote(independence)} is not an independence; use kept or lost` };
     }
 

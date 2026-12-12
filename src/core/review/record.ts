@@ -16,8 +16,6 @@ const findingId = printableText;
 
 const reviewStatus = Schema.Literals(['complete', 'incomplete']);
 
-const reviewIndependence = Schema.Literals(['kept', 'lost']);
-
 const settledVerdictNames = ['not-worth-changing', 'incorrect', 'blocked'] as const;
 
 const settledVerdict = Schema.Struct({ verdict: Schema.Literals(settledVerdictNames) });
@@ -61,8 +59,6 @@ export type RecordedVerdict = typeof recordedVerdict.Type;
 export type RequestedVerdicts = typeof verdictsFile.Type;
 
 export const isReviewStatus = Schema.is(reviewStatus);
-
-export const isReviewIndependence = Schema.is(reviewIndependence);
 
 export const isReportName = Schema.is(reportName);
 
@@ -112,8 +108,8 @@ export const choosePrevious = (
   return choosePreferred(atHead);
 };
 
-// A round continues one chain, so a second clean, complete, independent record at the same head
-// leaves the round it continues unclear.
+// A round continues one chain, so a second walkable record at the same head leaves the round it
+// continues unclear.
 export const listWalkableAt = (
   records: readonly ReviewRecord[],
   range: { base: string; from: string },

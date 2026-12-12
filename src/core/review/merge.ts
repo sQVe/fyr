@@ -131,8 +131,7 @@ const listTips = (candidates: readonly Candidate[]): Candidate[] =>
       !candidates.some((other) => other !== tip && other.record.previous === tip.record.report),
   );
 
-// The chain must cover every commit from `base` to its head, each in a clean, complete, independent
-// round.
+// The chain must cover every commit from `base` to its head, each in a walkable round.
 const findChainProblem = ({ records, end }: Chain, base: string): string | undefined => {
   const [newest] = records;
   const first = records.at(-1) ?? newest;
