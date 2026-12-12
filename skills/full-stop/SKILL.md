@@ -34,6 +34,8 @@ a task. It needs `fyr` and a signed-in `gh`.
 
 2. Make sure the owner's open PR of the branch, if any, cannot merge on its own. Turn auto-merge
    off, and read back that it is off and that no merge queue holds the PR. Else stop and report it.
+   Then read the branch's PRs in every state with `gh pr list --head <branch> --state all`, and note
+   one that merged or closed since the run started.
 
 3. Finish the change with the `tdd` or `fix-bug` skill. On a blocker, commit what holds. When a PR
    can show it, go to step 4: the owner names draft as its status, and its body names the blocker.
