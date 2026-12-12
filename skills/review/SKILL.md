@@ -53,8 +53,9 @@ say so, because a review by the agent that wrote the change is not independent.
        work.
    - Follow-up scope (when a previous report exists and budget allows):
      - Review the whole range (`--from <base>`) when the owner asks for it, when the scope includes
-       uncommitted changes, or when the previous report is incomplete, is `-dirty`, has another
-       base, or has a head that is no ancestor of the new head, as after a rebase.
+       uncommitted changes, or when the previous report is incomplete, is `-dirty`, lost its
+       independence, has another base, or has a head that is no ancestor of the new head, as after a
+       rebase.
      - Otherwise review only the commits after the previous report's head (`--from <prev-head>`).
        When no commit follows that head, report that nothing changed and stop.
 
@@ -96,9 +97,9 @@ say so, because a review by the agent that wrote the change is not independent.
      `fyr review record --report <file> --base <base> --head <head> --from <from> --status <status> --independence <kept|lost> --findings <json-file>`,
      where `--from` is `<base>` for a first or whole-range round (or the previous report's head for
      an incremental follow-up) and `<json-file>` sits outside the worktree with a JSON array of
-     every ID, such as `["14", "15", "9"]`. Pass `lost` when the report's Helpers section names lost
-     independence, else `kept`. On a refusal or a stop, fix what it names and run it again. When it
-     refuses `--from`, run the round on the whole range.
+     every ID, such as `["14", "15", "9"]`. Pass `kept` only when the harness says that the finder
+     and the checker ran in different model families, else `lost`. On a refusal or a stop, fix what
+     it names and run it again. When it refuses `--from`, run the round on the whole range.
 
 7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
    neither, say that no defects were found in what was read. Never say the change is correct.
