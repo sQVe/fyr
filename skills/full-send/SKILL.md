@@ -2,7 +2,8 @@
 name: full-send
 description: >-
   Take a task to a merged pull request with nobody watching. Use it only when the owner says "full
-  send" for a task. To stop at a ready pull request, use `full-stop`.
+  send" for a task, also through a thread that handed it on. To stop at a ready pull request, use
+  `full-stop`.
 ---
 
 # Full send
