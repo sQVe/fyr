@@ -41,7 +41,7 @@ preview is missing or ambiguous, ask which plan to use.
    direct blockers and what each provides. Use a blocker only when work depends on another issue's
    output. Put conditions that only gate rollout in **Usable when**. Put blockers first in delivery
    order and leave independent work free to run in parallel. Redraw any cycle so work can proceed.
-   Ask the owner first if that changes the design.
+   If that changes the design, change it with `brainstorm` first.
 
 4. Prepare the [ordered plan](templates/plan.md). If the design or owner names Linear issues or a
    project, read the relevant issues, parents, and sub-issues before proposing a layout. If the
