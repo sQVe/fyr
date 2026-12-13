@@ -22,10 +22,11 @@ plan to use. If the request names an issue template that the plan does not show,
 
 1. Read the saved design by path, or find its slug in `fyr/designs/` under the directory that
    `git rev-parse --git-common-dir` prints. If the design is missing or several match, ask which
-   file to use. A line under the title that says the owner agreed, such as `Agreed: <date>`, or the
-   owner's agreement in this task, shows agreement, unless a note there says the design was
-   reopened, replaced or canceled. Without agreement, or when an open decision affects the slices,
-   ask the owner to settle it with `brainstorm` before you continue.
+   file to use. The design shows agreement when the newest status note above its first section says
+   the owner agreed to the whole design, such as `Agreed: <date>`. A note that it was reopened,
+   replaced or canceled shows none. The owner's agreement in this task to the design as it now reads
+   also counts. Without agreement, or when an open decision affects the slices, ask the owner to
+   settle it with `brainstorm` before you continue.
 
 2. Read the parts of the repository the design touches. Find the first useful version and what each
    later slice adds. For each slice, name who benefits, what they can do, how to check the outcome,
