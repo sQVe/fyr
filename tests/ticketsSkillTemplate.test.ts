@@ -11,7 +11,7 @@ const createRule =
 const collapseWhitespace = (text: string) => text.replaceAll(/\s+/gu, ' ');
 
 const readWriteStep = (skill: string) => {
-  const writeStep = /^6\. .*?(?=^7\. )/msu.exec(skill)?.[0] ?? '';
+  const writeStep = /^\d+\. Make the writes\b.*?(?=^\d+\. )/msu.exec(skill)?.[0] ?? '';
 
   return collapseWhitespace(writeStep);
 };
