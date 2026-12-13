@@ -30,7 +30,8 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
    sub-ticket takes its team and project from its parent unless the owner says otherwise. When the
    owner names an issue template, find its ID with
    `linear template list --team <team> --type issue`, read it with `linear template view <id>`, and
-   copy the fields it fills in into the draft.
+   copy the fields it fills in into the draft. When more than one template has that name, ask which
+   one.
 
 2. Search for duplicates with `linear issue query --search "<keywords>" --team <team> --limit all`
    (add `--project <project>` when settled), using two or three distinct words from the title. Read
@@ -47,9 +48,9 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
 4. Draft each ticket.
    - Title: an imperative in sentence case, about 70 characters at most, with no prefix. A bug title
      starts with `Fix`, followed by the symptom.
-   - Body: the named issue template's body, else the [ticket template](templates/ticket.md), or the
-     [bug template](templates/bug.md) for a defect. Leave out an optional section with nothing to
-     say.
+   - Body: the named issue template's sections, else the [ticket template](templates/ticket.md), or
+     the [bug template](templates/bug.md) for a defect. Leave out an optional section with nothing
+     to say.
    - Edit: start from the title and `description` that step 1 read, and change only what the owner
      asked. Leave the description out of the command when it does not change.
 
