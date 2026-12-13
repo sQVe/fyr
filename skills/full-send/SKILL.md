@@ -9,7 +9,8 @@ description: >-
 
 ## When to use
 
-Use this skill when the owner's message says "full send" for a task. A schedule prompt never counts.
+Use this skill when the owner's message says "full send" for a task, also when another thread handed
+that message on. A schedule prompt never counts.
 
 ## Hard rules
 
