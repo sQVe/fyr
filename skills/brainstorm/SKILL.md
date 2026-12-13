@@ -62,6 +62,7 @@ unclear. Skip it when the owner has already agreed on a design.
 
 8. Ask the owner to agree to the design or ask for changes, and say that agreeing starts the first
    piece of work. When the owner agrees, write `Agreed: <date>` on the line under the design's
-   title. Remove it in the same edit as any later change to what the design decides, and ask again.
-   A wording fix keeps it. Then report where the design is saved, and start the first piece of work
-   unless the owner said to wait.
+   title. In the same edit as any later change to the meaning of a decision, a criterion or a
+   non-goal, remove every note above the first section that says the owner agreed, and ask again.
+   Then report where the design is saved, and start the first piece of work unless the owner said to
+   wait.
