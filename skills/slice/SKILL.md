@@ -42,9 +42,11 @@ If the preview is missing or ambiguous, ask which plan to use.
    project, read the relevant issues, parents, and sub-issues before proposing a layout. If the
    layout is unknown, defer grouping until the filing step settles it. Keep the existing layout when
    it is enough. Propose a parent when slices need a shared delivery plan. Propose a work sub-issue
-   only if it needs its own assignment or status. If the owner has yet to ask for filing, show the
-   plan and ask the owner with **Add to Linear** as an option. Use the same plan if the owner
-   chooses it.
+   only if it needs its own assignment or status. When the owner names an issue template, read it as
+   [tickets](../tickets/SKILL.md) step 1 does and show the fields it fills in with the plan. If the
+   owner has yet to ask for filing, show the plan and ask the owner with **Add to Linear** as an
+   option. Use the same plan if the owner chooses it. When the owner names a template only at
+   filing, show the plan again with its fields and ask again.
 
 5. For filing, follow [tickets](../tickets/SKILL.md), with these slice rules:
    - Keep a reused issue's current parent unless the owner asks to move it, and name each parent
