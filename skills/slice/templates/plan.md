@@ -5,7 +5,7 @@ has a different parent, note it on that row. Use `None` when work has no blocker
 items section when empty.
 
 ```markdown
-- Design: <saved design path>, sha256 <digest of the design file when the plan was made>
+- Design: <saved design path>, sha256 <digest of the design file that step 1 read>
 - Parent: <issue ID or plan reference and title, when used>
 
 | Slice                        | Ticket  | Outcome                             | Usable when                    | Acceptance          | Blocked by                                                 |

@@ -24,12 +24,11 @@ preview is missing or ambiguous, ask which plan to use.
 
 1. Read the saved design by path, or find its slug in `fyr/designs/` under the directory that
    `git rev-parse --git-common-dir` prints. If the design is missing or several match, ask which
-   file to use. The design shows agreement when the newest status note above its first section says
-   the owner agreed to the whole design, such as `Agreed: <date>`, and does not say it was reopened,
-   replaced or canceled. When the notes leave the order unclear, it shows none. The owner's
-   agreement in this task to the design as it now reads also counts. Without agreement, or when an
-   open decision affects the slices, ask the owner to settle it with `brainstorm` before you
-   continue.
+   file to use. A first line under the title that starts with `Agreed: <date>` and does not say the
+   design was reopened, replaced or canceled shows agreement, as does the owner's agreement in this
+   task to the design as it now reads. Without agreement, or when an open decision affects the
+   slices, settle it with `brainstorm`, then start again at step 1 in place of the first piece of
+   work that `brainstorm` would start.
 
 2. Read the parts of the repository the design touches. Find the first useful version and what each
    later slice adds. For each slice, name who benefits, what they can do, how to check the outcome,
@@ -42,8 +41,7 @@ preview is missing or ambiguous, ask which plan to use.
    direct blockers and what each provides. Use a blocker only when work depends on another issue's
    output. Put conditions that only gate rollout in **Usable when**. Put blockers first in delivery
    order and leave independent work free to run in parallel. Redraw any cycle so work can proceed.
-   If that changes the design, settle the change with `brainstorm`, then start again at step 1 in
-   place of the first piece of work that `brainstorm` would start.
+   If that changes the design, settle the change as step 1 does.
 
 4. Prepare the [ordered plan](templates/plan.md). If the design or owner names Linear issues or a
    project, read the relevant issues, parents, and sub-issues before proposing a layout. If the
