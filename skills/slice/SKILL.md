@@ -24,11 +24,11 @@ preview is missing or ambiguous, ask which plan to use.
 
 1. Read the saved design by path, or find its slug in `fyr/designs/` under the directory that
    `git rev-parse --git-common-dir` prints. If the design is missing or several match, ask which
-   file to use. A first line under the title that starts with `Agreed: <date>` and does not say the
-   design was reopened, replaced or canceled shows agreement, as does the owner's agreement in this
-   task to the design as it now reads. Without agreement, or when an open decision affects the
-   slices, settle it with `brainstorm`, then start again at step 1 in place of the first piece of
-   work that `brainstorm` would start.
+   file to use. A first non-blank line under the title that starts with `Agreed: <date>` and does
+   not say the design was reopened, replaced or canceled shows agreement, as does the owner's
+   agreement in this task to the design as it now reads. Without agreement, or when an open decision
+   affects the slices, settle it with `brainstorm`, then start again at step 1 in place of the first
+   piece of work that `brainstorm` would start.
 
 2. Read the parts of the repository the design touches. Find the first useful version and what each
    later slice adds. For each slice, name who benefits, what they can do, how to check the outcome,
