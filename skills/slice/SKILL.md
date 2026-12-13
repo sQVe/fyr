@@ -16,15 +16,16 @@ implementation and preparation for review.
 
 ## Procedure
 
-When the owner asks to file a previewed slice plan, recover that plan and start at filing in step 5.
-If the preview is missing or ambiguous, ask which plan to use. If the request names an issue
-template that the plan does not show, start at step 4.
+When the owner asks to file a previewed slice plan, recover that plan, check the design's agreement
+as step 1 does, and start at filing in step 5. If the preview is missing or ambiguous, ask which
+plan to use. If the request names an issue template that the plan does not show, start at step 4.
 
 1. Read the saved design by path, or find its slug in `fyr/designs/` under the directory that
    `git rev-parse --git-common-dir` prints. If the design is missing or several match, ask which
-   file to use. An `Agreed: <date>` line under the title, or the owner's agreement in this task,
-   shows agreement. Without either, or when an open decision affects the slices, ask the owner to
-   settle it with `brainstorm` before you continue.
+   file to use. A line under the title that says the owner agreed, such as `Agreed: <date>`, or the
+   owner's agreement in this task, shows agreement, unless a note there says the design was
+   reopened, replaced or canceled. Without agreement, or when an open decision affects the slices,
+   ask the owner to settle it with `brainstorm` before you continue.
 
 2. Read the parts of the repository the design touches. Find the first useful version and what each
    later slice adds. For each slice, name who benefits, what they can do, how to check the outcome,
