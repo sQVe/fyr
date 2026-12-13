@@ -27,7 +27,9 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
 1. Collect the writes. Read each existing ticket a write touches with
    `linear issue view <id> --json`, so an edit keeps the exact text the owner or others wrote since.
    For each new ticket, settle its team, project, parent and labels as the hard rules say. A
-   sub-ticket takes its team and project from its parent unless the owner says otherwise.
+   sub-ticket takes its team and project from its parent unless the owner says otherwise. When the
+   owner names an issue template, read it with `linear template view <template>` and show the fields
+   it fills in before you write.
 
 2. Search for duplicates with `linear issue query --search "<keywords>" --team <team> --limit all`
    (add `--project <project>` when settled), using two or three distinct words from the title. Read
@@ -55,9 +57,10 @@ It needs the `linear` CLI signed in to the workspace. When you are unsure how a 
    earlier create in the same batch.
 
 6. Make the writes in that order, one `linear` command each, with `--no-input` so a missing value
-   fails instead of prompting. Write a body to a file in a scratch folder: pass a ticket body with
-   `--description-file` and a comment with `--body-file`. A relation or status change has no body.
-   The CLI treats an empty description file as no change. To clear a description, pass
+   fails instead of prompting. On a create, pass `--template <template>` for a named template and
+   `--no-use-default-template` otherwise. Write a body to a file in a scratch folder: pass a ticket
+   body with `--description-file` and a comment with `--body-file`. A relation or status change has
+   no body. The CLI treats an empty description file as no change. To clear a description, pass
    `--description ""` and read the ticket back to see that it is empty. On an edit, change labels
    with `--add-label` and `--remove-label`. Record the ID each create returns. Use that ID wherever
    a later write names the plan reference, including the `--parent` on a child create.
