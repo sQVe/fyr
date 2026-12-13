@@ -17,7 +17,8 @@ implementation and preparation for review.
 ## Procedure
 
 When the owner asks to file a previewed slice plan, recover that plan and start at filing in step 5.
-If the preview is missing or ambiguous, ask which plan to use.
+If the preview is missing or ambiguous, ask which plan to use. If the request names an issue
+template that the plan does not show, start at step 4.
 
 1. Read the saved design by path, or find its slug in `fyr/designs/` under the directory that
    `git rev-parse --git-common-dir` prints. If the design is missing or several match, ask which
@@ -42,13 +43,15 @@ If the preview is missing or ambiguous, ask which plan to use.
    project, read the relevant issues, parents, and sub-issues before proposing a layout. If the
    layout is unknown, defer grouping until the filing step settles it. Keep the existing layout when
    it is enough. Propose a parent when slices need a shared delivery plan. Propose a work sub-issue
-   only if it needs its own assignment or status. If the owner has yet to ask for filing, show the
-   plan and ask the owner with **Add to Linear** as an option. Use the same plan if the owner
-   chooses it.
+   only if it needs its own assignment or status. When the owner names an issue template, read it as
+   [tickets](../tickets/SKILL.md) step 1 does and show the fields it fills in with the plan. If the
+   owner has yet to ask for filing, show the plan and ask the owner with **Add to Linear** as an
+   option. Use the same plan if the owner chooses it.
 
 5. For filing, follow [tickets](../tickets/SKILL.md), with these slice rules:
    - Keep a reused issue's current parent unless the owner asks to move it, and name each parent
      that differs from the plan in the report.
+   - File the template fields the plan shows, and do not read the template again.
    - Carry each slice's outcome, rollout conditions and acceptance criteria into its issue body. A
      parent body states the overall outcome, the first usable slice and what later slices add.
    - Create issues in plan order, and add `blocks` relations from prerequisite to dependent.
