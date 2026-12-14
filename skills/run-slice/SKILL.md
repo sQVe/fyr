@@ -50,7 +50,8 @@ report the rows without fixes or publication.
    - **Not met** with the counterexample, including contradictory results.
    - **Unverified** with the missing evidence, reason and next check, including post-deploy checks.
 
-   On a new head, repeat the audit. Discard evidence when what it covers changed.
+   Keep "Usable when" conditions separate from criterion verdicts. On a new head, repeat the audit.
+   Discard evidence when what it covers changed.
 
 5. For in-scope failures, assign and commit the fixes once as in step 3, then audit again. Leave
    work outside the outcome for a separate slice. Give each remaining gap its risk and next action.
@@ -58,6 +59,6 @@ report the rows without fixes or publication.
    needed. A ticket does not close a gap.
 
 6. When nothing changed and there is no PR, report the audit and stop. Otherwise pass the sources,
-   keyed criteria and audit to [pr](../pr/SKILL.md) for review and publication. Under a grant,
-   return them to the calling skill for its publication step. Report the final rows, follow-ups and
-   PR status.
+   keyed criteria, rollout conditions and audit to [pr](../pr/SKILL.md) for review and publication.
+   Under a grant, return them to the calling skill for its publication step. Report the final rows,
+   follow-ups and PR status.

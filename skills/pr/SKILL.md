@@ -106,10 +106,6 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
    repository template. Save images and videos in a scratch folder, never in the branch. Put each in
    the body as `![<what it shows>](<local path>)`, but leave them all out under a grant.
 
-   For a slice, put each keyed criterion and its evidence under Proof or its gap under "Not
-   verified". Include risks, next actions and follow-up links even for accepted gaps. Reference
-   incomplete tickets without closing them.
-
 7. Publish with the status from step 5.
    - Check that the head is the one step 4 checked, else go back to step 1. Note the repository that
      `gh repo view --json nameWithOwner` prints.
