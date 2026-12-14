@@ -28,7 +28,7 @@ const recordRound = (
   report: string,
   commits: { base: string; head: string; from: string },
   findings: readonly string[] = [],
-) => recordReview({ report, ...commits, status: 'complete', findings });
+) => recordReview({ report, ...commits, status: 'complete', independent: true, findings });
 
 const refusedWith = (tag: ReviewRefusal['tag'], message: string) =>
   Result.fail(new ReviewRefusedError({ refusals: [{ tag, message }] }));
@@ -253,13 +253,40 @@ describe('recordReview, on input to refuse', () => {
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
             'ambiguous-from',
-            `--from ${commitAt(3)} is the head of more than one clean, complete review record ` +
+            `--from ${commitAt(3)} is the head of more than one clean, complete, independent review record ` +
               `of --base ${commitAt(1)}: "${repeatName}" and "${wholeRangeName}"; record a ` +
               'whole-range round',
           ),
         );
 
         expect(yield* listReviewFiles(commonFolder)).not.toContain(nextRecordName);
+      }),
+    ),
+  );
+
+  it.effect('records an incremental round beside a second round that lost independence', () =>
+    inReviewRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
+      Effect.gen(function* () {
+        const repeatName = `${commitAt(1)}..${commitAt(3)}-2.md`;
+        const firstReport = yield* writeReport(commonFolder, wholeRangeName);
+        const repeatReport = yield* writeReport(commonFolder, repeatName);
+
+        yield* recordRound(firstReport, firstRound, ['1', '2']);
+
+        yield* recordReview({
+          report: repeatReport,
+          ...firstRound,
+          status: 'complete',
+          independent: false,
+          findings: ['1'],
+        });
+
+        const report = yield* writeReport(commonFolder, nextName);
+        const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
+
+        yield* recordRound(report, commits, ['3']);
+
+        expect(yield* listReviewFiles(commonFolder)).toContain(nextRecordName);
       }),
     ),
   );

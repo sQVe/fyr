@@ -1134,7 +1134,7 @@ with the tag of its first refusal, in the order ceiling, schedule, default branc
 
 ### Review records
 
-`fyr review record --report <file> --base <commit> --head <commit> --from <commit> --status <complete|incomplete> --findings <json-file>`
+`fyr review record --report <file> --base <commit> --head <commit> --from <commit> --status <complete|incomplete> --independence <kept|lost> --findings <json-file>`
 records one review round of a range, and
 `fyr review verdicts --report <file> --verdicts <json-file>` adds the triage verdicts of a report.
 ADR 0003 decides why the records exist and what they hold.
@@ -1149,9 +1149,12 @@ ADR 0003 decides why the records exist and what they hold.
 - **Record:** `report`, a Markdown file name with no slash; `base`, `head` and `from` as full commit
   IDs, where `from` is `base` for a whole-range round and the head of the previous round otherwise;
   `previous`, the report of the record whose `head` is `from`, or `null`; `status`, `complete` or
-  `incomplete`; `clean`; `findings`, the IDs the report numbers; and `verdicts`, by finding ID,
-  `{ "verdict": "fixed", "commit": <full ID> }` or
+  `incomplete`; `clean`; `independent`, true for `kept`; `findings`, the IDs the report numbers; and
+  `verdicts`, by finding ID, `{ "verdict": "fixed", "commit": <full ID> }` or
   `{ "verdict": "not-worth-changing" | "incorrect" | "blocked" }`.
+- **Independent:** a record saved before the field existed reads as not independent. A record that
+  is not independent never covers a range for the merge check, also after a rebase carried it over.
+  Its findings still count, and its verdicts never settle a finding of the round it continues.
 - **Clean:** fyr sets it when the round is recorded: `HEAD` is `head` and `git status` shows no
   change, untracked files and every submodule change included. One
   `git status --porcelain=v2 --branch` call reads both, so a checkout between two reads cannot pass
@@ -1163,10 +1166,11 @@ ADR 0003 decides why the records exist and what they hold.
   grafts, which a push does not send. A clone that holds a replacement ref or a graft file makes the
   record not clean, since a review helper's plain git reads follow them.
 - **Previous:** a round continues only a record of its own `base` whose head is `from`. When several
-  records match, a clean, complete one wins over the others, then the latest round at that head, by
-  the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the first report
-  name in code point order, so the choice never depends on the order the folder lists its files in.
-  Only one clean, complete record may end at `from`, so that each round continues one chain.
+  records match, a clean, complete, independent one wins over the others, then the latest round at
+  that head, by the number of a repeated report (`x.md`, `x-2.md`, `x-3.md`), and among equals the
+  first report name in code point order, so the choice never depends on the order the folder lists
+  its files in. Only one clean, complete, independent record may end at `from`, so that each round
+  continues one chain.
 - **Input files:** the findings file is a JSON array of distinct, non-empty IDs with no control
   character, such as `["24", "Unsure 1"]`. The verdicts file is a JSON object from finding ID to a
   verdict as the record holds it, where a fixed commit is any name git resolves that has no control
@@ -1180,12 +1184,12 @@ ADR 0003 decides why the records exist and what they hold.
   another `base` or `head` than the call, so no record vouches for a head nobody reviewed; a commit
   name that names no commit; a `base` or `from` that is no ancestor of `head`; a report that has a
   record; a `from` that is not `base` and that no record of the same `base` has as its head; and a
-  `from` that more than one clean, complete record of the same `base` has as its head. `verdicts`
-  refuses the same reports, a report without a record, a chain from it through `previous` that
-  reaches a record that does not exist, one whose `head` is not the `from` of the record after it,
-  or one it saw before, a finding ID that no record of the chain lists, and a fixed commit outside
-  `<base>..HEAD`. A fix lands after the round that found it, so the range ends at the checkout, not
-  at the round's head. A later verdict of a finding replaces the earlier one.
+  `from` that more than one clean, complete, independent record of the same `base` has as its head.
+  `verdicts` refuses the same reports, a report without a record, a chain from it through `previous`
+  that reaches a record that does not exist, one whose `head` is not the `from` of the record after
+  it, or one it saw before, a finding ID that no record of the chain lists, and a fixed commit
+  outside `<base>..HEAD`. A fix lands after the round that found it, so the range ends at the
+  checkout, not at the round's head. A later verdict of a finding replaces the earlier one.
 - **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
   named by the SHA-256 digest of the report name so a long name fits, and checks and writes under
   it. It writes the record to a part file of a random name and renames it into place, so a reader
@@ -1241,17 +1245,19 @@ triaged review saw the exact head.
     merged head or a commit that the head holds. It also compares each clean, complete record that
     does not end at the merged head, and whose commits are local, with the merged range, as
     `fyr pr rebased` does. A `base-only` result carries the record over and makes it a candidate.
-  - It needs one sound chain from the merge base to the head. The chain starts at a candidate of the
-    merged head or at a carried record. It runs back through `previous` to a round that reads from
-    its base. That base is the merge base, or the base of the carried record, and every round is
-    clean and complete. Without such a chain the head is unreviewed. The refusal names the problem
-    of the first failing record, by the order of **Previous** under Review records.
-  - The findings of every tip must be settled. A tip is a candidate that no other candidate names in
-    `previous`. Its chain is checked as far as it runs, also when it is broken. Every finding of the
-    chain needs a verdict, and the one in the record nearest the tip counts. A finding without a
-    verdict, or fixed in a commit that the head does not hold, is untriaged. For a carried record, a
-    fix commit counts as the commit that replays it. In one chain, an untriaged finding is named
-    before a blocked one. The refusal is that of the first failing tip, in the same order.
+  - It needs one sound chain from the merge base to the head. The chain starts at an independent
+    candidate of the merged head or at a carried record. It runs back through `previous` to a round
+    that reads from its base. That base is the merge base, or the base of the carried record, and
+    every round is clean, complete and independent. Without such a chain the head is unreviewed. The
+    refusal names the problem of the first failing record, by the order of **Previous** under Review
+    records.
+  - The findings of every tip must be settled. A tip is a candidate that no other independent
+    candidate names in `previous`. Its chain is checked as far as it runs, also when it is broken.
+    Every finding of the chain needs a verdict, and the one in the record nearest the tip counts. A
+    finding without a verdict, or fixed in a commit that the head does not hold, is untriaged. For a
+    carried record, a fix commit counts as the commit that replays it. In one chain, an untriaged
+    finding is named before a blocked one. The refusal is that of the first failing tip, in the same
+    order.
 - **Merge:** `gh pr merge <pr> --match-head-commit <head>` with `--merge`, `--squash` or `--rebase`,
   and never `--admin` or `--auto`. The command then reads the pull request back, also after a call
   that failed. A pull request merged at that head is a merge, and one in a merge queue at that head

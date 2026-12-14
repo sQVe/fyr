@@ -40,6 +40,7 @@ const round = (base: string, head: string, changes: Partial<ReviewRecord> = {}):
   previous: null,
   status: 'complete',
   clean: true,
+  independent: true,
   findings: [],
   verdicts: {},
   ...changes,
@@ -94,6 +95,27 @@ describe('the merge check after a rebase', () => {
       const refusal = yield* checkRounds(branch, [first, next]);
 
       expect(refusal).toBeUndefined();
+    }),
+  );
+
+  it.effect('refuses a chain whose newest round lost independence after the same rebase', () =>
+    Effect.gen(function* () {
+      const branch = makeRebasedBranch();
+      const { oldBase, oldOne, oldHead, newBase, newHead } = branch;
+      const first = round(oldBase, oldOne);
+
+      const next = round(oldBase, oldHead, {
+        from: oldOne,
+        previous: first.report,
+        independent: false,
+      });
+
+      const refusal = yield* checkRounds(branch, [first, next]);
+
+      expect(refusal).toEqual({
+        tag: 'unreviewed-head',
+        message: `no clean, complete, independent review record covers ${newBase}..${newHead}`,
+      });
     }),
   );
 

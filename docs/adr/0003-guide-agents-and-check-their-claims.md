@@ -52,11 +52,12 @@ found that a nudge is what made agents run their reviews.
   which fyr writes and checks with `fyr review record`. `triage` adds its verdicts with
   `fyr review verdicts`. A record holds only what the merge check of `fyr pr merge` reads: the range
   the round read, the round before it, whether the report is complete, whether the checkout held
-  exactly the round's head, the IDs of its findings and their latest verdicts. It holds no ratings,
-  because the merge check reads none. A merge with nobody watching needs a check that reads facts,
-  and real reports drift from their template, so parsing the Markdown would fail. fyr checks a
-  record when it is written, so a mistake shows in the round that made it. The coverage rules and
-  the round budget stay prose in the `pr` and `review` skills.
+  exactly the round's head, whether the review kept its independence, the IDs of its findings and
+  their latest verdicts. It holds no ratings, because the merge check reads none. A merge with
+  nobody watching needs a check that reads facts, and real reports drift from their template, so
+  parsing the Markdown would fail. fyr checks a record when it is written, so a mistake shows in the
+  round that made it. The coverage rules and the round budget stay prose in the `pr` and `review`
+  skills.
 
 Workers still finish and report freely, failures included. fyr tells the receiver which claims the
 evidence supports.

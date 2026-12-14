@@ -29,6 +29,7 @@ export interface RecordRequest {
   head: string;
   from: string;
   status: ReviewStatus;
+  independent: boolean;
   findings: readonly string[];
 }
 
@@ -155,7 +156,7 @@ const checkAncestry = Effect.fn('checkAncestry')(function* ({
 });
 
 // A whole-range round reads from its base and has no previous round. Another round continues a
-// round of its own base, and only one clean, complete record may end at its `from`.
+// round of its own base, and only one walkable record may end at its `from`.
 const findPrevious = Effect.fn('findPrevious')(function* (
   folder: string,
   range: CommitRange,
@@ -178,7 +179,7 @@ const findPrevious = Effect.fn('findPrevious')(function* (
     return yield* refuse({
       tag: 'ambiguous-from',
       message:
-        `--from ${range.from} is the head of more than one clean, complete review record of ` +
+        `--from ${range.from} is the head of more than one clean, complete, independent review record of ` +
         `--base ${range.base}: ${listed}; record a whole-range round`,
     });
   }
@@ -243,6 +244,7 @@ export const recordReview: (
       previous: yield* findPrevious(folder, range),
       status: request.status,
       clean: !isDirtyReport && (yield* isCheckoutAt(range.head)) && !(yield* hasReplacedHistory()),
+      independent: request.independent,
       findings: request.findings,
       verdicts: {},
     };

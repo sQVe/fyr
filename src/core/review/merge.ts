@@ -5,7 +5,7 @@ import { ignoreReplacements, isAncestor, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { compareRebase } from '../pr/restack/compare.ts';
-import { choosePreferred, isWalkable } from './record.ts';
+import { choosePreferred, isCleanAndComplete, isWalkable } from './record.ts';
 import type { ReviewRecord } from './record.ts';
 import { quote } from './refusal.ts';
 import { readAllRecords, reviewFolder, walkChain } from './store.ts';
@@ -118,20 +118,22 @@ const listCandidates = Effect.fn('listCandidates')(function* (
   records: readonly ReviewRecord[],
   range: MergeRange,
 ): Effect.fn.Return<Candidate[], GitCommandError, Git> {
-  const walkable = records.filter(isWalkable);
-  const found = yield* Effect.forEach(walkable, (record) => findCandidate(record, range));
+  // A round that lost independence covers nothing, but its findings must still be settled.
+  const finished = records.filter(isCleanAndComplete);
+  const found = yield* Effect.forEach(finished, (record) => findCandidate(record, range));
 
   return found.filter(Predicate.isNotUndefined);
 });
 
-// A candidate that no other one continues ends a chain of its own.
-const listTips = (candidates: readonly Candidate[]): Candidate[] =>
-  candidates.filter(
-    (tip) =>
-      !candidates.some((other) => other !== tip && other.record.previous === tip.record.report),
-  );
+// A candidate that no other walkable one continues ends a chain of its own, so a round that lost
+// independence never hides the verdicts of a candidate it continues.
+const isContinuedBy = (tip: Candidate, other: Candidate) =>
+  other !== tip && isWalkable(other.record) && other.record.previous === tip.record.report;
 
-// The chain must cover every commit from `base` to its head, each in a clean, complete round.
+const listTips = (candidates: readonly Candidate[]): Candidate[] =>
+  candidates.filter((tip) => !candidates.some((other) => isContinuedBy(tip, other)));
+
+// The chain must cover every commit from `base` to its head, each in a walkable round.
 const findChainProblem = ({ records, end }: Chain, base: string): string | undefined => {
   const [newest] = records;
   const first = records.at(-1) ?? newest;
@@ -142,7 +144,7 @@ const findChainProblem = ({ records, end }: Chain, base: string): string | undef
   }
 
   if (unusable !== undefined) {
-    return `the round ${quote(unusable.report)} is incomplete or not clean`;
+    return `the round ${quote(unusable.report)} is incomplete, not clean or not independent`;
   }
 
   if (first.from !== first.base) {
@@ -212,7 +214,10 @@ const findCoverageRefusal = Effect.fn('findCoverageRefusal')(function* (
   candidates: readonly Candidate[],
   range: MergeRange,
 ) {
-  const coverings = candidates.filter((candidate) => candidate.coversHead);
+  const coverings = candidates.filter(
+    (candidate) => candidate.coversHead && isWalkable(candidate.record),
+  );
+
   const problems = new Map<ReviewRecord, string>();
 
   for (const { record, base } of coverings) {
@@ -226,7 +231,7 @@ const findCoverageRefusal = Effect.fn('findCoverageRefusal')(function* (
     problems.set(record, problem);
   }
 
-  const uncovered = `no clean, complete review record covers ${range.base}..${range.head}`;
+  const uncovered = `no clean, complete, independent review record covers ${range.base}..${range.head}`;
 
   return refuseHead(findPreferred(problems) ?? uncovered);
 });
