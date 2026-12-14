@@ -1,5 +1,5 @@
 {
-  "rules": 5052,
+  "rules": 5055,
   "skills/audit": 337,
   "skills/brainstorm": 1041,
   "skills/delegate": 754,
@@ -10,7 +10,7 @@
   "skills/pr-feedback": 1908,
   "skills/pr": 2330,
   "skills/qa": 508,
-  "skills/retrospective": 317,
+  "skills/retrospective": 325,
   "skills/review": 2648,
   "skills/run-slice": 338,
   "skills/slice": 867,

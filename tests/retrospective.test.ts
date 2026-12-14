@@ -6,7 +6,7 @@ test('saved task logs route to retrospective before code review', () => {
   const workflow = readFileSync(new URL('../rules/workflow.md', import.meta.url), 'utf8');
 
   expect(workflow).toMatch(
-    /how a task went.*saved task logs.*\| `retrospective`.*`huddle`.*`review`/su,
+    /how a task went.*saved task logs.*exclude code review.*\| `retrospective`.*`huddle`.*`review`/su,
   );
 });
 
@@ -49,6 +49,7 @@ test.each([
   'If no usable logs remain, name what you need and stop',
   'Exclude uncertain task identities from counts',
   'Count retries, helper logs and copies of one task once',
+  'For each task, check its actions against its saved request',
   'Cite the source and line, event or timestamp',
 ])('protects the instruction "%s"', (instruction) => {
   expect(readSkill()).toContain(instruction);

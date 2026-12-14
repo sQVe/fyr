@@ -19,11 +19,11 @@ description: >-
    use and stop. Report what you read and any missing, truncated or conflicting records. Missing
    evidence never means a task went well. If no usable logs remain, name what you need and stop.
    Exclude uncertain task identities from counts.
-2. Check the action against the saved request and rules from the log or its recorded revision. If a
-   rule is unavailable, report the gap and drop claims that depend on it. Check what happened next,
-   including corrections. Cite the source and line, event or timestamp for the action and its effect
-   when recorded. Keep a proven mistake even when its effect is unknown. Say so. Drop claims the
-   record contradicts or cannot support.
+2. For each task, check its actions against its saved request. Use the rules in its log or at the
+   repository revision the log identifies. If a rule is unavailable, report the gap and drop claims
+   that depend on it. Check what happened next, including corrections. Cite the source and line,
+   event or timestamp for the action and its effect when recorded. Keep a proven mistake even when
+   its effect is unknown. Say so. Drop claims the record contradicts or cannot support.
 3. Group by the decision that went wrong. Similar errors can have different causes. To call a
    mistake recurring, cite the same mistake in at least two distinct tasks. Count retries, helper
    logs and copies of one task once. Keep isolated findings separate.
