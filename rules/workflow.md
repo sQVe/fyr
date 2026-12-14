@@ -17,8 +17,8 @@ When no row matches, work without a skill.
 | ----------------------------------------------------------------------------------------------------------- | --------------- |
 | "Full send" for a task: take it to a merged pull request                                                    | `full-send`     |
 | "Full stop" for a task: take it to a ready pull request                                                     | `full-stop`     |
+| Review how a task went or compare saved task logs for workflow mistakes                                     | `retrospective` |
 | "Huddle", "discuss this with Fable & Astra", or a second opinion on a design, plan or question, not on code | `huddle`        |
-| Review saved task logs for workflow mistakes in one task or across tasks                                    | `retrospective` |
 | Review comments, failing checks, a merge conflict or an out-of-date branch on an open pull request          | `pr-feedback`   |
 | Plan delivery outcomes and ticket dependencies from an agreed design                                        | `slice`         |
 | Resume a previewed slice plan, including "Add to Linear"                                                    | `slice`         |

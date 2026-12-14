@@ -2,7 +2,7 @@
 name: retrospective
 description: >-
   Propose workflow improvements backed by saved task logs. Use to review how a task went or find
-  mistakes that recur across tasks.
+  mistakes that recur across tasks. Use `review` for code changes.
 ---
 
 # Retrospective
@@ -27,6 +27,7 @@ description: >-
 3. Group by the decision that went wrong. Similar errors can have different causes. To call a
    mistake recurring, cite the same mistake in at least two distinct tasks. Count retries, helper
    logs and copies of one task once. Keep isolated findings separate.
-4. For each supported finding, name the smallest change that would have prevented it, where it
-   belongs and how to test it against the cited case. If none hold, say what the reviewed evidence
-   supports and stop.
+4. If no findings hold, report that within the coverage above and stop. Consider changes only for
+   recurring or serious mistakes. Check whether the current workflow already prevents each one. If
+   it does or the evidence supports no change, explain why and skip the proposal. Otherwise propose
+   the smallest change, where it belongs and how to test it against the cited case.
