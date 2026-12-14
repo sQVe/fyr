@@ -14,6 +14,7 @@ import {
   nextName,
   nextRecordName,
   readRecordFile,
+  recordAtHead,
   recordTwoRounds,
   shortCommitAt,
   wholeRangeName,
@@ -22,11 +23,7 @@ import {
 } from '../../../tests/reviewRepository.ts';
 import { Git, GitCommandError } from '../git.ts';
 import { verdictsFile } from './record.ts';
-import { recordReview, recordVerdicts, ReviewRefusedError } from './review.ts';
-
-const unchangedBlob = 'a'.repeat(40);
-
-const changedFile = `1 .M N... 100644 100644 100644 ${unchangedBlob} ${unchangedBlob} src/cli.ts\n`;
+import { recordVerdicts, ReviewRefusedError } from './review.ts';
 
 describe('recordReview', () => {
   it.effect('writes a whole-range round beside its report, with full commit IDs', () =>
@@ -34,7 +31,7 @@ describe('recordReview', () => {
       Effect.gen(function* () {
         const report = yield* writeReport(commonFolder, wholeRangeName);
 
-        const record = yield* recordReview({
+        const record = yield* recordAtHead(commonFolder, {
           report,
           base: shortCommitAt(1),
           head: shortCommitAt(3),
@@ -66,37 +63,13 @@ describe('recordReview', () => {
     ),
   );
 
-  it.effect.each([
-    { case: 'the checkout is at another commit', head: commitAt(5), changes: '' },
-    { case: 'the tree has a change', head: commitAt(3), changes: changedFile },
-    { case: 'the tree has an untracked file', head: commitAt(3), changes: '? notes.md\n' },
-  ])('records a round as not clean when $case', ({ head, changes }) =>
-    inReviewRepository({ ...linearHistory, head, changes }, (commonFolder) =>
-      Effect.gen(function* () {
-        const report = yield* writeReport(commonFolder, wholeRangeName);
-
-        const record = yield* recordReview({
-          report,
-          base: commitAt(1),
-          head: commitAt(3),
-          from: commitAt(1),
-          status: 'complete',
-          independent: true,
-          findings: [],
-        });
-
-        expect(record.clean).toBe(false);
-      }),
-    ),
-  );
-
   it.effect('links an incremental round to the record whose head it reads from', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
         const firstReport = yield* writeReport(commonFolder, wholeRangeName);
         const nextReport = yield* writeReport(commonFolder, nextName);
 
-        yield* recordReview({
+        yield* recordAtHead(commonFolder, {
           report: firstReport,
           base: commitAt(1),
           head: commitAt(3),
@@ -106,7 +79,7 @@ describe('recordReview', () => {
           findings: ['1'],
         });
 
-        const record = yield* recordReview({
+        const record = yield* recordAtHead(commonFolder, {
           report: nextReport,
           base: commitAt(1),
           head: commitAt(5),
@@ -141,7 +114,7 @@ describe('recordReview', () => {
         const nextReport = yield* writeReport(commonFolder, nextName);
         const firstRound = { base: commitAt(1), head: commitAt(3), from: commitAt(1) };
 
-        yield* recordReview({
+        yield* recordAtHead(commonFolder, {
           report: firstReport,
           ...firstRound,
           status: 'complete',
@@ -149,7 +122,7 @@ describe('recordReview', () => {
           findings: ['1'],
         });
 
-        yield* recordReview({
+        yield* recordAtHead(commonFolder, {
           report: repeatReport,
           ...firstRound,
           status: 'incomplete',
@@ -157,7 +130,7 @@ describe('recordReview', () => {
           findings: ['1'],
         });
 
-        const record = yield* recordReview({
+        const record = yield* recordAtHead(commonFolder, {
           report: nextReport,
           base: commitAt(1),
           head: commitAt(5),
@@ -182,7 +155,7 @@ describe('recordReview', () => {
         const name = `${commitAt(1)}..${commitAt(3)}${suffix}.md`;
         const report = yield* writeReport(commonFolder, name);
 
-        const record = yield* recordReview({
+        const record = yield* recordAtHead(commonFolder, {
           report,
           base: commitAt(1),
           head: commitAt(3),
@@ -203,7 +176,7 @@ describe('recordReview', () => {
         const longName = `${commitAt(1)}..${commitAt(3)}-${'1'.repeat(157)}.md`;
         const report = yield* writeReport(commonFolder, longName);
 
-        const record = yield* recordReview({
+        const record = yield* recordAtHead(commonFolder, {
           report,
           base: commitAt(1),
           head: commitAt(3),
@@ -234,7 +207,7 @@ describe('recordReview', () => {
           isToolMissing: false,
         });
 
-        const recording = recordReview({
+        const recording = recordAtHead(commonFolder, {
           report,
           base: commitAt(1),
           head: commitAt(3),
@@ -268,7 +241,7 @@ describe('recordReview', () => {
         yield* fileSystem.writeFileString(target, 'planted\n');
         yield* fileSystem.symlink(target, `${recordFile}.part`);
 
-        yield* recordReview({
+        yield* recordAtHead(commonFolder, {
           report,
           base: commitAt(1),
           head: commitAt(3),
@@ -294,7 +267,7 @@ describe('recordReview', () => {
         const report = yield* writeReport(commonFolder, wholeRangeName);
         const renameFailure = failFileCall('rename', report, 'ENOSPC: no space left on device');
 
-        const recording = recordReview({
+        const recording = recordAtHead(commonFolder, {
           report,
           base: commitAt(1),
           head: commitAt(3),
@@ -385,7 +358,7 @@ describe('recordVerdicts', () => {
       Effect.gen(function* () {
         const report = yield* writeReport(commonFolder, wholeRangeName);
 
-        yield* recordReview({
+        yield* recordAtHead(commonFolder, {
           report,
           base: commitAt(1),
           head: commitAt(3),

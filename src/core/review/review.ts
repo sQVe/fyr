@@ -195,6 +195,15 @@ const findPrevious = Effect.fn('findPrevious')(function* (
     });
   }
 
+  if (!previous.clean) {
+    return yield* refuse({
+      tag: 'unclean-from',
+      message:
+        `--from ${range.from} is the head only of a review record that is not clean, ` +
+        `${quote(previous.report)}; record a whole-range round`,
+    });
+  }
+
   return previous.report;
 });
 
@@ -238,12 +247,23 @@ export const recordReview: (
       });
     }
 
+    // A record that is not clean ends its chain for the merge check, so a round recorded after a
+    // fix or an edit is refused while the caller can still record it at its head.
+    if (!isDirtyReport && !(yield* isCheckoutAt(range.head))) {
+      return yield* refuse({
+        tag: 'checkout-not-at-head',
+        message:
+          `the checkout is not --head ${range.head} with no change; record the round before any ` +
+          'fix or edit, or name the report -dirty',
+      });
+    }
+
     const record = {
       report,
       ...range,
       previous: yield* findPrevious(folder, range),
       status: request.status,
-      clean: !isDirtyReport && (yield* isCheckoutAt(range.head)) && !(yield* hasReplacedHistory()),
+      clean: !isDirtyReport && !(yield* hasReplacedHistory()),
       independent: request.independent,
       findings: request.findings,
       verdicts: {},

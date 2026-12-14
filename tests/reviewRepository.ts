@@ -118,6 +118,31 @@ const answerGit = (
   return Effect.die(new Error(`unexpected git call: git ${call}`));
 };
 
+// The checkout of each running fake repository, by its common folder, so a test can move it.
+const checkouts = new Map<string, FakeHistory>();
+
+// Runs `effect` with the fake checkout at `commit` and no change, as a round is recorded at its
+// head, then puts the checkout back.
+export const atCheckout = <Value, Failure, Services>(
+  commonFolder: string,
+  commit: string,
+  effect: Effect.Effect<Value, Failure, Services>,
+): Effect.Effect<Value, Failure, Services> =>
+  Effect.suspend(() => {
+    const checkout = checkouts.get(commonFolder);
+
+    if (checkout === undefined) {
+      return Effect.die(new Error(`no fake repository at ${commonFolder}`));
+    }
+
+    const before = { head: checkout.head, changes: checkout.changes };
+
+    checkout.head = findCommit(checkout, commit) ?? commit;
+    checkout.changes = '';
+
+    return effect.pipe(Effect.ensuring(Effect.sync(() => Object.assign(checkout, before))));
+  });
+
 export const findReviewFolder = (commonFolder: string): string =>
   join(commonFolder, 'fyr', 'reviews');
 
@@ -167,11 +192,15 @@ export const inReviewRepository = <Value, Failure>(
     const fileSystem = yield* FileSystem.FileSystem;
     const commonFolder = yield* fileSystem.makeTempDirectoryScoped({ prefix: 'fyr-review-' });
     const realFolder = yield* fileSystem.realPath(commonFolder);
+    const checkout = { ...history };
+
+    checkouts.set(realFolder, checkout);
 
     return yield* effect(realFolder).pipe(
       Effect.provideService(Git, {
-        run: (gitArguments) => answerGit(realFolder, history, gitArguments),
+        run: (gitArguments) => answerGit(realFolder, checkout, gitArguments),
       }),
+      Effect.ensuring(Effect.sync(() => checkouts.delete(realFolder))),
     );
   }).pipe(
     Effect.provide(
@@ -190,6 +219,12 @@ export const nextName = `${commitAt(1)}..${commitAt(5)}.md`;
 
 export const nextRecordName = `${commitAt(1)}..${commitAt(5)}.json`;
 
+// Records a round with the fake checkout at its head.
+export const recordAtHead = (
+  commonFolder: string,
+  request: Parameters<typeof recordReview>[0],
+): ReturnType<typeof recordReview> => atCheckout(commonFolder, request.head, recordReview(request));
+
 // Records a whole-range round of commits 1 to 3 with findings 1 and 2, and an incremental round to
 // commit 5 with finding Unsure 1, and returns the report of the second.
 export const recordTwoRounds = (
@@ -199,7 +234,7 @@ export const recordTwoRounds = (
     const firstReport = yield* writeReport(commonFolder, wholeRangeName);
     const nextReport = yield* writeReport(commonFolder, nextName);
 
-    yield* recordReview({
+    yield* recordAtHead(commonFolder, {
       report: firstReport,
       base: commitAt(1),
       head: commitAt(3),
@@ -209,7 +244,7 @@ export const recordTwoRounds = (
       findings: ['1', '2'],
     });
 
-    yield* recordReview({
+    yield* recordAtHead(commonFolder, {
       report: nextReport,
       base: commitAt(1),
       head: commitAt(5),
