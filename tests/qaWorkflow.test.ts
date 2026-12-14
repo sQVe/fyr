@@ -1,12 +1,6 @@
-import { readFileSync } from 'node:fs';
-
 import { expect, test } from 'vitest';
 
-const readInstructions = (path: string) => {
-  const file = new URL(`../skills/${path}`, import.meta.url);
-
-  return readFileSync(file, 'utf8').replaceAll(/\n +/gu, ' ');
-};
+import { readInstructions } from './readInstructions.ts';
 
 test('QA assigns a fresh tester who did not implement the change', () => {
   const qualityAssurance = readInstructions('qa/SKILL.md');

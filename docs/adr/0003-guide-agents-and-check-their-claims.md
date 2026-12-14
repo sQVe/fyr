@@ -48,6 +48,12 @@ found that a nudge is what made agents run their reviews.
 - **Where:** in a `fyr` folder inside the repository's shared git directory, so every worktree of a
   clone sees the same records and none are committed. A PR carries a short receipt copied from them,
   but the receipt is never the store, because anyone can edit a PR body.
+- **Acceptance:** a slice branch identifies a ticket or a reference in an agreed plan saved under
+  `fyr/slices/`. The current source determines acceptance, so deleting a criterion there removes it
+  from later audits. Contributions can span PRs. A partial PR needs an observable result agreed by
+  the owner or recorded in the agreed source. Commit messages describe that split but cannot
+  authorize it. The closing PR needs evidence for every criterion. A branch identifies work without
+  claiming it across clones, so scheduled selection ends before implementation.
 - **Review records:** each review round of a range leaves a JSON record beside its Markdown report,
   which fyr writes and checks with `fyr review record`. `triage` adds its verdicts with
   `fyr review verdicts`. A record holds only what the merge check of `fyr pr merge` reads: the range

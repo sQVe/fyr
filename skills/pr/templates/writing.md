@@ -24,6 +24,9 @@ Use the imperative mood.
 - "Not verified" lists what the proof does not cover, each with what could go wrong: a behavior or
   case of the change with no test, a repository check that failed or did not run, and a defect the
   PR leaves in, stated as the defect.
+- When given an audit, show each criterion in this PR's scope with its source. Put evidence under
+  Proof and gaps under "Not verified" with risk, next action and any follow-up link. Separate
+  remaining contributions and rollout conditions. Reference incomplete tickets.
 - Tickets: `Fixes <id>` for the ticket the PR completes, `References <id>` for the rest.
 - Write commit SHAs bare, never in a code span, so GitHub links them. Cite code with a bare
   `https://github.com/<owner>/<repo>/blob/<full SHA>/<path>#L<start>-L<end>` URL, never link text,

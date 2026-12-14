@@ -1233,7 +1233,8 @@ triaged review saw the exact head.
     up to three spaces or heading signs, and at the start of a list item, a task item or a quote at
     any depth. Text after it is an item. So is the first line below it that is not blank, unless
     that line is a heading or holds only a bold label. Only a space or a tab after number signs
-    makes a heading.
+    makes a heading. A plain Markdown heading named `Not verified` also counts as a marker, with or
+    without a colon.
   - `merge-method`: the repository allows no merge method, or more than one while
     `git config fyr.merge.method` names none of them as `merge`, `squash` or `rebase`.
   - `unreviewed-head`, `untriaged-finding` or `blocked-finding`: the merge check refuses.

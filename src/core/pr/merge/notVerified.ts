@@ -4,6 +4,8 @@
 const markerPattern =
   /^(?:[ \t]*(?:(?:>|[-*+]|\d+[.)]|\[[ xX]\])[ \t]*)+| {0,3}(?:#{1,6}[ \t]+)?)\*\*\s*not\s+verified\s*(?::\s*\*\*|\*\*\s*:)/iu;
 
+const headingPattern = /^ {0,3}#{1,6}[ \t]+not\s+verified(?:\s*:|\s*$)/iu;
+
 // A heading, or a line that holds only a bold label, opens the next section of the body. A line
 // with text after its bold start is an item, such as `**Windows** is untested.` Only a space or a
 // tab after the number signs makes a heading.
@@ -36,13 +38,11 @@ const hasItems = (rest: string, lines: readonly string[], below: number): boolea
   return next !== undefined && !sectionStartPattern.test(next);
 };
 
-// Whether a pull request body lists something under a `**Not verified:**` line, after the marker or
-// in the section that the line opens.
 export const listsUnverified = (body: string): boolean => {
   const lines = body.split(/\r?\n/u);
 
   return lines.some((line, index) => {
-    const marker = markerPattern.exec(line)?.[0];
+    const marker = markerPattern.exec(line)?.[0] ?? headingPattern.exec(line)?.[0];
 
     if (marker === undefined) {
       return false;
