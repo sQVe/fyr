@@ -82,6 +82,8 @@ const inFolder =
       ),
     );
 
+const refusedAtCheckout = Result.fail({ refusals: [{ tag: 'checkout-not-at-head' }] });
+
 describe('review records in a real repository', () => {
   it.effect('records a round of a linked worktree in the folder that every worktree shares', () =>
     Effect.gen(function* () {
@@ -129,7 +131,7 @@ describe('review records in a real repository', () => {
     }),
   );
 
-  it.effect('records a round as not clean while git assumes an edited file unchanged', () =>
+  it.effect('refuses a round while git assumes an edited file unchanged', () =>
     Effect.gen(function* () {
       const repository = makeRepository();
       const base = runGitIn(repository.worktree)(['rev-parse', 'HEAD']).trim();
@@ -139,7 +141,7 @@ describe('review records in a real repository', () => {
       runGitIn(repository.worktree)(['update-index', '--assume-unchanged', 'one.txt']);
       writeFileSync(join(repository.worktree, 'one.txt'), 'edited\n');
 
-      const record = yield* recordReview({
+      const result = yield* recordReview({
         report,
         base,
         head,
@@ -147,9 +149,9 @@ describe('review records in a real repository', () => {
         status: 'complete',
         independent: true,
         findings: [],
-      }).pipe(inFolder(repository.worktree));
+      }).pipe(inFolder(repository.worktree), Effect.result);
 
-      expect(record.clean).toBe(false);
+      expect(result).toMatchObject(refusedAtCheckout);
     }),
   );
 
@@ -160,7 +162,7 @@ describe('review records in a real repository', () => {
       flag: '--assume-unchanged',
       runIn: 'sub',
     },
-  ])('records a round as not clean while $case', ({ flag, runIn }) =>
+  ])('refuses a round while $case', ({ flag, runIn }) =>
     Effect.gen(function* () {
       const repository = makeRepository();
       const base = runGitIn(repository.worktree)(['rev-parse', 'HEAD']).trim();
@@ -174,7 +176,7 @@ describe('review records in a real repository', () => {
       runGitIn(repository.worktree)(['update-index', flag, 'one.txt']);
       writeFileSync(join(repository.worktree, 'one.txt'), 'edited\n');
 
-      const record = yield* recordReview({
+      const result = yield* recordReview({
         report,
         base,
         head,
@@ -182,13 +184,13 @@ describe('review records in a real repository', () => {
         status: 'complete',
         independent: true,
         findings: [],
-      }).pipe(inFolder(join(repository.worktree, runIn)));
+      }).pipe(inFolder(join(repository.worktree, runIn)), Effect.result);
 
-      expect(record.clean).toBe(false);
+      expect(result).toMatchObject(refusedAtCheckout);
     }),
   );
 
-  it.effect('records a round as not clean while a submodule that status ignores has a change', () =>
+  it.effect('refuses a round while a submodule that status ignores has a change', () =>
     Effect.gen(function* () {
       const repository = makeRepository();
       const submodule = makeTemporaryFolder('fyr-review-submodule-');
@@ -218,7 +220,7 @@ describe('review records in a real repository', () => {
 
       writeFileSync(join(repository.worktree, 'part', 'part.txt'), 'changed\n');
 
-      const record = yield* recordReview({
+      const result = yield* recordReview({
         report,
         base,
         head,
@@ -226,14 +228,14 @@ describe('review records in a real repository', () => {
         status: 'complete',
         independent: true,
         findings: [],
-      }).pipe(inFolder(repository.worktree));
+      }).pipe(inFolder(repository.worktree), Effect.result);
 
       expect(runGit(['status', '--porcelain'])).toBe('');
-      expect(record.clean).toBe(false);
+      expect(result).toMatchObject(refusedAtCheckout);
     }),
   );
 
-  it.effect('records a round as not clean when only a replacement ref matches the checkout', () =>
+  it.effect('refuses a round when only a replacement ref matches the checkout', () =>
     Effect.gen(function* () {
       const repository = makeRepository();
       const runGit = runGitIn(repository.worktree);
@@ -249,7 +251,7 @@ describe('review records in a real repository', () => {
 
       runGit(['replace', head, replacement]);
 
-      const record = yield* recordReview({
+      const result = yield* recordReview({
         report,
         base,
         head,
@@ -257,10 +259,10 @@ describe('review records in a real repository', () => {
         status: 'complete',
         independent: true,
         findings: [],
-      }).pipe(inFolder(repository.worktree));
+      }).pipe(inFolder(repository.worktree), Effect.result);
 
       expect(runGit(['status', '--porcelain'])).toBe('');
-      expect(record.clean).toBe(false);
+      expect(result).toMatchObject(refusedAtCheckout);
     }),
   );
 

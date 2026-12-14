@@ -11,6 +11,7 @@ import { refuseGh, refusingEffects, unusedPaths, usage } from '../../../tests/cl
 import { withGh } from '../../../tests/ghService.ts';
 import { failLockRemoval, takeLock, withLockFiles } from '../../../tests/lockFiles.ts';
 import {
+  atCheckout,
   commitAt,
   inReviewRepository,
   linearHistory,
@@ -103,7 +104,12 @@ const recordFirstRound = (commonFolder: string) =>
   Effect.gen(function* () {
     const report = yield* writeReport(commonFolder, firstName);
     const findings = yield* writeJson(commonFolder, 'first.json', ['1', '2']);
-    const result = yield* runReview(recordArguments(report, findings, firstRound));
+
+    const result = yield* atCheckout(
+      commonFolder,
+      firstRound.head,
+      runReview(recordArguments(report, findings, firstRound)),
+    );
 
     expect(result.exitCode).toBe(0);
 
@@ -118,7 +124,12 @@ const recordTwoRounds = (commonFolder: string) =>
 
     const report = yield* writeReport(commonFolder, nextName);
     const findings = yield* writeJson(commonFolder, 'next.json', ['3']);
-    const result = yield* runReview(recordArguments(report, findings, nextRound));
+
+    const result = yield* atCheckout(
+      commonFolder,
+      nextRound.head,
+      runReview(recordArguments(report, findings, nextRound)),
+    );
 
     expect(result.exitCode).toBe(0);
 
@@ -234,6 +245,28 @@ describe('fyr review record', () => {
         });
 
         expect(yield* listReviewFiles(commonFolder)).toEqual([reportName]);
+      }),
+    ),
+  );
+
+  it.effect('refuses a round while the checkout is past its head, and writes no record', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, firstName);
+        const findings = yield* writeJson(commonFolder, 'findings.json', []);
+        const result = yield* runReview(recordArguments(report, findings, firstRound));
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout:
+            `Refused: the checkout is not --head ${commitAt(3)} with no change; check out --head ` +
+            'with no change, untracked file or file git assumes unchanged or skips, and record the ' +
+            'round before any fix or edit\n' +
+            'Result: checkout-not-at-head\n',
+          stderr: '',
+        });
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([firstName]);
       }),
     ),
   );

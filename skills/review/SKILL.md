@@ -93,7 +93,7 @@ say so, because a review by the agent that wrote the change is not independent.
    - IDs: number Findings, Existing problems and Unsure in one sequence, most harmful first by the
      checker's rating. In a follow-up round, start past the highest ID of the previous report, and
      re-list each still-open ledger entry in the section it came from with its original ID.
-   - For a range report, run
+   - For a range report, before any fix or edit, run
      `fyr review record --report <file> --base <base> --head <head> --from <from> --status <status> --independence <kept|lost> --findings <json-file>`,
      where `--from` is `<base>` for a first or whole-range round (or the previous report's head for
      an incremental follow-up) and `<json-file>` sits outside the worktree with a JSON array of
