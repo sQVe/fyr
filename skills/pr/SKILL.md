@@ -57,11 +57,11 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      the latest complete `structure` report from this range that its Triage section does not hold,
      and on each Fixed finding whose fix commit is not in the range. The first round then covers the
      fixes.
-   - A complete `review` report from this range covers the range when its commit is the head, or
-     when each later commit is a low fix, or fixes no finding and changes only formatter output or
-     code comments that are not tool directives. A low fix is a commit that the report's Triage
-     section marks Fixed for [low findings](../review/SKILL.md) only. Any other commit needs a
-     round, Markdown included, because a skill or a rule is behavior.
+   - A complete `review` report from this range covers the range only with its JSON record beside
+     it. Its commit must be the head, or each later commit must be a low fix or fix no finding and
+     change only formatter output or code comments that are not tool directives. A low fix is a
+     commit that the report's Triage section marks Fixed for [low findings](../review/SKILL.md)
+     only. Any other commit needs a round, Markdown included, because a skill or a rule is behavior.
    - When no report covers the range, run the `review` skill on it.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
      not hold, and on each ledger entry it calls resolved whose saved verdict is Blocked. An older
