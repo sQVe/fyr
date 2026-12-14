@@ -13,7 +13,7 @@ interface Workflow {
   };
   jobs: {
     check: {
-      if: string;
+      if?: string;
     };
     mutation: {
       concurrency: {
@@ -37,12 +37,6 @@ const workflow = parse(
   readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'),
 ) as Workflow;
 
-const expectedCheckCondition = [
-  "github.event_name != 'pull_request'",
-  "|| github.event.action != 'edited'",
-  '|| github.event.changes.base',
-].join(' ');
-
 const expectedMutationCondition = [
   "github.event_name == 'pull_request'",
   "&& github.event.action != 'labeled'",
@@ -58,7 +52,7 @@ const expectedConcurrencyGroup = [
   workflowExpression('github.event.pull_request.number'),
   '-',
   workflowExpression(
-    "github.run_attempt > 1 || github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base)",
+    "github.run_attempt > 1 && format('rerun-{0}', github.run_id) || ((github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base)) && format('skipped-{0}', github.run_id)) || 'active'",
   ),
 ].join('');
 
@@ -68,7 +62,11 @@ const expectedReportCondition = [
   "&& (steps.mutation.outcome == 'success' || steps.mutation.outcome == 'failure')",
 ].join(' ');
 
-const expectedUploadCondition = "always() && steps.dependencies.outcome == 'success'";
+const expectedUploadCondition = [
+  'always()',
+  "&& steps.dependencies.outcome == 'success'",
+  "&& (steps.mutation.outcome == 'success' || steps.mutation.outcome == 'failure')",
+].join(' ');
 
 test('requires an agreed result and proof before a partial PR can pass', () => {
   const audit = readInstructions('audit/SKILL.md');
@@ -86,9 +84,9 @@ test('blocks unattended merges on an in-scope gap even on a ready PR', () => {
   expect(delivery).toMatch(/Before every merge attempt.*stop.*any in-scope gap.*fyr pr merge/su);
 });
 
-test('reruns checks and mutation only when a pull request is retargeted', () => {
+test('reruns Mutation on retarget without skipping the required Check', () => {
   expect(workflow.on.pull_request.types).toContain('edited');
-  expect(workflow.jobs.check.if).toBe(expectedCheckCondition);
+  expect(workflow.jobs.check.if).toBeUndefined();
   expect(workflow.jobs.mutation.if).toBe(expectedMutationCondition);
 
   const mutationStep = workflow.jobs.mutation.steps.find(
@@ -110,7 +108,7 @@ test('reports only completed mutation results after dependency installation', ()
   expect(reportStep?.if).toBe(expectedReportCondition);
 });
 
-test('skips artifact upload when dependencies did not install', () => {
+test('skips artifact upload when the mutation command did not complete', () => {
   const uploadStep = workflow.jobs.mutation.steps.find(
     (step) => step.uses?.includes('upload-artifact') === true,
   );
