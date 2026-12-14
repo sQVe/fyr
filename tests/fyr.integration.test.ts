@@ -205,6 +205,8 @@ describe('the fyr command', () => {
 
     const feedback = readFileSync(join(skills, 'pr-feedback/SKILL.md'), 'utf8');
     expect(feedback).toMatch(/Pass the original acceptance criteria.*?to QA/su);
+    expect(feedback).toMatch(/Count missing ones\s+as gaps/u);
+    expect(feedback).toContain('using text only');
     expect(feedback).toMatch(/QA gaps block merge even when .*ready/u);
   });
 
