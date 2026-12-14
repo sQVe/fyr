@@ -103,9 +103,8 @@ Use this skill on a PR you own or were asked to fix, not to review a PR. It need
    - When a Blocked finding waits on a design choice, judge every PR first, then ask the owner with
      the options and your recommendation. Continue from this step once the owner answers.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
-   - Run the checks that step 4 of the [pr skill](../pr/SKILL.md) picks for the PR's current status
-     on the committed head you will push, with a clean working tree, and the full check after a
-     rebase. Record the head that passed.
+   - On the clean head to push, run [pr](../pr/SKILL.md) step 4 for the current status, plus the
+     full check after a rebase. Record the passing head. Refresh QA proof and gaps by step 6.
 
 6. Write a plan file outside the worktree: `version` `2`, `document` with the `path` and `sha256` of
    the saved read, `push` with the full 40-character SHA of the checked head when it is not

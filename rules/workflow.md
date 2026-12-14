@@ -23,6 +23,7 @@ When no row matches, work without a skill.
 | Resume a previewed slice plan, including "Add to Linear"                                                    | `slice`       |
 | File or update a ticket, including "file a bug"                                                             | `tickets`     |
 | Act on review findings about your own change                                                                | `triage`      |
+| Test a user journey in the running product                                                                  | `qa`          |
 | An unclear request, a design question, "how should we build X"                                              | `brainstorm`  |
 | Hand a piece of agreed work to a helper agent, "delegate this"                                              | `delegate`    |
 | Fix a defect: broken behavior, a regression, a test that fails unexpectedly                                 | `fix-bug`     |

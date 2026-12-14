@@ -75,8 +75,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      those findings.
 
 4. Pick and run the checks on the committed head, by the check rules.
-   - First settle the status the PR will get: the status the owner named, else the PR's current
-     status when `pr-feedback` started this step, else draft while step 5 lists anything besides the
+   - Run the [QA skill](../qa/SKILL.md) for user-visible changes. Fix defects in scope with
+     `fix-bug`, then return to step 3.
+   - Settle the status the PR will get: the status the owner named, else the PR's current status
+     when `pr-feedback` started this step, else draft while step 5 lists anything besides the
      checks, else ready.
    - Run the static check and the affected tests.
    - Also run the full check when CI will not run the test suite on this head, or when the change
@@ -93,14 +95,16 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      forbids does not count here.
    - Commits no review covers.
    - A confirmed or `structure` finding with no triage verdict, or one that triage marked Blocked.
+   - A failed or untested QA journey.
    - Acceptance items from step 1 that nothing shows are met.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Before you list an
-   item under "Not verified", check it when you can. Save images and videos in a scratch folder,
-   never in the branch. Put each in the body as `![<what it shows>](<local path>)`, but leave them
-   all out under a grant.
+   item under "Not verified", check it when you can. Put observed outcomes in Proof and failures or
+   gaps in "Not verified", even on a ready PR. Save images and videos in a scratch folder, never in
+   the branch. Put each in the body as `![<what it shows>](<local path>)`, but leave them all out
+   under a grant.
 
 7. Publish with the status from step 5.
    - Check that the head is the one step 4 checked, else go back to step 1. Note the repository that

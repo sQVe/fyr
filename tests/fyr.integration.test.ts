@@ -163,6 +163,26 @@ describe('the fyr command', () => {
     expect(result.stdout).toContain(`link ~/.claude/skills/tdd to ${packageRoot}/skills/tdd`);
   });
 
+  test('installs the QA workflow from the PR skill through the independent helper brief', () => {
+    const home = makeTemporaryFolder('fyr-cli-home-');
+    mkdirSync(join(home, '.claude'));
+
+    const install = spawnSync(process.execPath, [entryPoint, 'install'], {
+      encoding: 'utf8',
+      env: { ...childEnv, HOME: home, NODE_NO_WARNINGS: '1' },
+    });
+
+    expect({ status: install.status, stderr: install.stderr }).toEqual({ status: 0, stderr: '' });
+
+    const skills = join(home, '.claude/skills');
+    const pullRequest = readFileSync(join(skills, 'pr/SKILL.md'), 'utf8');
+    expect(pullRequest).toContain('](../qa/SKILL.md)');
+
+    const qualityAssurance = readFileSync(join(skills, 'qa/SKILL.md'), 'utf8');
+    expect(qualityAssurance).toContain('](briefs/tester.md)');
+    expect(readFileSync(join(skills, 'qa/briefs/tester.md'), 'utf8')).toContain('size: M');
+  });
+
   test('runs the fyr command that install links into ~/.local/bin', () => {
     const home = makeTemporaryFolder('fyr-cli-home-');
     const installEnv = { ...childEnv, HOME: home, NODE_NO_WARNINGS: '1' };
