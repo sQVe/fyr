@@ -161,6 +161,9 @@ importers:
       knip:
         specifier: 6.49.0
         version: 6.49.0(@clack/prompts@1.9.0)
+      mdast-util-from-markdown:
+        specifier: 2.1.0
+        version: 2.1.0
       typescript:
         specifier: 7.0.2
         version: 7.0.2

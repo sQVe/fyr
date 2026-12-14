@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
+import { fromMarkdown } from 'mdast-util-from-markdown';
 import { parse } from 'yaml';
 
 import { usage } from '../src/cli/cli.ts';
@@ -287,23 +288,39 @@ const frontmatterPattern = /^---\n([\s\S]*?)\n---\n/;
 
 const hasSkillStructure = (text: string) => {
   const body = text.replace(frontmatterPattern, '');
+  const [title, firstSection, ...rest] = fromMarkdown(body).children;
 
-  const [title, firstSection, ...rest] = body
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  if (!title?.match(/^# \S/)) {
+  if (title?.type !== 'heading' || title.depth !== 1 || title.children.length === 0) {
     return false;
   }
 
-  const headings = rest.filter((line) => /^#+(?:\s|$)/.test(line));
-
-  if (firstSection === '## Hard rules') {
-    return headings.length === 1 && headings[0] === '## Procedure';
+  if (firstSection?.type !== 'heading') {
+    return false;
   }
 
-  return firstSection === '## Procedure' && headings.length === 0;
+  const sections: string[] = [];
+
+  for (const block of [firstSection, ...rest]) {
+    if (block.type === 'html' && /<h[1-6]\b/i.test(block.value)) {
+      return false;
+    }
+
+    if (block.type !== 'heading') {
+      continue;
+    }
+
+    const [label] = block.children;
+
+    if (block.depth !== 2 || label?.type !== 'text' || block.children.length !== 1) {
+      return false;
+    }
+
+    sections.push(label.value);
+  }
+
+  const layout = sections.join('\n');
+
+  return layout === 'Procedure' || layout === 'Hard rules\nProcedure';
 };
 
 const parseFrontmatter = (text: string): Record<string, unknown> | undefined => {

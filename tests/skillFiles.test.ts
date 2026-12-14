@@ -95,6 +95,32 @@ describe('findSkillDocumentProblems', () => {
     }
   });
 
+  test('checks rendered headings and ignores examples in code', () => {
+    const body = '# Example\n\n## Procedure';
+
+    expect(
+      checkSkillBody(`${body} ##\n\n~~~sh\n# literal\n<h2>Example</h2>\n~~~\n\n    # comment`),
+    ).toEqual([]);
+
+    for (const invalid of [
+      '    # Title\n    ## Procedure',
+      '# #\n## Procedure',
+      '# Title\n\n    ## Procedure',
+      `${body}\n\nExtra\n-----`,
+      `${body}\n\n<h2>Extra</h2>`,
+      `${body}\n\n### Extra`,
+      '# Title\n### Procedure',
+      '# Title\n##',
+      '# Title\n## `Procedure`',
+      '# Title\n## Procedure**extra**',
+      '# Title\n## Procedure and more',
+    ]) {
+      expect(checkSkillBody(invalid), invalid).toEqual([
+        'use one # Title followed directly by optional ## Hard rules and required ## Procedure',
+      ]);
+    }
+  });
+
   test('accepts a skill that names actions', () => {
     expect(
       findSkillDocumentProblems(

@@ -9,7 +9,6 @@ description: >-
 
 ## Hard rules
 
-- Find how to run one test file and one test by name in the development guide or `AGENTS.md`.
 - Write the test before the code it tests.
 - A test is red only when it ran and failed on its assertion. A test that was skipped, did not match
   the name you gave, or failed to load or compile proves nothing. Read the runner's summary line,
@@ -22,8 +21,9 @@ description: >-
 1. For a change no caller can observe, such as a rename, a comment or formatting, edit directly and
    stop.
 
-   Write one test for the next behavior, next to the code it tests, importing the production module
-   the normal way. If what the test calls does not exist yet, add a stub with the signature the test
+   Find how to run one test file and one test by name in the development guide or `AGENTS.md`. Write
+   one test for the next behavior, next to the code it tests, importing the production module the
+   normal way. If what the test calls does not exist yet, add a stub with the signature the test
    uses and a placeholder result, so the test loads, compiles and fails on its assertion. Choose
    inputs that would also fail the closest wrong implementation, not only the stub. For a number, a
    size or a list, also try zero, a negative, a fraction, empty and a value past each limit, where
