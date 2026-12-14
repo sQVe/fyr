@@ -27,7 +27,9 @@ Fyr's skills run focused checks locally and leave the whole test suite to CI.
 - Before a push, the `pr` and `pr-feedback` skills run the static check and the affected tests. They
   run the full check only when CI will not run the suite on that head, such as a draft PR that the
   test job skips, or when the change touches the lockfile, tool versions or shared config.
-- Mutation testing runs once in `tdd`, on the lines the branch changed.
+- Mutation testing runs once in `tdd`, on the lines the branch changed. CI also runs
+  `@sqve/mutation` in changed mode against the pull request base and reports survivors in the job
+  summary. This job is advisory: surviving mutants do not fail it, and it is not a required check.
 - The agent that receives a helper's work reruns the focused checks on the tree it got back.
 
 ### Where commands come from
