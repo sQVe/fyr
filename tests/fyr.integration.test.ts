@@ -178,8 +178,13 @@ describe('the fyr command', () => {
     const pullRequest = readFileSync(join(skills, 'pr/SKILL.md'), 'utf8').replaceAll(/\n +/gu, ' ');
     const checks = pullRequest.split('\n4. ')[1]?.split('\n5. ')[0];
     expect(checks).toContain('](../qa/SKILL.md)');
-    expect(checks).toMatch(/one round of fixes.*?return to step 2/su);
+
+    expect(checks).toMatch(
+      /Outside `pr-feedback`, make at most one round of fixes.*?per PR run.*?return to step 2/su,
+    );
+
     expect(checks).toContain('repeat step 4 on every new head');
+    expect(checks).toContain('reuse project checks for an unchanged tree');
 
     const status = pullRequest.split('\n5. ')[1]?.split('\n6. ')[0];
     const body = pullRequest.split('\n6. ')[1]?.split('\n7. ')[0];
