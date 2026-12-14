@@ -52,6 +52,7 @@ say so, because a review by the agent that wrote the change is not independent.
        since round 1 and the owner has not lifted the growth stop. Say what grew it: fixes or new
        work.
    - Follow-up scope (when a previous report exists and budget allows):
+     - Review the whole range when the previous intent omits a current slice criterion.
      - Review the whole range (`--from <base>`) when the owner asks for it, when the scope includes
        uncommitted changes, or when the previous report is incomplete, is `-dirty`, has no JSON
        record, or its record lacks `"independent": true`. Also review the whole range when the base

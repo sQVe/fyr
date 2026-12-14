@@ -9,9 +9,10 @@ description: >-
 
 ## When to use
 
-Start from an agreed [slice plan](../slice/SKILL.md) or its tickets. For an audit alone, identify
-the slice and its branch in step 1, copy the criteria as in step 3, then run step 4 and report the
-rows without fixes or publication.
+Start from an agreed [slice plan](../slice/SKILL.md) or its tickets. For an audit alone, use step 1
+and copy the criteria from step 3. Pin the task branch from the assignment or linked PR, or the
+merge commit for a merged slice. Stop if missing or ambiguous. Run step 4 on that checkout and
+report the rows without fixes or publication.
 
 ## Procedure
 
@@ -28,19 +29,22 @@ rows without fixes or publication.
    - Check what each prerequisite must provide, including work items. Require its changes merged
      into the base and still present there. Check non-code prerequisites by their outcome. Keep
      rollout conditions separate.
-   - Resume work on its existing branch only when it belongs to this task. Leave work in another
-     agent's hands alone. Otherwise start on a clean task branch from the updated base. Stop on
-     uncertain ownership or a mismatched checkout.
+   - Exclude slices owned by others or with unclear ownership. Resume only this task's branch. For
+     new work use the ticket branch or a stable branch named for the plan and slice. Require
+     exclusive assignment when agents use separate clones.
 
-3. Copy every slice and work item criterion verbatim into the task, keyed by source and position.
-   Give each a responsible piece and a test or observation that would distinguish failure. Keep
+3. Use the pinned branch. On first start without a grant, create a new branch only for new work from
+   the updated base. Stop on a creation collision, competing checkout or uncertain assignment. Copy
+   every slice and work item criterion verbatim into the task, keyed by source and position. Give
+   each a responsible piece and a test or observation that would distinguish failure. Keep
    cross-piece checks yourself. Use [delegate](../delegate/SKILL.md) for eligible pieces, passing
    the keyed criteria and tests. Build the rest with `tdd` or `fix-bug`. Keep each result with its
-   criterion, including any extra acceptance items from the briefs.
+   criterion, including any extra acceptance items from the briefs. Commit the task changes before
+   auditing.
 
-4. Audit the clean, committed slice branch. Stop on the wrong branch or a dirty tree. Name the full
-   head SHA and compare the rows with the original sources for omissions. Run missing checks you can
-   run. Judge each criterion yourself from the integrated result. A helper's claim or a clean review
+4. Audit the pinned revision. Stop on a mismatched checkout or dirty tree. Name the full head SHA
+   and compare the rows with the original sources for omissions. Run missing checks you can run.
+   Judge each criterion yourself from the integrated result. A helper's claim or a clean review
    alone proves nothing. Record one row per criterion:
    - **Met** with the test, command or scenario and the observed result that proves it.
    - **Not met** with the counterexample, including contradictory results.
@@ -48,10 +52,10 @@ rows without fixes or publication.
 
    On a new head, repeat the audit. Discard evidence when what it covers changed.
 
-5. For in-scope failures, repeat step 3 for the fixes once, then audit again. Leave work outside the
-   outcome for a separate slice. Give each remaining gap its risk and next action. Reuse an existing
-   follow-up or use [tickets](../tickets/SKILL.md) when separate assignment is needed. A ticket does
-   not close a gap.
+5. For in-scope failures, assign and commit the fixes once as in step 3, then audit again. Leave
+   work outside the outcome for a separate slice. Give each remaining gap its risk and next action.
+   Reuse an existing follow-up or use [tickets](../tickets/SKILL.md) when separate assignment is
+   needed. A ticket does not close a gap.
 
 6. When nothing changed and there is no PR, report the audit and stop. Otherwise pass the sources,
    keyed criteria and audit to [pr](../pr/SKILL.md) for review and publication. Under a grant,

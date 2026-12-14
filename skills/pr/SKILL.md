@@ -36,7 +36,7 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
      that `awk -v ref='refs/heads/<branch>' '$2 == ref { print $1 }' <heads-file>` prints, or none.
      Quote the branch for the shell.
    - For a slice, take the sources and criteria from the task or PR into review. Recover missing
-     rows with [run-slice](../run-slice/SKILL.md) in audit mode.
+     criteria from the plan and tickets as [run-slice](../run-slice/SKILL.md) steps 1 and 3 say.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
 
@@ -58,7 +58,8 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
      change only formatter output or code comments that are not tool directives. A low fix is a
      commit that the report's Triage section marks Fixed for [low findings](../review/SKILL.md)
      only. Any other commit needs a round, Markdown included, because a skill or a rule is behavior.
-   - When no report covers the range, run the `review` skill on it.
+   - When no report covers the range or its intent omits slice criteria, run `review` on the whole
+     range for missing intent, otherwise as usual.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
      not hold, and on each ledger entry it calls resolved whose saved verdict is Blocked. An older
      verdict in the ledger does not count. When triage commits a fix that needs a round, run

@@ -1,8 +1,7 @@
 ---
 name: pr-feedback
 description: >-
-  Bring your own open GitHub pull request to ready to merge: fix conflicts, failing checks and
-  review comments that hold, reply and resolve, then wait for checks. To open a PR, use `pr`.
+  Bring an open PR to merge readiness after conflicts, failing checks or review comments.
 ---
 
 # PR feedback
@@ -47,6 +46,8 @@ Requires a PR you own or were asked to fix, and `gh` signed in.
    - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
      reply settled it and the reviewer has not answered since. Keep planned resolutions that drift
      left unsent. Skip bot boilerplate.
+   - Treat stale slice proof or an unsent audit update after drift as work until the body matches
+     the head.
    - A PR has work when `pullRequest.rebase` is `conflict` or `behind`, or when a thread, a summary
      point or a failing check that no earlier round of this run judged with the same `base` job is
      left. A failing check is no work when `ready` is true: report it. A PR with no work waits when
@@ -104,8 +105,7 @@ Requires a PR you own or were asked to fix, and `gh` signed in.
    - Pass the original acceptance criteria from the PR and linked tickets to QA. Count missing ones
      as gaps. Run [pr](../pr/SKILL.md) step 4 on the clean head for the current status, plus the
      full check after rebase. Record the passing head. Refresh proof by `pr` step 6 using text only.
-   - For a slice push, refresh the audit as `pr` step 4 says and update the body as step 6 says.
-     Stop before pushing a ready PR with a new gap. Report the blocker.
+   - For a slice push or stale audit, follow `pr` steps 4 and 6. Report gaps and keep the PR status.
 
 6. Write a plan file outside the worktree: `version` `2`, `document` with the `path` and `sha256` of
    the saved read, `push` with the full 40-character SHA of the checked head when it is not

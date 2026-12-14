@@ -35,8 +35,9 @@ a task, also when another thread handed that message on. It needs `fyr` and a si
 
 ## Procedure
 
-1. Check the grant before any work. Use the task's own branch, or make one in a new worktree from
-   the default branch. Run
+1. After checking the owner's words, identify the task and branch before any work. For a planned
+   slice, use [run-slice](../run-slice/SKILL.md) steps 1 and 2 read-only. Pin that slice and branch
+   throughout. Use its branch or make the chosen one in a new worktree from the default branch. Run
    `fyr grant start full-stop --branch <branch> --task <task> --words <words> --source <owner|schedule> --dry-run`,
    with the owner's words exact and quoted for the shell, and keep the digest and the time it ran,
    in whole seconds. After a handover, pass `--source owner`. On a refusal, stop and report it.
@@ -48,9 +49,9 @@ a task, also when another thread handed that message on. It needs `fyr` and a si
    cannot merge on its own. Turn auto-merge off, and read back that it is off and that no merge
    queue holds the PR. Else read the branch's PRs again, then stop and report it.
 
-3. For a planned slice, use [run-slice](../run-slice/SKILL.md). Otherwise use `tdd` or `fix-bug`. On
-   a blocker, commit what holds. When a PR can show it, go to step 4: the owner names draft as its
-   status, and its body names the blocker. Else go to step 5.
+3. For a slice, continue at `run-slice` step 3. Otherwise use `tdd` or `fix-bug`. On a blocker,
+   commit what holds. When a PR can show it, go to step 4: the owner names draft as its status, and
+   its body names the blocker. Else go to step 5.
 
 4. Run the `pr` skill. Repeat step 2 before and after each publish or rerun that it or its
    `pr-feedback` run makes. Before the first publish of its step 7, also run step 1's command with
