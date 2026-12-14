@@ -21,22 +21,24 @@ report the rows without fixes or publication.
    issues and reconcile changes with the agreed design. Stop on conflicting scope or missing
    acceptance criteria.
 
-2. Choose the first eligible slice in delivery order, or consider only the named slice. Explain the
-   choice and what holds earlier slices back. When none qualifies, report the blockers and stop.
+2. Pin the current remote base SHA before selection. Stop if unavailable. Choose the first eligible
+   slice in delivery order, or consider only the named slice. Explain the choice and what holds
+   earlier slices back. When none qualifies, report the blockers and stop.
    - Judge what actually shipped from the linked PRs and the target base. Skip delivered work. A
      closed PR or a completed ticket alone proves nothing. Resolve partial merges and missing links
      against the code. Leave uncertain work blocked.
    - Check what each prerequisite must provide, including work items. Require its changes merged
      into the base and still present there. Check non-code prerequisites by their outcome. Keep
      rollout conditions separate.
-   - Exclude slices owned by others or with unclear ownership. Across clones require a shared
-     assignment naming this task alone, from the owner or tracker. Without one, stop. For new work
-     choose a branch unique to this task. Never infer ownership from a name or author. Stop if a new
-     branch already exists locally or remotely. Resume only from a matching assignment in the task
-     history or tracker.
+   - Exclude slices owned by others or with unclear ownership. Require an owner or tracker
+     assignment of the slice to this task alone, even when other clones are unknown. An exclusive
+     request to deliver the next slice of this plan counts. With no assignment, report the candidate
+     and stop. For new work choose a branch unique to this task. Never infer ownership from a name
+     or author. Stop if a new branch already exists locally or remotely. Resume only from a matching
+     assignment in the task history or tracker.
 
 3. Record the slice, branch and base in the task for resumption. Use the pinned branch. On first
-   start without a grant, create a new branch only for new work from the updated base. Stop on a
+   start without a grant, create a new branch only for new work from the pinned base SHA. Stop on a
    creation collision, competing checkout or uncertain assignment. Copy every slice and work item
    criterion verbatim into the task, keyed by source and position. Give each a responsible piece and
    a test or observation that would distinguish failure. Keep cross-piece checks yourself. Use
