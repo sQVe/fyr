@@ -26,10 +26,11 @@ description: >-
    none qualify, this is a schedule or the owner has not explicitly assigned this specific slice to
    this task.
 3. Start from the pinned base or resume the assigned branch. Stop on collisions or uncertain
-   ownership. Choose PR boundaries as the work becomes clear. For a partial delivery record the
-   contribution and remaining work in the commit message. Map each criterion to a piece and a
-   distinguishing check. Use [delegate](../delegate/SKILL.md) for eligible pieces and `tdd` or
-   `fix-bug` for the rest. Keep integration checks yourself. Commit each contribution.
+   ownership. Choose PR boundaries as the work becomes clear. For a partial delivery apply
+   [audit](../audit/SKILL.md) step 1. Record the agreed result, check and remaining work in the
+   commit message. Map each criterion to a piece and a distinguishing check. Use
+   [delegate](../delegate/SKILL.md) for eligible pieces and `tdd` or `fix-bug` for the rest. Keep
+   integration checks yourself. Commit each contribution.
 4. [Audit](../audit/SKILL.md) the integrated result. Fix failures in this contribution once and
    audit again. Report remaining gaps and offer separate follow-ups where needed. If nothing changed
    and there is no PR, stop. Pass the source, contribution and evidence to [pr](../pr/SKILL.md), or

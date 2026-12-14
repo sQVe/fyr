@@ -291,6 +291,16 @@ describe('the refusals of mergePullRequest', () => {
       }),
   );
 
+  it.effect('refuses a closing PR with an unverified integrated outcome', () =>
+    Effect.gen(function* () {
+      const body = 'Fixes CAT-7\n\n## Not verified\n- Search no longer ignores case.';
+      const { result, ghWrites } = yield* runMerge({ details: { body } });
+
+      expect(result).toMatchObject({ outcome: 'refused', tag: 'not-verified' });
+      expect(ghWrites).toEqual([]);
+    }),
+  );
+
   it.effect('names why the head is not ready', () =>
     Effect.gen(function* () {
       const { result } = yield* runMerge({

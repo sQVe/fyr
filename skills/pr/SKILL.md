@@ -35,12 +35,12 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
      at an absolute path outside the worktree, and stop when it fails. The remote head is the commit
      that `awk -v ref='refs/heads/<branch>' '$2 == ref { print $1 }' <heads-file>` prints, or none.
      Quote the branch for the shell.
-   - On `slice/` branches resolve the [source](../run-slice/SKILL.md) before review. Read current
-     criteria and rollout conditions there. Use commit messages to identify partial contributions.
-     Stop on missing or ambiguous scope. Never recover requirements from PR text.
+   - On `slice/` branches resolve the [source](../run-slice/SKILL.md). Read current criteria and
+     rollout conditions there. Never recover requirements from PR text.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
-   - Give review this PR's criteria and distinguish remaining work. Default to the whole outcome.
+   - Resolve scope by [audit](../audit/SKILL.md) step 1 when criteria apply. Give review this PR's
+     criteria and distinguish remaining work.
 
 2. Commit the task in logical groups with any required release note.
 
@@ -98,7 +98,8 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
    - Commits no review covers.
    - A confirmed or `structure` finding with no triage verdict, or one that triage marked Blocked.
    - A failed or untested QA journey.
-   - Unproved acceptance items in this PR's agreed scope. A closing PR needs the whole outcome.
+   - Unproved acceptance items. A partial PR needs proof of its own result. A closing PR needs the
+     whole outcome.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket.
 

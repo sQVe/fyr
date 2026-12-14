@@ -31,6 +31,8 @@ say so, because a review by the agent that wrote the change is not independent.
      stacked branch, else the repository's default branch.
    - Record the full base and head commit IDs, the branch, and whether the scope includes
      uncommitted changes. When the scope is empty, report that and stop.
+   - Resolve current acceptance scope by [audit](../audit/SKILL.md) step 1 on `slice/` branches even
+     without supplied criteria. Use the same rule for partial ticket reviews.
    - Record who wrote the change from the whole range. When the branch has a PR, compare its author
      from `gh pr view --json author` with `gh api user --jq .login`. Otherwise compare the commit
      authors in the range with `git config user.email`. The change is the owner's only when every

@@ -25,12 +25,13 @@ that message on. A schedule prompt never counts.
    `full-stop` in its commands. Go on only when the PR ended ready, the run met no blocker, refused
    write or unknown write. Else report the blocker and go to step 4.
 
-2. When acceptance criteria apply, stop at step 4 if published proof is missing, stale or
-   inconsistent with the final audit for this PR. Check before each merge attempt. Run
-   `fyr pr merge <pr> --token <token>`. On `unreviewed-head`, the first time, go to step 3. On
-   anything else, note the outcome and go to step 4. Never run it again after exit 5, so the owner
-   reads the PR and decides. On `merge-queued`, leave the PR in the queue, and report that GitHub
-   has not merged it yet.
+2. Before every merge attempt, check the current source and published proof against the final audit
+   when criteria apply. For a partial merge the owner's grant must name the part. Report the blocker
+   and stop at step 4 on any in-scope gap, missing authorization, stale proof or mismatch,
+   regardless of PR status or template. Run `fyr pr merge <pr> --token <token>`. On
+   `unreviewed-head`, the first time, go to step 3. On anything else, note the outcome and go to
+   step 4. Never run it again after exit 5, so the owner reads the PR and decides. On
+   `merge-queued`, leave the PR in the queue, and report that GitHub has not merged it yet.
 
 3. Run the `review` skill once on the final head. The owner's words add this one round to its
    budget, so save it as that skill says. They do not lift the growth stop. When the round confirms

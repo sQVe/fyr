@@ -40,6 +40,9 @@ describe('listsUnverified', () => {
     { case: 'a marker in a nested item', body: '- Checks:\n    - **Not verified:** Windows.' },
     { case: 'a marker in a task item', body: '- [ ] **Not verified:** Windows.' },
     { case: 'a marker in a quote', body: '> **Not verified:** Windows.' },
+    { case: 'an indented template heading', body: '   ###### NOT Verified  \n- Search fails.' },
+    { case: 'a heading with an inline gap', body: '# Not verified: Search fails.' },
+    { case: 'a heading with a tab', body: '##\tNot verified\n- Search fails.' },
     { case: 'a marker in a heading', body: '## **Not verified:**\n- Windows.' },
     { case: 'a no-break space inside the marker', body: '**Not\u00a0verified:** Windows.' },
     { case: 'a tab inside the marker', body: '**Not\tverified:** Windows.' },
@@ -49,6 +52,11 @@ describe('listsUnverified', () => {
   });
 
   test.each([
+    { case: 'an empty template section', body: '## Not verified\n\n## Proof\n- Passed' },
+    { case: 'a different heading', body: '## Not verified by this tool\n- Example' },
+    { case: 'a heading in a code block', body: '    ## Not verified\n- Example' },
+    { case: 'a missing heading separator', body: '##Not verified\n- Example' },
+    { case: 'too many heading signs', body: '####### Not verified\n- Example' },
     { case: 'a body without the line', body: '**Lead.**\n\n- Windows.' },
     { case: 'a line with nothing after it', body: '**Not verified:**  \n' },
     { case: 'a line followed only by blank lines', body: '**Not verified:**\n\n   \n\n' },
