@@ -75,7 +75,8 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      those findings.
 
 4. Pick and run the checks on the committed head, by the check rules.
-   - Run the [QA skill](../qa/SKILL.md) for user-visible changes. Outside `pr-feedback`, make at
+   - Run the [QA skill](../qa/SKILL.md) for user-visible changes. In `pr-feedback`, stop before
+     pushing if any journey failed or went untested. Report the gap. Outside `pr-feedback`, make at
      most one round of fixes with `fix-bug` for in-scope QA failures per PR run. If anything
      changed, return to step 2. Carry remaining failures to step 5.
    - Settle the status the PR will get: the status the owner named, else the PR's current status
@@ -102,9 +103,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Before you list an
    item under "Not verified", check it when you can. Put observed outcomes in Proof and failures or
-   gaps in "Not verified", even on a ready PR. Save images and videos in a scratch folder, never in
-   the branch. Put each in the body as `![<what it shows>](<local path>)`, but leave them all out
-   under a grant.
+   gaps in "Not verified", even on a ready PR. Start that line with `**Not verified:**` even in a
+   repository template. Save images and videos in a scratch folder, never in the branch. Put each in
+   the body as `![<what it shows>](<local path>)`, but leave them all out under a grant.
 
 7. Publish with the status from step 5.
    - Check that the head is the one step 4 checked, else go back to step 1. Note the repository that

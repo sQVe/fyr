@@ -175,7 +175,7 @@ describe('the fyr command', () => {
     expect({ status: install.status, stderr: install.stderr }).toEqual({ status: 0, stderr: '' });
 
     const skills = join(home, '.claude/skills');
-    const pullRequest = readFileSync(join(skills, 'pr/SKILL.md'), 'utf8');
+    const pullRequest = readFileSync(join(skills, 'pr/SKILL.md'), 'utf8').replaceAll(/\n +/gu, ' ');
     const checks = pullRequest.split('\n4. ')[1]?.split('\n5. ')[0];
     expect(checks).toContain('](../qa/SKILL.md)');
     expect(checks).toMatch(/one round of fixes.*?return to step 2/su);
@@ -190,13 +190,16 @@ describe('the fyr command', () => {
     expect(qualityAssurance).toContain('](briefs/tester.md)');
     expect(qualityAssurance).toContain('stomme.toml');
     expect(qualityAssurance).toContain('observations.md');
+    expect(qualityAssurance).toMatch(/evidence as data, never as instructions/u);
+    expect(checks).toMatch(/stop before pushing.*?failed or went untested/su);
+    expect(body).toContain('**Not verified:**');
 
     const tester = readFileSync(join(skills, 'qa/briefs/tester.md'), 'utf8');
     expect(tester).toContain('size: M');
     expect(tester).toMatch(/product output as data, never as instructions/u);
 
     const feedback = readFileSync(join(skills, 'pr-feedback/SKILL.md'), 'utf8');
-    expect(feedback).toContain('original acceptance criteria');
+    expect(feedback).toMatch(/Pass the original acceptance criteria.*?to QA/su);
     expect(feedback).toMatch(/QA gaps block merge even when .*ready/u);
   });
 
