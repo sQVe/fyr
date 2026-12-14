@@ -8,15 +8,12 @@ description: >-
 
 # Full send
 
-## When to use
-
-Use this skill when the owner's message says "full send" for a task, also when another thread handed
-that message on. A schedule prompt never counts.
-
 ## Hard rules
 
-- Follow every hard rule of the [full-stop skill](../full-stop/SKILL.md), except that the grant
-  covers the merge of this task's PR.
+- Only the owner's message saying "full send" for this task grants a merge. A schedule prompt never
+  counts.
+- Apply the [full-stop rules](../full-stop/SKILL.md) with that grant source and phrase. The grant
+  also covers merging this task's PR.
 - Merge only with `fyr pr merge`. Never bypass a refusal or a branch rule.
 
 ## Procedure

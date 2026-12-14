@@ -8,12 +8,6 @@ description: >-
 
 # Triage
 
-## When to use
-
-Use this skill on findings about a change you own: a `review` or `structure` report, a pasted list,
-or the findings `pr-feedback` hands over. Read the report or list in full first. When it holds no
-findings and no ledger entry for step 6 to map, report that and stop.
-
 ## Hard rules
 
 - Act only on a change the owner wrote. When someone else wrote the commits in scope, stop and say
@@ -26,7 +20,10 @@ findings and no ledger entry for step 6 to map, report that and stop.
 
 ## Procedure
 
-1. List the findings. From a `review` report, take the Findings, Existing problems and Unsure
+1. Read the full report or list, including pasted findings or those from `pr-feedback`. If it has no
+   findings and no ledger entry for step 6 to map, report that and stop.
+
+   List the findings. From a `review` report, take the Findings, Existing problems and Unsure
    sections. From a `structure` report, take the Findings section. Split a finding that holds
    several points. Note each one's `file:line` and the wrong result or cost it claims.
 

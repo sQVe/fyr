@@ -26,7 +26,7 @@ const roleNames: ReadonlySet<string> = new Set([
 
 const skillNames: ReadonlySet<string> = new Set(['example', 'review']);
 
-const skillDocument = (body: string, overrides: Partial<SkillDocument> = {}): SkillDocument => {
+const skillWithBody = (body: string, overrides: Partial<SkillDocument> = {}): SkillDocument => {
   return {
     skillName: 'example',
     path: `${skillsDirectory}/example/SKILL.md`,
@@ -36,6 +36,9 @@ const skillDocument = (body: string, overrides: Partial<SkillDocument> = {}): Sk
   };
 };
 
+const skillDocument = (procedure: string, overrides?: Partial<SkillDocument>) =>
+  skillWithBody(`# Example\n\n## Procedure\n\n${procedure}`, overrides);
+
 const brief = (header: string): SkillDocument => ({
   skillName: 'example',
   path: `${skillsDirectory}/example/briefs/helper.md`,
@@ -43,7 +46,46 @@ const brief = (header: string): SkillDocument => ({
   kind: 'brief',
 });
 
+const checkSkillBody = (body: string) =>
+  findSkillDocumentProblems(roleNames, skillNames, skillWithBody(body));
+
 describe('findSkillDocumentProblems', () => {
+  test('checks the skill body for a title followed directly by its sections', () => {
+    const procedure = '## Procedure\n\n1. Read issue #12. Leave # alone.';
+    const rules = '## Hard rules\n\n- Never edit.';
+    const title = '# Example';
+
+    expect(checkSkillBody(`${title}\n\n${procedure}`)).toEqual([]);
+    expect(checkSkillBody(`${title}\n\n${rules}\n\n${procedure}`)).toEqual([]);
+
+    expect(checkSkillBody(`${title}\n   \n${procedure}`)).toEqual([]);
+
+    for (const body of [
+      '',
+      title,
+      procedure,
+      `## Wrong level\n${procedure}`,
+      `${title}\n${rules}\n## Other`,
+      `${title}\n${rules}\n${procedure}\n## Other`,
+      `${title}\n${procedure}\n#`,
+      '#   \n' + procedure,
+      `Intro\n${title}\n${procedure}`,
+      `${title}\nIntro\n${procedure}`,
+      `${title}\nIntro\n${rules}\n${procedure}`,
+      `${title}\n## When to use\n${procedure}`,
+      `${title}\n${rules}`,
+      `${title}\n${procedure}\n${title}`,
+      `${title}\n${procedure}\n${rules}`,
+      `${title}\n${rules}\n${rules}\n${procedure}`,
+      `${title}\n${procedure}\n${procedure}`,
+      `${title}\n${procedure}\n## Other`,
+    ]) {
+      expect(checkSkillBody(body), body).toEqual([
+        'use one # Title followed directly by optional ## Hard rules and required ## Procedure',
+      ]);
+    }
+  });
+
   test('accepts a skill that names actions', () => {
     expect(
       findSkillDocumentProblems(
@@ -52,6 +94,15 @@ describe('findSkillDocumentProblems', () => {
         skillDocument('Read the file, then ask the owner.'),
       ),
     ).toEqual([]);
+  });
+
+  test('reports missing frontmatter without losing the body check', () => {
+    const document = skillDocument('', { text: '# Example\n\n## Procedure\n' });
+
+    expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
+      'name must be "example", the directory name',
+      'description must be a non-empty string',
+    ]);
   });
 
   test('rejects a name that differs from the directory', () => {
@@ -64,7 +115,7 @@ describe('findSkillDocumentProblems', () => {
 
   test('accepts a quoted name that matches the directory', () => {
     const document = skillDocument('Body.', {
-      text: '---\nname: "example"\ndescription: Does one thing.\n---\n\nBody.\n',
+      text: '---\nname: "example"\ndescription: Does one thing.\n---\n\n# Example\n\n## Procedure\n\nBody.\n',
     });
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([]);
@@ -72,7 +123,7 @@ describe('findSkillDocumentProblems', () => {
 
   test('rejects frontmatter that is not valid YAML', () => {
     const document = skillDocument('Body.', {
-      text: '---\nname: example\ndescription:\n  Fix the findings on PR #12. To open or\n  describe a PR, use `pr`.\n---\n\nBody.\n',
+      text: '---\nname: example\ndescription:\n  Fix the findings on PR #12. To open or\n  describe a PR, use `pr`.\n---\n\n# Example\n\n## Procedure\n\nBody.\n',
     });
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
@@ -82,7 +133,7 @@ describe('findSkillDocumentProblems', () => {
 
   test('rejects a description that is not a string', () => {
     const document = skillDocument('Body.', {
-      text: '---\nname: example\ndescription:\n  - one\n---\n\nBody.\n',
+      text: '---\nname: example\ndescription:\n  - one\n---\n\n# Example\n\n## Procedure\n\nBody.\n',
     });
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
@@ -92,7 +143,7 @@ describe('findSkillDocumentProblems', () => {
 
   test('rejects a description that contains only whitespace', () => {
     const document = skillDocument('Body.', {
-      text: '---\nname: example\ndescription: "   "\n---\n\nBody.\n',
+      text: '---\nname: example\ndescription: "   "\n---\n\n# Example\n\n## Procedure\n\nBody.\n',
     });
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
@@ -104,7 +155,7 @@ describe('findSkillDocumentProblems', () => {
     const description = 'word '.repeat(maximumDescriptionWords + 1).trim();
 
     const document = skillDocument('Body.', {
-      text: `---\nname: example\ndescription: ${description}\n---\n\nBody.\n`,
+      text: `---\nname: example\ndescription: ${description}\n---\n\n# Example\n\n## Procedure\n\nBody.\n`,
     });
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
@@ -116,7 +167,7 @@ describe('findSkillDocumentProblems', () => {
     const description = 'word  '.repeat(maximumDescriptionWords);
 
     const document = skillDocument('Body.', {
-      text: `---\nname: example\ndescription: "  ${description}"\n---\n\nBody.\n`,
+      text: `---\nname: example\ndescription: "  ${description}"\n---\n\n# Example\n\n## Procedure\n\nBody.\n`,
     });
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([]);
@@ -124,7 +175,7 @@ describe('findSkillDocumentProblems', () => {
 
   test('rejects a description that points to a skill that does not exist', () => {
     const document = skillDocument('Body.', {
-      text: '---\nname: example\ndescription: Find bugs. To fix them, use `triage` or `review`.\n---\n\nBody.\n',
+      text: '---\nname: example\ndescription: Find bugs. To fix them, use `triage` or `review`.\n---\n\n# Example\n\n## Procedure\n\nBody.\n',
     });
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
@@ -544,7 +595,7 @@ describe('findSkillDocumentProblems', () => {
     const body = 'Line.\n'.repeat(maximumSkillLines);
 
     expect(findSkillDocumentProblems(roleNames, skillNames, skillDocument(body))).toEqual([
-      `has ${maximumSkillLines + 7} lines; keep a skill under ${maximumSkillLines}`,
+      `has ${maximumSkillLines + 11} lines; keep a skill under ${maximumSkillLines}`,
     ]);
   });
 

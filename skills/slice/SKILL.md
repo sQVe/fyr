@@ -8,11 +8,10 @@ description: >-
 
 # Slice
 
-## When to use
+## Hard rules
 
-Use this skill when the owner wants a plan for delivering an agreed
-[brainstorm](../brainstorm/SKILL.md) design in useful increments. Choose PR boundaries during
-implementation and review. Use [run-slice](../run-slice/SKILL.md) to deliver one planned slice.
+- Choose PR boundaries during implementation and review. Use [run-slice](../run-slice/SKILL.md) to
+  deliver a planned slice.
 
 ## Procedure
 

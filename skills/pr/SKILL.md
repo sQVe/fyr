@@ -7,10 +7,9 @@ description: >-
 
 # Pull request
 
-Use the checked-out branch. Requires `gh` signed in and `jq`.
-
 ## Hard rules
 
+- Use the checked-out branch, signed-in `gh` and `jq`.
 - Force-push only this branch. Before it, fetch and run `git cherry <new head> <remote head>`. Stop
   and ask when a `+` commit has another author.
 - Never commit, stash or discard changes that are not part of the task. List them in the report.

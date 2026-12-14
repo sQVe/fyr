@@ -7,14 +7,11 @@ description: >-
 
 # Tickets
 
-## When to use
-
-Use this skill for every Linear write: a ticket, an edit, a comment, a relation or a status change.
-It needs the `linear` CLI signed in to the workspace. When you are unsure how a command works, read
-`linear skill show` or the command's `--help`.
-
 ## Hard rules
 
+- Use this skill for every Linear write, including comments, relations and status changes.
+- Require the `linear` CLI signed in to the workspace. When unsure about a command, read
+  `linear skill show` or the command's `--help`.
 - Change a ticket's status only when the owner asks. Linear moves a ticket to Done when the PR that
   says `Fixes <id>` merges.
 - Never guess a team, project, parent or label. For a new ticket, take each one from the owner's

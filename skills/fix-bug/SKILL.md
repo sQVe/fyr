@@ -7,12 +7,6 @@ description: >-
 
 # Fix bug
 
-## When to use
-
-Use this skill for a defect, a regression or broken behavior. When the owner names a bug ticket,
-read it first. To record a defect without fixing it, use the `tickets` skill when the owner asks for
-that.
-
 ## Hard rules
 
 - Find the root cause before you change code. Fix the cause, not the symptom, with the smallest
@@ -27,8 +21,8 @@ that.
 
 ## Procedure
 
-1. Reproduce. Find one command that shows the bug the same way on every run. If none exists, name
-   the closest one you found and stop, as the hard rules say.
+1. Read the bug ticket first if the owner named one. Find one command that shows the bug the same
+   way on every run. If none exists, name the closest one you found and stop, as the hard rules say.
 
 2. Diagnose. List hypotheses that the evidence could rule out, most likely first, and test them in
    that order. Name the root cause with the file and line that show it.

@@ -7,14 +7,10 @@ description: >-
 
 # TDD
 
-## When to use
-
-Use this skill for every change to behavior. Skip it for a change no caller can observe, such as a
-rename, a comment or formatting. It needs the repository's way to run one test file and one test by
-name, which its development guide or `AGENTS.md` gives.
-
 ## Hard rules
 
+- For a change no caller can observe, such as a rename, a comment or formatting, edit directly.
+- Find how to run one test file and one test by name in the development guide or `AGENTS.md`.
 - Write the test before the code it tests.
 - A test is red only when it ran and failed on its assertion. A test that was skipped, did not match
   the name you gave, or failed to load or compile proves nothing. Read the runner's summary line,

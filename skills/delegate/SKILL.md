@@ -8,13 +8,10 @@ description: >-
 
 # Delegate
 
-## When to use
-
-Use this skill after design agreement, for each piece of work you could hand over. It needs a
-harness that can start helper agents. Without one, build the piece yourself with `tdd` or `fix-bug`.
-
 ## Hard rules
 
+- Delegate only after design agreement. If the harness cannot start helpers, build the piece
+  yourself with `tdd` or `fix-bug`.
 - Hand over a piece only when you can name its observable outcome, the files the helper may change,
   and a test that would reject a plausible wrong result. Otherwise build it yourself.
 - Build a piece of one behavior yourself. Briefing and checking it cost more than writing it.

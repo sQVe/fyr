@@ -7,13 +7,9 @@ description: >-
 
 # Brainstorm
 
-## When to use
-
-Use this skill when the owner describes something to build and the approach or the requirements are
-unclear. Skip it when the owner has already agreed on a design.
-
 ## Hard rules
 
+- Skip this skill when the owner has already agreed on a design.
 - Until the owner agrees to the design, write only the design file and probes in a scratch folder
   outside the repository: no code, tickets or PRs.
 - Once the design file is settled, save it with the decisions so far, the findings and the open

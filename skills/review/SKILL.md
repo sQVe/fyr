@@ -8,15 +8,10 @@ description: >-
 
 # Review
 
-## When to use
-
-Use this skill on a branch, a commit range or named files: your own work before a PR, or a change
-someone else wrote. For a range with an earlier report on the branch, step 1 reviews only what
-changed since that report. It needs a harness that can start helper agents. Without one, stop and
-say so, because a review by the agent that wrote the change is not independent.
-
 ## Hard rules
 
+- If the harness cannot start helpers, stop and say so. The author cannot review the change
+  independently.
 - Change no code during a review.
 - Report a finding only when the checker confirms it.
 - Never call a review clean when a helper failed or part of the scope went unread.
@@ -26,9 +21,9 @@ say so, because a review by the agent that wrote the change is not independent.
 ## Procedure
 
 1. Pin the scope, and check any earlier range report.
-   - Use the files or range the owner names. Otherwise use the merge base with the base branch
-     through the working tree, untracked files included. The base branch is the parent branch for a
-     stacked branch, else the repository's default branch.
+   - Use the branch, files or range the owner names. Otherwise use the merge base with the base
+     branch through the working tree, untracked files included. The base branch is the parent branch
+     for a stacked branch, else the repository's default branch.
    - Record the full base and head commit IDs, the branch, and whether the scope includes
      uncommitted changes. When the scope is empty, report that and stop.
    - Resolve current acceptance scope by [audit](../audit/SKILL.md) step 1 on `slice/` branches even

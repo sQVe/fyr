@@ -18,7 +18,11 @@ agent goes wrong. Keep only what changes what the agent decides or does. The ful
 - The table in [the workflow rules](../rules/workflow.md) decides between skills. The description
   still has to route alone when the user names the skill, no row matches, or the rules are not
   loaded. Keep each description in agreement with its row.
-- Use only the sections the skill needs, in this order: `When to use`, `Hard rules`, `Procedure`.
+- Start the body with one `# Title`. Follow it directly with optional `## Hard rules` and required
+  `## Procedure`, in that order. Omit introductory text and all other headings.
+- Keep routing in the description and workflow table. Put authorization and safety limits in hard
+  rules. Put prerequisites and fallbacks there or in the first step that needs them. Check inputs
+  and state early exits in the procedure.
 - Keep a skill under 150 lines. A skill that needs more is doing two jobs, or it scripts mechanics
   that belong in a `fyr` command.
 - Put the shape of a body the user sees, such as a PR body, in a template file next to the skill.

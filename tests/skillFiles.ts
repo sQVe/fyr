@@ -283,8 +283,35 @@ const genericToolNames = [
   'Skill',
 ];
 
+const frontmatterPattern = /^---\n([\s\S]*?)\n---\n/;
+
+const hasSkillStructure = (text: string) => {
+  const body = text.replace(frontmatterPattern, '');
+
+  const [title, firstSection, ...rest] = body
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (!title?.match(/^# \S/)) {
+    return false;
+  }
+
+  const headings = rest.filter((line) => /^#+(?:\s|$)/.test(line));
+
+  if (firstSection === '## Hard rules') {
+    return headings.length === 1 && headings[0] === '## Procedure';
+  }
+
+  return firstSection === '## Procedure' && headings.length === 0;
+};
+
 const parseFrontmatter = (text: string): Record<string, unknown> | undefined => {
-  const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? '';
+  const frontmatter = frontmatterPattern.exec(text)?.[1];
+
+  if (frontmatter === undefined) {
+    return {};
+  }
 
   try {
     const parsed: unknown = parse(frontmatter);
@@ -455,6 +482,12 @@ export const findSkillDocumentProblems = (
 
   if (document.kind !== 'skill') {
     return problems;
+  }
+
+  if (!hasSkillStructure(document.text)) {
+    problems.push(
+      'use one # Title followed directly by optional ## Hard rules and required ## Procedure',
+    );
   }
 
   const lineCount = document.text.split('\n').length;
