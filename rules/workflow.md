@@ -13,25 +13,26 @@ Before you act on a request, find the first row that matches it. Load that skill
 not work from memory of a skill, because skills change. When the user names a skill, use that one.
 When no row matches, work without a skill.
 
-| Request                                                                                                     | Skill         |
-| ----------------------------------------------------------------------------------------------------------- | ------------- |
-| "Full send" for a task: take it to a merged pull request                                                    | `full-send`   |
-| "Full stop" for a task: take it to a ready pull request                                                     | `full-stop`   |
-| "Huddle", "discuss this with Fable & Astra", or a second opinion on a design, plan or question, not on code | `huddle`      |
-| Review comments, failing checks, a merge conflict or an out-of-date branch on an open pull request          | `pr-feedback` |
-| Plan delivery outcomes and ticket dependencies from an agreed design                                        | `slice`       |
-| Resume a previewed slice plan, including "Add to Linear"                                                    | `slice`       |
-| Start or resume a planned slice, or select the next one                                                     | `run-slice`   |
-| Audit acceptance criteria for a ticket, slice or PR without edits                                           | `audit`       |
-| File or update a ticket, including "file a bug", or write a Linear comment, relation or status              | `tickets`     |
-| Act on review findings about your own change                                                                | `triage`      |
-| Test a user journey in the running product                                                                  | `qa`          |
-| An unclear request, a design question, "how should we build X"                                              | `brainstorm`  |
-| Hand a piece of agreed work to a helper agent, "delegate this"                                              | `delegate`    |
-| Fix a defect: broken behavior, a regression, a test that fails unexpectedly                                 | `fix-bug`     |
-| Any other code change that adds or changes behavior                                                         | `tdd`         |
-| Review a change or a teammate's pull request, "is this ready"                                               | `review`      |
-| Open, update or mark ready a pull request                                                                   | `pr`          |
+| Request                                                                                                     | Skill           |
+| ----------------------------------------------------------------------------------------------------------- | --------------- |
+| "Full send" for a task: take it to a merged pull request                                                    | `full-send`     |
+| "Full stop" for a task: take it to a ready pull request                                                     | `full-stop`     |
+| Review how a task went or compare saved task logs for workflow mistakes (exclude code review)               | `retrospective` |
+| "Huddle", "discuss this with Fable & Astra", or a second opinion on a design, plan or question, not on code | `huddle`        |
+| Review comments, failing checks, a merge conflict or an out-of-date branch on an open pull request          | `pr-feedback`   |
+| Plan delivery outcomes and ticket dependencies from an agreed design                                        | `slice`         |
+| Resume a previewed slice plan, including "Add to Linear"                                                    | `slice`         |
+| Start or resume a planned slice, or select the next one                                                     | `run-slice`     |
+| Audit acceptance criteria for a ticket, slice or PR without edits                                           | `audit`         |
+| File or update a ticket, including "file a bug", or write a Linear comment, relation or status              | `tickets`       |
+| Act on review findings about your own change                                                                | `triage`        |
+| Test a user journey in the running product                                                                  | `qa`            |
+| An unclear request, a design question, "how should we build X"                                              | `brainstorm`    |
+| Hand a piece of agreed work to a helper agent, "delegate this"                                              | `delegate`      |
+| Fix a defect: broken behavior, a regression, a test that fails unexpectedly                                 | `fix-bug`       |
+| Any other code change that adds or changes behavior                                                         | `tdd`           |
+| Review a change or a teammate's pull request, "is this ready"                                               | `review`        |
+| Open, update or mark ready a pull request                                                                   | `pr`            |
 
 A change starts with `brainstorm`, with optional `huddle`, when the design is unclear. Then run
 `tdd` or `fix-bug`, or `delegate` for a piece a helper can build, then `pr`, which runs `structure`
