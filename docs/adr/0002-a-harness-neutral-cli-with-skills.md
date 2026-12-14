@@ -1160,8 +1160,9 @@ ADR 0003 decides why the records exist and what they hold.
   recorded before any fix. One `git status --porcelain=v2 --branch` call reads both, so a checkout
   between two reads cannot pass. `git status` skips a file that git assumes unchanged or skips, so
   such a file, which `git ls-files -v` shows for the whole tree, counts as a change, also in a
-  sparse checkout. A record is clean unless its report is `-dirty`, which reviewed changes no commit
-  holds, or the clone replaces history. The merge check ignores a record that is not clean.
+  sparse checkout. `record` writes a record as clean unless its report is `-dirty`, which reviewed
+  changes no commit holds, or the clone replaces history. The merge check ignores a record that is
+  not clean.
 - **Objects:** `record` and `verdicts` read commits and the checkout without replacement refs or
   grafts, which a push does not send. A clone that holds a replacement ref or a graft file makes the
   record not clean, since a review helper's plain git reads follow them.
