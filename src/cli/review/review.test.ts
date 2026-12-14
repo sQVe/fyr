@@ -259,8 +259,8 @@ describe('fyr review record', () => {
         expect(result).toEqual({
           exitCode: 2,
           stdout:
-            `Refused: the checkout is not --head ${commitAt(3)} with no change; check out --head and ` +
-            'record the round before any fix or edit\n' +
+            `Refused: the checkout is not --head ${commitAt(3)} with no change; check out --head ` +
+            'with no change or untracked file, and record the round before any fix or edit\n' +
             'Result: checkout-not-at-head\n',
           stderr: '',
         });

@@ -253,8 +253,8 @@ export const recordReview: (
       return yield* refuse({
         tag: 'checkout-not-at-head',
         message:
-          `the checkout is not --head ${range.head} with no change; check out --head and record ` +
-          'the round before any fix or edit',
+          `the checkout is not --head ${range.head} with no change; check out --head with no ` +
+          'change or untracked file, and record the round before any fix or edit',
       });
     }
 

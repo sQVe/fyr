@@ -222,8 +222,8 @@ describe('recordReview, on input to refuse', () => {
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
             'checkout-not-at-head',
-            `the checkout is not --head ${commitAt(3)} with no change; check out --head and record ` +
-              'the round before any fix or edit',
+            `the checkout is not --head ${commitAt(3)} with no change; check out --head with no ` +
+              'change or untracked file, and record the round before any fix or edit',
           ),
         );
 
