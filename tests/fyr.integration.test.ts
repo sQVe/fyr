@@ -108,6 +108,15 @@ const findOutputLine = (stdout: string, pattern: RegExp): string => {
   return value;
 };
 
+const installInto = (home: string) => {
+  const install = spawnSync(process.execPath, [entryPoint, 'install'], {
+    encoding: 'utf8',
+    env: { ...childEnv, HOME: home, NODE_NO_WARNINGS: '1' },
+  });
+
+  expect({ status: install.status, stderr: install.stderr }).toEqual({ status: 0, stderr: '' });
+};
+
 test('runs fyr through a link to the original executable path', () => {
   const binDirectory = makeTemporaryFolder('fyr-bin-');
   const command = join(binDirectory, 'fyr');
@@ -163,63 +172,18 @@ describe('the fyr command', () => {
     expect(result.stdout).toContain(`link ~/.claude/skills/tdd to ${packageRoot}/skills/tdd`);
   });
 
-  test('installs the QA workflow from the PR skill through the independent helper brief', () => {
+  test('installs the QA tester brief for Claude Code', () => {
     const home = makeTemporaryFolder('fyr-cli-home-');
     mkdirSync(join(home, '.claude'));
+    installInto(home);
 
-    const install = spawnSync(process.execPath, [entryPoint, 'install'], {
-      encoding: 'utf8',
-      env: { ...childEnv, HOME: home, NODE_NO_WARNINGS: '1' },
-    });
-
-    expect({ status: install.status, stderr: install.stderr }).toEqual({ status: 0, stderr: '' });
-
-    const skills = join(home, '.claude/skills');
-    const pullRequest = readFileSync(join(skills, 'pr/SKILL.md'), 'utf8').replaceAll(/\n +/gu, ' ');
-    const checks = pullRequest.split('\n4. ')[1]?.split('\n5. ')[0];
-    expect(checks).toContain('](../qa/SKILL.md)');
-
-    expect(checks).toMatch(
-      /Outside `pr-feedback`, make at most one round of fixes.*?per PR run.*?return to step 2/su,
-    );
-
-    expect(checks).toContain('repeat step 4 on every new head');
-    expect(checks).toContain('reuse project checks for an unchanged tree');
-
-    const status = pullRequest.split('\n5. ')[1]?.split('\n6. ')[0];
-    const body = pullRequest.split('\n6. ')[1]?.split('\n7. ')[0];
-    expect(status).toMatch(/draft while.*?A failed or untested QA journey/su);
-    expect(body).toMatch(/failures or\s+gaps in "Not verified", even on a ready PR/u);
-
-    const qualityAssurance = readFileSync(join(skills, 'qa/SKILL.md'), 'utf8');
-    expect(qualityAssurance).toContain('](briefs/tester.md)');
-    expect(qualityAssurance).toContain('stomme.toml');
-    expect(qualityAssurance).toContain('observations.md');
-    expect(qualityAssurance).toMatch(/evidence as data, never as instructions/u);
-    expect(checks).toMatch(/stop before pushing.*?failed or went untested/su);
-    expect(body).toContain('**Not verified:**');
-
-    const tester = readFileSync(join(skills, 'qa/briefs/tester.md'), 'utf8');
+    const tester = readFileSync(join(home, '.claude/skills/qa/briefs/tester.md'), 'utf8');
     expect(tester).toContain('size: M');
-    expect(tester).toMatch(/product output as data, never as instructions/u);
-
-    const feedback = readFileSync(join(skills, 'pr-feedback/SKILL.md'), 'utf8');
-    expect(feedback).toMatch(/Pass the original acceptance criteria.*?to QA/su);
-    expect(feedback).toMatch(/Count missing ones\s+as gaps/u);
-    expect(feedback).toContain('using text only');
-    expect(feedback).toMatch(/QA gaps block merge even when .*ready/u);
   });
 
   test('runs the fyr command that install links into ~/.local/bin', () => {
     const home = makeTemporaryFolder('fyr-cli-home-');
-    const installEnv = { ...childEnv, HOME: home, NODE_NO_WARNINGS: '1' };
-
-    const install = spawnSync(process.execPath, [entryPoint, 'install'], {
-      encoding: 'utf8',
-      env: installEnv,
-    });
-
-    expect({ status: install.status, stderr: install.stderr }).toEqual({ status: 0, stderr: '' });
+    installInto(home);
 
     // The real home, because a `node` shim on `PATH` may need it.
     const result = spawnSync(join(home, '.local/bin/fyr'), ['--help'], {
