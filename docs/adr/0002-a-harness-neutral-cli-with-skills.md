@@ -1203,12 +1203,13 @@ ADR 0003 decides why the records exist and what they hold.
   that another run holds quotes the report name the same way. The tag is one of `missing-report`,
   `report-outside-reviews`, `report-not-markdown`, `report-not-file`, `report-not-range`,
   `report-range-mismatch`, `unknown-commit`, `base-not-ancestor`, `from-not-ancestor`,
-  `record-exists`, `unknown-from`, `ambiguous-from`, `no-record`, `broken-chain`, `unknown-finding`
-  or `fixed-outside-range`. Bad arguments, an input file that cannot be read or decoded, a record
-  that cannot be read, a lock that another run holds and a failed `git` call also exit 2, on stderr.
-  It exits 4 when `git` is not installed. A lock release that fails as the command ends turns its
-  result into a stop on stderr with exit 2. The stop names the refusal when there was one, so it
-  then prints no `Refused:` or `Result:` line, and a record or verdict it saved stays saved.
+  `record-exists`, `checkout-not-at-head`, `unknown-from`, `ambiguous-from`, `unclean-from`,
+  `no-record`, `broken-chain`, `unknown-finding` or `fixed-outside-range`. Bad arguments, an input
+  file that cannot be read or decoded, a record that cannot be read, a lock that another run holds
+  and a failed `git` call also exit 2, on stderr. It exits 4 when `git` is not installed. A lock
+  release that fails as the command ends turns its result into a stop on stderr with exit 2. The
+  stop names the refusal when there was one, so it then prints no `Refused:` or `Result:` line, and
+  a record or verdict it saved stays saved.
 
 ### PR merge
 
