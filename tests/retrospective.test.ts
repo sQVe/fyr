@@ -22,3 +22,13 @@ test('recurrence needs evidence from distinct tasks', () => {
 test('missing logs cannot establish a clean run', () => {
   expect(readSkill()).toContain('Missing evidence never means a task went well');
 });
+
+test('missing historical rules limit claims', () => {
+  expect(readSkill()).toContain(
+    'If a rule is unavailable, report the gap and drop claims that depend on it',
+  );
+});
+
+test('truncation preserves a proven mistake', () => {
+  expect(readSkill()).toContain('Keep a proven mistake even when its effect is unknown');
+});
