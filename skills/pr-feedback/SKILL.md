@@ -1,7 +1,7 @@
 ---
 name: pr-feedback
 description: >-
-  Fix conflicts, checks or review comments on your own open PR. To open one, use `pr`.
+  Fix comments, checks, conflicts or an out-of-date branch on an open PR you own or must fix.
 ---
 
 # PR feedback

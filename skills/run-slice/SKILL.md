@@ -35,7 +35,7 @@ report the rows without fixes or publication.
      request to deliver the next slice of this plan counts. With no assignment, report the candidate
      and stop. For new work choose a branch unique to this task. Never infer ownership from a name
      or author. Stop if a new branch already exists locally or remotely. Resume only from a matching
-     assignment in the task history or tracker.
+     assignment in the task history, tracker or owner handover naming the slice and branch.
 
 3. Record the slice, branch and base in the task for resumption. Use the pinned branch. On first
    start without a grant, create a new branch only for new work from the pinned base SHA. Stop on a
