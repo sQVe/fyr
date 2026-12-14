@@ -247,21 +247,26 @@ export const recordReview: (
       });
     }
 
+    const previous = yield* findPrevious(folder, range);
+
     // A record that is not clean ends its chain for the merge check, so a round recorded after a
-    // fix or an edit is refused while the caller can still record it at its head.
+    // fix or an edit is refused while the caller can still record it at its head. The check runs
+    // after the record scan, right before the write, so a checkout that moves during the scan is
+    // refused.
     if (!isDirtyReport && !(yield* isCheckoutAt(range.head))) {
       return yield* refuse({
         tag: 'checkout-not-at-head',
         message:
           `the checkout is not --head ${range.head} with no change; check out --head with no ` +
-          'change or untracked file, and record the round before any fix or edit',
+          'change, untracked file or file git assumes unchanged or skips, and record the round ' +
+          'before any fix or edit',
       });
     }
 
     const record = {
       report,
       ...range,
-      previous: yield* findPrevious(folder, range),
+      previous,
       status: request.status,
       clean: !isDirtyReport && !(yield* hasReplacedHistory()),
       independent: request.independent,
