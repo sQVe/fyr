@@ -12,6 +12,10 @@ permissions:
 jobs:
   check:
     name: Check
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.action != 'edited' ||
+      github.event.changes.base
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,7 +36,8 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.action != 'labeled' &&
-      github.event.action != 'unlabeled'
+      github.event.action != 'unlabeled' &&
+      (github.event.action != 'edited' || github.event.changes.base)
     concurrency:
       group: mutation-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -53,9 +58,9 @@ jobs:
         id: dependencies
       - name: Mutation-test changed lines
         id: mutation
-        env:
-          baseSha: ${{ github.event.pull_request.base.sha }}
-        run: pnpm exec mutation changed "$baseSha" > "$RUNNER_TEMP/mutation.json"
+        run: |
+          baseSha="$(git rev-parse HEAD^1)"
+          pnpm exec mutation changed "$baseSha" > "$RUNNER_TEMP/mutation.json"
       - name: Report survivors
         if: >-
           always() &&
