@@ -23,7 +23,7 @@ When no row matches, work without a skill.
 | Resume a previewed slice plan, including "Add to Linear"                                                    | `slice`       |
 | Start or resume a planned slice, or select the next one                                                     | `run-slice`   |
 | Audit acceptance criteria for a ticket, slice or PR without edits                                           | `audit`       |
-| File or update a ticket, including "file a bug"                                                             | `tickets`     |
+| File or update a ticket, including "file a bug", or write a Linear comment, relation or status              | `tickets`     |
 | Act on review findings about your own change                                                                | `triage`      |
 | Test a user journey in the running product                                                                  | `qa`          |
 | An unclear request, a design question, "how should we build X"                                              | `brainstorm`  |

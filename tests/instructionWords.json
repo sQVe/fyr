@@ -1,7 +1,7 @@
 {
-  "rules": 5027,
+  "rules": 5035,
   "skills/audit": 337,
-  "skills/brainstorm": 1038,
+  "skills/brainstorm": 1037,
   "skills/delegate": 754,
   "skills/fix-bug": 293,
   "skills/full-send": 346,
@@ -12,9 +12,9 @@
   "skills/qa": 508,
   "skills/review": 2648,
   "skills/run-slice": 338,
-  "skills/slice": 879,
+  "skills/slice": 872,
   "skills/structure": 617,
-  "skills/tdd": 659,
-  "skills/tickets": 1088,
+  "skills/tdd": 660,
+  "skills/tickets": 1073,
   "skills/triage": 986
 }

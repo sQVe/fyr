@@ -10,8 +10,7 @@ description: >-
 
 ## Hard rules
 
-- Choose PR boundaries during implementation and review. Use [run-slice](../run-slice/SKILL.md) to
-  deliver a planned slice.
+- Choose PR boundaries during implementation and review.
 
 ## Procedure
 

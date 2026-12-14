@@ -26,18 +26,27 @@ const roleNames: ReadonlySet<string> = new Set([
 
 const skillNames: ReadonlySet<string> = new Set(['example', 'review']);
 
-const skillWithBody = (body: string, overrides: Partial<SkillDocument> = {}): SkillDocument => {
+const skillWithBody = (
+  body: string,
+  overrides: Partial<SkillDocument> = {},
+  frontmatter = 'name: example\ndescription: Does one thing.',
+): SkillDocument => {
   return {
     skillName: 'example',
     path: `${skillsDirectory}/example/SKILL.md`,
-    text: `---\nname: example\ndescription: Does one thing.\n---\n\n${body}\n`,
+    text: `---\n${frontmatter}\n---\n\n${body}\n`,
     kind: 'skill',
     ...overrides,
   };
 };
 
+const procedureBody = (procedure: string) => `# Example\n\n## Procedure\n\n${procedure}`;
+
+const skillWithFrontmatter = (frontmatter: string) =>
+  skillWithBody(procedureBody('Body.'), {}, frontmatter);
+
 const skillDocument = (procedure: string, overrides?: Partial<SkillDocument>) =>
-  skillWithBody(`# Example\n\n## Procedure\n\n${procedure}`, overrides);
+  skillWithBody(procedureBody(procedure), overrides);
 
 const brief = (header: string): SkillDocument => ({
   skillName: 'example',
@@ -114,17 +123,15 @@ describe('findSkillDocumentProblems', () => {
   });
 
   test('accepts a quoted name that matches the directory', () => {
-    const document = skillDocument('Body.', {
-      text: '---\nname: "example"\ndescription: Does one thing.\n---\n\n# Example\n\n## Procedure\n\nBody.\n',
-    });
+    const document = skillWithFrontmatter('name: "example"\ndescription: Does one thing.');
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([]);
   });
 
   test('rejects frontmatter that is not valid YAML', () => {
-    const document = skillDocument('Body.', {
-      text: '---\nname: example\ndescription:\n  Fix the findings on PR #12. To open or\n  describe a PR, use `pr`.\n---\n\n# Example\n\n## Procedure\n\nBody.\n',
-    });
+    const document = skillWithFrontmatter(
+      'name: example\ndescription:\n  Fix the findings on PR #12. To open or\n  describe a PR, use `pr`.',
+    );
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
       'frontmatter is not valid YAML',
@@ -132,9 +139,7 @@ describe('findSkillDocumentProblems', () => {
   });
 
   test('rejects a description that is not a string', () => {
-    const document = skillDocument('Body.', {
-      text: '---\nname: example\ndescription:\n  - one\n---\n\n# Example\n\n## Procedure\n\nBody.\n',
-    });
+    const document = skillWithFrontmatter('name: example\ndescription:\n  - one');
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
       'description must be a non-empty string',
@@ -142,9 +147,7 @@ describe('findSkillDocumentProblems', () => {
   });
 
   test('rejects a description that contains only whitespace', () => {
-    const document = skillDocument('Body.', {
-      text: '---\nname: example\ndescription: "   "\n---\n\n# Example\n\n## Procedure\n\nBody.\n',
-    });
+    const document = skillWithFrontmatter('name: example\ndescription: "   "');
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
       'description must be a non-empty string',
@@ -154,9 +157,7 @@ describe('findSkillDocumentProblems', () => {
   test('rejects a description over the word budget', () => {
     const description = 'word '.repeat(maximumDescriptionWords + 1).trim();
 
-    const document = skillDocument('Body.', {
-      text: `---\nname: example\ndescription: ${description}\n---\n\n# Example\n\n## Procedure\n\nBody.\n`,
-    });
+    const document = skillWithFrontmatter(`name: example\ndescription: ${description}`);
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
       `description has ${maximumDescriptionWords + 1} words; keep it to ${maximumDescriptionWords}`,
@@ -166,17 +167,15 @@ describe('findSkillDocumentProblems', () => {
   test('counts words in a description across extra spaces', () => {
     const description = 'word  '.repeat(maximumDescriptionWords);
 
-    const document = skillDocument('Body.', {
-      text: `---\nname: example\ndescription: "  ${description}"\n---\n\n# Example\n\n## Procedure\n\nBody.\n`,
-    });
+    const document = skillWithFrontmatter(`name: example\ndescription: "  ${description}"`);
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([]);
   });
 
   test('rejects a description that points to a skill that does not exist', () => {
-    const document = skillDocument('Body.', {
-      text: '---\nname: example\ndescription: Find bugs. To fix them, use `triage` or `review`.\n---\n\n# Example\n\n## Procedure\n\nBody.\n',
-    });
+    const document = skillWithFrontmatter(
+      'name: example\ndescription: Find bugs. To fix them, use `triage` or `review`.',
+    );
 
     expect(findSkillDocumentProblems(roleNames, skillNames, document)).toEqual([
       'description names `triage`, which is not a skill',
