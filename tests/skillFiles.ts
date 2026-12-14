@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
+import type { Nodes } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { parse } from 'yaml';
 
@@ -286,6 +287,20 @@ const genericToolNames = [
 
 const frontmatterPattern = /^---\n([\s\S]*?)\n---\n/;
 
+const containsHeading = (node: Nodes): boolean => {
+  if (node.type === 'heading') {
+    return true;
+  }
+
+  if (node.type === 'html') {
+    const fragments = node.value.split(/<!--[\s\S]*?-->/);
+
+    return fragments.some((fragment) => /<h[1-6]\b/i.test(fragment));
+  }
+
+  return 'children' in node && node.children.some(containsHeading);
+};
+
 const hasSkillStructure = (text: string) => {
   const body = text.replace(frontmatterPattern, '');
   const [title, firstSection, ...rest] = fromMarkdown(body).children;
@@ -301,11 +316,11 @@ const hasSkillStructure = (text: string) => {
   const sections: string[] = [];
 
   for (const block of [firstSection, ...rest]) {
-    if (block.type === 'html' && /<h[1-6]\b/i.test(block.value)) {
-      return false;
-    }
-
     if (block.type !== 'heading') {
+      if (containsHeading(block)) {
+        return false;
+      }
+
       continue;
     }
 

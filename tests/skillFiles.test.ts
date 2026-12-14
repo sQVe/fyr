@@ -121,6 +121,25 @@ describe('findSkillDocumentProblems', () => {
     }
   });
 
+  test('checks nested headings but ignores comments and code', () => {
+    const body = '# Example\n\n## Procedure\n\n';
+
+    expect(checkSkillBody(body + '<!-- <h2>Example</h2> -->')).toEqual([]);
+    expect(checkSkillBody(body + '> ~~~\n> # comment\n> ~~~')).toEqual([]);
+
+    for (const extra of [
+      '1. Step\n\n   ## Extra',
+      '> ## Extra',
+      '> Extra\n> ---',
+      '- <h2>Other</h2>',
+      '<div><!-- example --><h2>Extra</h2></div>',
+    ]) {
+      expect(checkSkillBody(body + extra), extra).toEqual([
+        'use one # Title followed directly by optional ## Hard rules and required ## Procedure',
+      ]);
+    }
+  });
+
   test('accepts a skill that names actions', () => {
     expect(
       findSkillDocumentProblems(

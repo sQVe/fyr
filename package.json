@@ -15,6 +15,7 @@
     "@stryker-mutator/instrumenter": "10.1.1",
     "@stryker-mutator/util": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
+    "@types/mdast": "4.0.4",
     "@types/node": "24.13.3",
     "@vitest/coverage-v8": "5.1.1",
     "knip": "6.49.0",
