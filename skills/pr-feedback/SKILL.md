@@ -1,7 +1,7 @@
 ---
 name: pr-feedback
 description: >-
-  Bring an open PR to merge readiness after conflicts, failing checks or review comments.
+  Fix conflicts, checks or review comments on your own open PR. To open one, use `pr`.
 ---
 
 # PR feedback

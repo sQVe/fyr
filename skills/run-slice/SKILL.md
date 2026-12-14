@@ -32,16 +32,17 @@ report the rows without fixes or publication.
    - Exclude slices owned by others or with unclear ownership. Across clones require a shared
      assignment naming this task alone, from the owner or tracker. Without one, stop. For new work
      choose a branch unique to this task. Never infer ownership from a name or author. Stop if a new
-     branch already exists locally or remotely.
+     branch already exists locally or remotely. Resume only from a matching assignment in the task
+     history or tracker.
 
-3. Use the pinned branch. On first start without a grant, create a new branch only for new work from
-   the updated base. Stop on a creation collision, competing checkout or uncertain assignment. Copy
-   every slice and work item criterion verbatim into the task, keyed by source and position. Give
-   each a responsible piece and a test or observation that would distinguish failure. Keep
-   cross-piece checks yourself. Use [delegate](../delegate/SKILL.md) for eligible pieces, passing
-   the keyed criteria and tests. Build the rest with `tdd` or `fix-bug`. Keep each result with its
-   criterion, including any extra acceptance items from the briefs. Commit the task changes before
-   auditing.
+3. Record the slice, branch and base in the task for resumption. Use the pinned branch. On first
+   start without a grant, create a new branch only for new work from the updated base. Stop on a
+   creation collision, competing checkout or uncertain assignment. Copy every slice and work item
+   criterion verbatim into the task, keyed by source and position. Give each a responsible piece and
+   a test or observation that would distinguish failure. Keep cross-piece checks yourself. Use
+   [delegate](../delegate/SKILL.md) for eligible pieces, passing the keyed criteria and tests. Build
+   the rest with `tdd` or `fix-bug`. Keep each result with its criterion, including any extra
+   acceptance items from the briefs. Commit the task changes before auditing.
 
 4. Audit the pinned revision. Stop on a mismatched checkout or dirty tree. Name the full head SHA
    and compare the rows with the original sources for omissions. Run missing checks you can run.

@@ -35,8 +35,8 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
      at an absolute path outside the worktree, and stop when it fails. The remote head is the commit
      that `awk -v ref='refs/heads/<branch>' '$2 == ref { print $1 }' <heads-file>` prints, or none.
      Quote the branch for the shell.
-   - For a slice, take the sources and criteria from the task or PR into review. Recover missing
-     criteria from the plan and tickets as [run-slice](../run-slice/SKILL.md) steps 1 and 3 say.
+   - For a slice, recover criteria and rollout conditions from the task or PR and check both against
+     the [plan and tickets](../run-slice/SKILL.md). Pass the criteria to review.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
 
