@@ -38,7 +38,7 @@ test('truncation preserves a proven mistake', () => {
 
 test('proposals need a current gap', () => {
   expect(readSkill()).toMatch(
-    /recurring or serious mistakes.*already prevents.*no change, explain why and skip the proposal/u,
+    /recurring or serious mistakes.*already prevents each one\. If it does or the evidence supports no change, explain why and skip the proposal/u,
   );
 });
 
@@ -54,6 +54,7 @@ test.each([
   'If no usable logs remain, name what you need and stop',
   'Exclude uncertain task identities from counts',
   'Count retries, helper logs and copies of one task once',
+  'Use the rules in its log or at the repository revision the log identifies',
   'For each task, check its actions against its saved request',
   'Cite the source and line, event or timestamp',
 ])('protects the instruction "%s"', (instruction) => {
