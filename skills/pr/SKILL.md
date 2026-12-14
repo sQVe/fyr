@@ -75,16 +75,20 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      those findings.
 
 4. Pick and run the checks on the committed head, by the check rules.
-   - First settle the status the PR will get: the status the owner named, else the PR's current
-     status when `pr-feedback` started this step, else draft while step 5 lists anything besides the
+   - Run the [QA skill](../qa/SKILL.md) for user-visible changes. In `pr-feedback`, stop before
+     pushing if any journey failed or went untested. Report the gap. Outside `pr-feedback`, make at
+     most one round of fixes with `fix-bug` for in-scope QA failures per PR run. If anything
+     changed, return to step 2. Carry remaining failures to step 5.
+   - Settle the status the PR will get: the status the owner named, else the PR's current status
+     when `pr-feedback` started this step, else draft while step 5 lists anything besides the
      checks, else ready.
    - Run the static check and the affected tests.
    - Also run the full check when CI will not run the test suite on this head, or when the change
      touches the lockfile, tool versions, or config that changes the build or tests of more than one
      package. CI will not run it when the repository has no CI, or when the test job's triggers and
      conditions skip this head, such as a draft, a skip label or a path filter.
-   - Note the head commit and each result. After any later commit that changes the tree, run the
-     checks again.
+   - Note the head commit and each result. Always repeat step 4 on every new head, but reuse project
+     checks for an unchanged tree.
 
 5. Pick the status: the one the owner named, else ready for a PR that is ready now, else draft while
    anything below is open, else ready. When it differs from the status step 4 settled, go back to
@@ -93,14 +97,16 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      forbids does not count here.
    - Commits no review covers.
    - A confirmed or `structure` finding with no triage verdict, or one that triage marked Blocked.
+   - A failed or untested QA journey.
    - Acceptance items from step 1 that nothing shows are met.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket.
 
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Before you list an
-   item under "Not verified", check it when you can. Save images and videos in a scratch folder,
-   never in the branch. Put each in the body as `![<what it shows>](<local path>)`, but leave them
-   all out under a grant.
+   item under "Not verified", check it when you can. Put observed outcomes in Proof and failures or
+   gaps in "Not verified", even on a ready PR. Start that line with `**Not verified:**` even in a
+   repository template. Save images and videos in a scratch folder, never in the branch. Put each in
+   the body as `![<what it shows>](<local path>)`, but leave them all out under a grant.
 
 7. Publish with the status from step 5.
    - Check that the head is the one step 4 checked, else go back to step 1. Note the repository that

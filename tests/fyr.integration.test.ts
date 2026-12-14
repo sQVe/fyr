@@ -108,6 +108,15 @@ const findOutputLine = (stdout: string, pattern: RegExp): string => {
   return value;
 };
 
+const installInto = (home: string) => {
+  const install = spawnSync(process.execPath, [entryPoint, 'install'], {
+    encoding: 'utf8',
+    env: { ...childEnv, HOME: home, NODE_NO_WARNINGS: '1' },
+  });
+
+  expect({ status: install.status, stderr: install.stderr }).toEqual({ status: 0, stderr: '' });
+};
+
 test('runs fyr through a link to the original executable path', () => {
   const binDirectory = makeTemporaryFolder('fyr-bin-');
   const command = join(binDirectory, 'fyr');
@@ -163,16 +172,18 @@ describe('the fyr command', () => {
     expect(result.stdout).toContain(`link ~/.claude/skills/tdd to ${packageRoot}/skills/tdd`);
   });
 
+  test('installs the QA tester brief for Claude Code', () => {
+    const home = makeTemporaryFolder('fyr-cli-home-');
+    mkdirSync(join(home, '.claude'));
+    installInto(home);
+
+    const tester = readFileSync(join(home, '.claude/skills/qa/briefs/tester.md'), 'utf8');
+    expect(tester).toContain('size: M');
+  });
+
   test('runs the fyr command that install links into ~/.local/bin', () => {
     const home = makeTemporaryFolder('fyr-cli-home-');
-    const installEnv = { ...childEnv, HOME: home, NODE_NO_WARNINGS: '1' };
-
-    const install = spawnSync(process.execPath, [entryPoint, 'install'], {
-      encoding: 'utf8',
-      env: installEnv,
-    });
-
-    expect({ status: install.status, stderr: install.stderr }).toEqual({ status: 0, stderr: '' });
+    installInto(home);
 
     // The real home, because a `node` shim on `PATH` may need it.
     const result = spawnSync(join(home, '.local/bin/fyr'), ['--help'], {
