@@ -51,13 +51,15 @@ found that a nudge is what made agents run their reviews.
 - **Review records:** each review round of a range leaves a JSON record beside its Markdown report,
   which fyr writes and checks with `fyr review record`. `triage` adds its verdicts with
   `fyr review verdicts`. A record holds only what the merge check of `fyr pr merge` reads: the range
-  the round read, the round before it, whether the report is complete, whether the checkout held
-  exactly the round's head, whether the review kept its independence, the IDs of its findings and
-  their latest verdicts. It holds no ratings, because the merge check reads none. A merge with
-  nobody watching needs a check that reads facts, and real reports drift from their template, so
-  parsing the Markdown would fail. fyr checks a record when it is written, so a mistake shows in the
-  round that made it. The coverage rules and the round budget stay prose in the `pr` and `review`
-  skills.
+  the round read, the round before it, whether the report is complete, whether the round read only
+  committed history that plain git reads the same way, whether the review kept its independence, the
+  IDs of its findings and their latest verdicts. fyr refuses to record a round unless the checkout
+  is at its head with no change or the report is named `-dirty`, and refuses to continue a chain
+  from a record that is not clean, because the merge check ends a chain there. It holds no ratings,
+  because the merge check reads none. A merge with nobody watching needs a check that reads facts,
+  and real reports drift from their template, so parsing the Markdown would fail. fyr checks a
+  record when it is written, so a mistake shows in the round that made it. The coverage rules and
+  the round budget stay prose in the `pr` and `review` skills.
 
 Workers still finish and report freely, failures included. fyr tells the receiver which claims the
 evidence supports.
