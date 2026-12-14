@@ -7,9 +7,7 @@ description: >-
 
 # PR feedback
 
-## When to use
-
-Use this skill on a PR you own or were asked to fix, not to review a PR. It needs `gh` signed in.
+Requires a PR you own or were asked to fix, and `gh` signed in.
 
 ## Hard rules
 
@@ -106,6 +104,8 @@ Use this skill on a PR you own or were asked to fix, not to review a PR. It need
    - Pass the original acceptance criteria from the PR and linked tickets to QA. Count missing ones
      as gaps. Run [pr](../pr/SKILL.md) step 4 on the clean head for the current status, plus the
      full check after rebase. Record the passing head. Refresh proof by `pr` step 6 using text only.
+   - For a slice push, refresh the audit as `pr` step 4 says and update the body as step 6 says.
+     Stop before pushing a ready PR with a new gap. Report the blocker.
 
 6. Write a plan file outside the worktree: `version` `2`, `document` with the `path` and `sha256` of
    the saved read, `push` with the full 40-character SHA of the checked head when it is not

@@ -48,9 +48,9 @@ a task, also when another thread handed that message on. It needs `fyr` and a si
    cannot merge on its own. Turn auto-merge off, and read back that it is off and that no merge
    queue holds the PR. Else read the branch's PRs again, then stop and report it.
 
-3. Finish the change with the `tdd` or `fix-bug` skill. On a blocker, commit what holds. When a PR
-   can show it, go to step 4: the owner names draft as its status, and its body names the blocker.
-   Else go to step 5.
+3. For a planned slice, use [run-slice](../run-slice/SKILL.md). Otherwise use `tdd` or `fix-bug`. On
+   a blocker, commit what holds. When a PR can show it, go to step 4: the owner names draft as its
+   status, and its body names the blocker. Else go to step 5.
 
 4. Run the `pr` skill. Repeat step 2 before and after each publish or rerun that it or its
    `pr-feedback` run makes. Before the first publish of its step 7, also run step 1's command with

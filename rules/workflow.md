@@ -21,6 +21,7 @@ When no row matches, work without a skill.
 | Review comments, failing checks, a merge conflict or an out-of-date branch on an open pull request          | `pr-feedback` |
 | Plan delivery outcomes and ticket dependencies from an agreed design                                        | `slice`       |
 | Resume a previewed slice plan, including "Add to Linear"                                                    | `slice`       |
+| Start, resume or audit a planned slice                                                                      | `run-slice`   |
 | File or update a ticket, including "file a bug"                                                             | `tickets`     |
 | Act on review findings about your own change                                                                | `triage`      |
 | Test a user journey in the running product                                                                  | `qa`          |

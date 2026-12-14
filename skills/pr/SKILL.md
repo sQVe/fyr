@@ -7,9 +7,7 @@ description: >-
 
 # Pull request
 
-## When to use
-
-Use this skill for the branch checked out in your worktree. It needs `gh` signed in and `jq`.
+Use the checked-out branch. Requires `gh` signed in and `jq`.
 
 ## Hard rules
 
@@ -26,33 +24,31 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
 ## Procedure
 
 1. Gather the inputs.
-   - The base: the parent branch for a stacked branch, else the repository's default branch, unless
-     the owner names one. Find the merge base with it.
+   - Find the merge base with the owner's base, else the stack parent or default branch.
    - Save `fyr pr parent <base> --json > <file>`, at an absolute path outside the worktree. Stop on
      exit 1, 2 or 4, and report its problems or its message. Its `pullRequest` is this branch's open
      PR, if any. Read that PR once, with
      `gh pr view <number> --json title,body,baseRefName,isDraft > <pr-file>`, at an absolute path
      outside the worktree.
-   - Note the remote head of the `remote` of that output. Save
+   - For its `remote`, save
      `git ls-remote "$(git remote get-url --push <remote>)" 'refs/heads/<branch>' > <heads-file>`,
      at an absolute path outside the worktree, and stop when it fails. The remote head is the commit
      that `awk -v ref='refs/heads/<branch>' '$2 == ref { print $1 }' <heads-file>` prints, or none.
      Quote the branch for the shell.
+   - For a slice, take the sources and criteria from the task or PR into review. Recover missing
+     rows with [run-slice](../run-slice/SKILL.md) in audit mode.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
 
-2. Commit the task's changes in logical groups, with any release note the repository requires, such
-   as a `.changeset` file.
+2. Commit the task in logical groups with any required release note.
 
 3. Make sure a review covers every commit from the merge base to the head. When no `review` skill is
    installed, count the whole range as not reviewed in step 5.
    - A report from this range is a report that `review` or `structure` saved for the merge base and
      a commit that is the head or an ancestor of the head, with no `-dirty`.
-   - Before the first round, run the `structure` skill once on the range from the merge base to the
-     head. Skip it when a `review` report or a complete `structure` report from this range exists,
-     when the range has fewer than 100 changed lines outside tests, lockfiles and generated files,
-     or when the change is mechanical, such as a rename. After a complete run, never run `structure`
-     again on this range, also after fixes.
+   - Run `structure` once before review. Skip it for mechanical changes, fewer than 100 changed
+     lines outside tests, lockfiles and generated files, or an existing `review` or complete
+     `structure` report from this range. Never repeat a complete run, even after fixes.
    - While no `review` report from this range exists, act with the `triage` skill on each finding of
      the latest complete `structure` report from this range that its Triage section does not hold,
      and on each Fixed finding whose fix commit is not in the range. The first round then covers the
@@ -82,13 +78,14 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Settle the status the PR will get: the status the owner named, else the PR's current status
      when `pr-feedback` started this step, else draft while step 5 lists anything besides the
      checks, else ready.
-   - Run the static check and the affected tests.
+   - Run the static check and affected tests.
    - Also run the full check when CI will not run the test suite on this head, or when the change
      touches the lockfile, tool versions, or config that changes the build or tests of more than one
      package. CI will not run it when the repository has no CI, or when the test job's triggers and
      conditions skip this head, such as a draft, a skip label or a path filter.
-   - Note the head commit and each result. Always repeat step 4 on every new head, but reuse project
-     checks for an unchanged tree.
+   - For a slice, refresh the audit with `run-slice` step 4 on the reviewed head.
+   - Record head and results. Always repeat step 4 on every new head, but reuse project checks for
+     an unchanged tree.
 
 5. Pick the status: the one the owner named, else ready for a PR that is ready now, else draft while
    anything below is open, else ready. When it differs from the status step 4 settled, go back to
@@ -98,7 +95,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    - Commits no review covers.
    - A confirmed or `structure` finding with no triage verdict, or one that triage marked Blocked.
    - A failed or untested QA journey.
-   - Acceptance items from step 1 that nothing shows are met.
+   - Acceptance items without proof, including every Not met or Unverified slice row.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket.
 
@@ -107,6 +104,10 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
    gaps in "Not verified", even on a ready PR. Start that line with `**Not verified:**` even in a
    repository template. Save images and videos in a scratch folder, never in the branch. Put each in
    the body as `![<what it shows>](<local path>)`, but leave them all out under a grant.
+
+   For a slice, put each keyed criterion and its evidence under Proof or its gap under "Not
+   verified". Include risks, next actions and follow-up links even for accepted gaps. Reference
+   incomplete tickets without closing them.
 
 7. Publish with the status from step 5.
    - Check that the head is the one step 4 checked, else go back to step 1. Note the repository that

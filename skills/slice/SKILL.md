@@ -11,8 +11,8 @@ description: >-
 ## When to use
 
 Use this skill when the owner wants a plan for delivering an agreed
-[brainstorm](../brainstorm/SKILL.md) design in useful increments. Choose PR boundaries during
-implementation and preparation for review.
+[brainstorm](../brainstorm/SKILL.md) design in useful increments. Use
+[run-slice](../run-slice/SKILL.md) to deliver one planned slice.
 
 ## Procedure
 

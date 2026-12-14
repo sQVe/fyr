@@ -60,6 +60,7 @@ say so, because a review by the agent that wrote the change is not independent.
        When no commit follows that head, report that nothing changed and stop.
 
 2. Write the intent and, for a follow-up round, the ledger.
+   - Include every slice and work criterion from `run-slice` verbatim, without its verdict.
    - State what the change is for, and each acceptance item of its ticket word for word. Take ticket
      IDs from the owner's words, the branch name and the commit messages, and read each with its
      tracker's CLI, such as `linear issue view <id>`. Without a ticket, or when the tracker cannot
