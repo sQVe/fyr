@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from 'vitest';
 
+import { readInstructions } from './readInstructions.ts';
+
 test('saved task logs route to retrospective before code review', () => {
   const workflow = readFileSync(new URL('../rules/workflow.md', import.meta.url), 'utf8');
 
@@ -12,11 +14,7 @@ test('saved task logs route to retrospective before code review', () => {
   expect(routes[0]).toMatch(/how a task went.*saved task logs.*exclude code review/u);
 });
 
-const readSkill = () => {
-  const skill = new URL('../skills/retrospective/SKILL.md', import.meta.url);
-
-  return readFileSync(skill, 'utf8').replaceAll(/\s+/gu, ' ');
-};
+const readSkill = () => readInstructions('retrospective/SKILL.md');
 
 test('recurrence needs evidence from distinct tasks', () => {
   expect(readSkill()).toContain('cite the same mistake in at least two distinct tasks');
