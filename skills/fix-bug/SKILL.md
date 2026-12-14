@@ -2,7 +2,7 @@
 name: fix-bug
 description: >-
   Fix a defect at its root cause, test-first. Use it for broken behavior, a regression, or a test
-  that fails unexpectedly. To file a bug without fixing it, use `tickets`.
+  that fails unexpectedly. When the owner asks to file a bug without fixing it, use `tickets`.
 ---
 
 # Fix bug

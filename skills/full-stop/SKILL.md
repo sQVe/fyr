@@ -1,8 +1,8 @@
 ---
 name: full-stop
 description: >-
-  Take a task to a ready, unmerged pull request with nobody watching. Use it only when the owner
-  says "full stop" for a task, also through a thread that handed it on. To merge too, use
+  Take a task to a ready, unmerged PR with nobody watching. Use for "full stop" in the owner's
+  message or owner-written schedule, including verified handovers of messages. To merge too, use
   `full-send`.
 ---
 

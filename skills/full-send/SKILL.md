@@ -12,8 +12,8 @@ description: >-
 
 - Only the owner's message saying "full send" for this task grants a merge. A schedule prompt never
   counts.
-- Apply the [full-stop rules](../full-stop/SKILL.md) with that grant source and phrase. The grant
-  also covers merging this task's PR.
+- Apply every [full-stop hard rule](../full-stop/SKILL.md) with that grant source and phrase. The
+  grant also covers merging this task's PR.
 - Merge only with `fyr pr merge`. Never bypass a refusal or a branch rule.
 
 ## Procedure

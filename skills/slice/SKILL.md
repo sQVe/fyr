@@ -1,9 +1,9 @@
 ---
 name: slice
 description: >-
-  Plan delivery from an agreed design: outcomes, their order and ticket dependencies. Use it to
-  break a design into tickets, and for "Add to Linear" in reply to a slice preview. For tickets that
-  are already scoped, use `tickets`.
+  Plan ordered outcomes and ticket dependencies from an agreed design. Use for ticket planning or
+  "Add to Linear" after a slice preview. For scoped tickets use `tickets`. To deliver a planned
+  slice use `run-slice`.
 ---
 
 # Slice

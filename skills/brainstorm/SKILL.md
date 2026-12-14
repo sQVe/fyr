@@ -17,7 +17,7 @@ description: >-
 
 ## Procedure
 
-1. Skip this skill when the owner has already agreed on a design.
+1. Skip this skill when the owner agreed to the current design and no design question remains.
 
    Check `fyr/designs/` inside the folder that `git rev-parse --git-common-dir` prints for an
    existing design on this topic, so every worktree of the clone sees it. If one exists, read it and
