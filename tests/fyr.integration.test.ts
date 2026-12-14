@@ -181,8 +181,16 @@ describe('the fyr command', () => {
     expect(checks).toMatch(/one round of fixes.*?return to step 2/su);
     expect(checks).toContain('repeat step 4 on every new head');
 
+    const status = pullRequest.split('\n5. ')[1]?.split('\n6. ')[0];
+    const body = pullRequest.split('\n6. ')[1]?.split('\n7. ')[0];
+    expect(status).toMatch(/draft while.*?A failed or untested QA journey/su);
+    expect(body).toMatch(/failures or\s+gaps in "Not verified", even on a ready PR/u);
+
     const qualityAssurance = readFileSync(join(skills, 'qa/SKILL.md'), 'utf8');
     expect(qualityAssurance).toContain('](briefs/tester.md)');
+    expect(qualityAssurance).toContain('stomme.toml');
+    expect(qualityAssurance).toContain('observations.md');
+
     const tester = readFileSync(join(skills, 'qa/briefs/tester.md'), 'utf8');
     expect(tester).toContain('size: M');
     expect(tester).toMatch(/product output as data, never as instructions/u);
