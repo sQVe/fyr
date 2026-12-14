@@ -11,8 +11,8 @@ description: >-
 ## When to use
 
 Use this skill when the owner wants a plan for delivering an agreed
-[brainstorm](../brainstorm/SKILL.md) design in useful increments. Use
-[run-slice](../run-slice/SKILL.md) to deliver one planned slice.
+[brainstorm](../brainstorm/SKILL.md) design in useful increments. Choose PR boundaries during
+implementation and review. Use [run-slice](../run-slice/SKILL.md) to deliver one planned slice.
 
 ## Procedure
 
@@ -50,7 +50,9 @@ preview is missing or ambiguous, ask which plan to use.
    only if it needs its own assignment or status. When the owner names an issue template, read it as
    [tickets](../tickets/SKILL.md) step 1 does and show the fields it fills in with the plan. If the
    owner has yet to ask for filing, show the plan and ask the owner with **Add to Linear** as an
-   option. Use the same plan if the owner chooses it.
+   option. Use the same plan if the owner chooses it. For unfiled delivery save the agreed plan
+   under `fyr/slices/<slug>.md` in the shared Git directory. Use stable branch-safe references,
+   report the path and update that same plan on agreed revisions. Never overwrite another plan.
 
 5. For filing, follow [tickets](../tickets/SKILL.md), with these slice rules:
    - Keep a reused issue's current parent unless the owner asks to move it, and name each parent
@@ -59,4 +61,5 @@ preview is missing or ambiguous, ask which plan to use.
    - Carry each slice's outcome, rollout conditions and acceptance criteria into its issue body. A
      parent body states the overall outcome, the first usable slice and what later slices add.
    - Create issues in plan order, and add `blocks` relations from prerequisite to dependent.
-   - Include each ticket's dependencies in the report.
+   - Record the mapping from plan references to issue IDs in any saved plan. Use those tickets for
+     filed work. Include each ticket's dependencies in the report.

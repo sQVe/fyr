@@ -35,11 +35,12 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
      at an absolute path outside the worktree, and stop when it fails. The remote head is the commit
      that `awk -v ref='refs/heads/<branch>' '$2 == ref { print $1 }' <heads-file>` prints, or none.
      Quote the branch for the shell.
-   - For a slice, read the plan and tickets as [run-slice](../run-slice/SKILL.md) step 1 says, even
-     without task or PR notes. Recover all criteria and rollout conditions, including extra rows
-     from the task or PR. Stop on missing criteria. Pass every criterion to review.
+   - On `slice/` branches resolve the [source](../run-slice/SKILL.md) before review. Read current
+     criteria and rollout conditions there. Use commit messages to identify partial contributions.
+     Stop on missing or ambiguous scope. Never recover requirements from PR text.
    - Ticket IDs from the owner's words, the branch name and the commit messages. Read each with its
      tracker's CLI, such as `linear issue view <id>`, and keep its acceptance items as the intent.
+   - Give review this PR's criteria and distinguish remaining work. Default to the whole outcome.
 
 2. Commit the task in logical groups with any required release note.
 
@@ -59,8 +60,8 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
      change only formatter output or code comments that are not tool directives. A low fix is a
      commit that the report's Triage section marks Fixed for [low findings](../review/SKILL.md)
      only. Any other commit needs a round, Markdown included, because a skill or a rule is behavior.
-   - A slice report must cover every criterion in its intent. If its intent omits any, count the
-     range as unreviewed. When no report covers the range, run `review` on it.
+   - A review must cover each criterion in scope. If its intent omits any, count the range as
+     unreviewed. When no report covers the range, run `review` on it.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
      not hold, and on each ledger entry it calls resolved whose saved verdict is Blocked. An older
      verdict in the ledger does not count. When triage commits a fix that needs a round, run
@@ -85,7 +86,7 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
      touches the lockfile, tool versions, or config that changes the build or tests of more than one
      package. CI will not run it when the repository has no CI, or when the test job's triggers and
      conditions skip this head, such as a draft, a skip label or a path filter.
-   - For a slice, refresh the audit with `run-slice` step 4 on the committed head to publish.
+   - For acceptance criteria, run [audit](../audit/SKILL.md) on the committed head to publish.
    - Record head and results. Always repeat step 4 on every new head, but reuse project checks for
      an unchanged tree.
 
@@ -97,7 +98,7 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
    - Commits no review covers.
    - A confirmed or `structure` finding with no triage verdict, or one that triage marked Blocked.
    - A failed or untested QA journey.
-   - Acceptance items without proof, including every Not met or Unverified slice row.
+   - Unproved acceptance items in this PR's agreed scope. A closing PR needs the whole outcome.
    - An item the owner accepted in this task does not count, such as a check failure they agreed to
      bypass, review rounds they declined, or a Blocked finding they chose to ticket.
 

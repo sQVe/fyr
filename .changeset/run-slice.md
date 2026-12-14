@@ -2,5 +2,6 @@
 'fyr': minor
 ---
 
-Use `run-slice` to deliver the next eligible slice or audit a named slice. Follow each acceptance
-criterion through delegation, review and the PR, including evidence and unresolved work.
+Use `run-slice` to select eligible work and deliver an assigned slice across one or more PRs. Use
+`audit` for a read-only acceptance report against current tickets or saved plans. PRs carry the
+evidence and outstanding gaps for their contribution.

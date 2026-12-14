@@ -46,8 +46,8 @@ Requires a PR you own or were asked to fix, and `gh` signed in.
    - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
      reply settled it and the reviewer has not answered since. Keep planned resolutions that drift
      left unsent. Skip bot boilerplate.
-   - Treat stale slice proof or an unsent audit update after drift as work until the body matches
-     the head.
+   - Treat stale acceptance proof or an unsent audit update after drift as work until the body
+     matches the head.
    - A PR has work when `pullRequest.rebase` is `conflict` or `behind`, or when a thread, a summary
      point or a failing check that no earlier round of this run judged with the same `base` job is
      left. A failing check is no work when `ready` is true: report it. A PR with no work waits when
@@ -102,10 +102,11 @@ Requires a PR you own or were asked to fix, and `gh` signed in.
    - When a Blocked finding waits on a design choice, judge every PR first, then ask the owner with
      the options and your recommendation. Continue from this step once the owner answers.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
-   - Pass the original acceptance criteria from the PR and linked tickets to QA. Count missing ones
-     as gaps. Run [pr](../pr/SKILL.md) step 4 on the clean head for the current status, plus the
-     full check after rebase. Record the passing head. Refresh proof by `pr` step 6 using text only.
-   - For a slice push or stale audit, follow `pr` steps 4 and 6. Report gaps and keep the PR status.
+   - Refresh sources as [pr](../pr/SKILL.md) step 1 says. Pass the original acceptance criteria from
+     the PR and linked tickets to QA, using current sources for slice scope. Count missing ones as
+     gaps. Run `pr` step 4 on the clean head for the current status, plus the full check after
+     rebase. Record the passing head. Refresh the audit and proof by `pr` steps 4 and 6 using text
+     only.
 
 6. Write a plan file outside the worktree: `version` `2`, `document` with the `path` and `sha256` of
    the saved read, `push` with the full 40-character SHA of the checked head when it is not

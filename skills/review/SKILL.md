@@ -52,7 +52,7 @@ say so, because a review by the agent that wrote the change is not independent.
        since round 1 and the owner has not lifted the growth stop. Say what grew it: fixes or new
        work.
    - Follow-up scope (when a previous report exists and budget allows):
-     - Review the whole range when the previous intent omits a current slice criterion.
+     - Review the whole range when the previous intent omits a current acceptance criterion.
      - Review the whole range (`--from <base>`) when the owner asks for it, when the scope includes
        uncommitted changes, or when the previous report is incomplete, is `-dirty`, has no JSON
        record, or its record lacks `"independent": true`. Also review the whole range when the base
@@ -61,8 +61,9 @@ say so, because a review by the agent that wrote the change is not independent.
        When no commit follows that head, report that nothing changed and stop.
 
 2. Write the intent and, for a follow-up round, the ledger.
-   - Include every slice and work criterion from `run-slice` verbatim, without its verdict.
-   - State what the change is for, and each acceptance item of its ticket word for word. Take ticket
+   - Use supplied scope to separate this contribution's criteria from later work. Give helpers only
+     the former as acceptance items. Omit audit verdicts.
+   - State what the change is for, and each applicable acceptance item word for word. Take ticket
      IDs from the owner's words, the branch name and the commit messages, and read each with its
      tracker's CLI, such as `linear issue view <id>`. Without a ticket, or when the tracker cannot
      read it, take the intent from the owner's request and the commit messages, and say so. Leave
