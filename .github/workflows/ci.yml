@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
 
 permissions:
   contents: read
@@ -29,7 +29,13 @@ jobs:
 
   mutation:
     name: Mutation
-    if: github.event_name == 'pull_request'
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action != 'labeled' &&
+      github.event.action != 'unlabeled'
+    concurrency:
+      group: mutation-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,11 +50,17 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        id: dependencies
       - name: Mutation-test changed lines
+        id: mutation
         env:
           baseSha: ${{ github.event.pull_request.base.sha }}
         run: pnpm exec mutation changed "$baseSha" > "$RUNNER_TEMP/mutation.json"
       - name: Report survivors
+        if: >-
+          always() &&
+          steps.dependencies.outcome == 'success' &&
+          steps.mutation.outcome != 'skipped'
         run: pnpm exec mutation report "$RUNNER_TEMP/mutation.json" --markdown "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
