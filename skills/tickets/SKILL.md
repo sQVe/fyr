@@ -1,20 +1,17 @@
 ---
 name: tickets
 description: >-
-  Create or update Linear tickets: file a ticket or a bug, add a follow-up, or edit one such as
-  ENG-123. To plan tickets from a design or file a slice preview, use `slice`.
+  Create or update Linear tickets. Use for every Linear write, including bugs, follow-ups, edits,
+  comments, relations and status changes. To plan tickets from a design or file a slice preview, use
+  `slice`.
 ---
 
 # Tickets
 
-## When to use
-
-Use this skill for every Linear write: a ticket, an edit, a comment, a relation or a status change.
-It needs the `linear` CLI signed in to the workspace. When you are unsure how a command works, read
-`linear skill show` or the command's `--help`.
-
 ## Hard rules
 
+- Require the `linear` CLI signed in to the workspace. When unsure about a command, read
+  `linear skill show` or the command's `--help`.
 - Change a ticket's status only when the owner asks. Linear moves a ticket to Done when the PR that
   says `Fixes <id>` merges.
 - Never guess a team, project, parent or label. For a new ticket, take each one from the owner's

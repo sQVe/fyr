@@ -1,18 +1,16 @@
 ---
 name: slice
 description: >-
-  Plan delivery from an agreed design: outcomes, their order and ticket dependencies. Use it to
-  break a design into tickets, and for "Add to Linear" in reply to a slice preview. For tickets that
-  are already scoped, use `tickets`.
+  Plan ordered outcomes and ticket dependencies from an agreed design. Use for ticket planning or
+  "Add to Linear" after a slice preview. For scoped tickets use `tickets`. To deliver a planned
+  slice use `run-slice`.
 ---
 
 # Slice
 
-## When to use
+## Hard rules
 
-Use this skill when the owner wants a plan for delivering an agreed
-[brainstorm](../brainstorm/SKILL.md) design in useful increments. Choose PR boundaries during
-implementation and review. Use [run-slice](../run-slice/SKILL.md) to deliver one planned slice.
+- Choose PR boundaries during implementation and review.
 
 ## Procedure
 

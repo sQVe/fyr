@@ -7,11 +7,6 @@ description: >-
 
 # Brainstorm
 
-## When to use
-
-Use this skill when the owner describes something to build and the approach or the requirements are
-unclear. Skip it when the owner has already agreed on a design.
-
 ## Hard rules
 
 - Until the owner agrees to the design, write only the design file and probes in a scratch folder
@@ -22,7 +17,9 @@ unclear. Skip it when the owner has already agreed on a design.
 
 ## Procedure
 
-1. Check `fyr/designs/` inside the folder that `git rev-parse --git-common-dir` prints for an
+1. Skip this skill when the owner agreed to the current design and no design question remains.
+
+   Check `fyr/designs/` inside the folder that `git rev-parse --git-common-dir` prints for an
    existing design on this topic, so every worktree of the clone sees it. If one exists, read it and
    resume from its open questions. If several match, ask the owner which file to use. Otherwise pick
    a short slug that does not exist in `fyr/designs/` and save it as `fyr/designs/<slug>.md`. Do not

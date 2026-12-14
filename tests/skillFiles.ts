@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
+import type { Nodes } from 'mdast';
+import { fromMarkdown } from 'mdast-util-from-markdown';
 import { parse } from 'yaml';
 
 import { usage } from '../src/cli/cli.ts';
@@ -283,8 +285,65 @@ const genericToolNames = [
   'Skill',
 ];
 
+const frontmatterPattern = /^---\n([\s\S]*?)\n---\n/;
+
+const containsHeading = (node: Nodes): boolean => {
+  if (node.type === 'heading') {
+    return true;
+  }
+
+  if (node.type === 'html') {
+    const fragments = node.value.split(/<!--[\s\S]*?-->/);
+
+    return fragments.some((fragment) => /<h[1-6]\b/i.test(fragment));
+  }
+
+  return 'children' in node && node.children.some(containsHeading);
+};
+
+const hasSkillStructure = (text: string) => {
+  const body = text.replace(frontmatterPattern, '');
+  const [title, firstSection, ...rest] = fromMarkdown(body).children;
+
+  if (title?.type !== 'heading' || title.depth !== 1 || title.children.length === 0) {
+    return false;
+  }
+
+  if (firstSection?.type !== 'heading') {
+    return false;
+  }
+
+  const sections: string[] = [];
+
+  for (const block of [firstSection, ...rest]) {
+    if (block.type !== 'heading') {
+      if (containsHeading(block)) {
+        return false;
+      }
+
+      continue;
+    }
+
+    const [label] = block.children;
+
+    if (block.depth !== 2 || label?.type !== 'text' || block.children.length !== 1) {
+      return false;
+    }
+
+    sections.push(label.value);
+  }
+
+  const layout = sections.join('\n');
+
+  return layout === 'Procedure' || layout === 'Hard rules\nProcedure';
+};
+
 const parseFrontmatter = (text: string): Record<string, unknown> | undefined => {
-  const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? '';
+  const frontmatter = frontmatterPattern.exec(text)?.[1];
+
+  if (frontmatter === undefined) {
+    return {};
+  }
 
   try {
     const parsed: unknown = parse(frontmatter);
@@ -455,6 +514,12 @@ export const findSkillDocumentProblems = (
 
   if (document.kind !== 'skill') {
     return problems;
+  }
+
+  if (!hasSkillStructure(document.text)) {
+    problems.push(
+      'use one # Title followed directly by optional ## Hard rules and required ## Procedure',
+    );
   }
 
   const lineCount = document.text.split('\n').length;
