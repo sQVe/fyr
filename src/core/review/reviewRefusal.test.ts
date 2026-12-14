@@ -222,8 +222,8 @@ describe('recordReview, on input to refuse', () => {
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
             'checkout-not-at-head',
-            `the checkout is not --head ${commitAt(3)} with no change; record the round before ` +
-              'any fix or edit, or name the report -dirty',
+            `the checkout is not --head ${commitAt(3)} with no change; check out --head and record ` +
+              'the round before any fix or edit',
           ),
         );
 
@@ -324,7 +324,7 @@ describe('recordReview, on input to refuse', () => {
           expect(yield* Effect.result(recording)).toEqual(
             refusedWith(
               'unclean-from',
-              `--from ${commitAt(3)} is the head only of a review record that is not clean, ` +
+              `--from ${commitAt(3)} is the head of a review record that is not clean, ` +
                 `"${dirtyName}"; record a whole-range round`,
             ),
           );

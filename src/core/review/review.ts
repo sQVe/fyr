@@ -199,7 +199,7 @@ const findPrevious = Effect.fn('findPrevious')(function* (
     return yield* refuse({
       tag: 'unclean-from',
       message:
-        `--from ${range.from} is the head only of a review record that is not clean, ` +
+        `--from ${range.from} is the head of a review record that is not clean, ` +
         `${quote(previous.report)}; record a whole-range round`,
     });
   }
@@ -253,8 +253,8 @@ export const recordReview: (
       return yield* refuse({
         tag: 'checkout-not-at-head',
         message:
-          `the checkout is not --head ${range.head} with no change; record the round before any ` +
-          'fix or edit, or name the report -dirty',
+          `the checkout is not --head ${range.head} with no change; check out --head and record ` +
+          'the round before any fix or edit',
       });
     }
 
