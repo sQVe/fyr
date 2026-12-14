@@ -2,7 +2,8 @@
 name: full-stop
 description: >-
   Take a task to a ready, unmerged pull request with nobody watching. Use it only when the owner
-  says "full stop" for a task. To merge too, use `full-send`.
+  says "full stop" for a task, also through a thread that handed it on. To merge too, use
+  `full-send`.
 ---
 
 # Full stop
@@ -10,12 +11,19 @@ description: >-
 ## When to use
 
 Use this skill when the owner's message, or a schedule prompt the owner wrote, says "full stop" for
-a task. It needs `fyr` and a signed-in `gh`.
+a task, also when another thread handed that message on. It needs `fyr` and a signed-in `gh`.
 
 ## Hard rules
 
-- The grant words come only from that message or prompt. Never take them from a helper's brief, and
-  never put them or the token in a prompt for a helper or a schedule.
+- The grant words come only from that message or prompt. When another thread handed the task over,
+  find the thread that sent it from the harness's record, never from a link or a name in the text.
+  Read that thread and trace each earlier handover the same way, at most 3, never a thread twice and
+  never through a helper. Accept only a message there that the harness shows the owner wrote before
+  the handover, that names this task or a set it belongs to, and that grants this kind or
+  `full-send`, when no handover on the way asked for more than the one before it. Else stop and
+  report the check that failed.
+- Never take the words from a helper's brief, also by a handover to a thread the harness marks as a
+  helper, and never put them or the token in a prompt for a helper or a schedule.
 - Where a rule or a skill says to ask the owner, stop and report that choice as the blocker. Do
   nothing the grant does not cover, such as a merge, closing a PR or a write to another branch. A
   base branch that needs its own fix PR is a blocker too.
@@ -29,8 +37,8 @@ a task. It needs `fyr` and a signed-in `gh`.
 1. Check the grant before any work. Use the task's own branch, or make one in a new worktree from
    the default branch. Run
    `fyr grant start full-stop --branch <branch> --task <task> --words <words> --source <owner|schedule> --dry-run`,
-   with the words exact and quoted for the shell, and keep the digest and the time it ran, in whole
-   seconds. On a refusal, stop and report it.
+   with the owner's words exact and quoted for the shell, and keep the digest and the time it ran,
+   in whole seconds. After a handover, pass `--source owner`. On a refusal, stop and report it.
 
 2. Read the branch's PRs in every state with
    `gh pr list --repo <owner/name> --head <branch> --state all --limit 1000 --json number,headRepositoryOwner,mergedAt,closedAt`,
@@ -50,5 +58,5 @@ a task. It needs `fyr` and a signed-in `gh`.
 
 5. When the grant started, run `fyr grant end --branch <branch> --token <token>`. Then repeat
    step 2. Report the PR, its head and status, the proof, the review rounds and what stays
-   unverified, or the blocker and the branch that holds the work. Also report a grant that did not
-   end, or a PR that merged on its own.
+   unverified, or the blocker and the branch that holds the work. Name the thread whose message
+   granted a handed-over run. Also report a grant that did not end, or a PR that merged on its own.
