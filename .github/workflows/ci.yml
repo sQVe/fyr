@@ -39,7 +39,13 @@ jobs:
       github.event.action != 'unlabeled' &&
       (github.event.action != 'edited' || github.event.changes.base)
     concurrency:
-      group: mutation-${{ github.event.pull_request.number }}
+      group: >-
+        mutation-${{ github.event.pull_request.number }}-${{
+        github.run_attempt > 1 ||
+        github.event.action == 'labeled' ||
+        github.event.action == 'unlabeled' ||
+        (github.event.action == 'edited' && !github.event.changes.base)
+        }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -65,10 +71,10 @@ jobs:
         if: >-
           always() &&
           steps.dependencies.outcome == 'success' &&
-          steps.mutation.outcome != 'skipped'
+          (steps.mutation.outcome == 'success' || steps.mutation.outcome == 'failure')
         run: pnpm exec mutation report "$RUNNER_TEMP/mutation.json" --markdown "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && steps.dependencies.outcome == 'success'
         with:
           name: mutation-report
           path: ${{ runner.temp }}/mutation.json

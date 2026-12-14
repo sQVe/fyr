@@ -50,6 +50,26 @@ const expectedMutationCondition = [
   "&& (github.event.action != 'edited' || github.event.changes.base)",
 ].join(' ');
 
+const workflowExpression = (expression: string): string =>
+  `${String.fromCharCode(36)}{{ ${expression} }}`;
+
+const expectedConcurrencyGroup = [
+  'mutation-',
+  workflowExpression('github.event.pull_request.number'),
+  '-',
+  workflowExpression(
+    "github.run_attempt > 1 || github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base)",
+  ),
+].join('');
+
+const expectedReportCondition = [
+  'always()',
+  "&& steps.dependencies.outcome == 'success'",
+  "&& (steps.mutation.outcome == 'success' || steps.mutation.outcome == 'failure')",
+].join(' ');
+
+const expectedUploadCondition = "always() && steps.dependencies.outcome == 'success'";
+
 test('requires an agreed result and proof before a partial PR can pass', () => {
   const audit = readInstructions('audit/SKILL.md');
   const publication = readInstructions('pr/SKILL.md');
@@ -77,4 +97,23 @@ test('reruns checks and mutation only when a pull request is retargeted', () => 
 
   expect(mutationStep?.run).toContain('git rev-parse HEAD^1');
   expect(mutationStep?.run).toContain('pnpm exec mutation changed "$baseSha"');
+});
+
+test('isolates skipped events and reruns from active mutation concurrency', () => {
+  expect(workflow.jobs.mutation.concurrency.group).toBe(expectedConcurrencyGroup);
+  expect(workflow.jobs.mutation.concurrency['cancel-in-progress']).toBe(true);
+});
+
+test('reports only completed mutation results after dependency installation', () => {
+  const reportStep = workflow.jobs.mutation.steps.find((step) => step.name === 'Report survivors');
+
+  expect(reportStep?.if).toBe(expectedReportCondition);
+});
+
+test('skips artifact upload when dependencies did not install', () => {
+  const uploadStep = workflow.jobs.mutation.steps.find(
+    (step) => step.uses?.includes('upload-artifact') === true,
+  );
+
+  expect(uploadStep?.if).toBe(expectedUploadCondition);
 });
