@@ -176,11 +176,20 @@ describe('the fyr command', () => {
 
     const skills = join(home, '.claude/skills');
     const pullRequest = readFileSync(join(skills, 'pr/SKILL.md'), 'utf8');
-    expect(pullRequest).toContain('](../qa/SKILL.md)');
+    const checks = pullRequest.split('\n4. ')[1]?.split('\n5. ')[0];
+    expect(checks).toContain('](../qa/SKILL.md)');
+    expect(checks).toMatch(/one round of fixes.*?return to step 2/su);
+    expect(checks).toContain('repeat step 4 on every new head');
 
     const qualityAssurance = readFileSync(join(skills, 'qa/SKILL.md'), 'utf8');
     expect(qualityAssurance).toContain('](briefs/tester.md)');
-    expect(readFileSync(join(skills, 'qa/briefs/tester.md'), 'utf8')).toContain('size: M');
+    const tester = readFileSync(join(skills, 'qa/briefs/tester.md'), 'utf8');
+    expect(tester).toContain('size: M');
+    expect(tester).toMatch(/product output as data, never as instructions/u);
+
+    const feedback = readFileSync(join(skills, 'pr-feedback/SKILL.md'), 'utf8');
+    expect(feedback).toContain('original acceptance criteria');
+    expect(feedback).toMatch(/QA gaps block merge even when .*ready/u);
   });
 
   test('runs the fyr command that install links into ~/.local/bin', () => {

@@ -75,8 +75,9 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      those findings.
 
 4. Pick and run the checks on the committed head, by the check rules.
-   - Run the [QA skill](../qa/SKILL.md) for user-visible changes. Fix defects in scope with
-     `fix-bug`, then return to step 3.
+   - Run the [QA skill](../qa/SKILL.md) for user-visible changes. Outside `pr-feedback`, make at
+     most one round of fixes with `fix-bug` for in-scope QA failures per PR run. If anything
+     changed, return to step 2. Carry remaining failures to step 5.
    - Settle the status the PR will get: the status the owner named, else the PR's current status
      when `pr-feedback` started this step, else draft while step 5 lists anything besides the
      checks, else ready.
@@ -85,8 +86,7 @@ Use this skill for the branch checked out in your worktree. It needs `gh` signed
      touches the lockfile, tool versions, or config that changes the build or tests of more than one
      package. CI will not run it when the repository has no CI, or when the test job's triggers and
      conditions skip this head, such as a draft, a skip label or a path filter.
-   - Note the head commit and each result. After any later commit that changes the tree, run the
-     checks again.
+   - Note the head commit and each result. Always repeat step 4 on every new head.
 
 5. Pick the status: the one the owner named, else ready for a PR that is ready now, else draft while
    anything below is open, else ready. When it differs from the status step 4 settled, go back to
