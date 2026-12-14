@@ -29,9 +29,10 @@ report the rows without fixes or publication.
    - Check what each prerequisite must provide, including work items. Require its changes merged
      into the base and still present there. Check non-code prerequisites by their outcome. Keep
      rollout conditions separate.
-   - Exclude slices owned by others or with unclear ownership. Resume only this task's branch. For
-     new work use the ticket branch or a stable branch named for the plan and slice. Require
-     exclusive assignment when agents use separate clones.
+   - Exclude slices owned by others or with unclear ownership. Across clones require a shared
+     assignment naming this task alone, from the owner or tracker. Without one, stop. For new work
+     choose a branch unique to this task. Never infer ownership from a name or author. Stop if a new
+     branch already exists locally or remotely.
 
 3. Use the pinned branch. On first start without a grant, create a new branch only for new work from
    the updated base. Stop on a creation collision, competing checkout or uncertain assignment. Copy

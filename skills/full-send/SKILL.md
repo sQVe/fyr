@@ -25,10 +25,12 @@ that message on. A schedule prompt never counts.
    `full-stop` in its commands. Go on only when the PR ended ready, the run met no blocker, refused
    write or unknown write. Else report the blocker and go to step 4.
 
-2. Run `fyr pr merge <pr> --token <token>`. On `unreviewed-head`, the first time, go to step 3. On
-   anything else, note the outcome and go to step 4. Never run it again after exit 5, so the owner
-   reads the PR and decides. On `merge-queued`, leave the PR in the queue, and report that GitHub
-   has not merged it yet.
+2. For a slice, check the published audit against the current PR head and final rows before every
+   merge attempt. On missing, stale or conflicting proof or any gap, report the blocker and go to
+   step 4, even after the feedback cap. Run `fyr pr merge <pr> --token <token>`. On
+   `unreviewed-head`, the first time, go to step 3. On anything else, note the outcome and go to
+   step 4. Never run it again after exit 5, so the owner reads the PR and decides. On
+   `merge-queued`, leave the PR in the queue, and report that GitHub has not merged it yet.
 
 3. Run the `review` skill once on the final head. The owner's words add this one round to its
    budget, so save it as that skill says. They do not lift the growth stop. When the round confirms

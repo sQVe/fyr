@@ -37,7 +37,8 @@ a task, also when another thread handed that message on. It needs `fyr` and a si
 
 1. After checking the owner's words, identify the task and branch before any work. For a planned
    slice, use [run-slice](../run-slice/SKILL.md) steps 1 and 2 read-only. Pin that slice and branch
-   throughout. Use its branch or make the chosen one in a new worktree from the default branch. Run
+   throughout. Resume its branch or make the chosen one in a new worktree from the slice's checked
+   base, otherwise from the default branch. Run
    `fyr grant start full-stop --branch <branch> --task <task> --words <words> --source <owner|schedule> --dry-run`,
    with the owner's words exact and quoted for the shell, and keep the digest and the time it ran,
    in whole seconds. After a handover, pass `--source owner`. On a refusal, stop and report it.

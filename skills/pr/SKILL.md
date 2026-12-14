@@ -58,8 +58,8 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
      change only formatter output or code comments that are not tool directives. A low fix is a
      commit that the report's Triage section marks Fixed for [low findings](../review/SKILL.md)
      only. Any other commit needs a round, Markdown included, because a skill or a rule is behavior.
-   - When no report covers the range or its intent omits slice criteria, run `review` on the whole
-     range for missing intent, otherwise as usual.
+   - A slice report must cover every criterion in its intent. If its intent omits any, count the
+     range as unreviewed. When no report covers the range, run `review` on it.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
      not hold, and on each ledger entry it calls resolved whose saved verdict is Blocked. An older
      verdict in the ledger does not count. When triage commits a fix that needs a round, run
@@ -84,7 +84,7 @@ Use the checked-out branch. Requires `gh` signed in and `jq`.
      touches the lockfile, tool versions, or config that changes the build or tests of more than one
      package. CI will not run it when the repository has no CI, or when the test job's triggers and
      conditions skip this head, such as a draft, a skip label or a path filter.
-   - For a slice, refresh the audit with `run-slice` step 4 on the reviewed head.
+   - For a slice, refresh the audit with `run-slice` step 4 on the committed head to publish.
    - Record head and results. Always repeat step 4 on every new head, but reuse project checks for
      an unchanged tree.
 
