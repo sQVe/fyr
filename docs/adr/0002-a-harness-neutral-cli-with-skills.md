@@ -261,7 +261,8 @@ check that has not reported never counts as passed.
   checks but ignores their states for readiness. A head without any check report is not ready. Its
   line says that no required check is visible; that does not prove no hidden rule exists. When an
   `UNSTABLE` merge state accompanies a non-passing optional check and every required check passes,
-  the optional status does not block readiness.
+  the optional status does not block readiness. The status output includes that optional result to
+  explain why GitHub reported `UNSTABLE`.
 - **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
   head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
   bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
@@ -270,10 +271,12 @@ check that has not reported never counts as passed.
   or starts a thread.
 - **Verdict:** the PR is ready when it is not a draft, every required check passed, no bot review is
   pending, no review thread is unresolved, no human's latest review requests changes, and GitHub
-  reports the merge state `CLEAN` or `HAS_HOOKS`. A branch whose `mergeable` is `CONFLICTING` is not
-  ready, with the reason `GitHub cannot merge the branch`, whatever its merge state. `BEHIND` does
-  not block when the command sees no ruleset or branch protection that requires an up-to-date
-  branch. A rule requires one only when it also names at least one check, as on GitHub.
+  reports the merge state `CLEAN` or `HAS_HOOKS`. It can also be ready with `UNSTABLE` when a
+  non-passing optional check explains that state and every required check passed. A branch whose
+  `mergeable` is `CONFLICTING` is not ready, with the reason `GitHub cannot merge the branch`,
+  whatever its merge state. `BEHIND` does not block when the command sees no ruleset or branch
+  protection that requires an up-to-date branch. A rule requires one only when it also names at
+  least one check, as on GitHub.
 - **Exit codes:** 0 when ready, 1 when not ready, and 2 for bad input, an unknown PR or a failed
   `gh` call. The command prints the message of `gh` and never reports such a failure as not ready.
 - **Limits:** the command reads one page of 100 checks, reviews, review requests, threads, branch
@@ -331,7 +334,7 @@ people can become the default.
   by the rule of `fyr pr wait`, and `none` otherwise.
 - **Checks:** `checks` summarizes the checks shown by `fyr pr status`. When required checks are
   visible, it summarizes only those; otherwise it summarizes all reported checks. It is `none` when
-  no check was reported, else `failed` when one failed or was cancelled, else `pending` when one
+  there are no counted rows; else `failed` when one failed or was cancelled, else `pending` when one
   still runs or a required one has not reported, else `passed`.
 - **Threads and reviews:** the document holds each thread with every comment, says whether it is
   resolved, and names the author of the last comment. It keeps resolved threads, because a reviewer
@@ -930,17 +933,16 @@ checks and bot reviews by the same rules.
   GitHub reports under a rule that requires an up-to-date branch. A pull request that merged or
   closed reports no move, because a merge moves the base branch itself.
 - **Conditions:** `ready`, the default, is the verdict of `fyr pr status`. `green` holds when every
-  counted check passed, by the rules of `fyr pr status`, so a head without any check is not green.
-  `any-change` holds at the first event.
-- **Needs action:** the pull request needs action when the `pr-feedback` skill would act on it. A
-  problem needs action for as long as it lasts: a required check that failed, `DIRTY`, and `BEHIND`
-  when a ruleset or the branch protection requires an up-to-date branch. A rule requires one only
-  when it also names at least one check, as on GitHub. The command looks for problems after every
-  read, also the first one and the first one after a restart. So a watcher never waits on a pull
-  request that cannot move on without work, and a restart without a fix exits 1 again. A comment,
-  review or reply of someone else needs action once, as the event of the read that finds it, so a
-  restart does not report an old comment again. Every other event prints its line and the command
-  keeps waiting.
+  counted check passed, by the rules of `fyr pr status`, so a head without any counted row is not
+  green. A visible missing required check is counted and is not green. `any-change` holds at the
+  first event.
+- **Needs action:** a failed required check, `DIRTY`, and `BEHIND` when a ruleset or the branch
+  protection requires an up-to-date branch need action for as long as they last. A rule requires one
+  only when it also names at least one check, as on GitHub. The command looks for problems after
+  every read, including the first one and the first one after a restart. Optional failures do not
+  cause the wait to exit for action. A comment, review or reply of someone else needs action once,
+  as the event of the read that finds it, so a restart does not report an old comment again. Every
+  other event prints its line and the command keeps waiting.
 - **Exit codes:** 0 when the condition holds or the pull request merged, 1 when the pull request
   needs action or closed without a merge, and 2 for bad input, a failed `gh` or `git` call, a saved
   state it cannot read, or a lock that another watcher holds. It exits 3 when the timeout or the

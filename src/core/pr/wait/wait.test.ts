@@ -303,7 +303,7 @@ describe('waitForPullRequest', () => {
 
       expect({ outcome: run.outcome, events: run.events }).toEqual({
         outcome: 'met',
-        events: ['Check: failed Mutation'],
+        events: [],
       });
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );

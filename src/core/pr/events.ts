@@ -256,9 +256,6 @@ export const listEvents = (
   ];
 };
 
-const listFailedRows = (facts: PullRequestFacts): CheckRow[] =>
-  listCountedChecks(facts).filter((row) => row.state === 'failed');
-
 const listFailedBlockingRows = (facts: PullRequestFacts): CheckRow[] =>
   listBlockingChecks(facts).filter((row) => row.state === 'failed');
 
@@ -272,7 +269,11 @@ const listLastingProblems = (previous: Snapshot, facts: PullRequestFacts): strin
   const earlierRows = listEarlierRows(previous, facts);
   const newRows = listNewRows(earlierRows, listCountedChecks(facts));
   const newResults = new Set(newRows.map(nameResult));
-  const lastingRows = listFailedRows(facts).filter((row) => !newResults.has(nameResult(row)));
+
+  const lastingRows = listFailedBlockingRows(facts).filter(
+    (row) => !newResults.has(nameResult(row)),
+  );
+
   const mergeStateLasts = hasMergeProblem(facts) && listMergeEvents(previous, facts).length === 0;
   const mergeLines = mergeStateLasts ? [describeMergeProblem(facts)] : [];
 

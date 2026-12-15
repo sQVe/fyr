@@ -244,6 +244,53 @@ describe('describeStatus', () => {
     expect(report.isReady).toBe(true);
   });
 
+  test('stays ready when an optional check is pending and GitHub reports an unstable merge', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      mergeState: 'UNSTABLE',
+      checks: [...readyFacts.checks, { name: 'Mutation', state: 'pending', isRequired: false }],
+    });
+
+    expect(report.isReady).toBe(true);
+  });
+
+  test('keeps an unstable merge blocked when a required check fails', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      mergeState: 'UNSTABLE',
+      checks: [
+        { name: 'Check', state: 'failed', isRequired: true },
+        { name: 'Mutation', state: 'failed', isRequired: false },
+      ],
+    });
+
+    expect(report.text).toContain('Ready: not ready: check failed: Check');
+    expect(report.text).toContain('merge state is UNSTABLE');
+  });
+
+  test('prints a non-passing optional check that explains an unstable merge', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      mergeState: 'UNSTABLE',
+      checks: [...readyFacts.checks, { name: 'Mutation', state: 'failed', isRequired: false }],
+    });
+
+    expect(report.text).toContain('Check: failed Mutation');
+    expect(report.text).toContain('Ready: ready');
+    expect(report.text.match(/Check: passed Check/gu)).toHaveLength(1);
+  });
+
+  test('prints an optional-only unstable failure once', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      mergeState: 'UNSTABLE',
+      checks: [{ name: 'Mutation', state: 'failed', isRequired: false }],
+    });
+
+    expect(report.isReady).toBe(true);
+    expect(report.text.match(/Check: failed Mutation/gu)).toHaveLength(1);
+  });
+
   test('keeps an unstable merge blocked when all reported checks pass', () => {
     const report = describeStatus({
       ...readyFacts,

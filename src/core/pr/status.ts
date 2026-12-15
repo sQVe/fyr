@@ -110,6 +110,9 @@ const listThreadReasons = (unresolvedThreads: number): string[] => {
 const needsBaseUpdate = (facts: PullRequestFacts): boolean =>
   facts.mergeState === 'BEHIND' && facts.requiresUpToDateBranch;
 
+const isNonPassingOptionalCheck = (check: PullRequestFacts['checks'][number]): boolean =>
+  !check.isRequired && !passingStates.has(check.state);
+
 export const isConflicting = (facts: PullRequestFacts): boolean =>
   facts.mergeable === 'CONFLICTING' || facts.mergeState === 'DIRTY';
 
@@ -126,9 +129,7 @@ const listMergeReasons = (facts: PullRequestFacts): string[] => {
   const { mergeState } = facts;
   const isOptionallyBehind = mergeState === 'BEHIND' && !needsBaseUpdate(facts);
 
-  const hasNonPassingOptionalCheck = facts.checks.some(
-    (check) => !check.isRequired && !passingStates.has(check.state),
-  );
+  const hasNonPassingOptionalCheck = facts.checks.some(isNonPassingOptionalCheck);
 
   const allRequiredChecksPassed = listBlockingChecks(facts).every((row) =>
     passingStates.has(row.state),
@@ -184,8 +185,17 @@ export const describeStatus = (facts: PullRequestFacts): StatusReport => {
 
   const rows = listCountedChecks(facts);
   const blockingRows = listBlockingChecks(facts);
+  const hasNonPassingOptionalCheck = facts.checks.some(isNonPassingOptionalCheck);
 
   const checkLines = rows.map((row) => `Check: ${row.state} ${row.name}`);
+
+  const optionalFailureLines =
+    facts.mergeState === 'UNSTABLE' && blockingRows.length > 0 && hasNonPassingOptionalCheck
+      ? facts.checks
+          .filter(isNonPassingOptionalCheck)
+          .map((check) => `Check: ${check.state} ${check.name}`)
+      : [];
+
   const reasons = listReasons(facts, blockingRows);
   const isReady = reasons.length === 0;
   const verdict = isReady ? 'ready' : `not ready: ${reasons.join('; ')}`;
@@ -194,7 +204,7 @@ export const describeStatus = (facts: PullRequestFacts): StatusReport => {
     `Head: ${facts.head}`,
     `Draft: ${facts.isDraft ? 'yes' : 'no'}`,
     checksLine,
-    ...sortLines(checkLines),
+    ...sortLines([...checkLines, ...optionalFailureLines]),
     ...sortLines(listBotLines(facts.botReviews)),
     `Threads: ${facts.unresolvedThreads} unresolved`,
     ...sortLines(listChangeRequestLines(facts.changesRequestedBy)),
