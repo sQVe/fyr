@@ -38,11 +38,10 @@ description: >-
      PR. Stop if `pullRequest.state` is not `open`. Skip and report unnamed PRs by other authors.
    - Treat a top-level comment by anyone besides `pullRequest.viewer` as a summary.
    - When the request names threads, handle only those, plus failing checks and the merge state.
-   - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
-     reply settled it and the reviewer has not answered since. Keep planned resolutions that drift
-     left unsent. Skip bot boilerplate and feedback held by step 6.
-   - Check the current source before deciding there is no work. Stale proof, changed criteria and
-     unsent audit updates count as work.
+   - Skip previously settled feedback until the reviewer answers. Keep planned resolutions that
+     drift left unsent. Skip bot boilerplate and unchanged feedback with held or declined drafts.
+   - Unpushed fixes from this run count as work. Check the source. Stale proof, changed criteria and
+     unsent audit updates count too.
    - A PR has work when `pullRequest.rebase` is `conflict` or `behind`, or when a thread, a summary
      point or a failing check that no earlier round of this run judged with the same `base` job is
      left. A failing check is no work when `ready` is true: report it. A PR with no work waits when

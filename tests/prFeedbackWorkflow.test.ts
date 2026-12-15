@@ -24,6 +24,29 @@ test('the owner explicitly accepts both the drafts and paired resolutions in the
   expect(replies).toMatch(
     /explicitly accepts the drafts and paired\s+resolutions in the same thread/u,
   );
+
+  expect(replies).toMatch(
+    /Skill invocation, agreement with an assessment, code approval and\s+grants do not count/u,
+  );
+
+  expect(replies).toContain('get new acceptance for a revised plan that contains drafts');
+});
+
+test('feedback still judges new points and carries unpushed fixes after a draft is held', () => {
+  const feedback = readInstructions('pr-feedback/SKILL.md');
+
+  expect(feedback).toContain('unchanged feedback with held or declined drafts');
+  expect(feedback).toContain('Unpushed fixes from this run count as work');
+});
+
+test('feedback uses the active budget for its CI deadline', () => {
+  const feedback = readInstructions('pr-feedback/SKILL.md');
+
+  expect(feedback).toContain('Exclude time awaiting draft approval');
+
+  expect(feedback).toContain(
+    "`fyr pr wait <pr> --until green --deadline <instant>` with the run's deadline",
+  );
 });
 
 test('feedback keeps held drafts and paired resolutions out of later rounds', () => {
