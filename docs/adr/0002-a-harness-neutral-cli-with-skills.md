@@ -536,7 +536,8 @@ drafts.
   writes. A run that stopped ends with the reason. The last line of stdout is `Result: <tag>`, and
   the tag names what acts next:
   - `previewed`: a dry run whose preflight passed. Drafts go to the owner for acceptance.
-  - `needs-approval`: `--sha256` was given for a plan with drafts. No writes went out.
+  - `needs-approval`: `--sha256` was given for a plan with drafts. The gate stops before reading
+    GitHub or sending writes.
   - `done`: every write landed or was in place.
   - `drift`: a target drifted, in the preflight or before a write. The pull request is read again.
   - `refused`: the plan holds a write that the publish rules forbid, and no target drifted. The plan
@@ -555,9 +556,9 @@ drafts.
 - **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
   device. Replace refs and legacy grafts cannot change the history that the command reads.
 - **Exit codes:** the exit code says who acts next. 0 for `previewed` and `done`: nobody, the step
-  is done. 1 for `drift`, `refused` and `failed-call`: the agent, by the tag. 2 for `could-not-run`:
-  the agent fixes the call, or the command could not run. 5 for `unknown`: the owner, because the
-  outcome of a write is unknown.
+  is done. 1 for `drift`, `refused`, `needs-approval` and `failed-call`: the agent, by the tag. 2
+  for `could-not-run`: the agent fixes the call, or the command could not run. 5 for `unknown`: the
+  owner, because the outcome of a write is unknown.
 - **Limits:**
   - The rule for a rerun that is in place was not tested against a live rerun on GitHub.
   - GitHub may show a pushed head on the pull request only after the fourth read, which comes at
@@ -642,8 +643,8 @@ listed here.
 - **Lock:** one publish at a time for a branch of a clone, in `fyr/pr-publish` in the git folder
   that the worktrees share. A create has no pull request ID yet, so the branch names the lock.
 - **Output:** one line per write, and the URL of the pull request after the last one. The result
-  tags are those of `fyr pr feedback publish` and `needs-approval`, which exits 1: the agent asks
-  the owner, or stops. Drift wins over `needs-approval`, and `needs-approval` over `refused`,
+  tags and exit codes match `fyr pr feedback publish`. Here, `needs-approval` names a write the
+  grant does not cover. Drift wins over `needs-approval`, and `needs-approval` over `refused`,
   because a fixed plan would still need the grant.
 - **Credentials:** a push URL may hold a token, so both publish commands remove the user part of
   every URL from what they print and from their stop messages. That includes the SSH form

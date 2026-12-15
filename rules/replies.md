@@ -57,6 +57,7 @@ Before sending a GitHub PR comment or inline reply, show the owner the exact tex
 any paired thread resolution. Send only after the owner explicitly accepts the drafts and paired
 resolutions in the same thread. Skill invocation, agreement with an assessment, code approval and
 grants do not count. Show the new draft when its text, destination or paired resolution changes.
+When approval is tied to a plan digest, get new acceptance for a revised plan that contains drafts.
 
 Also ask before a write the owner cannot revert or that drops someone else's work: a merge, a
 release, a deleted branch or tag, or a force-push over a commit someone else wrote. Ask with the

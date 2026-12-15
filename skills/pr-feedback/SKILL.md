@@ -125,12 +125,11 @@ description: >-
 
 7. Run `fyr pr feedback publish <plan> --dry-run`. On `previewed`, use its digest:
    - With no drafts, run `fyr pr feedback publish <plan> --sha256 <digest>`.
-   - In the owner's thread, show each verbatim draft from the plan, the PR URL, its inline thread ID
-     or top-level destination, and any paired resolution. After explicit acceptance of the drafts
-     and resolutions shown, run `fyr pr feedback publish <plan> --approved-sha256 <digest>`. Skill
-     invocation, grants, verdicts and code approval do not count as acceptance.
-   - On `needs-approval` from a send, return to the dry run. If the owner selects a subset or the
-     plan changes, preview the new plan and ask again for any drafts it holds.
+   - In the owner's thread, show the PR URL, each draft's destination and any paired resolution from
+     the preview. Take the verbatim draft text from the plan. Follow the reply rules for explicit
+     acceptance, then run `fyr pr feedback publish <plan> --approved-sha256 <digest>`.
+   - On `needs-approval` from a send or a plan change, including when the owner selects a subset,
+     start with a fresh dry run.
 
 8. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
    `gh run view <runId> --json attempt,url,jobs`, and take the status and conclusion of the rerun's

@@ -34,8 +34,7 @@ Every harness loads the same skill text.
 - Name actions, never a harness's tools. Write "read the file", not the name of a read tool.
 - For a choice, ask the owner with the options and your recommendation. The reply rules decide its
   form.
-- Make writes without approval, and report each one. The reply rules name the one write to ask about
-  first.
+- Follow the reply rules for write approval. Report each write.
 - Name a check by its role in the [check rules](../rules/checks.md), never by a script name.
 
 ## One job, one model size

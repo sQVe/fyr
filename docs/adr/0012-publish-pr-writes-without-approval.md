@@ -14,6 +14,8 @@ these prompts every time. ADR 0009 shows that such routine prompts teach the own
 without reading. The owner can revert a push, edit or delete a reply, reopen a thread and change a
 PR's status.
 
+A comment speaks in the owner's name. Reviewers can read it before the owner can correct it.
+
 ## Decision
 
 Agents make routine PR writes a task needs without asking. These include pushes, PR creates and
