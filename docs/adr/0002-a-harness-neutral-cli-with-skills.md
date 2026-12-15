@@ -1109,8 +1109,9 @@ approval checks it, so a skill cannot skip a preview on its own say.
   does not call it yet. The check asks for an active grant of at least the needed kind, for the
   branch and the repository, with the token. Each other case is its own refusal: no grant, expired,
   another repository, a wrong token or a lower kind.
-- **Scope:** a grant covers the writes to the pull request of its branch in its repository. It never
-  covers closing a pull request or another branch. Linear writes need no grant, as ADR 0011 decides.
+- **Scope:** a grant covers PR publication on its branch in its repository. A `full-send` grant also
+  covers the merge. Comment drafts need explicit acceptance. Closing a PR and writes to another
+  branch fall outside the grant. Linear writes need no grant, as ADR 0011 decides.
 - **Trust:** the record stops honest mistakes, not forgery. Any agent can run `fyr grant start` or
   edit the file. The ceiling, the expiry and the token keep an agent from acting on a grant that it
   did not start.

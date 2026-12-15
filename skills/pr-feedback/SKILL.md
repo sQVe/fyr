@@ -22,7 +22,7 @@ description: >-
   and the PR body edit, report them, and run step 7 again on the rest. On `could-not-run`, fix the
   call once, else stop and report its message.
 - Stop when each PR is ready or blocked on the owner, or after 3 rounds or 45 minutes from the first
-  read. A round is one pass of steps 1 to 9.
+  read. Exclude time awaiting draft approval. A round is one pass of steps 1 to 9.
 - Before each round and each publish, stop when `gh repo view --json nameWithOwner` prints another
   repository than step 1 noted in the first round.
 
@@ -40,7 +40,7 @@ description: >-
    - When the request names threads, handle only those, plus failing checks and the merge state.
    - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
      reply settled it and the reviewer has not answered since. Keep planned resolutions that drift
-     left unsent. Skip bot boilerplate.
+     left unsent. Skip bot boilerplate and feedback held by step 6.
    - Check the current source before deciding there is no work. Stale proof, changed criteria and
      unsent audit updates count as work.
    - A PR has work when `pullRequest.rebase` is `conflict` or `behind`, or when a thread, a summary
@@ -114,10 +114,10 @@ description: >-
      settles it.
    - Blocked: "Tracked in <id>.", or without a ticket, what blocks it.
    - Resolve when all points are fixed, incorrect, not worth changing, tracked, or out of scope.
-     State the scope of any untracked deferral in the reply. Pair replies with their resolutions and
-     drop both if the owner declines or holds the reply. Retry an approved resolution after drift
-     only if its reply landed and the thread still qualifies. Leave questions and threads awaiting
-     the reviewer or owner open.
+     State the scope of any untracked deferral in the reply. Pair needed replies with their
+     resolutions. Keep held or declined drafts and their paired resolutions out of this plan and
+     later rounds. Leave questions and threads awaiting the reviewer or owner open. Retry an
+     approved resolution after drift only if its reply landed and the thread still qualifies.
    - Points from review summaries and top-level comments: one `summaryComment` that covers them.
      None for a bot's summary.
    - Never restate the reviewer's point, thank, praise or sign off. Never name skills, review
@@ -125,11 +125,12 @@ description: >-
 
 7. Run `fyr pr feedback publish <plan> --dry-run`. On `previewed`, use its digest:
    - With no drafts, run `fyr pr feedback publish <plan> --sha256 <digest>`.
-   - In the owner's thread, show the PR URL, each draft's destination and any paired resolution from
-     the preview. Take the verbatim draft text from the plan. Follow the reply rules for explicit
-     acceptance, then run `fyr pr feedback publish <plan> --approved-sha256 <digest>`.
-   - On `needs-approval` from a send or a plan change, including when the owner selects a subset,
-     start with a fresh dry run.
+   - Read the verbatim draft text from plan bytes. Check that the same bytes hash to the preview
+     digest. On a match, show the PR URL, each draft's destination and any paired resolution from
+     the preview alongside the text. Follow the reply rules for explicit acceptance, then run
+     `fyr pr feedback publish <plan> --approved-sha256 <digest>`.
+   - If the owner selects a subset, keep only those drafts and their paired resolutions. On a plan
+     change, digest mismatch or `needs-approval`, preview again.
 
 8. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
    `gh run view <runId> --json attempt,url,jobs`, and take the status and conclusion of the rerun's
@@ -139,9 +140,9 @@ description: >-
 9. Wait for each PR that got a push or a rerun in this run, or that waits by step 1, while the run
    is under its caps. Skip a PR whose `checks` is not `pending` and whose repository runs no CI on
    its head, by its workflow triggers. Run `fyr pr wait <pr> --until green --deadline <instant>`
-   with the instant 45 minutes after the first read, in the background when the harness can, and
-   wait for each to end. Then start the next round from step 1 for every listed PR. On exit 2 or 3,
-   or on exit 0 at the round cap, read every listed PR once more for the report, and stop.
+   with the run's deadline, in the background when the harness can. Wait for each to end, then start
+   a round from step 1 for every listed PR. On exit 2 or 3, or on exit 0 at the round cap, read
+   every listed PR once more for the report, and stop.
 
 10. Report what you published, each resolved conflict file, each thread's outcome, each check's
     outcome or its rerun's link and current state, how the wait ended with its last event lines, and

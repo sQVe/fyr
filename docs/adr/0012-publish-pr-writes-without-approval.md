@@ -61,14 +61,14 @@ push, publish or write to a tracker.
 
 ### Keep the approval for fixes outside a safe set
 
-Push fixes and "Fixed in `<sha>`" replies without approval only when no commit touches CI or
-dependency files and each comment comes from an account with write access. Ask for the rest.
-Rejected because the owner approved those prompts the same way, and a revert undoes the change.
+Push fixes and send "Fixed in `<sha>`" replies without approval only when the change and its
+reviewer meet a safe set. Rejected because the owner wants to accept the exact draft regardless of
+the paths changed or the reviewer's access.
 
 ### Keep the approval only for disagreeing replies and body edits
 
-Rejected because the owner approved these the same way as the rest, and an edit or a follow-up reply
-undoes them.
+Rejected because any reply can speak for the owner. Every reply needs approval. Routine PR body
+edits can go out during publication.
 
 ### An up-front grant per task
 

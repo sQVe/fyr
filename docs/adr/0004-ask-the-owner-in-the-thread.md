@@ -42,7 +42,7 @@ The owner can start a task with "full stop" or "full send", and the agent then f
 asking. `full-stop` ends at a ready pull request, and `full-send` merges it. Where the agent would
 ask, it stops and reports the choice as the blocker.
 
-The grant leaves PR draft approval to the owner, as ADR 0012 describes. `fyr grant` records the
+The words are the grant. The owner still approves each PR comment draft. `fyr grant` records the
 grant for one task on one branch, up to the ceiling that the owner set for the clone, as ADR 0002
 describes. A brief, a helper or a schedule that an agent made never carries one. A schedule that the
 owner wrote may grant `full-stop`, never `full-send`. `fyr pr merge`, not the agent's judgment,
