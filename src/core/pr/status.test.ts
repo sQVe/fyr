@@ -266,6 +266,7 @@ describe('describeStatus', () => {
 
     expect(report.text).toContain('Ready: not ready: check failed: Check');
     expect(report.text).toContain('merge state is UNSTABLE');
+    expect(report.text).not.toContain('Check: failed Mutation');
   });
 
   test('prints a non-passing optional check that explains an unstable merge', () => {

@@ -117,6 +117,19 @@ test('skips artifact upload when the mutation command did not complete', () => {
   expect(uploadStep?.if).toBe(expectedUploadCondition);
 });
 
+test('keeps the dependency and mutation step ids used by later conditions', () => {
+  const dependencyStep = workflow.jobs.mutation.steps.find(
+    (step) => step.run === 'pnpm install --frozen-lockfile',
+  );
+
+  const mutationStep = workflow.jobs.mutation.steps.find(
+    (step) => step.name === 'Mutation-test changed lines',
+  );
+
+  expect(dependencyStep?.id).toBe('dependencies');
+  expect(mutationStep?.id).toBe('mutation');
+});
+
 test('keeps full history and wires the mutation report through to its artifact', () => {
   const checkoutStep = workflow.jobs.mutation.steps.find(
     (step) => step.uses?.includes('actions/checkout') === true,

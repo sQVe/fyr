@@ -125,15 +125,16 @@ export const findRebase = (facts: PullRequestFacts): Rebase => {
   return needsBaseUpdate(facts) ? 'behind' : 'none';
 };
 
+const areRequiredChecksPassing = (rows: CheckRow[]): boolean =>
+  rows.every((row) => passingStates.has(row.state));
+
 const listMergeReasons = (facts: PullRequestFacts): string[] => {
   const { mergeState } = facts;
   const isOptionallyBehind = mergeState === 'BEHIND' && !needsBaseUpdate(facts);
 
   const hasNonPassingOptionalCheck = facts.checks.some(isNonPassingOptionalCheck);
 
-  const allRequiredChecksPassed = listBlockingChecks(facts).every((row) =>
-    passingStates.has(row.state),
-  );
+  const allRequiredChecksPassed = areRequiredChecksPassing(listBlockingChecks(facts));
 
   const optionalChecksCauseUnstable =
     mergeState === 'UNSTABLE' && hasNonPassingOptionalCheck && allRequiredChecksPassed;
@@ -186,15 +187,20 @@ export const describeStatus = (facts: PullRequestFacts): StatusReport => {
   const rows = listCountedChecks(facts);
   const blockingRows = listBlockingChecks(facts);
   const hasNonPassingOptionalCheck = facts.checks.some(isNonPassingOptionalCheck);
+  const allRequiredChecksPassed = areRequiredChecksPassing(blockingRows);
 
   const checkLines = rows.map((row) => `Check: ${row.state} ${row.name}`);
 
-  const optionalFailureLines =
-    facts.mergeState === 'UNSTABLE' && blockingRows.length > 0 && hasNonPassingOptionalCheck
-      ? facts.checks
-          .filter(isNonPassingOptionalCheck)
-          .map((check) => `Check: ${check.state} ${check.name}`)
-      : [];
+  const optionalChecksExplainUnstable = hasNonPassingOptionalCheck && allRequiredChecksPassed;
+
+  const showOptionalFailures =
+    facts.mergeState === 'UNSTABLE' && blockingRows.length > 0 && optionalChecksExplainUnstable;
+
+  const optionalFailureLines = showOptionalFailures
+    ? facts.checks
+        .filter(isNonPassingOptionalCheck)
+        .map((check) => `Check: ${check.state} ${check.name}`)
+    : [];
 
   const reasons = listReasons(facts, blockingRows);
   const isReady = reasons.length === 0;

@@ -668,7 +668,11 @@ describe('reportRead across reads', () => {
           listChangesForRead(watcher.snapshot, facts),
         );
 
-        const expected = modelNeedsAction(watcher.model, facts);
+        const hasActionLine = report.lines.some(
+          (line) => isProblemLine(line, facts) || isActivityLine(line),
+        );
+
+        const expected = facts.state === 'open' && hasActionLine;
 
         expect(report.needsAction, `seed ${seed}, read ${index}`).toBe(expected);
       }
