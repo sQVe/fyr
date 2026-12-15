@@ -129,14 +129,14 @@ importers:
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)(vitest@5.1.1)
       '@sqve/mutation':
-        specifier: 0.2.0
-        version: 0.2.0(@stryker-mutator/api@10.1.1)(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(@stryker-mutator/instrumenter@10.1.1)(@stryker-mutator/util@10.1.1)(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(vitest@5.1.1))
+        specifier: 0.3.0
+        version: 0.3.0(@stryker-mutator/api@10.1.1)(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(@stryker-mutator/instrumenter@10.1.1)(@stryker-mutator/util@10.1.1)(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(vitest@5.1.1))
       '@sqve/stomme':
-        specifier: 0.7.0
-        version: 0.7.0(redis@6.4.0)
+        specifier: 0.8.0
+        version: 0.8.0(redis@6.4.0)
       '@sqve/stomme-style':
-        specifier: 5.0.1
-        version: 5.0.1(eslint@10.16.0(jiti@2.7.0))(vite-plus@1.8.0(@types/node@24.13.3)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))
+        specifier: 5.0.3
+        version: 5.0.3(eslint@10.16.0(jiti@2.7.0))(vite-plus@1.8.0(@types/node@24.13.3)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))
       '@stryker-mutator/api':
         specifier: 10.1.1
         version: 10.1.1
@@ -1427,8 +1427,8 @@ packages:
     resolution: {integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==}
     engines: {node: '>=18'}
 
-  '@sqve/mutation@0.2.0':
-    resolution: {integrity: sha512-H4uLZSOMzZwcDa5mEYISRUm/KgJVURO3lJUvG4edXNkGZF0cplmcaMG8E46vElETAUZfdyBmHQA7MbNSGa850w==}
+  '@sqve/mutation@0.3.0':
+    resolution: {integrity: sha512-3m0cV7sNCN5lPXuAhLZnq8TH3z4aJPvz2jayTbjCdUfQcbEi2+eCFZtFTv7cSoYV6VYfgEwjhrJ0XHjTLZ7eRg==}
     engines: {node: '>=24.21.0'}
     hasBin: true
     peerDependencies:
@@ -1444,15 +1444,15 @@ packages:
       '@stryker-mutator/vitest-runner':
         optional: true
 
-  '@sqve/stomme-style@5.0.1':
-    resolution: {integrity: sha512-lFIFnDsYQufW2FyhwXeO9XsC0IWt6UQl9nGgL7FSk9RtZS8guibmK0AxVxCa4xnKt/2Olba09DVLjMyfgtL49A==}
+  '@sqve/stomme-style@5.0.3':
+    resolution: {integrity: sha512-74f4ihmAbaX455/G/PVeI2kl38/NZc+KZeWk3CnQ9fcnr4Bwj8o+Q3yse3K6a/dzk4SCghPBMMlF4f39g5znSQ==}
     engines: {bun: '>=1.4.2', node: '>=24.21.0'}
     hasBin: true
     peerDependencies:
       vite-plus: 1.8.0
 
-  '@sqve/stomme@0.7.0':
-    resolution: {integrity: sha512-W4Nw4KHTTnQDco5rhhzC/pFVkb8F8dZvUFXbgcSFHJPsSb2p3lzSExbngS9fbB4MR2VtVRMbaQJ5Nt1plNzPHQ==}
+  '@sqve/stomme@0.8.0':
+    resolution: {integrity: sha512-Ox4ZPc7txkRmWku5K5SsI4VluD193eJ8iJ1K9c2I9NUwbFQa+vxF/0PSMmwMOCXn59YS+iIb31bETrth3qBuXg==}
     engines: {bun: '>=1.4.2', node: '>=24.21.0'}
     hasBin: true
 
@@ -2622,6 +2622,10 @@ packages:
     resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
     engines: {node: 20 || >=22}
 
+  minimatch@11.0.8:
+    resolution: {integrity: sha512-nFQuYSTVrGvysVBps5Ih+0BdnYFN/Cj3C816r6+p7yK+FHrVLGE4O4N9AFwykrlNlvM2HYt+Rad1Uiro6h88Ig==}
+    engines: {node: 20 || >=22}
+
   mrmime@2.0.1:
     resolution: {integrity: sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==}
     engines: {node: '>=10'}
@@ -2911,6 +2915,10 @@ packages:
     resolution: {integrity: sha512-LgO3D9yZJjApUiuUfl9iFAwrtaX4+lok3wJIqttGoKCHlWUqHqbQpnxCf82L8FjgKsh4iGo78hqJwgL8F6To2A==}
     engines: {node: '>=14.0.0'}
 
+  toml-eslint-parser@1.0.3:
+    resolution: {integrity: sha512-A5F0cM6+mDleacLIEUkmfpkBbnHJFV1d2rprHU2MXNk7mlxHq2zGojA+SRvQD1RoMo9gqjZPWEaKG4v1BQ48lw==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
   totalist@3.0.1:
     resolution: {integrity: sha512-sf4i37nQ2LBx4m3wB74y+ubopq6W/dIzXg0FDGjsYnZHVa1Da8FH853wlL2gtUhg+xJXjfk3kUZS3BRoQeoQBQ==}
     engines: {node: '>=6'}
@@ -3147,8 +3155,8 @@ packages:
     engines: {node: '>=14.18.0'}
     deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
-  zod@4.6.5:
-    resolution: {integrity: sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q==}
+  zod@4.6.6:
+    resolution: {integrity: sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==}
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
@@ -4171,27 +4179,27 @@ snapshots:
 
   '@sindresorhus/merge-streams@4.0.0': {}
 
-  '@sqve/mutation@0.2.0(@stryker-mutator/api@10.1.1)(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(@stryker-mutator/instrumenter@10.1.1)(@stryker-mutator/util@10.1.1)(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(vitest@5.1.1))':
+  '@sqve/mutation@0.3.0(@stryker-mutator/api@10.1.1)(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(@stryker-mutator/instrumenter@10.1.1)(@stryker-mutator/util@10.1.1)(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(vitest@5.1.1))':
     dependencies:
       '@stryker-mutator/api': 10.1.1
       '@stryker-mutator/core': 10.1.1(@types/node@24.13.3)
       '@stryker-mutator/instrumenter': 10.1.1
       '@stryker-mutator/util': 10.1.1
-      minimatch: 10.2.6
-      zod: 4.6.5
+      minimatch: 11.0.8
+      zod: 4.6.6
     optionalDependencies:
       '@stryker-mutator/vitest-runner': 10.1.1(@stryker-mutator/core@10.1.1(@types/node@24.13.3))(vitest@5.1.1)
 
-  '@sqve/stomme-style@5.0.1(eslint@10.16.0(jiti@2.7.0))(vite-plus@1.8.0(@types/node@24.13.3)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))':
+  '@sqve/stomme-style@5.0.3(eslint@10.16.0(jiti@2.7.0))(vite-plus@1.8.0(@types/node@24.13.3)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))':
     dependencies:
       '@oxlint/plugins': 1.94.0
       '@stylistic/eslint-plugin': 5.10.0(eslint@10.16.0(jiti@2.7.0))
-      smol-toml: 1.9.1
+      toml-eslint-parser: 1.0.3
       vite-plus: 1.8.0(@types/node@24.13.3)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1)
     transitivePeerDependencies:
       - eslint
 
-  '@sqve/stomme@0.7.0(redis@6.4.0)':
+  '@sqve/stomme@0.8.0(redis@6.4.0)':
     dependencies:
       '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.4.0)
       effect: 4.2.0
@@ -4199,6 +4207,7 @@ snapshots:
       mdast-util-gfm-table: 2.0.1
       micromark-extension-gfm-table: 2.1.2
       smol-toml: 1.9.1
+      toml-eslint-parser: 1.0.3
     transitivePeerDependencies:
       - bufferutil
       - redis
@@ -5370,6 +5379,11 @@ snapshots:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.1.2
 
+  minimatch@11.0.8:
+    dependencies:
+      '@isaacs/nonrecursive-glob-match': 1.1.0
+      brace-expansion: 5.1.2
+
   mrmime@2.0.1: {}
 
   ms@2.1.3: {}
@@ -5689,6 +5703,10 @@ snapshots:
 
   tinyrainbow@3.2.0: {}
 
+  toml-eslint-parser@1.0.3:
+    dependencies:
+      eslint-visitor-keys: 5.0.1
+
   totalist@3.0.1: {}
 
   tree-kill@1.2.2: {}
@@ -5952,7 +5970,7 @@ snapshots:
       '@yuku-toolchain/types': 0.19.0
       yuku-core: 0.19.0
 
-  zod@4.6.5: {}
+  zod@4.6.6: {}
 
   zod@4.6.7: {}
 

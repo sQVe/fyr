@@ -5,7 +5,13 @@ import type {
   PullRequestFacts,
   PullRequestState,
 } from './gh/gh.ts';
-import { findRebase, isConflicting, listCountedChecks, onOneLine } from './status.ts';
+import {
+  findRebase,
+  isConflicting,
+  listBlockingChecks,
+  listCountedChecks,
+  onOneLine,
+} from './status.ts';
 import type { CheckRow } from './status.ts';
 
 export interface Snapshot {
@@ -250,8 +256,8 @@ export const listEvents = (
   ];
 };
 
-const listFailedRows = (facts: PullRequestFacts): CheckRow[] =>
-  listCountedChecks(facts).filter((row) => row.state === 'failed');
+const listFailedBlockingRows = (facts: PullRequestFacts): CheckRow[] =>
+  listBlockingChecks(facts).filter((row) => row.state === 'failed');
 
 // The problems of an open pull request that no event of the read names: each failed check that
 // did not fail since the read before, and a merge state that did not change.
@@ -263,7 +269,11 @@ const listLastingProblems = (previous: Snapshot, facts: PullRequestFacts): strin
   const earlierRows = listEarlierRows(previous, facts);
   const newRows = listNewRows(earlierRows, listCountedChecks(facts));
   const newResults = new Set(newRows.map(nameResult));
-  const lastingRows = listFailedRows(facts).filter((row) => !newResults.has(nameResult(row)));
+
+  const lastingRows = listFailedBlockingRows(facts).filter(
+    (row) => !newResults.has(nameResult(row)),
+  );
+
   const mergeStateLasts = hasMergeProblem(facts) && listMergeEvents(previous, facts).length === 0;
   const mergeLines = mergeStateLasts ? [describeMergeProblem(facts)] : [];
 
@@ -271,7 +281,7 @@ const listLastingProblems = (previous: Snapshot, facts: PullRequestFacts): strin
 };
 
 const isActionNeeded = (previous: Snapshot, facts: PullRequestFacts): boolean => {
-  const hasProblem = listFailedRows(facts).length > 0 || hasMergeProblem(facts);
+  const hasProblem = listFailedBlockingRows(facts).length > 0 || hasMergeProblem(facts);
   const hasNewActivity = listNewActivity(previous, facts).length > 0;
   const hasCause = hasProblem || hasNewActivity;
 

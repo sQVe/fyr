@@ -244,7 +244,16 @@ const isActivityLine = (line: string): boolean => /^(?:Comment|Review|Reply): /u
 const isProblemLine = (line: string, facts: PullRequestFacts): boolean => {
   const isBehind = line === 'Merge state: BEHIND';
   const needsUpdate = isBehind && facts.requiresUpToDateBranch;
-  const isFailureOrConflict = /^(?:Check: failed |Merge state: DIRTY$)/u.test(line);
+
+  const failedName = line.startsWith('Check: failed ')
+    ? line.slice('Check: failed '.length)
+    : undefined;
+
+  const isFailedRequiredCheck = facts.checks.some(
+    (check) => check.isRequired && check.state === 'failed' && check.name === failedName,
+  );
+
+  const isFailureOrConflict = isFailedRequiredCheck || line === 'Merge state: DIRTY';
 
   return isFailureOrConflict || needsUpdate;
 };
@@ -425,7 +434,7 @@ const modelLastingProblems = (watcher: ModelWatcher, facts: PullRequestFacts): s
 
   const earlierRows = listEarlierRows(watcher, facts);
   const earlierResults = new Set(earlierRows.map(nameResult));
-  const failedRows = listCountedChecks(facts).filter((row) => row.state === 'failed');
+  const failedRows = facts.checks.filter((row) => row.isRequired && row.state === 'failed');
   const lastingRows = failedRows.filter((row) => earlierResults.has(nameResult(row)));
   const mergeStateLasts = hasMergeProblem(facts) && !namesMergeState(watcher, facts);
 
@@ -436,9 +445,12 @@ const modelLastingProblems = (watcher: ModelWatcher, facts: PullRequestFacts): s
 };
 
 const modelNeedsAction = (watcher: ModelWatcher, facts: PullRequestFacts): boolean => {
-  const hasFailedCheck = listCountedChecks(facts).some((row) => row.state === 'failed');
+  const hasFailedRequiredCheck = facts.checks.some(
+    (check) => check.isRequired && check.state === 'failed',
+  );
+
   const hasNewActivity = listNewActivity(watcher.earlier, facts).length > 0;
-  const hasCause = hasFailedCheck || hasMergeProblem(facts) || hasNewActivity;
+  const hasCause = hasFailedRequiredCheck || hasMergeProblem(facts) || hasNewActivity;
 
   return facts.state === 'open' && hasCause;
 };
@@ -643,7 +655,7 @@ describe('reportRead across reads', () => {
     }
   });
 
-  test('marks a failed check, a new comment, review or reply, a conflict and a wanted update as needing action, and nothing else', () => {
+  test('marks a failed required check, new activity, a conflict or a wanted update as needing action', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
 
@@ -656,18 +668,18 @@ describe('reportRead across reads', () => {
           listChangesForRead(watcher.snapshot, facts),
         );
 
-        const hasCause = report.lines.some(
+        const hasActionLine = report.lines.some(
           (line) => isProblemLine(line, facts) || isActivityLine(line),
         );
 
-        const expected = facts.state === 'open' && hasCause;
+        const expected = facts.state === 'open' && hasActionLine;
 
         expect(report.needsAction, `seed ${seed}, read ${index}`).toBe(expected);
       }
     }
   });
 
-  test('lists as a problem each failed check and merge state whose event needs action', () => {
+  test('lists each blocking failed check and merge state whose event needs action', () => {
     for (const seed of seeds) {
       const reads = makeReads(seed);
 
@@ -690,7 +702,7 @@ describe('reportRead across reads', () => {
       const reads = makeReads(seed);
       const last = reads.at(-1) ?? readyFacts;
 
-      const failedRows = listCountedChecks(last).filter((row) => row.state === 'failed');
+      const failedRows = last.checks.filter((row) => row.isRequired && row.state === 'failed');
       const expected = last.state === 'open' ? listResultLines(failedRows) : [];
       const snapshots = [takeStartSnapshot(last)];
 
@@ -705,7 +717,7 @@ describe('reportRead across reads', () => {
         const report = reportRead(previous, last, listChangesForRead(previous, last));
 
         const failedCheckLines = report.lines
-          .filter((line) => line.startsWith('Check: failed '))
+          .filter((line) => isProblemLine(line, last) && line.startsWith('Check: failed '))
           .toSorted();
 
         expect(failedCheckLines, `seed ${seed}, snapshot ${index}`).toEqual(expected);

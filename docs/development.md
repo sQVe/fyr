@@ -59,9 +59,7 @@ pnpm run mutation changed origin/main
 pnpm run mutation audit tests/skillFiles.ts
 ```
 
-The command prints a JSON report with each surviving mutant. `stryker.config.json` repeats the run
-settings that `@sqve/mutation` defaults to after 0.2.0, such as a quarter of the CPU cores, until
-fyr moves to that release. Incremental runs stay off: 0.2.0 does not cut an incremental report back
-to the current diff, so a `changed` run can report survivors of earlier runs. `stryker.config.json`
+The command prints a version 2 JSON report with each surviving mutant. `stryker.config.json` sets
+fyr's mutation scope and run settings. `@sqve/mutation` supplies the incremental default. The config
 points `tsconfigFile` at a file that does not exist, because Stryker cannot rewrite a tsconfig with
 TypeScript 7.

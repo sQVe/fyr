@@ -229,7 +229,7 @@ describe('listEvents', () => {
     expect(events).toEqual([]);
   });
 
-  test('counts every check when no required check is visible', () => {
+  test('reports an optional check failure event when no required check is visible', () => {
     const events = eventsBetween(
       { checks: [{ name: 'Lint', state: 'pending', isRequired: false }] },
       { checks: [{ name: 'Lint', state: 'failed', isRequired: false }] },
@@ -862,6 +862,29 @@ describe('reportRead', () => {
     expect(report).toEqual({ lines: ['Check: failed Check'], hasEvents: true, needsAction: true });
   });
 
+  test('reports an optional check failure event once without repeating it as a lasting problem', () => {
+    const pendingFacts = {
+      ...readyFacts,
+      checks: [{ name: 'Mutation', state: 'pending', isRequired: false }],
+    } satisfies PullRequestFacts;
+
+    const failedFacts = {
+      ...readyFacts,
+      checks: [{ name: 'Mutation', state: 'failed', isRequired: false }],
+    } satisfies PullRequestFacts;
+
+    const firstReport = reportRead(takeSnapshot(pendingFacts), failedFacts, unknownBaseChanges);
+    const secondReport = reportRead(takeSnapshot(failedFacts), failedFacts, unknownBaseChanges);
+
+    expect(firstReport).toEqual({
+      lines: ['Check: failed Mutation', 'Checks: finished'],
+      hasEvents: true,
+      needsAction: false,
+    });
+
+    expect(secondReport).toEqual({ lines: [], hasEvents: false, needsAction: false });
+  });
+
   test('reports each new comment, review and reply of others as one that needs action', () => {
     const shown: Activity = { kind: 'comment', id: 'comment-1', login: 'alice' };
 
@@ -963,12 +986,12 @@ describe('reportRead', () => {
     ]);
   });
 
-  test('counts every check when no required check is visible', () => {
+  test('does not report an optional failure as an initial actionable problem', () => {
     const lines = listFirstLines({
       checks: [{ name: 'Lint', state: 'failed', isRequired: false }],
     });
 
-    expect(lines).toEqual(['Check: failed Lint']);
+    expect(lines).toEqual([]);
   });
 
   test.each([

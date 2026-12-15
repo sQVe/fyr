@@ -540,7 +540,21 @@ describe('the fyr command', () => {
     const responses = makeTemporaryFolder('fyr-cli-responses-');
     const longName = 'x'.repeat(200_000);
     const checkLine = `Check: passed ${longName}\n`;
-    const baseRef = { target: baseTarget, branchProtectionRule: null, rules: connection([]) };
+
+    const baseRef = {
+      target: baseTarget,
+      branchProtectionRule: null,
+      rules: connection([
+        {
+          parameters: {
+            requiredStatusChecks: [
+              { context: longName, integrationId: null },
+              { context: 'Lint', integrationId: null },
+            ],
+          },
+        },
+      ]),
+    };
 
     const respond = (state: string, ...checks: unknown[]): string =>
       makePullRequestResponse({
