@@ -43,7 +43,7 @@ export const listCountedChecks = (facts: PullRequestFacts): CheckRow[] => {
   return rows.map(toRow);
 };
 
-const listBlockingChecks = (facts: PullRequestFacts): CheckRow[] =>
+export const listBlockingChecks = (facts: PullRequestFacts): CheckRow[] =>
   listRequiredRows(facts).map(toRow);
 
 const listCheckReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
@@ -73,19 +73,11 @@ const summarizeRows = (rows: CheckRow[]): ChecksState => {
   return allPassed ? 'passed' : 'pending';
 };
 
-const summarizeChecks = (facts: PullRequestFacts): ChecksState =>
-  summarizeRows(listBlockingChecks(facts));
-
 export const summarizeReportedChecks = (facts: PullRequestFacts): ChecksState =>
   summarizeRows(listCountedChecks(facts));
 
 export const isGreen = (facts: PullRequestFacts): boolean => {
-  const checksState = summarizeChecks(facts);
-  const hasReportedChecks = facts.checks.length > 0;
-  const allRequiredChecksPassed = checksState === 'passed';
-  const onlyOptionalChecksReported = checksState === 'none' && hasReportedChecks;
-
-  return allRequiredChecksPassed || onlyOptionalChecksReported;
+  return summarizeReportedChecks(facts) === 'passed';
 };
 
 const listBotLines = (botReviews: BotReview[]): string[] => {
@@ -133,7 +125,20 @@ export const findRebase = (facts: PullRequestFacts): Rebase => {
 const listMergeReasons = (facts: PullRequestFacts): string[] => {
   const { mergeState } = facts;
   const isOptionallyBehind = mergeState === 'BEHIND' && !needsBaseUpdate(facts);
-  const allowsMerge = cleanMergeStates.has(mergeState) || isOptionallyBehind;
+
+  const hasNonPassingOptionalCheck = facts.checks.some(
+    (check) => !check.isRequired && !passingStates.has(check.state),
+  );
+
+  const allRequiredChecksPassed = listBlockingChecks(facts).every((row) =>
+    passingStates.has(row.state),
+  );
+
+  const optionalChecksCauseUnstable =
+    mergeState === 'UNSTABLE' && hasNonPassingOptionalCheck && allRequiredChecksPassed;
+
+  const allowsMerge =
+    cleanMergeStates.has(mergeState) || isOptionallyBehind || optionalChecksCauseUnstable;
 
   if (!allowsMerge) {
     return [`merge state is ${mergeState}`];

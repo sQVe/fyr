@@ -11,7 +11,7 @@ import {
 } from './events.ts';
 import type { ReadReport, Snapshot } from './events.ts';
 import type { Activity, BaseChanges, BotReview, CheckState, PullRequestFacts } from './gh/gh.ts';
-import { listCountedChecks } from './status.ts';
+import { listBlockingChecks, listCountedChecks } from './status.ts';
 import type { CheckRow } from './status.ts';
 
 type Random = () => number;
@@ -436,7 +436,7 @@ const modelLastingProblems = (watcher: ModelWatcher, facts: PullRequestFacts): s
 };
 
 const modelNeedsAction = (watcher: ModelWatcher, facts: PullRequestFacts): boolean => {
-  const hasFailedCheck = listCountedChecks(facts).some((row) => row.state === 'failed');
+  const hasFailedCheck = listBlockingChecks(facts).some((row) => row.state === 'failed');
   const hasNewActivity = listNewActivity(watcher.earlier, facts).length > 0;
   const hasCause = hasFailedCheck || hasMergeProblem(facts) || hasNewActivity;
 
@@ -656,11 +656,7 @@ describe('reportRead across reads', () => {
           listChangesForRead(watcher.snapshot, facts),
         );
 
-        const hasCause = report.lines.some(
-          (line) => isProblemLine(line, facts) || isActivityLine(line),
-        );
-
-        const expected = facts.state === 'open' && hasCause;
+        const expected = modelNeedsAction(watcher.model, facts);
 
         expect(report.needsAction, `seed ${seed}, read ${index}`).toBe(expected);
       }

@@ -259,7 +259,9 @@ check that has not reported never counts as passed.
   of the three it was. A required check with no report on the head is `missing` and does not pass.
   Optional checks never block readiness. When the command sees no required check, it prints reported
   checks but ignores their states for readiness. A head without any check report is not ready. Its
-  line says that no required check is visible; that does not prove no hidden rule exists.
+  line says that no required check is visible; that does not prove no hidden rule exists. When an
+  `UNSTABLE` merge state accompanies a non-passing optional check and every required check passes,
+  the optional status does not block readiness.
 - **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
   head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
   bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
@@ -931,7 +933,7 @@ checks and bot reviews by the same rules.
   counted check passed, by the rules of `fyr pr status`, so a head without any check is not green.
   `any-change` holds at the first event.
 - **Needs action:** the pull request needs action when the `pr-feedback` skill would act on it. A
-  problem needs action for as long as it lasts: a counted check that failed, `DIRTY`, and `BEHIND`
+  problem needs action for as long as it lasts: a required check that failed, `DIRTY`, and `BEHIND`
   when a ruleset or the branch protection requires an up-to-date branch. A rule requires one only
   when it also names at least one check, as on GitHub. The command looks for problems after every
   read, also the first one and the first one after a restart. So a watcher never waits on a pull

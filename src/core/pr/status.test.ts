@@ -95,7 +95,7 @@ const notReadyCases: { name: string; changes: Partial<PullRequestFacts>; verdict
     verdict: 'Ready: not ready: merge state is UNKNOWN',
   },
   {
-    name: 'a check that is not required fails',
+    name: 'an unstable merge state has no reported optional failure',
     changes: { mergeState: 'UNSTABLE' },
     verdict: 'Ready: not ready: merge state is UNSTABLE',
   },
@@ -232,6 +232,26 @@ describe('describeStatus', () => {
     expect(report.text).toContain('Checks: no required check visible');
     expect(report.text).toContain('Check: pending Mutation');
     expect(report.text).toContain('Check: failed Lint');
+  });
+
+  test('stays ready when an optional check fails and GitHub reports an unstable merge', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      mergeState: 'UNSTABLE',
+      checks: [...readyFacts.checks, { name: 'Mutation', state: 'failed', isRequired: false }],
+    });
+
+    expect(report.isReady).toBe(true);
+  });
+
+  test('keeps an unstable merge blocked when all reported checks pass', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      mergeState: 'UNSTABLE',
+      checks: [...readyFacts.checks, { name: 'Mutation', state: 'passed', isRequired: false }],
+    });
+
+    expect(report.text).toContain('Ready: not ready: merge state is UNSTABLE');
   });
 
   test('reports optional checks without blocking when no required check is visible', () => {
@@ -526,7 +546,7 @@ const greenCases: { name: string; changes: Partial<PullRequestFacts>; isGreen: b
   {
     name: 'no required check is visible and optional checks are pending',
     changes: { checks: [{ name: 'Mutation', state: 'pending', isRequired: false }] },
-    isGreen: true,
+    isGreen: false,
   },
   {
     name: 'no required check is visible and an optional check failed',
@@ -536,7 +556,7 @@ const greenCases: { name: string; changes: Partial<PullRequestFacts>; isGreen: b
         { name: 'Build', state: 'failed', isRequired: false },
       ],
     },
-    isGreen: true,
+    isGreen: false,
   },
   { name: 'no check reported on this head', changes: { checks: [] }, isGreen: false },
   {
