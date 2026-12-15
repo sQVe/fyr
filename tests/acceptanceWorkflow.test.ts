@@ -28,6 +28,7 @@ interface Workflow {
         outcome?: string;
         run?: string;
         uses?: string;
+        with?: Record<string, unknown>;
       }[];
     };
   };
@@ -114,4 +115,32 @@ test('skips artifact upload when the mutation command did not complete', () => {
   );
 
   expect(uploadStep?.if).toBe(expectedUploadCondition);
+});
+
+test('keeps full history and wires the mutation report through to its artifact', () => {
+  const checkoutStep = workflow.jobs.mutation.steps.find(
+    (step) => step.uses?.includes('actions/checkout') === true,
+  );
+
+  const mutationStep = workflow.jobs.mutation.steps.find(
+    (step) => step.name === 'Mutation-test changed lines',
+  );
+
+  const reportStep = workflow.jobs.mutation.steps.find((step) => step.name === 'Report survivors');
+
+  const uploadStep = workflow.jobs.mutation.steps.find(
+    (step) => step.uses?.includes('upload-artifact') === true,
+  );
+
+  const expectedArtifactPath = `${workflowExpression('runner.temp')}/mutation.json`;
+
+  expect(checkoutStep?.with?.['fetch-depth']).toBe(0);
+
+  expect(mutationStep?.run).toContain('> "$RUNNER_TEMP/mutation.json"');
+
+  expect(reportStep?.run).toBe(
+    'pnpm exec mutation report "$RUNNER_TEMP/mutation.json" --markdown "$GITHUB_STEP_SUMMARY"',
+  );
+
+  expect(uploadStep?.with?.path).toBe(expectedArtifactPath);
 });

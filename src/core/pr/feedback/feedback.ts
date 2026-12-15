@@ -10,7 +10,7 @@ import type {
   PullRequestDetails,
   PullRequestFacts,
 } from '../gh/gh.ts';
-import { findRebase, listBlockers, summarizeChecks } from '../status.ts';
+import { findRebase, listBlockers, summarizeReportedChecks } from '../status.ts';
 import type { ChecksState, Rebase } from '../status.ts';
 import { makeAuthorKinds } from './authors.ts';
 import { readFeedbackChecks } from './checks.ts';
@@ -70,7 +70,7 @@ const judgeFacts = (details: PullRequestDetails, facts: PullRequestFacts): Verdi
   return {
     mergeState: facts.mergeState,
     rebase: findRebase(facts),
-    checks: summarizeChecks(facts),
+    checks: summarizeReportedChecks(facts),
     blockers: listBlockers(facts),
   };
 };

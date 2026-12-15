@@ -10,6 +10,7 @@ import { parseFacts } from '../../../../tests/pullRequestFacts.ts';
 import {
   baseHead,
   baseTarget,
+  checkRun,
   comment,
   connection,
   earlierHead,
@@ -270,6 +271,21 @@ describe('waitForPullRequest', () => {
       const run = yield* wait(folder, 'green', [draft]);
 
       expect(run.outcome).toBe('met');
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('stops when only an optional check is pending and readiness is requested', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const optionalPending = makePullRequestResponse({
+        baseRef: { target: baseTarget, branchProtectionRule: null, rules: connection([]) },
+        statusCheckRollup: { contexts: connection([checkRun('Mutation', 'IN_PROGRESS', null)]) },
+      });
+
+      const run = yield* wait(folder, 'ready', [optionalPending]);
+
+      expect({ outcome: run.outcome, events: run.events }).toEqual({ outcome: 'met', events: [] });
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 

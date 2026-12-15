@@ -57,8 +57,8 @@ const listCheckReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] =
 };
 
 // A failed check wins over a pending one, because it needs work whatever the others report.
-export const summarizeChecks = (facts: PullRequestFacts): ChecksState => {
-  const states = listBlockingChecks(facts).map((row) => row.state);
+const summarizeRows = (rows: CheckRow[]): ChecksState => {
+  const states = rows.map((row) => row.state);
 
   if (states.length === 0) {
     return 'none';
@@ -72,6 +72,12 @@ export const summarizeChecks = (facts: PullRequestFacts): ChecksState => {
 
   return allPassed ? 'passed' : 'pending';
 };
+
+const summarizeChecks = (facts: PullRequestFacts): ChecksState =>
+  summarizeRows(listBlockingChecks(facts));
+
+export const summarizeReportedChecks = (facts: PullRequestFacts): ChecksState =>
+  summarizeRows(listCountedChecks(facts));
 
 export const isGreen = (facts: PullRequestFacts): boolean => {
   const checksState = summarizeChecks(facts);

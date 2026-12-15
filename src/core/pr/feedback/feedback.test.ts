@@ -478,6 +478,18 @@ describe('readFeedback, for the checks', () => {
       { pullRequest: bothRequired('SKIPPED', 'NEUTRAL') },
     ],
     ['only a check that does not count failed', 'passed', {}],
+    [
+      'only an optional check passed',
+      'passed',
+      {
+        pullRequest: {
+          statusCheckRollup: {
+            contexts: connection([checkRun('Mutation', 'COMPLETED', 'SUCCESS')]),
+          },
+          baseRef: baseWithRules(),
+        },
+      },
+    ],
     ['the verdict read is refused', null, { pullRequest: refusedVerdict }],
     [
       'the head moved during the read',

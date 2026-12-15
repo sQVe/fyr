@@ -257,17 +257,16 @@ check that has not reported never counts as passed.
   none. A commit status has no run ID, and each status on the head counts. A check passes when it
   succeeded, was skipped or ended neutral, as GitHub counts them, and the command still prints which
   of the three it was. A required check with no report on the head is `missing` and does not pass.
-  Optional checks never block readiness. When the command sees no required check, it ignores
-  reported checks, but a head without any check is not ready. Its line says that no required check
-  is visible, and the missing-check reason says none was reported. This keeps the command from
-  mistaking an unseen rule for an absent one.
+  Optional checks never block readiness. When the command sees no required check, it prints reported
+  checks but ignores their states for readiness. A head without any check report is not ready. Its
+  line says that no required check is visible; that does not prove no hidden rule exists.
 - **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
   head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
   bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
   review the head would keep each PR with a fix push from ever reading ready. The review that GitHub
   makes to hold a reply of a bot is no review of that bot, unless it gives a verdict, has a summary
   or starts a thread.
-- **Verdict:** the PR is ready when it is not a draft, every counted check passed, no bot review is
+- **Verdict:** the PR is ready when it is not a draft, every required check passed, no bot review is
   pending, no review thread is unresolved, no human's latest review requests changes, and GitHub
   reports the merge state `CLEAN` or `HAS_HOOKS`. A branch whose `mergeable` is `CONFLICTING` is not
   ready, with the reason `GitHub cannot merge the branch`, whatever its merge state. `BEHIND` does
@@ -328,9 +327,10 @@ people can become the default.
 - **Rebase:** `rebase` is `conflict` when `mergeable` is `CONFLICTING` or the merge state is
   `DIRTY`. It is `behind` when the merge state is `BEHIND` and a rule requires an up-to-date branch,
   by the rule of `fyr pr wait`, and `none` otherwise.
-- **Checks:** `checks` sums up the checks that `fyr pr status` counts. It is `none` when no check
-  counts, else `failed` when one failed or was cancelled, else `pending` when one still runs or a
-  required one has not reported, else `passed`.
+- **Checks:** `checks` summarizes the checks shown by `fyr pr status`. When required checks are
+  visible, it summarizes only those; otherwise it summarizes all reported checks. It is `none` when
+  no check was reported, else `failed` when one failed or was cancelled, else `pending` when one
+  still runs or a required one has not reported, else `passed`.
 - **Threads and reviews:** the document holds each thread with every comment, says whether it is
   resolved, and names the author of the last comment. It keeps resolved threads, because a reviewer
   can answer in a thread that was resolved. It holds a review only when the review is submitted and
