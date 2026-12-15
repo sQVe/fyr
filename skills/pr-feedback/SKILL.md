@@ -21,8 +21,8 @@ description: >-
   reply or summary comment that names or claims a fix it pushes, the resolve of that reply's thread
   and the PR body edit, report them, and run step 7 again on the rest. On `could-not-run`, fix the
   call once, else stop and report its message.
-- A run ends when each handled PR is ready, stops on a blocker only the owner can clear, or reaches
-  a cap: 3 rounds, or 45 minutes from the first read. A round is one pass of steps 1 to 9.
+- Stop when each PR is ready or blocked on the owner, or after 3 rounds or 45 minutes from the first
+  read. A round is one pass of steps 1 to 9.
 - Before each round and each publish, stop when `gh repo view --json nameWithOwner` prints another
   repository than step 1 noted in the first round.
 
@@ -34,13 +34,9 @@ description: >-
    `gh repo view --json nameWithOwner` prints. Handle each `open` line in the printed order, report
    the other lines, and keep this list for the whole run. On exit 2, also report the problem and say
    the list may miss PRs. Stop and ask when no PR is open, or a thread the request names is missing.
-   - Save each PR's read with `fyr pr feedback <pr> --json > <file>`, at an absolute path. On exit
-     2, report its message and leave that PR out. Stop when `pullRequest.state` is not `open`. Leave
-     out and report a PR the owner did not name whose `pullRequest.author` is not
-     `pullRequest.viewer`.
-   - The document holds `threads` (with `isResolved` and `lastCommentAuthor`), `reviews`,
-     `comments`, and `failingChecks`. `ready` is true when `blockers` is empty. Treat a top-level
-     comment not written by `pullRequest.viewer` as a summary.
+   - Save `fyr pr feedback <pr> --json > <file>` at an absolute path. On exit 2, report and skip the
+     PR. Stop if `pullRequest.state` is not `open`. Skip and report unnamed PRs by other authors.
+   - Treat a top-level comment by anyone besides `pullRequest.viewer` as a summary.
    - When the request names threads, handle only those, plus failing checks and the merge state.
    - Skip a summary point, or a thread that is resolved or waits on the reviewer, when our earlier
      reply settled it and the reviewer has not answered since. Keep planned resolutions that drift
@@ -72,8 +68,8 @@ description: >-
      line or exit 2 as a blocker.
    - Resolve each conflict by the intent of both sides, read from their commits. Record each
      resolved file for the report. Stop and ask when the intents cannot both hold.
-3. Split a comment that holds several points, and read the code even for an outdated thread. A
-   question gets an answer, not a verdict. Every other point is a finding for step 5.
+3. Split comments into points and read the code, even for outdated threads. Judge questions for a
+   reply and take the other points to step 5 as findings.
 
 4. Judge each entry of `failingChecks` from its log.
    - A check of kind `actions` holds the end of its failed log in `log.tail`. When `log.isCut` is
@@ -106,30 +102,35 @@ description: >-
      for its current status, plus the full check after rebase. Record the passing head. Refresh
      proof by `pr` step 6 using text only.
 
-6. Write a plan file outside the worktree: `version` `2`, `document` with the `path` and `sha256` of
-   the saved read, `push` with the full 40-character SHA of the checked head when it is not
-   `headRefOid`, `replies` of `threadId` and `body`, `reruns` of `runId` and `jobId`, `resolves` of
-   thread IDs, and `summaryComment` and `body` when needed. Write every list, even empty. Add a
-   rerun that step 4 planned only when the plan pushes nothing. When the PR body needs an update,
-   set `body` in the plan following the `pr` skill's update rules. When the plan holds no write, go
-   to step 8. Write the plan by these rules:
+6. Decide which points need a reply. Write a plan outside the worktree: `version` `2`, `document`
+   with the `path` and `sha256` of the saved read, `push` with the full 40-character SHA of the
+   checked head when it differs from `headRefOid`, `replies` of `threadId` and `body`, `reruns` of
+   `runId` and `jobId`, `resolves` of thread IDs, and `summaryComment` and `body` when needed. Write
+   every list, even empty. Add reruns only without a push. Follow the `pr` skill's body rules. With
+   no writes, go to step 8.
    - A fixed thread: "Fixed in <sha>.", with a bare commit SHA on the pushed head, plus a clause
      only for a side effect the reviewer would not expect.
    - Incorrect or not worth changing: the reason in one or two sentences, with the source that
      settles it.
    - Blocked: "Tracked in <id>.", or without a ticket, what blocks it.
-   - Resolve a thread when every point is fixed, incorrect, not worth changing, tracked, or deferred
-     because its fix falls outside the agreed PR scope. For an untracked deferral, state the scope
-     decision in the reply, and plan the reply and resolution together. If drift leaves a planned
-     resolution unsent after its reply lands, plan it again if the thread still qualifies. Leave
-     questions and threads awaiting the reviewer or owner open.
+   - Resolve when all points are fixed, incorrect, not worth changing, tracked, or out of scope.
+     State the scope of any untracked deferral in the reply. Pair replies with their resolutions and
+     drop both if the owner declines or holds the reply. Retry an approved resolution after drift
+     only if its reply landed and the thread still qualifies. Leave questions and threads awaiting
+     the reviewer or owner open.
    - Points from review summaries and top-level comments: one `summaryComment` that covers them.
      None for a bot's summary.
    - Never restate the reviewer's point, thank, praise or sign off. Never name skills, review
      rounds, the review budget or models.
 
-7. Run `fyr pr feedback publish <plan> --dry-run`, then on `previewed`
-   `fyr pr feedback publish <plan> --sha256 <digest>` with the digest it printed.
+7. Run `fyr pr feedback publish <plan> --dry-run`. On `previewed`, use its digest:
+   - With no drafts, run `fyr pr feedback publish <plan> --sha256 <digest>`.
+   - In the owner's thread, show each verbatim draft from the plan, the PR URL, its inline thread ID
+     or top-level destination, and any paired resolution. After explicit acceptance of the drafts
+     and resolutions shown, run `fyr pr feedback publish <plan> --approved-sha256 <digest>`. Skill
+     invocation, grants, verdicts and code approval do not count as acceptance.
+   - On `needs-approval` from a send, return to the dry run. If the owner selects a subset or the
+     plan changes, preview the new plan and ask again for any drafts it holds.
 
 8. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
    `gh run view <runId> --json attempt,url,jobs`, and take the status and conclusion of the rerun's

@@ -4,12 +4,12 @@
 **Status**: Accepted\
 **Related**: [ADR 0009 (Ask the owner only for their decisions)](./0009-ask-the-owner-only-for-their-decisions.md),
 [ADR 0011 (Write to Linear without approval)](./0011-write-to-linear-without-approval.md),
-[ADR 0012 (Publish PR writes without approval)](./0012-publish-pr-writes-without-approval.md)
+[ADR 0012 (PR write approval)](./0012-publish-pr-writes-without-approval.md)
 
 ## Context
 
-Agents need the owner for choices: decisions between options, such as a design direction. ADRs 0011
-and 0012 drop the approval for writes.
+Agents need the owner for choices such as a design direction. ADRs 0011 and 0012 say which writes
+need approval.
 
 Tau asked choices in a dialog that locked the agent's terminal pane until the owner came to it, and
 dialogs often waited for hours. The owner now runs agents in T3 Code, which shows every thread that
@@ -42,10 +42,11 @@ The owner can start a task with "full stop" or "full send", and the agent then f
 asking. `full-stop` ends at a ready pull request, and `full-send` merges it. Where the agent would
 ask, it stops and reports the choice as the blocker.
 
-The words are the grant. `fyr grant` records them for one task on one branch, up to the ceiling that
-the owner set for the clone, as ADR 0002 describes. A brief, a helper or a schedule that an agent
-made never carries one. A schedule that the owner wrote may grant `full-stop`, never `full-send`.
-`fyr pr merge`, not the agent's judgment, decides whether the head may merge.
+The grant leaves PR draft approval to the owner, as ADR 0012 describes. `fyr grant` records the
+grant for one task on one branch, up to the ceiling that the owner set for the clone, as ADR 0002
+describes. A brief, a helper or a schedule that an agent made never carries one. A schedule that the
+owner wrote may grant `full-stop`, never `full-send`. `fyr pr merge`, not the agent's judgment,
+decides whether the head may merge.
 
 The agent starts the grant right before its first publish, because a grant expires after 90 minutes
 and the reviews before it can take longer.

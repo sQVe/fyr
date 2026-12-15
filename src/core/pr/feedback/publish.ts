@@ -1,4 +1,5 @@
-import type { Effect, FileSystem } from 'effect';
+import { Effect } from 'effect';
+import type { FileSystem } from 'effect';
 
 import type { Git } from '../../git.ts';
 import type { Lock } from '../../lock.ts';
@@ -47,6 +48,24 @@ const feedbackCommand: PublishCommand<PublishPlan, PlannedWrites, CheckedWrite, 
   describeReports,
 };
 
+const checkWithoutDraftApproval: typeof checkPlan = (planned) => {
+  if (planned.replies.length > 0 || planned.summaryComment !== undefined) {
+    return Effect.succeed({
+      outcome: 'stopped',
+      problems: [
+        {
+          kind: 'needs-approval',
+          text:
+            'show the drafts to the owner and get explicit acceptance before using ' +
+            '--approved-sha256',
+        },
+      ],
+    });
+  }
+
+  return checkPlan(planned);
+};
+
 export const previewPublish = (
   planPath: string,
 ): Effect.Effect<PreviewResult, PublishError, Gh | Git | FileSystem.FileSystem> =>
@@ -55,8 +74,16 @@ export const previewPublish = (
 export const publishFeedback = (
   planPath: string,
   digest: string,
+  draftApproval: 'pending' | 'accepted',
 ): Effect.Effect<
   PublishResult,
   PublishError | PublishLockError | PublishReleaseError,
   Gh | Git | FileSystem.FileSystem | Lock
-> => publishPlan(planPath, digest, feedbackCommand);
+> => {
+  const command =
+    draftApproval === 'accepted'
+      ? feedbackCommand
+      : { ...feedbackCommand, preflight: checkWithoutDraftApproval };
+
+  return publishPlan(planPath, digest, command);
+};

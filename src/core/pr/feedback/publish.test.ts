@@ -274,7 +274,7 @@ describe('publishFeedback', () => {
           },
         });
 
-        const failure = yield* publishFeedback(planPath, digest).pipe(
+        const failure = yield* publishFeedback(planPath, digest, 'accepted').pipe(
           Effect.updateService(FileSystem.FileSystem, recordReads),
           Effect.provide(Lock.layer),
           withPublishFakes(effectsWith(refuseGh)),

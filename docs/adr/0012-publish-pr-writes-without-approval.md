@@ -1,4 +1,4 @@
-# ADR 0012: Publish PR writes without approval
+# ADR 0012: PR write approval
 
 **Date**: 2026-12-09\
 **Status**: Accepted\
@@ -16,12 +16,20 @@ PR's status.
 
 ## Decision
 
-Agents make every write a task needs without asking the owner: pushes, PR creates and edits, draft
-status, stack links, replies, summary comments, thread resolutions and check reruns. The report
-after the writes names each one with its link, so the owner sees what changed.
+Agents make routine PR writes a task needs without asking. These include pushes, PR creates and
+edits, draft status, stack links, standalone thread resolutions and check reruns. The report names
+each write with its link.
+
+For inline replies and top-level PR comments, the agent first decides whether to respond. It shows
+the exact drafts, destinations and paired resolutions in the owner's thread. The owner explicitly
+accepts those drafts before the agent sends them. A grant, code approval or agreement with a finding
+does not authorize a comment. A revised plan with drafts needs a new acceptance. The agent holds
+each paired resolution with its draft.
 
 `pr` picks the PR's status itself: draft while anything is open, else ready, unless the owner named
-one. `pr-feedback` sends all its writes in one plan.
+one. `pr-feedback` can send all its writes in one plan. A plan with drafts waits for acceptance. Fyr
+checks the plan digest in both publish modes. The agent checks that the owner accepted the drafts
+before choosing the approved mode.
 
 This covers fixes that touch CI workflows, lockfiles, dependency manifests or check scripts, and
 fixes for comments from accounts without write access to the repository.
@@ -37,14 +45,13 @@ push, publish or write to a tracker.
 
 ### Positive
 
-- A PR task runs to the end without a prompt.
-- The prompts left are choices only the owner can make.
+- Routine PR work can run without a prompt.
+- The owner can review the words and destinations before a comment goes out in their name.
 
 ### Negative
 
-- A wrong push, reply or resolution reaches reviewers before the owner reads it, and the owner
-  reverts it.
-- A reply that disagrees with a reviewer goes out in the owner's name unread.
+- A wrong push or standalone resolution can reach reviewers before the owner reads it.
+- Plans with drafts wait for the owner, including during a granted run.
 - A pushed change to a workflow or a dependency runs in CI and notifies reviewers at once. A revert
   does not undo that run.
 

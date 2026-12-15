@@ -83,7 +83,7 @@ export const publishWithLock = (
   digest: string,
   fakes: PublishFakes,
 ): Effect.Effect<PublishResult, PublishFailure> =>
-  publishFeedback(planPath, digest).pipe(
+  publishFeedback(planPath, digest, 'accepted').pipe(
     Effect.provide(Lock.layer.pipe(Layer.provide(NodeFileSystem.layer))),
     withPublishFakes(fakes),
   );

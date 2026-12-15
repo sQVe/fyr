@@ -4,7 +4,7 @@
 **Status**: Accepted\
 **Related**: [ADR 0004 (Ask the owner in the thread)](./0004-ask-the-owner-in-the-thread.md),
 [ADR 0009 (Ask the owner only for their decisions)](./0009-ask-the-owner-only-for-their-decisions.md),
-[ADR 0012 (Publish PR writes without approval)](./0012-publish-pr-writes-without-approval.md)
+[ADR 0012 (PR write approval)](./0012-publish-pr-writes-without-approval.md)
 
 ## Context
 
