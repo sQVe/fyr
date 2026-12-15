@@ -43,8 +43,11 @@ export const listCountedChecks = (facts: PullRequestFacts): CheckRow[] => {
   return rows.map(toRow);
 };
 
-const listCheckReasons = (rows: CheckRow[]): string[] => {
-  if (rows.length === 0) {
+const listBlockingChecks = (facts: PullRequestFacts): CheckRow[] =>
+  listRequiredRows(facts).map(toRow);
+
+const listCheckReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
+  if (facts.checks.length === 0 && facts.missingCheckNames.length === 0) {
     return ['no check reported on this head'];
   }
 
@@ -55,7 +58,7 @@ const listCheckReasons = (rows: CheckRow[]): string[] => {
 
 // A failed check wins over a pending one, because it needs work whatever the others report.
 export const summarizeChecks = (facts: PullRequestFacts): ChecksState => {
-  const states = listCountedChecks(facts).map((row) => row.state);
+  const states = listBlockingChecks(facts).map((row) => row.state);
 
   if (states.length === 0) {
     return 'none';
@@ -70,7 +73,14 @@ export const summarizeChecks = (facts: PullRequestFacts): ChecksState => {
   return allPassed ? 'passed' : 'pending';
 };
 
-export const isGreen = (facts: PullRequestFacts): boolean => summarizeChecks(facts) === 'passed';
+export const isGreen = (facts: PullRequestFacts): boolean => {
+  const checksState = summarizeChecks(facts);
+  const hasReportedChecks = facts.checks.length > 0;
+  const allRequiredChecksPassed = checksState === 'passed';
+  const onlyOptionalChecksReported = checksState === 'none' && hasReportedChecks;
+
+  return allRequiredChecksPassed || onlyOptionalChecksReported;
+};
 
 const listBotLines = (botReviews: BotReview[]): string[] => {
   if (botReviews.length === 0) {
@@ -144,7 +154,7 @@ const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
 
   return [
     ...draftReasons,
-    ...sortLines(listCheckReasons(rows)),
+    ...sortLines(listCheckReasons(facts, rows)),
     ...sortLines(pendingBotReasons),
     ...listThreadReasons(facts.unresolvedThreads),
     ...sortLines(changeRequestReasons),
@@ -154,19 +164,18 @@ const listReasons = (facts: PullRequestFacts, rows: CheckRow[]): string[] => {
 
 // Each reason that keeps a pull request from being ready to merge. None means ready.
 export const listBlockers = (facts: PullRequestFacts): string[] =>
-  listReasons(facts, listCountedChecks(facts));
+  listReasons(facts, listBlockingChecks(facts));
 
 export const describeStatus = (facts: PullRequestFacts): StatusReport => {
   const countsEveryCheck = listRequiredRows(facts).length === 0;
 
-  const checksLine = countsEveryCheck
-    ? 'Checks: all, no required check is visible'
-    : 'Checks: required';
+  const checksLine = countsEveryCheck ? 'Checks: no required check visible' : 'Checks: required';
 
   const rows = listCountedChecks(facts);
+  const blockingRows = listBlockingChecks(facts);
 
   const checkLines = rows.map((row) => `Check: ${row.state} ${row.name}`);
-  const reasons = listReasons(facts, rows);
+  const reasons = listReasons(facts, blockingRows);
   const isReady = reasons.length === 0;
   const verdict = isReady ? 'ready' : `not ready: ${reasons.join('; ')}`;
 

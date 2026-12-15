@@ -219,7 +219,22 @@ describe('describeStatus', () => {
     expect(report.isReady).toBe(true);
   });
 
-  test('counts every check and says so when no required check is visible', () => {
+  test('stays ready when only optional checks are pending or failing', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      checks: [
+        { name: 'Mutation', state: 'pending', isRequired: false },
+        { name: 'Lint', state: 'failed', isRequired: false },
+      ],
+    });
+
+    expect(report.isReady).toBe(true);
+    expect(report.text).toContain('Checks: no required check visible');
+    expect(report.text).toContain('Check: pending Mutation');
+    expect(report.text).toContain('Check: failed Lint');
+  });
+
+  test('reports optional checks without blocking when no required check is visible', () => {
     const report = describeStatus({
       ...readyFacts,
       checks: [
@@ -233,7 +248,7 @@ describe('describeStatus', () => {
       text: [
         `Head: ${head}`,
         'Draft: no',
-        'Checks: all, no required check is visible',
+        'Checks: no required check visible',
         'Check: passed Build',
         'Check: passed Lint',
         'Bot review: this-head copilot-pull-request-reviewer',
@@ -246,7 +261,7 @@ describe('describeStatus', () => {
     });
   });
 
-  test('is not ready when no required check is visible and one check fails', () => {
+  test('stays ready when no required check is visible and an optional check fails', () => {
     const lines = linesOf({
       checks: [
         { name: 'Lint', state: 'failed', isRequired: false },
@@ -254,7 +269,7 @@ describe('describeStatus', () => {
       ],
     });
 
-    expect(lines.at(-1)).toBe('Ready: not ready: check failed: Lint');
+    expect(lines.at(-1)).toBe('Ready: ready');
   });
 
   test('is not ready when no required check is visible and none reported on this head', () => {
@@ -264,12 +279,23 @@ describe('describeStatus', () => {
     expect({ isReady: report.isReady, lines }).toEqual({
       isReady: false,
       lines: [
-        'Checks: all, no required check is visible',
+        'Checks: no required check visible',
         'Bot review: this-head copilot-pull-request-reviewer',
       ],
     });
 
     expect(report.text).toContain('\nReady: not ready: no check reported on this head');
+  });
+
+  test('reports a missing required check when no checks have reported', () => {
+    const report = describeStatus({
+      ...readyFacts,
+      checks: [],
+      missingCheckNames: ['Check'],
+    });
+
+    expect(report.text).toContain('\nReady: not ready: check missing: Check');
+    expect(report.text).not.toContain('no check reported on this head');
   });
 
   test('prints each bot with the state of its review, sorted as text', () => {
@@ -493,19 +519,24 @@ const greenCases: { name: string; changes: Partial<PullRequestFacts>; isGreen: b
     isGreen: false,
   },
   {
-    name: 'no required check is visible and every check passed',
+    name: 'no required check is visible and optional checks passed',
     changes: { checks: [{ name: 'Lint', state: 'passed', isRequired: false }] },
     isGreen: true,
   },
   {
-    name: 'no required check is visible and one check failed',
+    name: 'no required check is visible and optional checks are pending',
+    changes: { checks: [{ name: 'Mutation', state: 'pending', isRequired: false }] },
+    isGreen: true,
+  },
+  {
+    name: 'no required check is visible and an optional check failed',
     changes: {
       checks: [
         { name: 'Lint', state: 'passed', isRequired: false },
         { name: 'Build', state: 'failed', isRequired: false },
       ],
     },
-    isGreen: false,
+    isGreen: true,
   },
   { name: 'no check reported on this head', changes: { checks: [] }, isGreen: false },
   {
