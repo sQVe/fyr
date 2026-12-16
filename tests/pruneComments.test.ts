@@ -76,3 +76,11 @@ test.each([
 ])('protects the instruction "%s"', (instruction) => {
   expect(readSkill()).toContain(instruction);
 });
+
+test('cleanup uses the actual fork and retains a rollback baseline', () => {
+  const skill = readSkill();
+
+  expect(skill).toContain('verify the fork point from the parent reflog');
+  expect(skill).toContain('Retain the exact working-tree contents of each target before editing');
+  expect(skill).toContain('Restore every removal with its original whitespace');
+});

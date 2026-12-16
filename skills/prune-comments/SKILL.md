@@ -24,8 +24,9 @@ description: >-
    both sides. A change to adjacent code does not qualify it. Keep a comment if deletion would
    remove unchanged lines. With no target, use the diff from the merge base with the base branch to
    the working tree, including staged, unstaged and untracked changes. Use the stack parent as base
-   when stacked and the default branch otherwise. If you cannot resolve the target unambiguously,
-   ask and stop.
+   when stacked and the default branch otherwise. For a stack, verify the fork point from the parent
+   reflog and use it instead of an earlier merge base. If the boundary is uncertain, ask for the
+   base commit and stop. If you cannot resolve the target unambiguously, ask and stop.
 
 2. Read each target in context using the language's comment syntax, including doc comments. Select
    comments that only repeat names, types, code or tests. Include obsolete commented-out code and
@@ -38,12 +39,13 @@ description: >-
    it still qualifies in the requested scope. Skip stale or ambiguous matches. Preserve all existing
    edits and staging. If nothing remains, report the skips and stop.
 
-4. Remove each selected comment. Delete only whitespace made redundant by that removal, such as a
-   trailing space or duplicate blank line. Compare your patch with the starting files. If it
-   contains any other edit, undo your entire patch, report the error and stop. Never undo someone
-   else's work.
+4. Retain the exact working-tree contents of each target before editing. Remove each selected
+   comment. Delete only whitespace made redundant by that removal, such as a trailing space or
+   duplicate blank line. Compare your patch with the starting files. If it contains any other edit,
+   undo your entire patch, report the error and stop. Never undo someone else's work.
 
 5. Run the focused checks. Report proven pre-existing failures and checks that could not run
-   separately. If a check identifies a required comment, restore that comment and rerun the affected
-   checks. If a new or unexplained failure remains, undo only your deletions. Report each remaining
-   removal by original location, skips and check results.
+   separately. Restore every removal with its original whitespace when rolling it back. If a check
+   identifies a required comment, restore that comment and rerun the affected checks. If a new or
+   unexplained failure remains, undo only your deletions. Report each remaining removal by original
+   location, skips and check results.
