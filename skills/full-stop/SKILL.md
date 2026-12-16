@@ -33,10 +33,10 @@ description: >-
 ## Procedure
 
 1. Check the owner's words before any work. Size a task that is no planned slice by the workflow
-   rules, and stop and report it unless it is small. For a planned slice, follow
-   [run-slice](../run-slice/SKILL.md) steps 1 and 2 read-only, including their stops. Pin one
-   assigned branch. Use the task branch or create it in a new worktree from the slice's pinned base
-   or, for other work, the default branch. Run
+   rules, and stop when they say so. For a planned slice, follow [run-slice](../run-slice/SKILL.md)
+   steps 1 and 2 read-only, including their stops. Pin one assigned branch. Use the task branch or
+   create it in a new worktree from the slice's pinned base or, for other work, the default branch.
+   Run
    `fyr grant start full-stop --branch <branch> --task <task> --words <words> --source <owner|schedule> --dry-run`,
    with the owner's words exact and quoted for the shell, and keep the digest and the time it ran,
    in whole seconds. After a handover, pass `--source owner`. On a refusal, stop and report it.
@@ -48,9 +48,9 @@ description: >-
    cannot merge on its own. Turn auto-merge off, and read back that it is off and that no merge
    queue holds the PR. Else read the branch's PRs again, then stop and report it.
 
-3. For a slice, continue at `run-slice` step 3. Otherwise use `tdd` or `fix-bug`. On a blocker,
-   commit what holds. When a PR can show it, go to step 4: the owner names draft as its status, and
-   its body names the blocker. Else go to step 5.
+3. For a slice, continue at `run-slice` step 3. Otherwise build it as the workflow rules say for
+   small work. On a blocker, commit what holds. When a PR can show it, go to step 4: the owner names
+   draft as its status, and its body names the blocker. Else go to step 5.
 
 4. Run the `pr` skill. Repeat step 2 before and after each publish or rerun that it or its
    `pr-feedback` run makes. Before the first publish of its step 7, unless this run started the

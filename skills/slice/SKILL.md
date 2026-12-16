@@ -15,22 +15,25 @@ description: >-
 ## Procedure
 
 When the owner asks to file a previewed slice plan, recover that plan, and check the agreement as
-step 1 does. When the plan names neither a digest nor the owner's request, the design's `sha256sum`
-differs from the digest, or a later owner message changed the request, start at step 2 and ask about
-the new plan as if no filing was asked for. Else start at filing in step 5, or at step 4 when the
-request names an issue template that the plan does not show. If the preview is missing or ambiguous,
-ask which plan to use.
+step 1 does. For a plan that quotes a request, those words are the agreement, unless a later owner
+message changed them. When the plan names neither a digest nor a request, the design's `sha256sum`
+differs from the digest, or the agreement changed, start at step 2 and ask about the new plan as if
+no filing was asked for. Else start at filing in step 5, or at step 4 when the request names an
+issue template that the plan does not show. If the preview is missing or ambiguous, ask which plan
+to use.
 
-1. When the owner's request in this task settles the outcomes and no design question is open, the
-   request is the agreement. Quote it in the plan and go to step 2.
+1. Read the saved design by path, or find its slug or topic in `fyr/designs/` under the directory
+   that `git rev-parse --git-common-dir` prints. If a design the owner named is missing or several
+   match, ask which file to use. A first non-blank line under the title that starts with
+   `Agreed: <date>` and does not say the design was reopened, replaced or canceled shows agreement,
+   as does the owner's agreement in this task to the design as it now reads.
 
-   Otherwise read the saved design by path, or find its slug in `fyr/designs/` under the directory
-   that `git rev-parse --git-common-dir` prints. If the design is missing or several match, ask
-   which file to use. A first non-blank line under the title that starts with `Agreed: <date>` and
-   does not say the design was reopened, replaced or canceled shows agreement, as does the owner's
-   agreement in this task to the design as it now reads. Without agreement, or when an open decision
-   affects the slices, settle it with `brainstorm`, then start again at step 1 in place of the work
-   that `brainstorm` would start.
+   When no saved design covers the work, the owner's request is the agreement if it settles the
+   outcomes, together with the questions the owner answered about it. Quote the request, and each
+   question with its answer, in the plan. Read "the design" below as those words.
+
+   Without agreement, or when an open decision affects the slices, settle it with `brainstorm`, then
+   start again at step 1 in place of the work that `brainstorm` would start.
 
 2. Read the parts of the repository the design touches. Find the first useful version and what each
    later slice adds. For each slice, name who benefits, what they can do, how to check the outcome,

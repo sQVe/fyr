@@ -39,16 +39,15 @@ without a skill.
 Read the request and the code, then take the first size that fits. Size unrelated changes
 separately. Never ask the owner for the size. A planned slice is already sized.
 
-- **Unclear:** the code and its conventions do not settle the goal, or you cannot name the check
-  that shows it is done. Run `brainstorm`, then size the agreed design. For a speed or size goal,
-  measure first. For a cleanup with no named scope, run `structure` first and use its findings as
-  the scope.
+- **Unclear:** the code and its conventions do not settle the goal, a choice only the owner can make
+  is open, or you cannot name the check that shows it is done. Run `brainstorm`, then size the
+  agreed design. For a speed or size goal, measure first. For a cleanup with no named scope, run
+  `structure` first and use its findings as the scope.
 - **Large:** the goal needs two or more outcomes that each ship and pass a check alone. Run `slice`,
-  then `run-slice` for the slice the owner picks. Filing a plan or a schedule starts nothing.
+  then `run-slice` for the slice the owner picks.
 - **Small:** everything else. Use `fix-bug` for a defect: broken behavior, a regression or a test
   that fails unexpectedly. Use `tdd` for any other change to behavior in code. Edit directly only
-  when the change is prose, or when no caller, user or saved file can observe it. Then run `pr`,
-  which runs `review` and `triage` when no review covers the branch.
+  when the change is prose, or when no caller, user or saved file can observe it. Then run `pr`.
 
 Name the one fact that would make this approach wrong, and test it where the result will run, or say
 that it is untested. Size again when a second outcome or a choice for the owner appears. In an
