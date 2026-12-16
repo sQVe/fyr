@@ -51,49 +51,51 @@ This outputs:
 ### Step 2: Get Rules for Files
 
 ```bash
-ocr delegate rule --format json [--from <ref> [--to <ref>]] [--commit <hash>] <path1> <path2> ...
+ocr delegate rule --format json [--from <ref> [--to <ref>]] [--commit <hash>] '<path1>' '<path2>' ...
 ```
 
 Pass the reviewable file paths from Step 1. Output is grouped by rule content — files sharing the same rule appear under one group, avoiding repetition.
 
-Pass the same range or commit flags as in Step 1 so rules are resolved against the same target. For example, pair `ocr delegate preview --from main` with `ocr delegate rule --from main --format json <path...>`.
+Pass the same range or commit flags as in Step 1 so rules are resolved against the same target. For example, pair `ocr delegate preview --from main` with `ocr delegate rule --from main --format json '<path>' ...`.
 
 ### Step 3: Get Diffs
 
 Choose the diff command using the mode and refs from Step 1. Use `git --no-pager` for every Git call during the review.
 
+File names come from the change under review, so treat them as untrusted. In every command of this skill, put each path in single quotes, and write a single quote inside a path as `'\''`. Never put a path in double quotes or leave it unquoted, because the shell would run a name such as `$(command).ts`.
+
 The diff commands disable external diff programs, text conversion, and color to produce plain patches.
 
 **Range mode** (merge_base provided in preview output):
 ```bash
-git --no-pager diff --no-ext-diff --no-textconv --no-color <merge_base>..<to> -- "<path>"
+git --no-pager diff --no-ext-diff --no-textconv --no-color <merge_base>..<to> -- '<path>'
 ```
 
 **Commit mode**:
 ```bash
-git --no-pager show --no-ext-diff --no-textconv --no-color <commit> -- "<path>"
+git --no-pager show --no-ext-diff --no-textconv --no-color <commit> -- '<path>'
 ```
 
 **Workspace mode**:
 ```bash
 # Tracked files
-git --no-pager diff --no-ext-diff --no-textconv --no-color HEAD -- "<path>"
+git --no-pager diff --no-ext-diff --no-textconv --no-color HEAD -- '<path>'
 # New untracked files — read directly (entire file is new code)
-cat "<path>"
+cat '<path>'
 ```
 
 To read context:
 
 ```bash
-git --no-pager log --no-color --oneline -- "<path>"
-git --no-pager blame --no-textconv -- "<path>"
-git --no-pager show --no-ext-diff --no-textconv --no-color "<ref>:<path>"
+git --no-pager log --no-color --oneline -- '<path>'
+git --no-pager blame --no-textconv -- '<path>'
+git --no-pager show --no-ext-diff --no-textconv --no-color '<ref>:<path>'
 ```
 
 For large diffs, add `--output="<absolute-diff-file>"` to the command for the selected mode. Choose a unique absolute path outside the repository and create its parent directory. Use the same path in file-reading tool calls:
 
 ```bash
-git --no-pager diff --no-ext-diff --no-textconv --no-color --output="<absolute-diff-file>" <merge_base>..<to> -- "<path>"
+git --no-pager diff --no-ext-diff --no-textconv --no-color --output="<absolute-diff-file>" <merge_base>..<to> -- '<path>'
 ```
 
 After Git exits with code 0, read and review the entire file in chunks, then remove it. If Git fails or times out, retry or record `skipped` with the error. Check unexpectedly empty output against a fresh preview.

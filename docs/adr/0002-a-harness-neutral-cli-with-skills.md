@@ -218,10 +218,10 @@ point at the checkout that runs the command, so the owner runs it from a checkou
   must keep in step with their sign-ins. The folder an environment variable names counts as skipped
   when it does not exist; a folder found by name counts only when it exists.
 
-- **External skills:** `external-skills/` holds unchanged copies of skills other projects publish,
-  such as `open-code-review-delegate`, so one `fyr install` gives a new machine every skill the
-  owner uses. `external-skills/README.md` names each copy's source and version. The skill checks do
-  not read this folder, because fyr does not write its text.
+- **External skills:** `external-skills/` holds copies of skills other projects publish, such as
+  `open-code-review-delegate`, so one `fyr install` gives a new machine every skill the owner uses.
+  `external-skills/README.md` names each copy's source, version and local changes. The skill checks
+  do not read this folder, because fyr does not write its text.
 - **Ownership:** fyr owns a link in a skills folder when its real target is inside that checkout's
   `skills/` or `external-skills/`, a link in a rules folder when its real target is inside `rules/`,
   and `~/.local/bin/fyr` when its real target is inside `src/`. A link to nothing counts as owned
