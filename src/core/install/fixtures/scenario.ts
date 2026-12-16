@@ -15,6 +15,7 @@ export const makeSource = (): string => {
     writeFileSync(join(source, 'skills', skill, 'SKILL.md'), `# ${skill}\n`);
   }
 
+  mkdirSync(join(source, 'external-skills'));
   mkdirSync(join(source, 'rules'));
   writeFileSync(join(source, 'rules', 'writing.md'), '# Writing\n');
   writeFileSync(join(source, 'rules', 'coding.md'), '# Coding\n');

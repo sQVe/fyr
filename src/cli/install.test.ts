@@ -29,6 +29,7 @@ const makeInstallPaths = (): InstallPaths => {
   const home = makeTemporaryFolder('fyr-cli-home-');
 
   mkdirSync(join(source, 'skills/tdd'), { recursive: true });
+  mkdirSync(join(source, 'external-skills'));
   mkdirSync(join(source, 'rules'));
   writeFileSync(join(source, 'rules/writing.md'), '# Writing\n');
   writeFileSync(join(source, 'package.json'), JSON.stringify({ dependencies: installedPackages }));

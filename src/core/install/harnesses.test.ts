@@ -206,4 +206,65 @@ describe('planInstall for Antigravity', () => {
       expect(plan.actions).toEqual([commandLinkFor(home, source)]);
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
+
+  it.effect('links rules into each T3 Antigravity profile and leaves its skills to T3', () =>
+    Effect.gen(function* () {
+      const source = makeSource();
+      const profiles = '.t3/userdata/providers/antigravity';
+      const home = makeHome(['.gemini/config', `${profiles}/one/config`, `${profiles}/two`]);
+      writeFileSync(join(home, profiles, 'notes.txt'), 'Not a profile.\n');
+
+      const plan = yield* planInstall(pathsFor(home, source));
+      const paths = plan.actions.map((action) => action.path);
+
+      expect(paths.filter((path) => path.startsWith(join(home, '.t3')))).toEqual([
+        join(home, profiles, 'one/config/rules/coding.md'),
+        join(home, profiles, 'one/config/rules/writing.md'),
+        join(home, profiles, 'two/config/rules/coding.md'),
+        join(home, profiles, 'two/config/rules/writing.md'),
+      ]);
+
+      expect(paths).toContain(join(home, '.gemini/config/skills/tdd'));
+      expect(plan.conflicts).toEqual([]);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('links only rules for a T3 Antigravity profile when Antigravity is skipped', () =>
+    Effect.gen(function* () {
+      const source = makeSource();
+      const profile = '.t3/userdata/providers/antigravity/one';
+      const home = makeHome([profile]);
+
+      const plan = yield* planInstall(pathsFor(home, source));
+
+      expect(plan.actions.map((action) => action.path)).toEqual([
+        join(home, profile, 'config/rules/coding.md'),
+        join(home, profile, 'config/rules/writing.md'),
+        join(home, '.local/bin/fyr'),
+      ]);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('skips the T3 profiles when a file sits in their path', () =>
+    Effect.gen(function* () {
+      const source = makeSource();
+      const homeWithT3File = makeHome(['.claude']);
+      const homeWithProfilesFile = makeHome(['.claude', '.t3/userdata/providers']);
+      writeFileSync(join(homeWithT3File, '.t3'), 'Not a folder.\n');
+
+      writeFileSync(
+        join(homeWithProfilesFile, '.t3/userdata/providers/antigravity'),
+        'Not a folder.\n',
+      );
+
+      for (const home of [homeWithT3File, homeWithProfilesFile]) {
+        const plan = yield* planInstall(pathsFor(home, source));
+        const paths = plan.actions.map((action) => action.path);
+
+        expect(paths).toContain(join(home, '.claude/rules/coding.md'));
+        expect(paths.filter((path) => path.startsWith(join(home, '.t3')))).toEqual([]);
+        expect(plan.conflicts).toEqual([]);
+      }
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 });

@@ -338,7 +338,7 @@ const hasSkillStructure = (text: string) => {
   return layout === 'Procedure' || layout === 'Hard rules\nProcedure';
 };
 
-const parseFrontmatter = (text: string): Record<string, unknown> | undefined => {
+export const parseFrontmatter = (text: string): Record<string, unknown> | undefined => {
   const frontmatter = frontmatterPattern.exec(text)?.[1];
 
   if (frontmatter === undefined) {

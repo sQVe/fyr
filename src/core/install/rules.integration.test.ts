@@ -15,6 +15,7 @@ it.effect('reports a conflict for an instructions file that is not a regular fil
     const source = makeTemporaryFolder('fyr-install-');
     const home = makeTemporaryFolder('fyr-install-');
     mkdirSync(join(source, 'skills'));
+    mkdirSync(join(source, 'external-skills'));
     mkdirSync(join(source, 'rules'));
     mkdirSync(join(home, '.pi/agent'), { recursive: true });
     const path = join(home, '.pi/agent/AGENTS.md');

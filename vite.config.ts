@@ -13,6 +13,7 @@ export default defineConfig({
       'package.json',
       'AGENTS.md',
       'docs/stomme/**',
+      'external-skills/*/**',
       'rules/coding.md',
       'rules/typescript.md',
       'mods/**/main.js',
