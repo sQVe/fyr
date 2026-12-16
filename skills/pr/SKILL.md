@@ -90,9 +90,8 @@ description: >-
    - Record head and results. Always repeat step 4 on every new head, but reuse project checks for
      an unchanged tree.
 
-5. Pick the status: the one the owner named, else ready for a PR that is ready now, else draft while
-   anything below is open, else ready. When it differs from the status step 4 settled, go back to
-   step 4 with it.
+5. Pick the status: the one the owner named, else draft while anything below is open, even for a
+   ready PR, else ready. When step 4 settled another status, go back to it with this one.
    - A check from step 4 failed, could not run, or did not run on the head. A check the repository
      forbids does not count here.
    - Commits no review covers.
@@ -106,8 +105,9 @@ description: >-
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Before you list an
    item under "Not verified", check it when you can. Put observed outcomes in Proof and failures or
    gaps in "Not verified", even on a ready PR. Start that line with `**Not verified:**` even in a
-   repository template. Save images and videos in a scratch folder, never in the branch. Put each in
-   the body as `![<what it shows>](<local path>)`, but leave them all out under a grant.
+   repository template. While step 5 lists an open item, start the body with a `**Blocked:**` line.
+   Else remove that line, whoever wrote it. Save images and videos in a scratch folder, never in the
+   branch, and put each in the body as `![<what it shows>](<local path>)`. Under a grant, add none.
 
 7. Publish with the status from step 5.
    - Check that the head is the one step 4 checked, else go back to step 1. Note the repository that
@@ -132,13 +132,13 @@ description: >-
      with `--sha256` and step 1's `digest`. Stop on a stop, or on a change that this step did not
      write. Else run step 1's `link`, with the new PR's number for `<pr>`. Never pass `--open`.
 
-8. Read the PR back with `gh pr view <number> --json url,title,body,baseRefName,headRefOid,isDraft`
-   and compare its title, body, base, head commit and draft status with what step 7 sent. After a
-   link, compare the PR's stack and position and the parent's base that step 1's `fyr pr parent` now
-   prints, never `gh stack view`. Expect `--attach` URLs in place of local artifact paths in the
-   body. Report each write, the URL, the status, any force-push, each difference, and the confirmed
-   findings not marked Fixed. Also report whether `structure` ran complete, or why not, and the
-   number of review rounds.
+8. Start the report with the body's `**Blocked:**` line, copied, if it has one. Read the PR back
+   with `gh pr view <number> --json url,title,body,baseRefName,headRefOid,isDraft` and compare its
+   title, body, base, head commit and draft status with what step 7 sent. After a link, compare the
+   PR's stack and position and the parent's base that step 1's `fyr pr parent` now prints, never
+   `gh stack view`. Expect `--attach` URLs in place of local artifact paths in the body. Report each
+   write, the URL, the status, any force-push, each difference, the confirmed findings not marked
+   Fixed, whether `structure` ran complete, or why not, and the number of review rounds.
 
 9. Settle the PR's feedback with one run of the `pr-feedback` skill, with this PR as the PR the
    owner names, unless `gh repo view --json nameWithOwner` prints another repository than step 7
