@@ -23,7 +23,8 @@ description: >-
   helper, and never put them or the token in a prompt for a helper or a schedule.
 - Where a rule or a skill says to ask the owner, stop and report that choice as the blocker. Do
   nothing the grant does not cover, such as a merge, closing a PR or a write to another branch. A
-  base branch that needs its own fix PR is a blocker too.
+  base branch that needs its own fix PR is a blocker too. The grant covers the tickets that `triage`
+  files for this change's findings, and no other write to a tracker.
 - The words override ask-first rules for this task's tests only. They never allow a change to
   production, deleted data or a bypassed harness prompt.
 - Never set `fyr.grant.max` or start a second grant.

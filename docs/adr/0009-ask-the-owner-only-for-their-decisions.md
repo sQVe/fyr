@@ -25,7 +25,7 @@ and reports it. ADRs 0011 and 0012 say which writes need approval.
 ### Three tiers
 
 - **Act:** local, reversible work: edits, commits and rebases on local branches, local checks,
-  research, review rounds inside the budget, and the next step of an agreed plan or skill chain.
+  research, review rounds inside the limit, and the next step of an agreed plan or skill chain.
 - **Act and tell:** a reversible choice that the owner's earlier answers, the agreed design or the
   repository's rules settle. The agent takes its recommendation and lists it under "Decided without
   asking" with the alternative, so the owner can reverse it.
@@ -39,15 +39,15 @@ on waits for the next reply that needs the owner anyway, so it never stops the w
 
 ### Review rounds stop on their own
 
-The round budget and the growth stop end the review loop without asking for a grant. Past the third
-round, agents fix only confirmed write-safety findings, up to a hard cap, and low findings, which
-need no round. Every other finding stays open, and the PR report says how many it publishes unfixed.
-The owner can still add rounds in their own words.
+A PR gets one full review, then at most two checks that read only the fixes. A risky change also
+gets a second full review. The count never resets, so the loop ends without asking for a grant. The
+owner can still add rounds in their own words.
 
-A fix of a low-harm finding that is not write safety needs no round. Triage and the focused checks
-cover it. Rounds after the first found no high findings in 54 reports, and each low fix tended to
-bring new low findings, so the loop ran until the budget ended. A low fix can still add a defect
-that no reviewer sees.
+Every fix gets a check, also one for a low-harm finding. In one PR a commit that fixed only low
+findings wrote the lines behind two medium defects. So a low finding is fixed only together with a
+fix that gets a check anyway. Otherwise it becomes a follow-up ticket. An existing problem also
+becomes a ticket, because a fix for it grows the change. When no check is left, agents fix nothing
+more. What is still open above low harm blocks the PR, which stays a draft.
 
 ## Consequences
 
@@ -59,7 +59,9 @@ that no reviewer sees.
 ### Negative
 
 - Some choices are made before the owner sees them, and a wrong one costs a revert.
-- A PR can publish with confirmed findings that no further round fixed. The report names them.
+- A PR can publish with confirmed findings that no further round fixed. It is a draft when one is
+  above low harm, and the report names them all.
+- Low findings and existing problems turn into tickets that someone must sort.
 - A long "Decided without asking" list can be skimmed like the prompts were.
 
 ## Alternatives considered

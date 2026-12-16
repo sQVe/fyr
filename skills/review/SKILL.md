@@ -35,27 +35,35 @@ description: >-
    - For a range, look in `fyr/reviews/` inside `git rev-parse --git-common-dir` for the latest
      earlier range report on this branch (or, if none names the branch, the latest whose head is a
      commit in this range). A `structure-` report is never a previous report.
-   - Round budget and growth stop (when a previous report exists):
-     - A change gets 3 rounds, or 5 while the previous report confirms a write-safety finding: one
-       the checker rated high and tagged `write safety` that the change added. A report with no
-       Rounds section is round 1. Each round, whole range or not, is one more than the previous
-       report's, in any skill or session.
-     - Only the owner adds rounds or lifts the growth stop, in their own words. Never ask for
-       either. Save each grant in the previous report's Rounds section at once, update its rounds
-       left, and count it in later rounds. A low finding is one the checker rated low and did not
-       tag `write safety`; its fix needs no round.
-     - Start no helper, and reply with the reason and open findings, when the previous report shows
-       no round left, or when changed lines (uncommitted changes included) grew by more than half
-       since round 1 and the owner has not lifted the growth stop. Say what grew it: fixes or new
-       work.
-   - Follow-up scope (when a previous report exists and budget allows):
-     - Review the whole range when the previous intent omits a current acceptance criterion.
-     - Review the whole range (`--from <base>`) when the owner asks for it, when the scope includes
-       uncommitted changes, or when the previous report is incomplete, is `-dirty`, has no JSON
-       record, or its record lacks `"independent": true`. Also review the whole range when the base
-       changed or the previous head is no ancestor of the new head, as after a rebase.
-     - Otherwise review only the commits after the previous report's head (`--from <prev-head>`).
-       When no commit follows that head, report that nothing changed and stop.
+   - Pick the tier from the whole diff before any helper starts. When unsure, take the higher one. A
+     tier never goes down on a later round.
+     - **None:** the change holds only prose that no agent or tool reads. Say that it needs no
+       review, and stop, unless the owner or `full-send` asked for one.
+     - **Risky, 4 rounds:** the changed lines alter what gets written outside the worktree, deleted
+       or merged, what counts as approval, sign-in, permissions or payments, a saved format, or what
+       a merge check accepts. A confirmed finding that the change added and that is high or tagged
+       `write safety` also makes it risky.
+     - **Normal, 3 rounds:** the rest.
+   - Pick the round. Round 1 is a full search of the whole range. After it come at most two fix
+     checks, each for the commits after the last reviewed head. A risky change also gets one second
+     full search, when no commit waits for a fix check.
+     - The count belongs to the PR and never resets, in any skill or session, also after a rebase. A
+       report with no Rounds section is round 1, and an incomplete round counts. A fix check that
+       must read the whole range still counts as a fix check.
+     - Only the owner adds rounds, in their own words. Never ask for one. Save each grant in the
+       previous report's Rounds section at once, and count it in later rounds.
+     - When commits wait for a fix check and none is left, or no round is left, start no helper.
+       Reply with the reason and the open findings.
+   - Scope of a fix check:
+     - Review the whole range (`--from <base>`) when the previous report is incomplete, is `-dirty`
+       or has no JSON record, or when its record lacks `"independent": true` or `"clean": true`.
+       Also do so when the owner asks for it, when the previous intent omits a current acceptance
+       criterion, when the scope includes uncommitted changes, when the base changed, or when the
+       previous head is no ancestor of the new head, as after a rebase.
+     - Otherwise review every commit after the previous report's head (`--from <prev-head>`), its
+       callers and tests, and the findings it answers.
+   - When no commit follows the previous report's head and no second full search is due, report that
+     nothing changed and stop.
 
 2. Write the intent and, for a follow-up round, the ledger.
    - Use supplied scope to separate this contribution's criteria from later work. Give helpers only
@@ -72,24 +80,30 @@ description: >-
 
 3. Start a fresh finder on the model the model rules choose for its role. Put the full text of the
    [finder brief](briefs/finder.md), the pinned scope, the intent from step 2, and any ledger with
-   the previous report's intent in its prompt. Wait for its candidates.
+   the previous report's intent in its prompt. In round 1, also start a structure reviewer with the
+   full text of the [structure brief](../structure/briefs/reviewer.md), the scope and the intent.
+   Skip it for a mechanical change, or for fewer than 100 changed lines outside tests, lockfiles and
+   generated files. Wait for the candidates.
 
 4. Start a fresh checker the same way with the full text of the [checker brief](briefs/checker.md),
-   the scope, the intent, any ledger with the previous report's intent, and the finder's candidates
-   word for word. Start it even when the finder found nothing, because it also looks for defects the
-   finder missed.
+   the scope, the merge base, the intent, any ledger with the previous report's intent, and the
+   candidates of the finder and the structure reviewer word for word, numbered in one sequence.
+   Start it even when the finder found nothing, because it also looks for defects the finder missed.
 
-5. If a helper's model cannot run, follow the model rules. If a helper fails in another way or
-   returns nothing usable, run it once more. If it fails again, report the review as incomplete,
-   with the failed helper's notes as unchecked leads.
+5. When the finder or the checker leaves files in the scope unread, start the same role again on
+   only those files before the next step, and add what it returns. Give the checker any new finder
+   candidates too. If a helper's model cannot run, follow the model rules. If a helper fails in
+   another way or returns nothing usable, run it once more. If it fails again, report the review as
+   incomplete, with the failed helper's notes as unchecked leads. A failed structure reviewer does
+   not make it incomplete. Name it under "Not read".
 
 6. Write the report in the shape of the [report template](templates/report.md) and save it in
    `fyr/reviews/` inside the folder that `git rev-parse --git-common-dir` prints.
    - File name: `<base>..<head>.md` with full commit IDs (whole range even on a follow-up), adding
      `-dirty` before `.md` when the scope includes uncommitted changes, or `files-<head>.md` for
      named files. When that name exists, add `-2`, `-3` and so on before `.md`.
-   - Status: `incomplete` when a helper failed or either helper left a file in the scope unread,
-     else `complete`.
+   - Status: `incomplete` when the finder or the checker failed, or when a file in the scope is
+     still unread, else `complete`.
    - IDs: number Findings, Existing problems and Unsure in one sequence, most harmful first by the
      checker's rating. In a follow-up round, start past the highest ID of the previous report, and
      re-list each still-open ledger entry in the section it came from with its original ID.
