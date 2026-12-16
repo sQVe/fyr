@@ -32,8 +32,8 @@ description: >-
 
 ## Procedure
 
-1. Check the owner's words before any work. Then size the task by the workflow rules. Stop and
-   report unclear work, and large work unless the owner named the slice. For a planned slice, follow
+1. Check the owner's words before any work. Size a task that is no planned slice by the workflow
+   rules, and stop and report it unless it is small. For a planned slice, follow
    [run-slice](../run-slice/SKILL.md) steps 1 and 2 read-only, including their stops. Pin one
    assigned branch. Use the task branch or create it in a new worktree from the slice's pinned base
    or, for other work, the default branch. Run

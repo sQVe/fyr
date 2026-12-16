@@ -29,7 +29,7 @@ without a skill.
 | Act on review findings about your own change                                                                | `triage`         |
 | Remove redundant code comments from named files or a diff                                                   | `prune-comments` |
 | Test a user journey in the running product                                                                  | `qa`             |
-| An unclear request, a design question, "how should we build X"                                              | `brainstorm`     |
+| A design question or a request for options, "how should we build X"                                         | `brainstorm`     |
 | Hand a piece of agreed work to a helper agent, "delegate this"                                              | `delegate`       |
 | Review a change or a teammate's pull request, "is this ready"                                               | `review`         |
 | Open, update or mark ready a pull request                                                                   | `pr`             |
@@ -37,7 +37,7 @@ without a skill.
 ## Size a change
 
 Read the request and the code, then take the first size that fits. Size unrelated changes
-separately. Never ask the owner for the size.
+separately. Never ask the owner for the size. A planned slice is already sized.
 
 - **Unclear:** the code and its conventions do not settle the goal, or you cannot name the check
   that shows it is done. Run `brainstorm`, then size the agreed design. For a speed or size goal,
@@ -52,7 +52,7 @@ separately. Never ask the owner for the size.
 
 Name the one fact that would make this approach wrong, and test it where the result will run, or say
 that it is untested. Size again when a second outcome or a choice for the owner appears. In an
-unattended run, stop and report unclear work, and large work unless the owner named the slice.
+unattended run, stop and report unclear or large work.
 
 Move to the next step without asking. A task may start at any step its request names. Commit and
 rebase local branches, run local checks and the review rounds the limit allows, and start `pr` when
