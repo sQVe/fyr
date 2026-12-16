@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from 'vitest';
 
+import { parseFrontmatter } from './skillFiles.ts';
+
 const externalSkillsDirectory = fileURLToPath(new URL('../external-skills', import.meta.url));
 const skillsDirectory = fileURLToPath(new URL('../skills', import.meta.url));
 
@@ -20,7 +22,7 @@ test('ships the OCR delegate skill, and each external skill has a named SKILL.md
   for (const name of names) {
     const skill = readFileSync(join(externalSkillsDirectory, name, 'SKILL.md'), 'utf8');
 
-    expect(skill.startsWith(`---\nname: ${name}\n`), name).toBe(true);
+    expect(parseFrontmatter(skill)?.name, name).toBe(name);
     expect(existsSync(join(externalSkillsDirectory, name, 'LICENSE')), name).toBe(true);
   }
 });
