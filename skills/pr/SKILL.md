@@ -43,10 +43,11 @@ description: >-
 
 2. Commit the task in logical groups with any required release note.
 
-3. Make sure a review covers every commit from the merge base to the head. When no `review` skill is
-   installed, count the whole range as not reviewed in step 5.
+3. Check review coverage from merge base to head. Without `review`, count all commits as unreviewed.
    - A report from this range is a report that `review` or `structure` saved for the merge base and
      a commit that is the head or an ancestor of the head, with no `-dirty`.
+   - Run [prune-comments](cleanup.md) before structure, even when skipping it. Repeat after each
+     batch of fixes before deciding review coverage or proceeding to checks.
    - Run `structure` once before review. Skip it for mechanical changes, fewer than 100 changed
      lines outside tests, lockfiles and generated files, or an existing `review` or complete
      `structure` report from this range. Never repeat a complete run, even after fixes.

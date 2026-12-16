@@ -88,3 +88,29 @@ test('cleanup uses the actual fork and retains a rollback baseline', () => {
 
   expect(readSkill()).toContain('Restore every removal with its original whitespace');
 });
+
+test('PRs prune after the task commit and before structure even for small changes', () => {
+  const procedure = readInstructions('pr/SKILL.md');
+
+  expect(procedure).toMatch(
+    /Commit the task.*Run \[prune-comments\]\(cleanup\.md\).*Run `structure` once/su,
+  );
+});
+
+test('later cleanup passes start after the last processed head', () => {
+  const cleanup = readInstructions('pr/cleanup.md');
+
+  expect(cleanup).toContain('latest complete review from this range with a matching JSON record');
+  expect(cleanup).toContain('otherwise start at the verified merge base');
+  expect(cleanup).toContain('On later passes, use only commits after the last processed head');
+});
+
+test('automatic cleanup isolates checked deletions and skips unsafe work', () => {
+  const cleanup = readInstructions('pr/cleanup.md');
+
+  expect(cleanup).toContain('Skip dirty trees and uncertain ownership or scope');
+  expect(cleanup).toContain('A parent reflog alone is insufficient');
+  expect(cleanup).toContain('[prune-comments](../prune-comments/SKILL.md)');
+  expect(cleanup).toContain('Commit only checked removals in a separate commit');
+  expect(cleanup).toContain('Report removals, skips and failures in the session');
+});

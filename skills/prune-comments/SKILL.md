@@ -1,8 +1,8 @@
 ---
 name: prune-comments
 description: >-
-  Remove redundant code comments. Use when the owner asks for comment cleanup in named files or a
-  diff. Use `pr-feedback` for PR comments and `triage` for review findings.
+  Remove redundant code comments. Use during `pr` or on request for named files or a diff. Use
+  `pr-feedback` for PR comments and `triage` for review findings.
 ---
 
 # Prune comments
