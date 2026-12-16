@@ -11,7 +11,7 @@ const headingPattern = /^ {0,3}#{1,6}[ \t]+not\s+verified(?:\s*:|\s*$)/iu;
 // label is the exception, since the PR writing rules put its tickets on its own line. Only a space or a
 // tab after the number signs makes a heading.
 const sectionStartPattern =
-  /^(?: {0,3}#{1,6}(?:[ \t]|$)|\*\*Follow-ups:\*\*|\*\*(?!\s)[^*]+(?<!\s)\*\*:?\s*$)/u;
+  /^(?: {0,3}#{1,6}(?:[ \t]|$)|\*\*Follow-ups(?::\*\*|\*\*:)|\*\*(?!\s)[^*]+(?<!\s)\*\*:?\s*$)/u;
 
 const isBlank = (line: string): boolean => line.trim() === '';
 

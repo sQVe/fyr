@@ -133,6 +133,27 @@ describe('readRecord', () => {
   );
 });
 
+describe('readRecord with a key twice', () => {
+  it.effect('fails, since the last value would hide the first one', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const file = yield* writeRecordFile(commonFolder, recordName, makeRecord());
+        const text = yield* fileSystem.readFileString(file);
+
+        yield* fileSystem.writeFileString(file, text.replace('{', '{"status":"incomplete",'));
+
+        const reading = readRecord(findReviewFolder(commonFolder), reportName);
+        const result = yield* Effect.result(reading);
+
+        expect(Result.isFailure(result) && result.failure.message).toBe(
+          `the review record ${file} is unreadable: it holds the key "status" twice`,
+        );
+      }),
+    ),
+  );
+});
+
 describe('readAllRecords', () => {
   it.effect('reads every record of the folder and skips other files', () =>
     inReviewRepository(linearHistory, (commonFolder) =>

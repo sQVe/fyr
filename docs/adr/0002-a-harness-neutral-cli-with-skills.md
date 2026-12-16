@@ -1197,8 +1197,9 @@ the records exist and what they hold.
   between two reads cannot pass. `git status` skips a file that git assumes unchanged or skips, so
   such a file, which `git ls-files -v` shows for the whole tree, counts as a change, also in a
   sparse checkout. `record` writes a record as clean unless its report is `-dirty`, which reviewed
-  changes no commit holds, or the clone replaces history. The merge check ignores a record that is
-  not clean.
+  changes no commit holds, or the clone replaces history. The merge check starts at no record that
+  is not clean. A chain can reach one through `--previous`, and then its findings count and its
+  verdicts do not.
 - **Objects:** `record` and `verdicts` read commits and the checkout without replacement refs or
   grafts, which a push does not send. A clone that holds a replacement ref or a graft file makes the
   record not clean, since a review helper's plain git reads follow them.
@@ -1216,8 +1217,8 @@ the records exist and what they hold.
   from finding ID to a verdict as the record holds it, where a fixed commit is any name git resolves
   that has no control character. A `--base`, `--head` or `--from` that holds a NUL is a bad
   argument, since git takes no argument with a NUL. A key that the schema does not name fails the
-  call, so a typo shows in the round that made it. A key that an object of either file holds twice
-  fails the call, since JSON readers keep only the last value.
+  call, so a typo shows in the round that made it. A key that an object of either file or of a
+  record holds twice fails the call, since JSON readers keep only the last value.
 - **Refusals:** `record` refuses a report that does not exist, is not in `fyr/reviews/`, is not a
   Markdown file or is not a regular file; a report not named `<base>..<head>.md` with full commit
   IDs, where `-dirty` and a repeat number such as `-2` may come before `.md`; a report named for
@@ -1226,15 +1227,15 @@ the records exist and what they hold.
   record; a checkout that is not `head` with no change, for a report that is not `-dirty`; a `from`
   that is not `base` and that no record of the same `base` has as its head; a `from` whose chosen
   record is not clean; a `from` that more than one clean, complete, independent record of the same
-  `base` has as its head; a `--previous` without a record, or for a round that does not read from
-  its base; and a finding with the origin `existing` whose place names no file of the head, or a
-  file that the range added. git finds renames, so a moved file is not an added one. `verdicts`
-  refuses the same reports, a report without a record, a chain from it through `previous` that
-  reaches a record that does not exist, one whose `head` is not the `from` of the record after it
-  unless that one read its whole range, or one it saw before, a finding ID that no record of the
-  chain lists, and a fixed commit outside `<base>..HEAD`. A fix lands after the round that found it,
-  so the range ends at the checkout, not at the round's head. A later verdict of a finding replaces
-  the earlier one.
+  `base` has as its head; a `--previous` without a record, with a chain that has a gap or a loop, or
+  for a round that does not read from its base; and a finding with the origin `existing` whose place
+  names no file of the head, or a file that the range added. git finds renames, so a moved file is
+  not an added one. `verdicts` refuses the same reports, a report without a record, a chain from it
+  through `previous` that reaches a record that does not exist, one whose `head` is not the `from`
+  of the record after it unless that one read its whole range, or one it saw before, a finding ID
+  that no record of the chain lists, and a fixed commit outside `<base>..HEAD`. A fix lands after
+  the round that found it, so the range ends at the checkout, not at the round's head. A later
+  verdict of a finding replaces the earlier one.
 - **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
   named by the SHA-256 digest of the report name so a long name fits, and checks and writes under
   it. It writes the record to a part file of a random name and renames it into place, so a reader
@@ -1298,17 +1299,18 @@ triaged review saw the exact head.
     `base-only` result carries the record over and makes it a candidate.
   - It needs one sound chain from the merge base to the head. The chain starts at an independent
     candidate of the merged head or at a carried record. It runs back through `previous` to the
-    first round that reads from its base, and the rounds before that one cover nothing. That base is
-    the merge base, or the base of the carried record, and every round that covers is clean,
-    complete and independent. Without such a chain the head is unreviewed. The refusal names the
-    problem of the first failing record, by the order of **Previous** under Review records.
+    first round that reads from its base. The rounds before that one cover nothing, but the walk
+    must reach the first of them, because a gap can hide findings. That base is the merge base, or
+    the base of the carried record, and every round that covers is clean, complete and independent.
+    Without such a chain the head is unreviewed. The refusal names the problem of the first failing
+    record, by the order of **Previous** under Review records.
   - The findings of every tip must be settled. A tip is a candidate that the chain of no other
     candidate reaches. Its chain is checked as far as it runs, also when it is broken. In one chain,
     the order of the tags above decides which finding the refusal names. The refusal is that of the
     first failing tip, in the order of **Previous**.
   - The newest round that lists a finding decides. When it says `resolved`, the finding is settled,
     but only a clean, complete, independent round can say so. Else the finding needs a verdict from
-    an independent record of that round or a later one, so an older `fixed` does not count. A
+    a clean, independent record of that round or a later one, so an older `fixed` does not count. A
     finding without one, or fixed in a commit that the head does not hold, is untriaged. For a
     carried record, a fix commit counts as the commit that replays it.
   - Any verdict besides `fixed` and `blocked` leaves the finding in. It then passes only when it is

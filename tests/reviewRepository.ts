@@ -139,7 +139,7 @@ const answerGit = (
   if (command === 'ls-tree') {
     const files = history.commits.map((commit) => `added-${commit[0] ?? ''}.ts`);
 
-    return Effect.succeed([...files, 'old.ts', 'src/owner.ts', ''].join('\0'));
+    return Effect.succeed([...files, 'old.ts', 'added-3.ts:1', 'src/owner.ts', ''].join('\0'));
   }
 
   if (command === 'merge-base' && option === '--is-ancestor') {

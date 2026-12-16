@@ -203,12 +203,14 @@ const findCoverageRefusal = (
 
 // Each tip must pass, also one whose chain is broken, so that no other chain hides its findings.
 const findSettlementRefusal = Effect.fn('findSettlementRefusal')(function* (
-  tips: readonly WalkedCandidate[],
+  candidates: readonly WalkedCandidate[],
   head: string,
 ) {
+  // A round after a rebase can name a carried one, so the replays of every candidate count.
+  const replayed = new Map(candidates.flatMap((candidate) => [...candidate.replayed]));
   const refusals = new Map<ReviewRecord, MergeRefusal>();
 
-  for (const { record, replayed, chain } of tips) {
+  for (const { record, chain } of listTips(candidates)) {
     const refusal = yield* findFindingRefusal(chain.records, { head, replayed });
 
     if (refusal !== undefined) {
@@ -244,7 +246,5 @@ export const findMergeRefusal = Effect.fn('findMergeRefusal')(function* (
     return uncovered;
   }
 
-  const tips = listTips(candidates);
-
-  return yield* findSettlementRefusal(tips, range.head);
+  return yield* findSettlementRefusal(candidates, range.head);
 });

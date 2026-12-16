@@ -49,15 +49,16 @@ export const checkOrigins = Effect.fn('checkOrigins')(function* (
   const refusals: ReviewRefusal[] = [];
 
   for (const { id, place } of existing) {
-    const path = files.has(place) ? place : place.replace(positionSuffix, '');
+    // A file name can end like a line number, so a place can name two files.
+    const paths = [place, place.replace(positionSuffix, '')].filter((path) => files.has(path));
 
-    if (!files.has(path)) {
+    if (paths.length === 0) {
       const message = `finding ${quote(id)} has the place ${quote(place)}, which names no file of ${head}; write the path from the repository root`;
 
       refusals.push({ tag: 'unknown-place', message });
     }
 
-    if (added.has(path)) {
+    if (paths.some((path) => added.has(path))) {
       const message = `finding ${quote(id)} has the origin existing, but the range added ${quote(place)}`;
 
       refusals.push({ tag: 'existing-in-added-file', message });

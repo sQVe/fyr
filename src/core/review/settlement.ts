@@ -41,9 +41,11 @@ const findListing = (record: CurrentRecord, id: string): Finding | undefined => 
   return isCounted ? listed : undefined;
 };
 
-// A verdict that is older than the newest round that lists the finding did not settle it.
+// A verdict that is older than the newest round that lists the finding did not settle it. A round
+// that read uncommitted changes judged code that no commit holds.
 const findVerdict = (records: readonly CurrentRecord[], id: string): RecordedVerdict | undefined =>
-  records.find((record) => record.independent && Object.hasOwn(record.verdicts, id))?.verdicts[id];
+  records.find((record) => record.clean && record.independent && Object.hasOwn(record.verdicts, id))
+    ?.verdicts[id];
 
 // Rounds can rate one finding differently. The most harmful answer of any round counts, so a later
 // round cannot lower the bar.
@@ -110,7 +112,7 @@ const checkFinding = Effect.fn('checkFinding')(function* (
   if (latest === undefined || verdict === undefined) {
     return {
       tag: 'untriaged-finding',
-      message: `finding ${quote(id)} has no verdict in an independent round since the last round that lists it`,
+      message: `finding ${quote(id)} has no verdict in a clean, independent round since the last round that lists it`,
     };
   }
 

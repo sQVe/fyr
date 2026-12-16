@@ -254,6 +254,29 @@ describe('recordReview, on input to refuse', () => {
     ),
   );
 
+  it.effect('refuses a previous round whose own chain is broken', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const previous = yield* recordTwoRounds(commonFolder);
+        const report = yield* writeReport(commonFolder, `${commitAt(1)}..${commitAt(5)}-2.md`);
+        const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(1) };
+
+        yield* fileSystem.remove(join(findReviewFolder(commonFolder), wholeRecordName));
+
+        const recording = recordRound(commonFolder, report, { ...commits, previous });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'broken-chain',
+            `the chain of --previous "${nextName}" breaks at "${wholeRangeName}"; leave ` +
+              '--previous out',
+          ),
+        );
+      }),
+    ),
+  );
+
   it.effect('refuses a previous round for a round that names one with its from', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
@@ -275,6 +298,11 @@ describe('recordReview, on input to refuse', () => {
   it.effect.each([
     { spelling: 'a leading dot', place: './added-2.ts:7', tag: 'unknown-place' as const },
     { spelling: 'a path that no file has', place: 'gone.ts', tag: 'unknown-place' as const },
+    {
+      spelling: 'a line that another file name ends with',
+      place: 'added-3.ts:1',
+      tag: 'existing-in-added-file' as const,
+    },
     { spelling: 'lines', place: 'added-2.ts:7-9', tag: 'existing-in-added-file' as const },
     { spelling: 'a column', place: 'added-2.ts:7:9', tag: 'existing-in-added-file' as const },
   ])('refuses an existing problem in an added file, spelled with $spelling', ({ place, tag }) =>

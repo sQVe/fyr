@@ -68,6 +68,80 @@ const describeUnreadable = (file: string, problem: string): ReviewFileError =>
     message: `the review record ${file} is unreadable: ${escapeRawLineBreaks(problem)}`,
   });
 
+const keyEndPattern = /\s*:/uy;
+
+// `start` is the index of a string's opening quote in valid JSON.
+const findStringEnd = (text: string, start: number): number => {
+  let index = start + 1;
+
+  while (text[index] !== '"') {
+    index += text[index] === '\\' ? 2 : 1;
+  }
+
+  return index;
+};
+
+const isKeyEnd = (text: string, index: number): boolean => {
+  keyEndPattern.lastIndex = index;
+
+  return keyEndPattern.test(text);
+};
+
+// `keys` holds the keys of the object around the string from `start` to `end`, or is undefined in
+// an array. Returns the string when it is a key that `keys` holds already.
+const addKey = (
+  keys: Set<string> | undefined,
+  text: string,
+  start: number,
+  end: number,
+): string | undefined => {
+  if (keys === undefined || !isKeyEnd(text, end + 1)) {
+    return undefined;
+  }
+
+  const key = String(JSON.parse(text.slice(start, end + 1)));
+
+  if (keys.has(key)) {
+    return key;
+  }
+
+  keys.add(key);
+
+  return undefined;
+};
+
+// `JSON.parse` keeps the last of two equal keys, so this scan of valid JSON finds the first key that
+// an object holds twice. In valid JSON, only a key is followed by a colon.
+const findRepeatedKey = (text: string): string | undefined => {
+  const containers: (Set<string> | undefined)[] = [];
+  let index = 0;
+
+  while (index < text.length) {
+    const character = text[index];
+
+    if (character === '"') {
+      const end = findStringEnd(text, index);
+      const repeatedKey = addKey(containers.at(-1), text, index, end);
+
+      if (repeatedKey !== undefined) {
+        return repeatedKey;
+      }
+
+      index = end;
+    } else if (character === '{') {
+      containers.push(new Set());
+    } else if (character === '[') {
+      containers.push(undefined);
+    } else if (character === '}' || character === ']') {
+      containers.pop();
+    }
+
+    index += 1;
+  }
+
+  return undefined;
+};
+
 // A report without a record has no record file. A copied or edited file can hold the record of
 // another report.
 export const readRecord = Effect.fn('readRecord')(function* (
@@ -88,6 +162,12 @@ export const readRecord = Effect.fn('readRecord')(function* (
   const record = yield* decodeRecord(text).pipe(
     Effect.mapError((error) => describeUnreadable(file, error.message)),
   );
+
+  const repeatedKey = findRepeatedKey(text);
+
+  if (repeatedKey !== undefined) {
+    return yield* describeUnreadable(file, `it holds the key ${quote(repeatedKey)} twice`);
+  }
 
   if (record.report !== report) {
     return yield* describeUnreadable(file, `it holds the record of ${quote(record.report)}`);
@@ -219,80 +299,6 @@ const describeInvalid = (kind: string, file: string, problem: string): ReviewFil
   new ReviewFileError({
     message: `the ${kind} file ${file} is invalid: ${escapeRawLineBreaks(problem)}`,
   });
-
-const keyEndPattern = /\s*:/uy;
-
-// `start` is the index of a string's opening quote in valid JSON.
-const findStringEnd = (text: string, start: number): number => {
-  let index = start + 1;
-
-  while (text[index] !== '"') {
-    index += text[index] === '\\' ? 2 : 1;
-  }
-
-  return index;
-};
-
-const isKeyEnd = (text: string, index: number): boolean => {
-  keyEndPattern.lastIndex = index;
-
-  return keyEndPattern.test(text);
-};
-
-// `keys` holds the keys of the object around the string from `start` to `end`, or is undefined in
-// an array. Returns the string when it is a key that `keys` holds already.
-const addKey = (
-  keys: Set<string> | undefined,
-  text: string,
-  start: number,
-  end: number,
-): string | undefined => {
-  if (keys === undefined || !isKeyEnd(text, end + 1)) {
-    return undefined;
-  }
-
-  const key = String(JSON.parse(text.slice(start, end + 1)));
-
-  if (keys.has(key)) {
-    return key;
-  }
-
-  keys.add(key);
-
-  return undefined;
-};
-
-// `JSON.parse` keeps the last of two equal keys, so this scan of valid JSON finds the first key that
-// an object holds twice. In valid JSON, only a key is followed by a colon.
-const findRepeatedKey = (text: string): string | undefined => {
-  const containers: (Set<string> | undefined)[] = [];
-  let index = 0;
-
-  while (index < text.length) {
-    const character = text[index];
-
-    if (character === '"') {
-      const end = findStringEnd(text, index);
-      const repeatedKey = addKey(containers.at(-1), text, index, end);
-
-      if (repeatedKey !== undefined) {
-        return repeatedKey;
-      }
-
-      index = end;
-    } else if (character === '{') {
-      containers.push(new Set());
-    } else if (character === '[') {
-      containers.push(undefined);
-    } else if (character === '}' || character === ']') {
-      containers.pop();
-    }
-
-    index += 1;
-  }
-
-  return undefined;
-};
 
 // Reads an input file as `decode` does, and fails on a key that one of its objects holds twice.
 const readInputFile = Effect.fn('readInputFile')(function* <Value>(

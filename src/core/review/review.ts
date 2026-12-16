@@ -13,7 +13,14 @@ import { quote, refuse, refuseAny } from './refusal.ts';
 import type { ReviewRefusal, ReviewRefusedError } from './refusal.ts';
 import { findReportName, readReportRange } from './report.ts';
 import type { MergeRefusal } from './settlement.ts';
-import { holdRecordLock, readAllRecords, readRecord, reviewFolder, writeRecord } from './store.ts';
+import {
+  holdRecordLock,
+  readAllRecords,
+  readRecord,
+  reviewFolder,
+  walkChain,
+  writeRecord,
+} from './store.ts';
 import type { ReviewError, ReviewFileError, ReviewServices } from './store.ts';
 
 export interface RecordRequest {
@@ -135,10 +142,23 @@ const findAnswered = Effect.fn('findAnswered')(function* (
 
   const report = yield* findReportName(folder, previous);
 
-  if ((yield* readRecord(folder, report)) === undefined) {
+  const record = yield* readRecord(folder, report);
+
+  if (record === undefined) {
     return yield* refuse({
       tag: 'unknown-previous',
       message: `--previous ${quote(report)} has no review record; leave --previous out`,
+    });
+  }
+
+  const chain = yield* walkChain(folder, record);
+
+  if (chain.end !== 'root') {
+    return yield* refuse({
+      tag: 'broken-chain',
+      message:
+        `the chain of --previous ${quote(report)} breaks at ${quote(chain.previous)}; leave ` +
+        '--previous out',
     });
   }
 

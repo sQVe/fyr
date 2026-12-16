@@ -185,6 +185,23 @@ describe('the merge check after a rebase', () => {
     }),
   );
 
+  it.effect('accepts such a finding when a new round after the rebase names the old one', () =>
+    Effect.gen(function* () {
+      const branch = makeRebasedBranch();
+      const { oldBase, oldHead, newBase, newHead } = branch;
+
+      const carried = round(oldBase, oldHead, {
+        findings: [makeFinding('1')],
+        verdicts: { '1': { verdict: 'fixed', commit: oldHead } },
+      });
+
+      const next = round(newBase, newHead, { previous: carried.report });
+      const refusal = yield* checkRounds(branch, [carried, next]);
+
+      expect(refusal).toBeUndefined();
+    }),
+  );
+
   it.effect(
     'counts a finding as untriaged when its fix is a commit the range no longer holds',
     () =>
@@ -326,7 +343,7 @@ describe('the merge check after a rebase', () => {
       const refusal = yield* checkRounds(branch, [earlier, latest]);
 
       expect(refusal?.message).toBe(
-        'finding "2" has no verdict in an independent round since the last round that lists it',
+        'finding "2" has no verdict in a clean, independent round since the last round that lists it',
       );
     }),
   );

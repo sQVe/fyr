@@ -282,7 +282,7 @@ describe('findMergeRefusal', () => {
       expect(refusal).toEqual({
         tag: 'untriaged-finding',
         message:
-          'finding "constructor" has no verdict in an independent round since the last round that lists it',
+          'finding "constructor" has no verdict in a clean, independent round since the last round that lists it',
       });
     }),
   );
@@ -402,7 +402,7 @@ describe('findMergeRefusal', () => {
       expect(refusal).toEqual({
         tag: 'untriaged-finding',
         message:
-          'finding "1" has no verdict in an independent round since the last round that lists it',
+          'finding "1" has no verdict in a clean, independent round since the last round that lists it',
       });
     }),
   );
@@ -466,7 +466,7 @@ describe('findMergeRefusal', () => {
       const refusal = yield* checkRounds([
         {
           ...firstRound,
-          clean: false,
+          status: 'incomplete',
           findings: [makeFinding('1')],
           verdicts: { '1': { verdict: 'blocked' } },
         },
@@ -576,6 +576,27 @@ describe('findMergeRefusal', () => {
         { ...firstRound, findings: [added], verdicts: settledAs({ verdict: 'blocked' }) },
         { ...nextRound, ...changes, findings: [resolved] },
         { ...wholeRound, previous: nextName },
+      ]);
+
+      expect(refusal?.tag).toBe('blocked-finding');
+    }),
+  );
+
+  it.effect('counts no verdict of a round that read uncommitted changes', () =>
+    Effect.gen(function* () {
+      const low = makeFinding('1', { rating: 'low', writeSafety: false });
+      const followUp = settledAs({ verdict: 'follow-up', ticket: 'ME-1' });
+
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [low], verdicts: settledAs({ verdict: 'blocked' }) },
+        {
+          ...firstRound,
+          report: `${commitAt(1)}..${commitAt(3)}-dirty.md`,
+          previous: wholeRangeName,
+          clean: false,
+          verdicts: followUp,
+        },
+        { ...wholeRound, previous: `${commitAt(1)}..${commitAt(3)}-dirty.md` },
       ]);
 
       expect(refusal?.tag).toBe('blocked-finding');
