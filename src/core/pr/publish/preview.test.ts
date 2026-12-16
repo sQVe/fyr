@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { asRead, headPullRequestOf, publishPlanOf } from '../../../../tests/publishWorld.ts';
-import { describePreview } from './preview.ts';
+import { describePreview, describeReports } from './preview.ts';
 import { planPullRequestWrites } from './writes.ts';
 
 describe('the preview of an edit', () => {
@@ -26,6 +26,38 @@ describe('the preview of an edit', () => {
       [`Pull request: ${read.url}`, `Edit: planned ${header}`, ...content, 'Digest: d', ''].join(
         '\n',
       ),
+    );
+  });
+
+  test('prints preview notes right after the pull request line when present', () => {
+    const text = describePreview({
+      url: read.url,
+      notes: ['Verification file: .github/workflows/ci.yml', 'Verification file: stomme.toml'],
+      writes: [],
+      digest: 'd',
+    });
+
+    expect(text).toBe(
+      [
+        `Pull request: ${read.url}`,
+        'Verification file: .github/workflows/ci.yml',
+        'Verification file: stomme.toml',
+        'Digest: d',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  test('prints report notes after the pull request URL when published', () => {
+    const text = describeReports({
+      outcome: 'published',
+      reports: [],
+      url: read.url,
+      notes: ['Verification file: stomme.toml'],
+    });
+
+    expect(text).toBe(
+      [`Pull request: ${read.url}`, 'Verification file: stomme.toml', ''].join('\n'),
     );
   });
 });

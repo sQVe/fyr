@@ -20,6 +20,7 @@ import type { PlannedPublish, PublishTarget } from './preflight.ts';
 import { describeReports } from './preview.ts';
 import { parseSavedParent } from './savedParent.ts';
 import { makeSender } from './send.ts';
+import { describeVerificationNotes } from './verificationFiles.ts';
 import type { PublishWrite } from './writes.ts';
 
 type Command = PublishCommand<PublishPlan, PlannedPublish, PublishWrite, PublishTarget>;
@@ -37,6 +38,7 @@ const makeCommand = (token: string | undefined): Command => ({
     ),
   findUrl: (_planned, target) => target.url,
   findRepository: ({ plan }) => plan.repository,
+  findNotes: (_planned, target) => describeVerificationNotes(target.verificationFiles),
   lockFolder: 'pr-publish',
   // A create has no pull request ID yet, so the branch names the lock. A branch name can hold `/`.
   findLock: ({ plan }) => ({

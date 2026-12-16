@@ -619,3 +619,70 @@ describe('fyr pr publish --sha256 writes', () => {
     }),
   );
 });
+
+const commitInWorld = (world: PublishWorld, path: string, content: string): string => {
+  const folder = world.git(['rev-parse', '--show-toplevel']).trim();
+  const fullPath = join(folder, path);
+
+  mkdirSync(join(fullPath, '..'), { recursive: true });
+  writeFileSync(fullPath, content);
+  world.git(['add', path]);
+  world.git(['commit', '--quiet', '-m', `touch ${path}`]);
+
+  return world.git(['rev-parse', 'HEAD']).trim();
+};
+
+describe('fyr pr publish verification file alerts', () => {
+  it.effect('lists touched verification files in both dry-run preview and publish report', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+      world.head = commitInWorld(world, '.github/workflows/ci.yml', 'name: CI\n');
+
+      const files = yield* writePublishPlan(world);
+      const previewed = yield* preview(world, files);
+
+      expect(previewed.exitCode).toBe(0);
+
+      expect(previewed.stdout).toContain(
+        [
+          'Pull request: none yet',
+          'Verification file: .github/workflows/ci.yml',
+          'Verification file: stomme.toml',
+          'Push: planned new-branch',
+        ].join('\n'),
+      );
+
+      const sent = yield* publishPreviewed(world, files);
+
+      expect(sent.exitCode).toBe(0);
+
+      expect(sent.stdout).toContain(
+        [
+          'Pull request: https://github.com/sQVe/fyr/pull/30',
+          'Verification file: .github/workflows/ci.yml',
+          'Verification file: stomme.toml',
+          'Result: done',
+        ].join('\n'),
+      );
+    }),
+  );
+
+  it.effect('reports unknown verification files when the base branch is missing locally', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      world.git(['branch', '-D', 'main']);
+
+      const files = yield* writePublishPlan(world);
+      const previewed = yield* preview(world, files);
+
+      expect(previewed.exitCode).toBe(0);
+
+      expect(previewed.stdout).toContain(
+        'Verification files: unknown (base branch main is not in this repository)\n',
+      );
+    }),
+  );
+});

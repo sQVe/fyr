@@ -24,6 +24,8 @@ import { judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
 import type { PublishPlan } from './plan.ts';
 import type { SavedParent } from './savedParent.ts';
+import { readVerificationFiles } from './verificationFiles.ts';
+import type { VerificationFilesResult } from './verificationFiles.ts';
 import { planPullRequestWrites } from './writes.ts';
 import type { PublishWrite } from './writes.ts';
 
@@ -37,6 +39,7 @@ export interface PlannedPublish {
 // Where the push of a plan goes.
 interface PushTarget {
   push: PlannedPush;
+  remote: string;
   // `owner/name` of the repository that the push goes to, and its owner.
   headRepository: string;
   headOwner: string;
@@ -48,6 +51,7 @@ export interface PublishTarget extends PushTarget {
   // The URL of the pull request: the one that the preflight read, or the one that a later read of
   // the same run shows for its create.
   url: string | undefined;
+  verificationFiles: VerificationFilesResult;
 }
 
 type Check = Preflight<PublishWrite, PublishTarget>;
@@ -118,7 +122,7 @@ const findTarget = (
   const { owner, name } = repository;
   const push = makeLeasedPush({ sha: plan.head, url, branch: plan.branch, lease: plan.lease });
 
-  return { push, headRepository: `${owner}/${name}`, headOwner: owner };
+  return { push, remote, headRepository: `${owner}/${name}`, headOwner: owner };
 };
 
 // Reads again what `fyr pr parent --sha256` checks, so a parent, stack or remote that changed since
@@ -215,10 +219,20 @@ export const checkPublish = Effect.fn('checkPublish')(function* (
     ...planPullRequestWrites(plan, headOwner, judged.pullRequest),
   ];
 
+  const isSameRepository = headRepository.toLowerCase() === plan.repository.toLowerCase();
+
+  const verificationFiles = yield* readVerificationFiles({
+    base: plan.base,
+    head: plan.head,
+    remote: target.remote,
+    isSameRepository,
+  });
+
   const publishTarget = {
     ...target,
     repositoryUrl: live.repositoryUrl,
     url: judged.pullRequest?.url,
+    verificationFiles,
   };
 
   return { outcome: 'clear', writes, live: publishTarget };

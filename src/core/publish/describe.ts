@@ -49,13 +49,14 @@ export const describePlanned = <Write extends { state: WriteState }>(
     ...indent(describeContent(write)),
   ]);
 
-  const { repository } = preview;
+  const { repository, notes = [] } = preview;
   const repositoryLines = repository === undefined ? [] : [`Repository: ${repository}`];
   const url = preview.url ?? 'none yet';
 
   const lines = [
     ...repositoryLines,
     `Pull request: ${url}`,
+    ...notes,
     ...writes,
     `Digest: ${preview.digest}`,
   ];

@@ -652,7 +652,13 @@ listed here.
   link a stack, so a skill reports both as blockers under a grant.
 - **Lock:** one publish at a time for a branch of a clone, in `fyr/pr-publish` in the git folder
   that the worktrees share. A create has no pull request ID yet, so the branch names the lock.
-- **Output:** one line per write, and the URL of the pull request after the last one. The result
+- **Output:** one line per write, and the URL of the pull request after the last one. When the diff
+  between the merge base of `base` and `head` (checked with `--no-renames`) touches verification or
+  governance files (`.github/workflows/`, `stomme.toml`, `knip.json`, `stryker*`, `vitest*`,
+  `vite.config.*`, `sgconfig.yml`, `ast-grep/`, `.dependency-cruiser*`, `CODEOWNERS`, or
+  `tests/laws/`), both the preview and the completed publish report list each touched path sorted on
+  its own `Verification file: <path>` line; they omit those lines when untouched, and print
+  `Verification files: unknown (<reason>)` when the base branch cannot be diffed locally. The result
   tags and exit codes match `fyr pr feedback publish`. Here, `needs-approval` names a write the
   grant does not cover. Drift wins over `needs-approval`, and `needs-approval` over `refused`,
   because a fixed plan would still need the grant.
