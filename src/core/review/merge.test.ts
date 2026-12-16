@@ -11,16 +11,18 @@ import {
   outsideCommit,
   wholeRangeName,
   writeReport,
+  makeFinding,
 } from '../../../tests/reviewRepository.ts';
 import { Git } from '../git.ts';
 import { findMergeRefusal } from './merge.ts';
-import type { ReviewRecord } from './record.ts';
+import type { CurrentRecord, Finding, RecordedVerdict, ReviewRecord } from './record.ts';
 import { writeRecord } from './store.ts';
 
 const range = { base: commitAt(1), head: commitAt(5) };
 
 // A whole-range round of commits 1 to 3, and the round that follows it up to commit 5.
-const firstRound: ReviewRecord = {
+const firstRound: CurrentRecord = {
+  version: 2,
   report: wholeRangeName,
   base: commitAt(1),
   head: commitAt(3),
@@ -33,7 +35,7 @@ const firstRound: ReviewRecord = {
   verdicts: {},
 };
 
-const nextRound: ReviewRecord = {
+const nextRound: CurrentRecord = {
   ...firstRound,
   report: nextName,
   head: commitAt(5),
@@ -48,7 +50,7 @@ const secondFirstName = `${commitAt(1)}..${commitAt(3)}-2.md`;
 const thirdName = `${commitAt(1)}..${commitAt(5)}-3.md`;
 
 // A second round at commit 5 that reads the whole range.
-const wholeRound: ReviewRecord = {
+const wholeRound: CurrentRecord = {
   ...firstRound,
   report: repeatName,
   head: commitAt(5),
@@ -176,7 +178,9 @@ const unreviewedCases: readonly {
   },
   {
     case: 'a broken chain holds a blocked finding',
-    rounds: [{ ...nextRound, findings: ['1'], verdicts: { '1': { verdict: 'blocked' } } }],
+    rounds: [
+      { ...nextRound, findings: [makeFinding('1')], verdicts: { '1': { verdict: 'blocked' } } },
+    ],
     message: broken,
   },
 ];
@@ -184,7 +188,7 @@ const unreviewedCases: readonly {
 const findingCases: readonly {
   case: string;
   tag: string;
-  verdicts: ReviewRecord['verdicts'];
+  verdicts: CurrentRecord['verdicts'];
 }[] = [
   {
     case: 'a finding of an earlier round without a verdict',
@@ -207,6 +211,8 @@ const findingCases: readonly {
     verdicts: { '1': { verdict: 'fixed', commit: 'f'.repeat(40) } },
   },
 ];
+
+const settledAs = (verdict: RecordedVerdict) => ({ '1': verdict });
 
 describe('findMergeRefusal', () => {
   it.effect.each(unreviewedCases)(
@@ -235,7 +241,10 @@ describe('findMergeRefusal', () => {
 
   it.effect.each(findingCases)('refuses $case as $tag', ({ tag, verdicts }) =>
     Effect.gen(function* () {
-      const refusal = yield* checkRounds([{ ...firstRound, findings: ['1'], verdicts }, nextRound]);
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [makeFinding('1')], verdicts },
+        nextRound,
+      ]);
 
       expect(refusal?.tag).toBe(tag);
     }),
@@ -244,7 +253,10 @@ describe('findMergeRefusal', () => {
   it.effect('accepts a chain whose every finding is fixed, left or incorrect', () =>
     Effect.gen(function* () {
       const refusal = yield* checkRounds([
-        { ...firstRound, findings: ['1', '2', 'constructor'] },
+        {
+          ...firstRound,
+          findings: [makeFinding('1'), makeFinding('2'), makeFinding('constructor')],
+        },
         {
           ...nextRound,
           verdicts: {
@@ -262,11 +274,14 @@ describe('findMergeRefusal', () => {
 
   it.effect('counts a finding named like an object property as untriaged without a verdict', () =>
     Effect.gen(function* () {
-      const refusal = yield* checkRounds([{ ...firstRound, findings: ['constructor'] }, nextRound]);
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [makeFinding('constructor')] },
+        nextRound,
+      ]);
 
       expect(refusal).toEqual({
         tag: 'untriaged-finding',
-        message: 'finding "constructor" has no triage verdict',
+        message: 'finding "constructor" has no triage verdict since the last round that lists it',
       });
     }),
   );
@@ -274,7 +289,7 @@ describe('findMergeRefusal', () => {
   it.effect('passes a finding that a later round marks fixed after an earlier one blocked it', () =>
     Effect.gen(function* () {
       const refusal = yield* checkRounds([
-        { ...firstRound, findings: ['1'], verdicts: { '1': { verdict: 'blocked' } } },
+        { ...firstRound, findings: [makeFinding('1')], verdicts: { '1': { verdict: 'blocked' } } },
         { ...nextRound, verdicts: { '1': { verdict: 'fixed', commit: commitAt(4) } } },
       ]);
 
@@ -289,7 +304,7 @@ describe('findMergeRefusal', () => {
         const refusal = yield* checkRounds([
           {
             ...firstRound,
-            findings: ['1'],
+            findings: [makeFinding('1')],
             verdicts: { '1': { verdict: 'fixed', commit: commitAt(2) } },
           },
           { ...nextRound, verdicts: { '1': { verdict: 'blocked' } } },
@@ -316,7 +331,11 @@ describe('findMergeRefusal', () => {
   it.effect('names the fix commit that the head does not hold', () =>
     Effect.gen(function* () {
       const verdicts = { '1': { verdict: 'fixed' as const, commit: outsideCommit } };
-      const refusal = yield* checkRounds([{ ...firstRound, findings: ['1'], verdicts }, nextRound]);
+
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [makeFinding('1')], verdicts },
+        nextRound,
+      ]);
 
       expect(refusal?.message).toBe(
         `finding "1" was fixed in ${outsideCommit}, which ${commitAt(5)} does not hold`,
@@ -329,7 +348,7 @@ describe('findMergeRefusal', () => {
       const refusal = yield* checkRounds([
         firstRound,
         nextRound,
-        { ...nextRound, report: repeatName, findings: ['1'] },
+        { ...nextRound, report: repeatName, findings: [makeFinding('1')] },
       ]);
 
       expect(refusal?.tag).toBe('untriaged-finding');
@@ -340,7 +359,7 @@ describe('findMergeRefusal', () => {
     Effect.gen(function* () {
       const refusal = yield* checkRounds([
         firstRound,
-        { ...nextRound, findings: ['1'], verdicts: { '1': { verdict: 'blocked' } } },
+        { ...nextRound, findings: [makeFinding('1')], verdicts: { '1': { verdict: 'blocked' } } },
         { ...nextRound, report: repeatName },
       ]);
 
@@ -356,7 +375,7 @@ describe('findMergeRefusal', () => {
         {
           ...firstRound,
           report: secondFirstName,
-          findings: ['1'],
+          findings: [makeFinding('1')],
           verdicts: { '1': { verdict: 'blocked' } },
         },
       ]);
@@ -374,19 +393,22 @@ describe('findMergeRefusal', () => {
           ...firstRound,
           report: secondFirstName,
           independent: false,
-          findings: ['1'],
+          findings: [makeFinding('1')],
           verdicts: { '1': { verdict: 'blocked' } },
         },
       ]);
 
-      expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+      expect(refusal).toEqual({
+        tag: 'untriaged-finding',
+        message: 'finding "1" has no triage verdict since the last round that lists it',
+      });
     }),
   );
 
   it.effect('keeps a blocked finding that only a round that lost independence settles', () =>
     Effect.gen(function* () {
       const refusal = yield* checkRounds([
-        { ...firstRound, findings: ['1'], verdicts: { '1': { verdict: 'blocked' } } },
+        { ...firstRound, findings: [makeFinding('1')], verdicts: { '1': { verdict: 'blocked' } } },
         { ...nextRound, independent: false, verdicts: { '1': { verdict: 'incorrect' } } },
         wholeRound,
       ]);
@@ -401,7 +423,7 @@ describe('findMergeRefusal', () => {
         {
           ...firstRound,
           previous: wholeRangeName,
-          findings: ['1'],
+          findings: [makeFinding('1')],
           verdicts: { '1': { verdict: 'blocked' } },
         },
         wholeRound,
@@ -419,7 +441,7 @@ describe('findMergeRefusal', () => {
           report: `${commitAt(2)}..${commitAt(3)}.md`,
           base: commitAt(2),
           from: commitAt(2),
-          findings: ['1'],
+          findings: [makeFinding('1')],
           verdicts: { '1': { verdict: 'blocked' } },
         },
         wholeRound,
@@ -443,7 +465,7 @@ describe('findMergeRefusal', () => {
         {
           ...firstRound,
           clean: false,
-          findings: ['1'],
+          findings: [makeFinding('1')],
           verdicts: { '1': { verdict: 'blocked' } },
         },
         nextRound,
@@ -451,6 +473,155 @@ describe('findMergeRefusal', () => {
       ]);
 
       expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+    }),
+  );
+
+  const ticket = { verdict: 'follow-up' as const, ticket: 'ME-1' };
+  const left = { verdict: 'not-worth-changing' as const };
+  const wrong = { verdict: 'incorrect' as const };
+  const added = makeFinding('1');
+  const existing = makeFinding('1', { origin: 'existing' });
+  const unsure: Finding = { id: '1', place: 'src/owner.ts:1', status: 'unsure' };
+  const resolved: Finding = { id: '1', place: 'src/owner.ts:1', status: 'resolved' };
+
+  it.effect.each([
+    {
+      case: 'an added medium with a ticket',
+      finding: { ...added, rating: 'medium' },
+      verdict: ticket,
+    },
+    { case: 'an added medium left as is', finding: { ...added, rating: 'medium' }, verdict: left },
+    { case: 'an added high called wrong', finding: { ...added, rating: 'high' }, verdict: wrong },
+    {
+      case: 'an added low write safety',
+      finding: { ...added, writeSafety: true },
+      verdict: ticket,
+    },
+    {
+      case: 'an existing high write safety',
+      finding: { ...existing, rating: 'high', writeSafety: true },
+      verdict: ticket,
+    },
+    { case: 'an unsure candidate', finding: unsure, verdict: ticket },
+  ] as const)('refuses $case that no later round resolved', ({ finding, verdict }) =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        { ...wholeRound, findings: [finding], verdicts: settledAs(verdict) },
+      ]);
+
+      expect(refusal?.tag).toBe('open-finding');
+    }),
+  );
+
+  it.effect.each([
+    { case: 'an added low', finding: added },
+    { case: 'an existing high', finding: { ...existing, rating: 'high' } },
+    {
+      case: 'an existing medium write safety',
+      finding: { ...existing, rating: 'medium', writeSafety: true },
+    },
+  ] as const)('passes $case with a follow-up ticket', ({ finding }) =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        { ...wholeRound, findings: [finding], verdicts: settledAs(ticket) },
+      ]);
+
+      expect(refusal).toBeUndefined();
+    }),
+  );
+
+  it.effect('passes a medium that a later round resolved, whatever its verdict', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [{ ...added, rating: 'medium' }], verdicts: settledAs(wrong) },
+        { ...nextRound, findings: [resolved] },
+      ]);
+
+      expect(refusal).toBeUndefined();
+    }),
+  );
+
+  it.effect('keeps the highest rating that a round gave a finding', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [{ ...added, rating: 'medium' }] },
+        { ...nextRound, findings: [added], verdicts: settledAs(ticket) },
+      ]);
+
+      expect(refusal?.message).toContain('(added, medium)');
+    }),
+  );
+
+  it.effect('does not count a fixed verdict older than a round that calls the finding open', () =>
+    Effect.gen(function* () {
+      const fixed = settledAs({ verdict: 'fixed', commit: commitAt(2) });
+
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [added], verdicts: fixed },
+        { ...nextRound, findings: [added] },
+      ]);
+
+      expect(refusal?.tag).toBe('untriaged-finding');
+    }),
+  );
+
+  it.effect.each([
+    { case: 'incomplete', changes: { status: 'incomplete' } },
+    { case: 'without independence', changes: { independent: false } },
+  ] as const)('does not let a round $case resolve a finding', ({ changes }) =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [added], verdicts: settledAs({ verdict: 'blocked' }) },
+        { ...nextRound, ...changes, findings: [resolved] },
+        { ...wholeRound, previous: nextName },
+      ]);
+
+      expect(refusal?.tag).toBe('blocked-finding');
+    }),
+  );
+
+  it.effect('keeps the findings of an incomplete round beside a round that covers the head', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        {
+          ...nextRound,
+          from: commitAt(1),
+          previous: null,
+          status: 'incomplete',
+          findings: [added],
+        },
+        wholeRound,
+      ]);
+
+      expect(refusal?.tag).toBe('untriaged-finding');
+    }),
+  );
+
+  it.effect('lets a second full round settle what the first one blocked', () =>
+    Effect.gen(function* () {
+      const fixed = settledAs({ verdict: 'fixed', commit: commitAt(5) });
+
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [added], verdicts: settledAs({ verdict: 'blocked' }) },
+        { ...firstRound, report: secondFirstName, previous: wholeRangeName, findings: [added] },
+        { ...nextRound, previous: secondFirstName, verdicts: fixed },
+      ]);
+
+      expect(refusal).toBeUndefined();
+    }),
+  );
+
+  it.effect('refuses a chain that holds a record without ratings', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        { ...firstRound, version: 1, findings: ['1'], verdicts: settledAs(wrong) },
+        nextRound,
+      ]);
+
+      expect(refusal).toEqual({
+        tag: 'unreviewed-head',
+        message: `the round "${wholeRangeName}" was recorded by an older fyr, without ratings`,
+      });
     }),
   );
 });

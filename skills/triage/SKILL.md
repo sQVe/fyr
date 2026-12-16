@@ -21,7 +21,7 @@ description: >-
 ## Procedure
 
 1. Read the full report or list, including pasted findings or those from `pr-feedback`. If it has no
-   findings and no ledger entry for step 6 to map, report that and stop.
+   findings, report that and stop.
 
    List the findings. From a `review` report, take the Findings, Existing problems and Unsure
    sections. From a `structure` report, take the Findings section. Split a finding that holds
@@ -91,11 +91,9 @@ description: >-
      and its fix commit to that report's `Triage` section, so the next round reads them.
    - When the report has a JSON record beside it, run
      `fyr review verdicts --report <report> --verdicts <json-file>`, with a file outside the
-     worktree that maps each ID to `{"verdict": "fixed", "commit": "<sha>"}` or
-     `{"verdict": "blocked" | "not-worth-changing" | "incorrect"}`. Save Ticketed as `blocked`. Give
-     a split finding one verdict: `blocked` when any point is Blocked or Ticketed, else `fixed` with
-     its last fix commit when any point is Fixed, else the verdict of its first point.
-   - Also map each ledger entry whose saved verdict is `blocked`, that the report calls resolved and
-     that an earlier round of the record's chain holds, as `fixed` with the commit that removed its
-     path, once step 5's checks pass on a head that holds it, since the latest verdict counts.
+     worktree that maps each ID to `{"verdict": "fixed", "commit": "<sha>"}`,
+     `{"verdict": "follow-up", "ticket": "<ID>"}` for Ticketed, or
+     `{"verdict": "blocked" | "not-worth-changing" | "incorrect"}`. Give a split finding one
+     verdict: `blocked` when any point is Blocked, else `follow-up` when any is Ticketed, else
+     `fixed` with its last fix commit when any is Fixed, else the verdict of its first point.
    - On a refusal or a stop, fix what it names and run it again.

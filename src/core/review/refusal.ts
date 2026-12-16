@@ -15,6 +15,7 @@ const refusalTags = [
   'unknown-from',
   'ambiguous-from',
   'unclean-from',
+  'existing-in-added-file',
   'no-record',
   'broken-chain',
   'unknown-finding',

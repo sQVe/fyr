@@ -8,11 +8,25 @@ import { Git, ignoreReplacements, isAncestor, isCheckoutAt, resolveCommit } from
 import type { GitCommandError } from '../git.ts';
 import { holdLock } from '../lock.ts';
 import type { Lock } from '../lock.ts';
-import { choosePrevious, listWalkableAt } from './record.ts';
-import type { RecordedVerdict, RequestedVerdicts, ReviewRecord, ReviewStatus } from './record.ts';
+import { findMergeRefusal } from './merge.ts';
+import {
+  choosePreferred,
+  choosePrevious,
+  listFindingIds,
+  listWalkableAt,
+  readsWholeRange,
+} from './record.ts';
+import type {
+  Finding,
+  RecordedVerdict,
+  RequestedVerdicts,
+  ReviewRecord,
+  ReviewStatus,
+} from './record.ts';
 import { quote, refuse, refuseAny } from './refusal.ts';
 import type { ReviewRefusal, ReviewRefusedError } from './refusal.ts';
 import { findReportName, readReportRange } from './report.ts';
+import type { MergeRefusal } from './settlement.ts';
 import {
   nameRecordLock,
   readAllRecords,
@@ -30,7 +44,7 @@ export interface RecordRequest {
   from: string;
   status: ReviewStatus;
   independent: boolean;
-  findings: readonly string[];
+  findings: readonly Finding[];
 }
 
 export interface VerdictsRequest {
@@ -60,8 +74,8 @@ class ReviewLockError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('ReviewLockError', { message: Schema.String }) {}
 
-export { findMergeRefusal } from './merge.ts';
-export type { MergeRefusal } from './merge.ts';
+export { findMergeRefusal };
+export type { MergeRefusal } from './settlement.ts';
 export { isReviewStatus } from './record.ts';
 export { quote, ReviewRefusedError } from './refusal.ts';
 export { readFindingsFile, readVerdictsFile } from './store.ts';
@@ -155,21 +169,42 @@ const checkAncestry = Effect.fn('checkAncestry')(function* ({
   yield* refuseAny(refusals);
 });
 
-// A whole-range round reads from its base and has no previous round. Another round continues a
-// round of its own base, and only one walkable record may end at its `from`.
+// The record of the same base that a whole-range round takes its earlier findings from: one that no
+// other record continues, and of those the one nearest to the head of the round.
+const findEarlierRound = Effect.fn('findEarlierRound')(function* (
+  records: readonly ReviewRecord[],
+  { base, head }: CommitRange,
+): Effect.fn.Return<string | null, GitCommandError, Git> {
+  const continued = new Set(records.map(({ previous }) => previous));
+  const ofBase = records.filter((record) => record.base === base && record.clean);
+  const unnamed = ofBase.filter(({ report }) => !continued.has(report));
+  const earlier = yield* Effect.filter(unnamed, (record) => isAncestor(record.head, head));
+
+  const nearest = yield* Effect.filter(earlier, (record) =>
+    Effect.forEach(earlier, (other) => isAncestor(other.head, record.head)).pipe(
+      Effect.map((answers) => answers.every(Boolean)),
+    ),
+  );
+
+  return choosePreferred(nearest)?.report ?? null;
+});
+
+// Another round than a whole-range one continues a round of its own base, and only one walkable
+// record may end at its `from`.
 const findPrevious = Effect.fn('findPrevious')(function* (
   folder: string,
   range: CommitRange,
 ): Effect.fn.Return<
   string | null,
-  ReviewRefusedError | ReviewFileError | PlatformError.PlatformError,
-  FileSystem.FileSystem
+  ReviewRefusedError | ReviewFileError | GitCommandError | PlatformError.PlatformError,
+  Git | FileSystem.FileSystem
 > {
-  if (range.from === range.base) {
-    return null;
+  const records = yield* readAllRecords(folder);
+
+  if (readsWholeRange(range)) {
+    return yield* findEarlierRound(records, range);
   }
 
-  const records = yield* readAllRecords(folder);
   const walkable = listWalkableAt(records, range);
 
   if (walkable.length > 1) {
@@ -227,6 +262,47 @@ const hasReplacedHistory = Effect.fn('hasReplacedHistory')(function* (): Effect.
   return yield* fileSystem.exists(join(commonFolder.trimEnd(), 'info', 'grafts'));
 });
 
+const lineSuffix = /:\d+$/u;
+
+// A file that the range added did not exist before the change, so no finding in it did either.
+const checkOrigins = Effect.fn('checkOrigins')(function* (
+  findings: readonly Finding[],
+  { base, head }: CommitRange,
+): Effect.fn.Return<void, ReviewRefusedError | GitCommandError, Git> {
+  const existing = findings.filter(
+    (finding) => finding.status === 'confirmed' && finding.origin === 'existing',
+  );
+
+  if (existing.length === 0) {
+    return;
+  }
+
+  const git = yield* Git;
+
+  const output = yield* git.run([
+    'diff',
+    '--name-only',
+    '--diff-filter=A',
+    '--find-renames',
+    '--no-relative',
+    '-z',
+    base,
+    head,
+  ]);
+
+  const added = new Set(output.split('\0'));
+
+  const refusals = existing
+    .filter(({ place }) => added.has(place) || added.has(place.replace(lineSuffix, '')))
+    .map(({ id, place }): ReviewRefusal => {
+      const message = `finding ${quote(id)} has the origin existing, but the range added ${quote(place)}`;
+
+      return { tag: 'existing-in-added-file', message };
+    });
+
+  yield* refuseAny(refusals);
+});
+
 export const recordReview: (
   request: RecordRequest,
 ) => Effect.Effect<ReviewRecord, ReviewError, ReviewServices> = Effect.fn('recordReview')(
@@ -238,6 +314,7 @@ export const recordReview: (
     const isDirtyReport = yield* checkReportRange(report, range);
 
     yield* checkAncestry(range);
+    yield* checkOrigins(request.findings, range);
     yield* holdRecordLock(folder, report);
 
     if ((yield* readRecord(folder, report)) !== undefined) {
@@ -264,6 +341,7 @@ export const recordReview: (
     }
 
     const record = {
+      version: 2 as const,
       report,
       ...range,
       previous,
@@ -310,7 +388,7 @@ const listChainFindings = Effect.fn('listChainFindings')(function* (
     });
   }
 
-  return new Set(chain.records.flatMap((walked) => walked.findings));
+  return new Set(chain.records.flatMap(listFindingIds));
 });
 
 // A fix lands after the round that found it, so its commit is in the range from the base to
@@ -412,3 +490,18 @@ export const recordVerdicts: (
   Effect.scoped,
   ignoreReplacements,
 );
+
+// Says why the records do not let the range merge, by the check that `fyr pr merge` runs.
+export const readReviewStatus = Effect.fn('readReviewStatus')(function* (range: {
+  base: string;
+  head: string;
+}): Effect.fn.Return<
+  MergeRefusal | undefined,
+  ReviewRefusedError | ReviewFileError | GitCommandError | PlatformError.PlatformError,
+  Git | FileSystem.FileSystem
+> {
+  const base = yield* requireCommit('--base', range.base);
+  const head = yield* requireCommit('--head', range.head);
+
+  return yield* findMergeRefusal({ base, head });
+}, ignoreReplacements);

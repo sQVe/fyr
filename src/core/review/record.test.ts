@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'vitest';
 
 import { choosePrevious } from './record.ts';
-import type { ReviewRecord } from './record.ts';
+import type { CurrentRecord } from './record.ts';
 
 const base = '1'.repeat(40);
 const otherBase = '2'.repeat(40);
 const from = '3'.repeat(40);
 
-const makeRecord = (report: string, fields: Partial<ReviewRecord> = {}): ReviewRecord => ({
+const makeRecord = (report: string, fields: Partial<CurrentRecord> = {}): CurrentRecord => ({
+  version: 2,
   report,
   base,
   head: from,

@@ -53,17 +53,17 @@ description: >-
      is the head or an ancestor of the head, with no `-dirty`.
    - Run [automatic comment cleanup](cleanup.md) on every change. Repeat after each batch of fixes
      before review or checks.
-   - A complete report from this range covers the range only with its JSON record beside it, and
-     when its Rounds section shows no second full search due. Its commit must be the head, or each
-     later commit must fix no finding and change only formatter output or code comments that are not
-     tool directives. Any other commit needs a round, Markdown included, because a skill or a rule
-     is behavior.
-   - A rebase alone needs no round when such a report covers the old head and
-     `fyr pr rebased <old-base> <old-head> <new-base> <new-head>` exits 0.
+   - Run `fyr review status --base <merge-base> --head <head>`. Its `Result` is `unreviewed-head`
+     when the JSON records do not cover the range, also after a rebase that changed the code. Every
+     other result covers it, unless the Rounds section of the latest report shows a second full
+     search due.
+   - On `unreviewed-head`, a complete report from this range with its JSON record still covers the
+     range when the round only lost its independence, or when each commit after it fixes no finding
+     and changes only formatter output or code comments that are not tool directives. Any other
+     commit needs a round, Markdown included, because a skill or a rule is behavior.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
-     not hold or marks Fixed in a commit the head lacks, and on each ledger entry it calls resolved
-     whose saved verdict is `blocked`. An older verdict in the ledger does not count. Always triage
-     before the next round.
+     not hold or marks Fixed in a commit the head lacks. An older verdict in the ledger does not
+     count. Always triage before the next round.
    - A review must cover each criterion in scope. If its intent omits any, count the range as
      unreviewed. When no report covers the range, run `review` on it. Repeat triage and `review`
      while triage commits a fix or a second full search is due. The loop ends when a report covers
@@ -96,7 +96,8 @@ description: >-
    - A check from step 4 failed, could not run, or did not run on the head. A check the repository
      forbids does not count here.
    - Commits no review covers, when step 3 asks for one.
-   - A confirmed or unsure finding with no triage verdict, or one that triage marked Blocked.
+   - A confirmed or unsure finding with no triage verdict, or one that triage marked Blocked. Under
+     a grant, also an `open-finding` result of `fyr review status`.
    - A failed or untested QA journey.
    - Unproved acceptance items. A partial PR needs proof of its own result. A closing PR needs the
      whole outcome.

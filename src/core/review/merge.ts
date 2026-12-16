@@ -1,24 +1,21 @@
 import { Effect, Predicate } from 'effect';
 import type { FileSystem, PlatformError } from 'effect';
 
-import { ignoreReplacements, isAncestor, resolveCommit } from '../git.ts';
+import { ignoreReplacements, resolveCommit } from '../git.ts';
 import type { Git, GitCommandError } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { compareRebase } from '../pr/restack/compare.ts';
-import { choosePreferred, isCleanAndComplete, isWalkable } from './record.ts';
+import { choosePreferred, isWalkable, readsWholeRange } from './record.ts';
 import type { ReviewRecord } from './record.ts';
 import { quote } from './refusal.ts';
+import { findFindingRefusal, isHeldByHead } from './settlement.ts';
+import type { MergeRefusal } from './settlement.ts';
 import { readAllRecords, reviewFolder, walkChain } from './store.ts';
 import type { Chain, ReviewFileError } from './store.ts';
 
 export interface MergeRange {
   base: string;
   head: string;
-}
-
-export interface MergeRefusal {
-  tag: 'unreviewed-head' | 'untriaged-finding' | 'blocked-finding';
-  message: string;
 }
 
 // A record that reviewed commits of the merged range. `base` is the base that the first round of its
@@ -29,6 +26,10 @@ interface Candidate {
   base: string;
   replayed: ReadonlyMap<string, string>;
   coversHead: boolean;
+}
+
+interface WalkedCandidate extends Candidate {
+  chain: Chain;
 }
 
 const refuseHead = (message: string): MergeRefusal => ({ tag: 'unreviewed-head', message });
@@ -43,15 +44,6 @@ const findMissingCommit = Effect.fn('findMissingCommit')(function* (
   }
 
   return undefined;
-});
-
-const isHeldByHead = Effect.fn('isHeldByHead')(function* (
-  commit: string,
-  head: string,
-): Effect.fn.Return<boolean, GitCommandError, Git> {
-  const isLocal = (yield* resolveCommit(commit).pipe(ignoreReplacements)) !== undefined;
-
-  return isLocal && (yield* isAncestor(commit, head).pipe(ignoreReplacements));
 });
 
 // The clone has no review folder until its first review.
@@ -118,26 +110,44 @@ const listCandidates = Effect.fn('listCandidates')(function* (
   records: readonly ReviewRecord[],
   range: MergeRange,
 ): Effect.fn.Return<Candidate[], GitCommandError, Git> {
-  // A round that lost independence covers nothing, but its findings must still be settled.
-  const finished = records.filter(isCleanAndComplete);
-  const found = yield* Effect.forEach(finished, (record) => findCandidate(record, range));
+  // A round that is incomplete or lost independence covers nothing, but its findings must still be
+  // settled.
+  const clean = records.filter((record) => record.clean);
+  const found = yield* Effect.forEach(clean, (record) => findCandidate(record, range));
 
   return found.filter(Predicate.isNotUndefined);
 });
 
-// A candidate that no other walkable one continues ends a chain of its own, so a round that lost
-// independence never hides the verdicts of a candidate it continues.
-const isContinuedBy = (tip: Candidate, other: Candidate) =>
-  other !== tip && isWalkable(other.record) && other.record.previous === tip.record.report;
+const walkCandidate = Effect.fn('walkCandidate')(function* (folder: string, candidate: Candidate) {
+  const chain = yield* walkChain(folder, candidate.record);
 
-const listTips = (candidates: readonly Candidate[]): Candidate[] =>
-  candidates.filter((tip) => !candidates.some((other) => isContinuedBy(tip, other)));
+  return { ...candidate, chain };
+});
+
+// A chain answers for every round that it reaches, so only a round that no other chain reaches is
+// checked on its own.
+const listTips = (candidates: readonly WalkedCandidate[]): WalkedCandidate[] => {
+  const earlier = candidates.flatMap(({ chain }) => chain.records.slice(1));
+  const reports = earlier.map(({ report }) => report);
+  const reached = new Set(reports);
+
+  return candidates.filter(({ record }) => !reached.has(record.report));
+};
+
+// The rounds from the newest back to the first one that read the whole range cover it. The rounds
+// before that one are in the chain for their findings only.
+const listCoveringRounds = (records: readonly ReviewRecord[]): readonly ReviewRecord[] => {
+  const wholeRange = records.findIndex(readsWholeRange);
+
+  return wholeRange === -1 ? records : records.slice(0, wholeRange + 1);
+};
 
 // The chain must cover every commit from `base` to its head, each in a walkable round.
 const findChainProblem = ({ records, end }: Chain, base: string): string | undefined => {
   const [newest] = records;
-  const first = records.at(-1) ?? newest;
-  const unusable = records.find((record) => !isWalkable(record));
+  const covering = listCoveringRounds(records);
+  const first = covering.at(-1) ?? newest;
+  const unusable = covering.find((record) => !isWalkable(record));
 
   if (end !== 'root') {
     return `the chain of ${quote(newest.report)} does not reach a first round`;
@@ -147,7 +157,7 @@ const findChainProblem = ({ records, end }: Chain, base: string): string | undef
     return `the round ${quote(unusable.report)} is incomplete, not clean or not independent`;
   }
 
-  if (first.from !== first.base) {
+  if (!readsWholeRange(first)) {
     return `the first round ${quote(first.report)} does not read from its base`;
   }
 
@@ -158,49 +168,6 @@ const findChainProblem = ({ records, end }: Chain, base: string): string | undef
   return undefined;
 };
 
-// The record nearest the head holds the latest verdict of a finding.
-const findVerdict = (records: readonly ReviewRecord[], id: string) =>
-  records.find((record) => Object.hasOwn(record.verdicts, id))?.verdicts[id];
-
-const findFindingRefusal = Effect.fn('findFindingRefusal')(function* (
-  records: readonly ReviewRecord[],
-  head: string,
-  replayed: Candidate['replayed'],
-): Effect.fn.Return<MergeRefusal | undefined, GitCommandError, Git> {
-  const ids = [...new Set(records.flatMap((record) => record.findings))];
-  const blocked: string[] = [];
-
-  for (const id of ids) {
-    const verdict = findVerdict(records, id);
-
-    if (verdict === undefined) {
-      return { tag: 'untriaged-finding', message: `finding ${quote(id)} has no triage verdict` };
-    }
-
-    if (verdict.verdict === 'blocked') {
-      blocked.push(id);
-    }
-
-    if (verdict.verdict !== 'fixed') {
-      continue;
-    }
-
-    const commit = replayed.get(verdict.commit) ?? verdict.commit;
-
-    if (!(yield* isHeldByHead(commit, head))) {
-      const message = `finding ${quote(id)} was fixed in ${commit}, which ${head} does not hold`;
-
-      return { tag: 'untriaged-finding', message };
-    }
-  }
-
-  const [firstBlocked] = blocked;
-
-  return firstBlocked === undefined
-    ? undefined
-    : { tag: 'blocked-finding', message: `finding ${quote(firstBlocked)} is blocked` };
-});
-
 const findPreferred = <Value>(found: ReadonlyMap<ReviewRecord, Value>): Value | undefined => {
   const records = [...found.keys()];
   const preferred = choosePreferred(records);
@@ -209,19 +176,17 @@ const findPreferred = <Value>(found: ReadonlyMap<ReviewRecord, Value>): Value | 
 };
 
 // One sound chain to the head is enough.
-const findCoverageRefusal = Effect.fn('findCoverageRefusal')(function* (
-  folder: string,
-  candidates: readonly Candidate[],
+const findCoverageRefusal = (
+  candidates: readonly WalkedCandidate[],
   range: MergeRange,
-) {
+): MergeRefusal | undefined => {
   const coverings = candidates.filter(
     (candidate) => candidate.coversHead && isWalkable(candidate.record),
   );
 
   const problems = new Map<ReviewRecord, string>();
 
-  for (const { record, base } of coverings) {
-    const chain = yield* walkChain(folder, record);
+  for (const { record, base, chain } of coverings) {
     const problem = findChainProblem(chain, base);
 
     if (problem === undefined) {
@@ -234,19 +199,17 @@ const findCoverageRefusal = Effect.fn('findCoverageRefusal')(function* (
   const uncovered = `no clean, complete, independent review record covers ${range.base}..${range.head}`;
 
   return refuseHead(findPreferred(problems) ?? uncovered);
-});
+};
 
 // Each tip must pass, also one whose chain is broken, so that no other chain hides its findings.
 const findSettlementRefusal = Effect.fn('findSettlementRefusal')(function* (
-  folder: string,
-  tips: readonly Candidate[],
+  tips: readonly WalkedCandidate[],
   head: string,
 ) {
   const refusals = new Map<ReviewRecord, MergeRefusal>();
 
-  for (const { record, replayed } of tips) {
-    const chain = yield* walkChain(folder, record);
-    const refusal = yield* findFindingRefusal(chain.records, head, replayed);
+  for (const { record, replayed, chain } of tips) {
+    const refusal = yield* findFindingRefusal(chain.records, { head, replayed });
 
     if (refusal !== undefined) {
       refusals.set(record, refusal);
@@ -273,8 +236,9 @@ export const findMergeRefusal = Effect.fn('findMergeRefusal')(function* (
 
   const folder = yield* reviewFolder;
   const records = yield* readRecords(folder);
-  const candidates = yield* listCandidates(records, range);
-  const uncovered = yield* findCoverageRefusal(folder, candidates, range);
+  const found = yield* listCandidates(records, range);
+  const candidates = yield* Effect.forEach(found, (candidate) => walkCandidate(folder, candidate));
+  const uncovered = findCoverageRefusal(candidates, range);
 
   if (uncovered !== undefined) {
     return uncovered;
@@ -282,5 +246,5 @@ export const findMergeRefusal = Effect.fn('findMergeRefusal')(function* (
 
   const tips = listTips(candidates);
 
-  return yield* findSettlementRefusal(folder, tips, range.head);
+  return yield* findSettlementRefusal(tips, range.head);
 });

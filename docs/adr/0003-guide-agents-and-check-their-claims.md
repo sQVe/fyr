@@ -58,14 +58,16 @@ found that a nudge is what made agents run their reviews.
   which fyr writes and checks with `fyr review record`. `triage` adds its verdicts with
   `fyr review verdicts`. A record holds only what the merge check of `fyr pr merge` reads: the range
   the round read, the round before it, whether the report is complete, whether the round read only
-  committed history that plain git reads the same way, whether the review kept its independence, the
-  IDs of its findings and their latest verdicts. fyr refuses to record a round unless the checkout
-  is at its head with no change or the report is named `-dirty`, and refuses to continue a chain
-  from a record that is not clean, because the merge check ends a chain there. It holds no ratings,
-  because the merge check reads none. A merge with nobody watching needs a check that reads facts,
-  and real reports drift from their template, so parsing the Markdown would fail. fyr checks a
-  record when it is written, so a mistake shows in the round that made it. The coverage rules and
-  the round limit stay prose in the `pr` and `review` skills.
+  committed history that plain git reads the same way, whether the review kept its independence, its
+  findings and their latest verdicts. fyr refuses to record a round unless the checkout is at its
+  head with no change or the report is named `-dirty`, and refuses to continue a chain from a record
+  that is not clean, because the merge check ends a chain there. A finding holds its place, rating,
+  `write safety` tag and origin, because a merge with nobody watching passes only what does little
+  harm. The checker writes them, and the lead passes them on unedited. A merge with nobody watching
+  needs a check that reads facts, and real reports drift from their template, so parsing the
+  Markdown would fail. fyr checks a record when it is written, so a mistake shows in the round that
+  made it. `fyr review status` gives the `pr` skill the same answer as the merge check. The round
+  limit stays prose in the `review` skill.
 
 Workers still finish and report freely, failures included. fyr tells the receiver which claims the
 evidence supports.
@@ -111,14 +113,11 @@ and test caches of a large repository.
 Accept a delegate's report as it is. Rejected because about one in twenty recent worker sessions
 reported without a passing check for its tree.
 
-### Review coverage in code
+### Count review rounds in code
 
-Add fyr commands that count review rounds and decide coverage, so the skills stop judging it from
-report names. Rejected because no observed failure needed it: the known gaps were rated low harm,
-report names hold full commit IDs, and the review helpers change no code. The commands would add
-rewrites of four skills and more calls that agents must remember each round. Revisit when a PR
-publishes on a review that no longer matched its code, or a wrong coverage call lets unreviewed code
-into a PR.
+Let fyr count the review rounds of a pull request and refuse one past the limit, so the skills stop
+counting from the reports. Rejected because no observed failure needed it, and the owner can add a
+round in their own words, which fyr cannot check. Revisit when a run goes past its limit.
 
 ### Parse the Markdown report
 

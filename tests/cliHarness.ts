@@ -120,6 +120,8 @@ export const usage = [
   '       fyr review record --report <file> --base <commit> --head <commit> --from <commit>',
   '         --status <complete|incomplete> --independence <kept|lost> --findings <json-file>',
   '       fyr review verdicts --report <file> --verdicts <json-file>',
+  '       fyr review status --base <commit> --head <commit>',
+  '         exits 1 when the head needs a review round or a finding is not settled',
   '       fyr pr status [<pr>]',
   '       fyr pr stack [<pr>...]',
   '       fyr pr stack --only <pr>...',

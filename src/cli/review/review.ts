@@ -4,6 +4,7 @@ import {
   isReviewStatus,
   quote,
   readFindingsFile,
+  readReviewStatus,
   readVerdictsFile,
   recordReview,
   recordVerdicts,
@@ -14,6 +15,15 @@ import type { Command } from '../options.ts';
 import { catchStops } from '../output.ts';
 
 const commitOptions = ['--base', '--head', '--from'];
+
+// git takes a commit name as an argument, which cannot hold a NUL.
+const findNulProblem = (values: ReadonlyMap<string, string>): string | undefined => {
+  const nulOption = commitOptions.find((option) => (values.get(option) ?? '').includes('\u0000'));
+
+  return nulOption === undefined
+    ? undefined
+    : `${nulOption} holds a NUL character, which no commit name holds`;
+};
 
 const reportRefusals = Effect.fn('reportRefusals')(function* (
   error: ReviewRefusedError,
@@ -53,11 +63,10 @@ const reviewRecordCommand: Command<unknown, ReviewServices> = {
   run: ({ values }) => {
     const read = (option: string): string => readRequired(values.get(option), option);
 
-    // git takes a commit name as an argument, which cannot hold a NUL.
-    const nulOption = commitOptions.find((option) => read(option).includes('\u0000'));
+    const nulProblem = findNulProblem(values);
 
-    if (nulOption !== undefined) {
-      return { problem: `${nulOption} holds a NUL character, which no commit name holds` };
+    if (nulProblem !== undefined) {
+      return { problem: nulProblem };
     }
 
     const status = read('--status');
@@ -121,7 +130,49 @@ const reviewVerdictsCommand: Command<unknown, ReviewServices> = {
   },
 };
 
+const reviewStatusCommand: Command<unknown, ReviewServices> = {
+  spec: {
+    name: 'review status',
+    options: [
+      requireText('--base', '<commit>', 'review status needs --base <commit>'),
+      requireText('--head', '<commit>', 'review status needs --head <commit>'),
+    ],
+    notes: ['exits 1 when the head needs a review round or a finding is not settled'],
+  },
+  run: ({ values }) => {
+    const nulProblem = findNulProblem(values);
+
+    if (nulProblem !== undefined) {
+      return { problem: nulProblem };
+    }
+
+    const status = Effect.gen(function* () {
+      const refusal = yield* readReviewStatus({
+        base: readRequired(values.get('--base'), '--base'),
+        head: readRequired(values.get('--head'), '--head'),
+      });
+
+      if (refusal === undefined) {
+        yield* Console.log('Result: settled');
+
+        return 0;
+      }
+
+      yield* Console.log(`Refused: ${refusal.message}`);
+      yield* Console.log(`Result: ${refusal.tag}`);
+
+      return 1;
+    });
+
+    return status.pipe(
+      Effect.catchTag('ReviewRefusedError', reportRefusals),
+      catchStops('review status'),
+    );
+  },
+};
+
 export const reviewCommands: readonly Command<unknown, ReviewServices>[] = [
   reviewRecordCommand,
   reviewVerdictsCommand,
+  reviewStatusCommand,
 ];

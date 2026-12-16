@@ -17,6 +17,7 @@ import {
   linearHistory,
   findReviewFolder,
   listReviewFiles,
+  makeFinding,
   outsideCommit,
   readRecordFile,
   shortCommitAt,
@@ -103,7 +104,11 @@ const nextRound = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
 const recordFirstRound = (commonFolder: string) =>
   Effect.gen(function* () {
     const report = yield* writeReport(commonFolder, firstName);
-    const findings = yield* writeJson(commonFolder, 'first.json', ['1', '2']);
+
+    const findings = yield* writeJson(commonFolder, 'first.json', [
+      makeFinding('1'),
+      makeFinding('2'),
+    ]);
 
     const result = yield* atCheckout(
       commonFolder,
@@ -123,7 +128,7 @@ const recordTwoRounds = (commonFolder: string) =>
     yield* recordFirstRound(commonFolder);
 
     const report = yield* writeReport(commonFolder, nextName);
-    const findings = yield* writeJson(commonFolder, 'next.json', ['3']);
+    const findings = yield* writeJson(commonFolder, 'next.json', [makeFinding('3')]);
 
     const result = yield* atCheckout(
       commonFolder,
@@ -141,13 +146,19 @@ describe('fyr review record', () => {
     inRepository({ ...linearHistory, head: commitAt(3) }, (commonFolder) =>
       Effect.gen(function* () {
         const report = yield* writeReport(commonFolder, firstName);
-        const findings = yield* writeJson(commonFolder, 'findings.json', ['24', 'Unsure 1']);
+
+        const findings = yield* writeJson(commonFolder, 'findings.json', [
+          makeFinding('24', { rating: 'high', writeSafety: true, origin: 'existing' }),
+          { id: '25', place: 'src/other.ts', status: 'unsure' },
+        ]);
+
         const result = yield* runReview(recordArguments(report, findings, firstRound));
 
         expect(result).toEqual({ exitCode: 0, stdout: 'Result: recorded\n', stderr: '' });
         expect(yield* listReviewFiles(commonFolder)).toEqual([firstRecordName, firstName]);
 
         expect(yield* readRecordFile(commonFolder, firstRecordName)).toEqual({
+          version: 2,
           report: firstName,
           base: commitAt(1),
           head: commitAt(3),
@@ -156,7 +167,17 @@ describe('fyr review record', () => {
           status: 'complete',
           clean: true,
           independent: true,
-          findings: ['24', 'Unsure 1'],
+          findings: [
+            {
+              id: '24',
+              place: 'src/owner.ts:1',
+              status: 'confirmed',
+              rating: 'high',
+              writeSafety: true,
+              origin: 'existing',
+            },
+            { id: '25', place: 'src/other.ts', status: 'unsure' },
+          ],
           verdicts: {},
         });
       }),
@@ -379,12 +400,69 @@ describe('fyr review verdicts', () => {
   );
 });
 
+describe('fyr review status', () => {
+  const statusArguments = ['status', '--base', shortCommitAt(1), '--head', shortCommitAt(3)];
+
+  it.effect('reports a head that no round covers', () =>
+    inRepository(linearHistory, () =>
+      Effect.gen(function* () {
+        expect(yield* runReview(statusArguments)).toEqual({
+          exitCode: 1,
+          stdout:
+            'Refused: no clean, complete, independent review record covers ' +
+            `${commitAt(1)}..${commitAt(3)}\nResult: unreviewed-head\n`,
+          stderr: '',
+        });
+      }),
+    ),
+  );
+
+  it.effect('reports an open finding, then a settled head, and writes nothing itself', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* recordFirstRound(commonFolder);
+        const open = yield* runReview(statusArguments);
+
+        const verdicts = yield* writeJson(commonFolder, 'verdicts.json', {
+          '1': { verdict: 'follow-up', ticket: 'ME-1' },
+          '2': { verdict: 'not-worth-changing' },
+        });
+
+        yield* runReview(['verdicts', '--report', report, '--verdicts', verdicts]);
+
+        const before = yield* readRecordFile(commonFolder, firstRecordName);
+        const settled = yield* runReview(statusArguments);
+
+        expect(open.exitCode).toBe(1);
+        expect(open.stdout).toContain('Result: untriaged-finding\n');
+        expect(settled).toEqual({ exitCode: 0, stdout: 'Result: settled\n', stderr: '' });
+        expect(yield* readRecordFile(commonFolder, firstRecordName)).toEqual(before);
+        expect(yield* listReviewFiles(commonFolder)).toEqual([firstRecordName, firstName]);
+      }),
+    ),
+  );
+
+  it.effect('refuses a name that names no commit', () =>
+    inRepository(linearHistory, () =>
+      Effect.gen(function* () {
+        const result = yield* runReview(['status', '--base', 'main', '--head', commitAt(3)]);
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: 'Refused: --base "main" names no commit\nResult: unknown-commit\n',
+          stderr: '',
+        });
+      }),
+    ),
+  );
+});
+
 describe('fyr review, on a bad call', () => {
   it.effect.each([
     {
       case: 'no command',
       reviewArguments: [],
-      problem: 'review needs a command: record or verdicts',
+      problem: 'review needs a command: record, verdicts or status',
     },
     {
       case: 'an unknown command',
@@ -464,9 +542,21 @@ describe('fyr review, on a bad call', () => {
 
   it.effect.each([
     { case: 'is not JSON', findings: '[1, ' },
-    { case: 'repeats a finding', findings: '["1", "1"]' },
-    { case: 'holds an empty finding', findings: '[""]' },
-    { case: 'holds a finding with a line feed', findings: '["1\\nResult: recorded"]' },
+    { case: 'holds only finding IDs', findings: '["1"]' },
+    { case: 'repeats a finding', findings: JSON.stringify([makeFinding('1'), makeFinding('1')]) },
+    { case: 'holds an empty ID', findings: JSON.stringify([makeFinding('')]) },
+    {
+      case: 'holds an ID with a line feed',
+      findings: JSON.stringify([makeFinding('1\nResult: recorded')]),
+    },
+    {
+      case: 'holds a place with a line feed',
+      findings: JSON.stringify([makeFinding('1', { place: 'a.ts\nResult: recorded' })]),
+    },
+    {
+      case: 'holds a confirmed finding without a rating',
+      findings: JSON.stringify([{ ...makeFinding('1'), rating: undefined }]),
+    },
   ])('stops when the findings file $case, and writes nothing', ({ findings }) =>
     inRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
@@ -492,6 +582,7 @@ describe('fyr review, on a bad call', () => {
   it.effect.each([
     { case: 'names a verdict that does not exist', verdict: { verdict: 'wontfix' } },
     { case: 'gives a fixed verdict no commit', verdict: { verdict: 'fixed' } },
+    { case: 'gives a follow-up no ticket', verdict: { verdict: 'follow-up' } },
     {
       case: 'gives another verdict a commit',
       verdict: { verdict: 'incorrect', commit: commitAt(4) },
@@ -661,7 +752,7 @@ describe('fyr review, on a bad call', () => {
     inRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
         const report = yield* recordFirstRound(commonFolder);
-        const findings = yield* writeJson(commonFolder, 'again.json', ['9']);
+        const findings = yield* writeJson(commonFolder, 'again.json', [makeFinding('9')]);
 
         const result = yield* runReview(recordArguments(report, findings, firstRound)).pipe(
           withLockFiles(failLockRemoval('disk gone')),

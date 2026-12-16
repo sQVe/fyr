@@ -8,14 +8,15 @@ import type { SecureRandom } from 'effect/crypto';
 import { findStateFolder } from '../git.ts';
 import { isNotFound } from '../platformError.ts';
 import { readTextIfPresent, writeWhole } from '../stateFile.ts';
-import { findingsFile, reviewRecord, verdictsFile } from './record.ts';
-import type { RequestedVerdicts, ReviewRecord } from './record.ts';
+import { findingsFile, readsWholeRange, reviewRecord, verdictsFile } from './record.ts';
+import type { Finding, RequestedVerdicts, ReviewRecord } from './record.ts';
 import { escapeRawLineBreaks, quote } from './refusal.ts';
 import { readReportRange } from './report.ts';
 
 // `records` runs from the record the walk started at back along `previous`. A walk that ends in a
 // `gap` or a `loop` stops at `previous`, the name that the last record holds: no record has it, its
-// record ends at another commit than the `from` of the last record, or the walk saw it before.
+// record ends at another commit than the `from` of the last record, or the walk saw it before. A
+// whole-range round names the round before it for its findings only, so that one can end anywhere.
 export type Chain =
   | { records: readonly [ReviewRecord, ...ReviewRecord[]]; end: 'root' }
   | { records: readonly [ReviewRecord, ...ReviewRecord[]]; end: 'gap' | 'loop'; previous: string };
@@ -91,9 +92,11 @@ export const walkChain = Effect.fn('walkChain')(function* (
 
     const previous = yield* readRecord(folder, current.previous);
 
+    const isJoined = readsWholeRange(current) || previous?.head === current.from;
+
     // A round continues the round whose head it read from, so a record that ends elsewhere leaves
     // the commits between unreviewed.
-    if (previous === undefined || previous.head !== current.from) {
+    if (previous === undefined || !isJoined) {
       return { records, end: 'gap', previous: current.previous };
     }
 
@@ -178,7 +181,7 @@ const describeInvalid = (kind: string, file: string, problem: string): ReviewFil
 export const readFindingsFile = Effect.fn('readFindingsFile')(function* (
   file: string,
 ): Effect.fn.Return<
-  readonly string[],
+  readonly Finding[],
   ReviewFileError | PlatformError.PlatformError,
   FileSystem.FileSystem
 > {

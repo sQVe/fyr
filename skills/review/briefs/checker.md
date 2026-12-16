@@ -48,4 +48,26 @@ resolved one status, from evidence you gather at the head:
   or an entry with no verdict.
 
 Return each candidate's number, status and evidence, then the `checker-new` findings, then each
-ledger entry's status and evidence, then what you did not read.
+ledger entry's status and evidence, then what you did not read. End with one JSON array that lists
+each confirmed or unsure candidate, each `checker-new` finding and each ledger entry you gave a
+status, or `[]`:
+
+```json
+[
+  {
+    "id": "7",
+    "place": "src/a.ts:12",
+    "status": "confirmed",
+    "rating": "medium",
+    "writeSafety": false,
+    "origin": "added"
+  },
+  { "id": "8", "place": "src/b.ts:40", "status": "unsure" },
+  { "id": "3", "place": "src/a.ts:30", "status": "resolved" }
+]
+```
+
+- `id` is the candidate's number. A candidate that repeats a ledger entry takes that entry's number,
+  and each ID stands once. Number the `checker-new` findings on from the last candidate.
+- `place` is the path from the repository root, with the line when there is one.
+- `origin` is `added` or `existing`. A still open ledger entry is `confirmed` or `unsure`.

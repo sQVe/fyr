@@ -20,6 +20,7 @@ import {
   wholeRangeName,
   wholeRecordName,
   writeReport,
+  makeFinding,
 } from '../../../tests/reviewRepository.ts';
 import { Git, GitCommandError } from '../git.ts';
 import { verdictsFile } from './record.ts';
@@ -38,10 +39,11 @@ describe('recordReview', () => {
           from: shortCommitAt(1),
           status: 'complete',
           independent: true,
-          findings: ['1', 'Unsure 1'],
+          findings: [makeFinding('1'), makeFinding('Unsure 1')],
         });
 
         const expected = {
+          version: 2,
           report: wholeRangeName,
           base: commitAt(1),
           head: commitAt(3),
@@ -50,7 +52,7 @@ describe('recordReview', () => {
           status: 'complete',
           clean: true,
           independent: true,
-          findings: ['1', 'Unsure 1'],
+          findings: [makeFinding('1'), makeFinding('Unsure 1')],
           verdicts: {},
         };
 
@@ -76,7 +78,7 @@ describe('recordReview', () => {
           from: commitAt(1),
           status: 'complete',
           independent: true,
-          findings: ['1'],
+          findings: [makeFinding('1')],
         });
 
         const record = yield* recordAtHead(commonFolder, {
@@ -86,10 +88,11 @@ describe('recordReview', () => {
           from: commitAt(3),
           status: 'incomplete',
           independent: true,
-          findings: ['2'],
+          findings: [makeFinding('2')],
         });
 
         expect(record).toEqual({
+          version: 2,
           report: nextName,
           base: commitAt(1),
           head: commitAt(5),
@@ -98,9 +101,31 @@ describe('recordReview', () => {
           status: 'incomplete',
           clean: true,
           independent: true,
-          findings: ['2'],
+          findings: [makeFinding('2')],
           verdicts: {},
         });
+      }),
+    ),
+  );
+
+  it.effect('links a second whole-range round to the newest round of its base', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const previous = yield* recordTwoRounds(commonFolder);
+        const report = yield* writeReport(commonFolder, `${commitAt(1)}..${commitAt(5)}-2.md`);
+
+        const record = yield* recordAtHead(commonFolder, {
+          report,
+          base: commitAt(1),
+          head: commitAt(5),
+          from: commitAt(1),
+          status: 'complete',
+          independent: true,
+          findings: [],
+        });
+
+        expect(previous.endsWith(nextName)).toBe(true);
+        expect(record.previous).toBe(nextName);
       }),
     ),
   );
@@ -119,7 +144,7 @@ describe('recordReview', () => {
           ...firstRound,
           status: 'complete',
           independent: true,
-          findings: ['1'],
+          findings: [makeFinding('1')],
         });
 
         yield* recordAtHead(commonFolder, {
@@ -127,7 +152,7 @@ describe('recordReview', () => {
           ...firstRound,
           status: 'incomplete',
           independent: true,
-          findings: ['1'],
+          findings: [makeFinding('1')],
         });
 
         const record = yield* recordAtHead(commonFolder, {
@@ -137,7 +162,7 @@ describe('recordReview', () => {
           from: commitAt(3),
           status: 'complete',
           independent: true,
-          findings: ['2'],
+          findings: [makeFinding('2')],
         });
 
         expect(record.previous).toBe(wholeRangeName);
@@ -306,6 +331,7 @@ describe('recordVerdicts', () => {
         });
 
         const expected = {
+          version: 2,
           report: nextName,
           base: commitAt(1),
           head: commitAt(5),
@@ -314,7 +340,7 @@ describe('recordVerdicts', () => {
           status: 'complete',
           clean: true,
           independent: true,
-          findings: ['Unsure 1'],
+          findings: [makeFinding('Unsure 1')],
           verdicts: {
             '1': { verdict: 'fixed', commit: commitAt(4) },
             'Unsure 1': { verdict: 'incorrect' },
@@ -365,7 +391,7 @@ describe('recordVerdicts', () => {
           from: commitAt(1),
           status: 'complete',
           independent: true,
-          findings: ['__proto__'],
+          findings: [makeFinding('__proto__')],
         });
 
         // A literal `__proto__` key would set the prototype, so the verdicts come from JSON, as
@@ -460,6 +486,7 @@ describe('recordVerdicts', () => {
         const firstRecord = join(findReviewFolder(commonFolder), wholeRecordName);
 
         const looped = {
+          version: 2,
           report: wholeRangeName,
           base: commitAt(1),
           head: commitAt(3),
@@ -468,7 +495,7 @@ describe('recordVerdicts', () => {
           status: 'complete',
           clean: true,
           independent: true,
-          findings: ['1', '2'],
+          findings: [makeFinding('1'), makeFinding('2')],
           verdicts: {},
         };
 
