@@ -158,22 +158,29 @@ describe('parseBaseline', () => {
     },
   );
 
-  test('reads the frozen document of version 2, with every kind of check, log and base', () => {
-    const checks = parseBaseline(readFixture('document-2.json')).checks.map((check) => check.name);
+  test('reads the frozen document of version 3, with every kind of check, log and base', () => {
+    const checks = parseBaseline(readFixture('document-3.json')).checks.map((check) => check.name);
 
     expect(checks).toEqual(['Check', 'Lint', 'Build', 'Docs']);
   });
 
   test('refuses the frozen document of version 1 and says to read the pull request again', () => {
     expect(() => parseBaseline(readFixture('document-1.json'))).toThrow(
-      inputError(`document has the version 1, and this fyr reads only version 2; ${runAgain}`),
+      inputError(`document has the version 1, and this fyr reads only version 3; ${runAgain}`),
+    );
+  });
+
+  test('refuses the frozen document of version 2 and says to read the pull request again', () => {
+    expect(() => parseBaseline(readFixture('document-2.json'))).toThrow(
+      inputError(`document has the version 2, and this fyr reads only version 3; ${runAgain}`),
     );
   });
 
   test.each([
     [['pullRequest', 'rebase'], null],
     [['pullRequest', 'checks'], null],
-  ])('reads a document whose %j is null', (path, value) => {
+    [['pullRequest', 'checks'], 'skipped'],
+  ])('reads a document whose %j is %j', (path, value) => {
     expect(() => parseBaseline(change(path, value))).not.toThrow();
   });
 
@@ -187,8 +194,8 @@ describe('parseBaseline', () => {
     [[], 'document is not an object'],
     [change(['version'], undefined), `document has no version; ${runAgain}`],
     [
-      change(['version'], 3),
-      `document has the version 3, and this fyr reads only version 2; ${runAgain}`,
+      change(['version'], 4),
+      `document has the version 4, and this fyr reads only version 3; ${runAgain}`,
     ],
     [change(['extra'], 1), 'document has the unknown key extra'],
     [change(['pullRequest', 'extra'], 1), 'document.pullRequest has the unknown key extra'],
@@ -254,7 +261,7 @@ describe('parseBaseline', () => {
     [change(['pullRequest', 'checks'], undefined), 'document.pullRequest.checks is missing'],
     [
       change(['pullRequest', 'checks'], 'green'),
-      'document.pullRequest.checks is not none, failed, pending or passed',
+      'document.pullRequest.checks is not none, failed, pending, skipped or passed',
     ],
     [
       change(['failingChecks', 0, 'rerunnable'], undefined),

@@ -5,7 +5,8 @@ export interface StatusReport {
   isReady: boolean;
 }
 
-export type ChecksState = 'none' | 'failed' | 'pending' | 'passed';
+// `skipped` means that every counted check was skipped or ended neutral, so none of them passed.
+export type ChecksState = 'none' | 'failed' | 'pending' | 'skipped' | 'passed';
 
 export type Rebase = 'conflict' | 'behind' | 'none';
 
@@ -68,17 +69,22 @@ const summarizeRows = (rows: CheckRow[]): ChecksState => {
     return 'failed';
   }
 
-  const allPassed = states.every((state) => passingStates.has(state));
+  if (!states.every((state) => passingStates.has(state))) {
+    return 'pending';
+  }
 
-  return allPassed ? 'passed' : 'pending';
+  return states.includes('passed') ? 'passed' : 'skipped';
 };
 
 export const summarizeReportedChecks = (facts: PullRequestFacts): ChecksState =>
   summarizeRows(listCountedChecks(facts));
 
-export const isGreen = (facts: PullRequestFacts): boolean => {
-  return summarizeReportedChecks(facts) === 'passed';
-};
+export const hasOnlySkippedChecks = (facts: PullRequestFacts): boolean =>
+  summarizeReportedChecks(facts) === 'skipped';
+
+// Skipped checks never report again, so a wait that did not count them as green would never end.
+export const isGreen = (facts: PullRequestFacts): boolean =>
+  summarizeReportedChecks(facts) === 'passed' || hasOnlySkippedChecks(facts);
 
 const listBotLines = (botReviews: BotReview[]): string[] => {
   if (botReviews.length === 0) {
@@ -182,7 +188,8 @@ export const listBlockers = (facts: PullRequestFacts): string[] =>
 export const describeStatus = (facts: PullRequestFacts): StatusReport => {
   const countsEveryCheck = listRequiredRows(facts).length === 0;
 
-  const checksLine = countsEveryCheck ? 'Checks: no required check visible' : 'Checks: required';
+  const countedLine = countsEveryCheck ? 'Checks: no required check visible' : 'Checks: required';
+  const checksLine = hasOnlySkippedChecks(facts) ? `${countedLine}, none passed` : countedLine;
 
   const rows = listCountedChecks(facts);
   const blockingRows = listBlockingChecks(facts);

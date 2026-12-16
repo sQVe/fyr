@@ -76,6 +76,8 @@ const conflicting = makePullRequestResponse({
   mergeable: 'CONFLICTING',
 });
 
+const skipped = makePullRequestResponse(checks('SKIPPED', 'NEUTRAL'));
+
 const withComment = makePullRequestResponse({
   comments: { nodes: [comment('comment-1', 'alice')] },
 });
@@ -113,6 +115,56 @@ describe('waitForPullRequest', () => {
         lookups: [expect.arrayContaining(['owner={owner}', 'name={repo}'])],
         elapsed: 0,
       });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect.each([
+    { name: 'already finished', reads: [skipped], events: [] },
+    {
+      name: 'finish during the wait',
+      reads: [pending, skipped],
+      events: ['Check: neutral review / OCR review', 'Check: skipped Check', 'Checks: finished'],
+    },
+  ])('ends green and says that no check passed when skipped checks $name', ({ reads, events }) =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const run = yield* wait(folder, 'green', reads, ['event']);
+
+      expect({ outcome: run.outcome, events: run.events }).toEqual({
+        outcome: 'met',
+        events: [...events, 'Checks: none passed'],
+      });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('says that no check passed once, after the wait for a draft with skipped checks', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const skippedDraft = makePullRequestResponse({
+        ...checks('SKIPPED', 'NEUTRAL'),
+        isDraft: true,
+      });
+
+      const run = yield* wait(folder, 'ready', [skippedDraft, skipped], ['event']);
+
+      expect({ outcome: run.outcome, events: run.events }).toEqual({
+        outcome: 'met',
+        events: ['Checks: none passed'],
+      });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('does not say that no check passed when one passed beside a skipped one', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const partlySkipped = makePullRequestResponse(checks('SUCCESS', 'SKIPPED'));
+
+      const run = yield* wait(folder, 'green', [partlySkipped]);
+
+      expect({ outcome: run.outcome, events: run.events }).toEqual({ outcome: 'met', events: [] });
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 

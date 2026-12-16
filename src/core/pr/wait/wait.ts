@@ -30,7 +30,7 @@ import type {
   PullRequestFacts,
   Repository,
 } from '../gh/gh.ts';
-import { describeStatus, isGreen } from '../status.ts';
+import { describeStatus, hasOnlySkippedChecks, isGreen } from '../status.ts';
 import { loadSnapshot, saveSnapshot } from './store.ts';
 import type { SavedStateError } from './store.ts';
 
@@ -290,6 +290,10 @@ const watchPullRequest = Effect.fn('watchPullRequest')(function* (
     yield* saveSnapshot(watch.folder, watch.id, snapshot);
 
     const outcome = findOutcome(watch.condition, facts, report);
+
+    if (outcome === 'met' && hasOnlySkippedChecks(facts)) {
+      yield* Console.log('Checks: none passed');
+    }
 
     if (outcome !== undefined) {
       return outcome;

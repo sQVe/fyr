@@ -3,7 +3,7 @@ import { Schema } from 'effect';
 import { feedbackCheckSchema } from './checks.ts';
 import { feedbackCommentSchema, feedbackReviewSchema, feedbackThreadSchema } from './discussion.ts';
 
-export const documentVersion = 2;
+export const documentVersion = 3;
 
 const feedbackPullRequestSchema = Schema.Struct({
   number: Schema.Int,
@@ -27,7 +27,7 @@ const feedbackPullRequestSchema = Schema.Struct({
   // `null` when the verdict read could not tell.
   rebase: Schema.NullOr(Schema.Literals(['conflict', 'behind', 'none'])),
   // The state of the checks that `fyr pr status` counts, and `null` when it could not be read.
-  checks: Schema.NullOr(Schema.Literals(['none', 'failed', 'pending', 'passed'])),
+  checks: Schema.NullOr(Schema.Literals(['none', 'failed', 'pending', 'skipped', 'passed'])),
   body: Schema.String,
 });
 

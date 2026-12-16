@@ -64,7 +64,7 @@ describe('readFeedback', () => {
         });
 
         expect(document).toEqual({
-          version: 2,
+          version: 3,
           pullRequest: {
             number: 30,
             id: pullRequestId,
@@ -473,9 +473,24 @@ describe('readFeedback, for the checks', () => {
       { pullRequest: reporting(requiredRun('Check', 'SUCCESS')) },
     ],
     [
-      'every counted check passed, was skipped or ended neutral',
+      'one counted check passed and another was skipped',
       'passed',
+      { pullRequest: bothRequired('SUCCESS', 'SKIPPED') },
+    ],
+    [
+      'one counted check passed and another ended neutral',
+      'passed',
+      { pullRequest: bothRequired('NEUTRAL', 'SUCCESS') },
+    ],
+    [
+      'every counted check was skipped or ended neutral',
+      'skipped',
       { pullRequest: bothRequired('SKIPPED', 'NEUTRAL') },
+    ],
+    [
+      'a skipped check stands beside a running one',
+      'pending',
+      { pullRequest: bothRequired('SKIPPED', null) },
     ],
     ['only a check that does not count failed', 'passed', {}],
     [
