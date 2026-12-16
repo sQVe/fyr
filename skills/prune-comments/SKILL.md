@@ -23,23 +23,27 @@ description: >-
    diff to those files, but detect renames before filtering by path. Compare the comment itself on
    both sides. A change to adjacent code does not qualify it. Keep a comment if deletion would
    remove unchanged lines. With no target, use the diff from the merge base with the base branch to
-   the working tree, including staged and unstaged changes. Use the stack parent as base when
-   stacked and the default branch otherwise. If you cannot resolve the target unambiguously, ask and
-   stop.
+   the working tree, including staged, unstaged and untracked changes. Use the stack parent as base
+   when stacked and the default branch otherwise. If you cannot resolve the target unambiguously,
+   ask and stop.
 
 2. Read each target in context using the language's comment syntax, including doc comments. Select
-   comments that only repeat names, types, code or tests. Keep the whole comment if it explains a
-   constraint, workaround or surprising behavior a reader might otherwise break. Record each
-   candidate's original `file:line` and text. Report unreadable files and uncertain cases. If
-   nothing qualifies, say so and stop. For a read-only request, list the candidates and stop.
+   comments that only repeat names, types, code or tests. Include obsolete commented-out code and
+   temporary notes. Keep the whole comment if it explains a constraint, workaround or surprising
+   behavior a reader might otherwise break. Record each candidate's original `file:line` and text.
+   Report unreadable files and uncertain cases. If nothing qualifies, say so and stop. For a
+   read-only request, list the candidates and stop.
 
 3. Before deleting, match each candidate and its context to the current working tree and check that
    it still qualifies in the requested scope. Skip stale or ambiguous matches. Preserve all existing
    edits and staging. If nothing remains, report the skips and stop.
 
-4. Compare your patch with the starting files. If it contains any other edit, undo your entire
-   patch, report the error and stop. Never undo someone else's work.
+4. Remove each selected comment. Delete only whitespace made redundant by that removal, such as a
+   trailing space or duplicate blank line. Compare your patch with the starting files. If it
+   contains any other edit, undo your entire patch, report the error and stop. Never undo someone
+   else's work.
 
 5. Run the focused checks. Report proven pre-existing failures and checks that could not run
-   separately. For any new or unexplained failure, undo only your deletions. Report each remaining
+   separately. If a check identifies a required comment, restore that comment and rerun the affected
+   checks. If a new or unexplained failure remains, undo only your deletions. Report each remaining
    removal by original location, skips and check results.
