@@ -163,7 +163,9 @@ const listLinkFolders = Effect.fn('listLinkFolders')(function* (
   const rules = [{ folder: join(source, 'rules'), names: ruleNames }];
 
   const wanted = installed.flatMap((harness) => [
-    { path: harness.skillsFolder, sources: skills },
+    ...(harness.skillsFolder === undefined
+      ? []
+      : [{ path: harness.skillsFolder, sources: skills }]),
     ...(harness.rules.kind === 'links' ? [{ path: harness.rules.folder, sources: rules }] : []),
   ]);
 

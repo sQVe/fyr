@@ -228,4 +228,20 @@ describe('planInstall for Antigravity', () => {
       expect(plan.conflicts).toEqual([]);
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
+
+  it.effect('links only rules for a T3 Antigravity profile when Antigravity is skipped', () =>
+    Effect.gen(function* () {
+      const source = makeSource();
+      const profile = '.t3/userdata/providers/antigravity/one';
+      const home = makeHome([profile]);
+
+      const plan = yield* planInstall(pathsFor(home, source));
+
+      expect(plan.actions.map((action) => action.path)).toEqual([
+        join(home, profile, 'config/rules/coding.md'),
+        join(home, profile, 'config/rules/writing.md'),
+        join(home, '.local/bin/fyr'),
+      ]);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 });

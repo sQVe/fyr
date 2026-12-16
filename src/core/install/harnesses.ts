@@ -19,7 +19,7 @@ type RulesDelivery = { kind: 'links'; folder: string } | { kind: 'block'; file: 
 export interface Harness {
   name: string;
   folder: string;
-  skillsFolder: string;
+  skillsFolder?: string;
   rules: RulesDelivery;
 }
 
@@ -57,7 +57,6 @@ const listAccountFolders = Effect.fn('listAccountFolders')(function* (
 // `~/.gemini/config/skills` into it, but not the rules.
 const listT3AntigravityHarnesses = Effect.fn('listT3AntigravityHarnesses')(function* (
   home: string,
-  skillsFolder: string,
 ): Effect.fn.Return<Harness[], PlatformError.PlatformError, FileSystem.FileSystem> {
   const profilesFolder = join(home, '.t3/userdata/providers/antigravity');
   const entries = yield* listEntryNames(profilesFolder);
@@ -67,7 +66,6 @@ const listT3AntigravityHarnesses = Effect.fn('listT3AntigravityHarnesses')(funct
   return profiles.map((folder) => ({
     name: 'Antigravity in T3 Code',
     folder,
-    skillsFolder,
     rules: { kind: 'links', folder: join(folder, 'config/rules') },
   }));
 });
@@ -99,12 +97,7 @@ const listHarnesses = Effect.fn('listHarnesses')(function* (
   );
 
   const antigravityFolder = join(paths.home, '.gemini/config');
-  const antigravitySkillsFolder = join(antigravityFolder, 'skills');
-
-  const t3AntigravityHarnesses = yield* listT3AntigravityHarnesses(
-    paths.home,
-    antigravitySkillsFolder,
-  );
+  const t3AntigravityHarnesses = yield* listT3AntigravityHarnesses(paths.home);
 
   return [
     ...claudeHarnesses,
@@ -119,7 +112,7 @@ const listHarnesses = Effect.fn('listHarnesses')(function* (
     {
       name: 'Antigravity',
       folder: antigravityFolder,
-      skillsFolder: antigravitySkillsFolder,
+      skillsFolder: join(antigravityFolder, 'skills'),
       rules: { kind: 'links', folder: join(antigravityFolder, 'rules') },
     },
     ...t3AntigravityHarnesses,
