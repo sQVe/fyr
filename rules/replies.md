@@ -75,7 +75,7 @@ skill's own format wins, but its choices still go in the prompt.
   answer.
 - Make each question readable without earlier messages, and say what it changes or blocks.
 - Put the recommended option first and mark it "(recommended)".
-- Start each option with its actor: "Agent", "Owner" or a name such as "CI". Never use "I", "me",
+- Start each option with its actor: "Agent", "User" or a name such as "CI". Never use "I", "me",
   "you" or "we", because the reader answers and the pronouns flip.
 
 When the harness has no question prompt, or the answer is a value with no options or a manual step,
@@ -88,7 +88,7 @@ put this block instead right after the reply's opening line:
 
 1. <question>? <what it changes or blocks>
    - `a` (recommended): Agent <does what>. <one-line reason>
-   - `b`: Owner <does what>.
+   - `b`: User <does what>.
 2. ...
 ```
 
