@@ -1,8 +1,8 @@
 ---
 name: tdd
 description: >-
-  Add or change behavior in code, test-first. Use it for every such change with a settled goal, also
-  when the user does not ask for tests. For a defect, use `fix-bug`.
+  Add or change behavior in code, test-first. Use it for every such change with one settled outcome,
+  also when the user does not ask for tests. For a defect, use `fix-bug`.
 ---
 
 # TDD

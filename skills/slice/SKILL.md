@@ -16,11 +16,11 @@ description: >-
 
 When the owner asks to file a previewed slice plan, recover that plan, and check the agreement as
 step 1 does. For a plan that quotes a request, those words are the agreement, unless a later owner
-message changed them. When the plan names neither a digest nor a request, the design's `sha256sum`
-differs from the digest, or the agreement changed, start at step 2 and ask about the new plan as if
-no filing was asked for. Else start at filing in step 5, or at step 4 when the request names an
-issue template that the plan does not show. If the preview is missing or ambiguous, ask which plan
-to use.
+message changed them or a saved design now covers the work. When the plan names neither a digest nor
+a request, the design's `sha256sum` differs from the digest, or the agreement changed, start at step
+1 and ask about the new plan as if no filing was asked for. Else start at filing in step 5, or at
+step 4 when the request names an issue template that the plan does not show. If the preview is
+missing or ambiguous, ask which plan to use.
 
 1. Read the saved design by path, or find its slug or topic in `fyr/designs/` under the directory
    that `git rev-parse --git-common-dir` prints. If a design the owner named is missing or several

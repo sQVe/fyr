@@ -35,8 +35,8 @@ description: >-
    the code it read.
    - Save it in `fyr/reviews/` in the folder that `git rev-parse --git-common-dir` prints. Name it
      `structure-<base>..<head>.md` with full commit IDs, and add `-dirty` before `.md` when the
-     scope includes uncommitted changes. For named files or a directory, name it
-     `structure-files-<head>.md`. When a report of that name exists, add `-2`, `-3` and so on before
-     `.md`.
+     scope includes uncommitted changes. For named files, a directory or the whole repository, name
+     it `structure-files-<head>.md`. When a report of that name exists, add `-2`, `-3` and so on
+     before `.md`.
    - Reply with the findings and the report's path. For the owner's change, offer the `triage` skill
      to act on the findings.
