@@ -43,6 +43,11 @@ Move to the next step without asking. After design agreement, start the first pi
 and rebase local branches, run local checks and the review rounds the budget allows, and start `pr`
 when the work is done. Stop only for a choice the reply rules say to ask, or a stop a skill names.
 
+## Hand over to another thread
+
+When passing unfinished work to another thread, include the goal, agreed decisions, completed work,
+remaining work, relevant evidence and any blockers. Identify the branch and commit when applicable.
+
 ## Hand over to a helper agent
 
 A helper agent gets only its prompt. Write the prompt so it can work without your context:
