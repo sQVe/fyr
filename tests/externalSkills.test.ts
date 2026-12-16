@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,13 +12,15 @@ const listFolderNames = (directory: string): string[] =>
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
 
-test('ships the OCR delegate skill, and each external skill has a SKILL.md and a license', () => {
+test('ships the OCR delegate skill, and each external skill has a named SKILL.md and a license', () => {
   const names = listFolderNames(externalSkillsDirectory);
 
   expect(names).toContain('open-code-review-delegate');
 
   for (const name of names) {
-    expect(existsSync(join(externalSkillsDirectory, name, 'SKILL.md')), name).toBe(true);
+    const skill = readFileSync(join(externalSkillsDirectory, name, 'SKILL.md'), 'utf8');
+
+    expect(skill.startsWith(`---\nname: ${name}\n`), name).toBe(true);
     expect(existsSync(join(externalSkillsDirectory, name, 'LICENSE')), name).toBe(true);
   }
 });
