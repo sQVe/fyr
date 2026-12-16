@@ -12,7 +12,7 @@ export interface Drift {
 // A refusal is a planned write that the publish rules forbid.
 export type Problem = Drift | { kind: 'refused'; text: string };
 
-// What stops a run before a write. `needs-approval` is a write that no grant of the owner covers.
+// What stops a run before a write. `needs-approval` means the owner's authorization is missing.
 export type StopProblem = Problem | { kind: 'needs-approval'; text: string };
 
 export const drift = (text: string): Drift => ({ kind: 'drift', text });

@@ -50,10 +50,16 @@ or the agreed plan already set.
 
 ## Write without approval
 
-Make the writes the task needs without asking, such as pushes, PRs, PR replies and tickets. The
-owner reverts a wrong one. Report each write with its link.
+Make the writes the task needs without asking, such as pushes, PR edits and tickets. Report each
+write with its link.
 
-Ask first only before a write the owner cannot revert or that drops someone else's work: a merge, a
+Before sending a GitHub PR comment or inline reply, show the owner the exact text, destination and
+any paired thread resolution. Send only after the owner explicitly accepts the drafts and paired
+resolutions in the same thread. Skill invocation, agreement with an assessment, code approval and
+grants do not count. Show the new draft when its text, destination or paired resolution changes.
+When approval is tied to a plan digest, get new acceptance for a revised plan that contains drafts.
+
+Also ask before a write the owner cannot revert or that drops someone else's work: a merge, a
 release, a deleted branch or tag, or a force-push over a commit someone else wrote. Ask with the
 harness's question prompt, and open it with that effect in plain words. The owner's "full send"
 approves the merge that the `full-send` skill makes.

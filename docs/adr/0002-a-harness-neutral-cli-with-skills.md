@@ -69,13 +69,13 @@ One `fyr` binary groups its commands by resource, such as `fyr pr`, `fyr grant` 
 Domain code lives in `src/core`, and parsing and output in `src/cli`. Each `fyr pr` command but
 `pr merge` is one of five kinds:
 
-| Kind    | Contract                                                                                                                                                                             | Commands                                           |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
-| Read    | `--json`, one document, paged to the end, facts plus verdicts. A verdict whose read cannot finish fails closed                                                                       | `pr feedback`                                      |
-| Verdict | A verdict on stdout, exit 0 for yes and 1 for no                                                                                                                                     | `pr status`, `pr rebased`, `pr parent`, `pr stack` |
-| Publish | The engine in `src/core/publish/` runs it: a plan names its read and digest, `--dry-run` prints the exact writes, `--sha256` sends them after a preflight, under a lock, with replay | `pr publish`, `pr feedback publish`                |
-| Restack | Rewrites only local branches, one report line per branch, and never pushes                                                                                                           | `pr restack`                                       |
-| Wait    | Blocks until its condition holds or the pull request needs the agent, exit 3 on timeout                                                                                              | `pr wait`                                          |
+| Kind    | Contract                                                                                                                                                                                       | Commands                                           |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Read    | `--json`, one document, paged to the end, facts plus verdicts. A verdict whose read cannot finish fails closed                                                                                 | `pr feedback`                                      |
+| Verdict | A verdict on stdout, exit 0 for yes and 1 for no                                                                                                                                               | `pr status`, `pr rebased`, `pr parent`, `pr stack` |
+| Publish | The engine in `src/core/publish/` runs it. A plan names its read and digest. `--dry-run` previews the writes. A matching digest lets publish run preflight and send under a lock, with replay. | `pr publish`, `pr feedback publish`                |
+| Restack | Rewrites only local branches, one report line per branch, and never pushes                                                                                                                     | `pr restack`                                       |
+| Wait    | Blocks until its condition holds or the pull request needs the agent, exit 3 on timeout                                                                                                        | `pr wait`                                          |
 
 `install`, `grant`, `review` and `pr merge` set their own contracts in their sections below. Each
 publish command shares one engine: plan, digest, preflight, ordered writes, replay and lock.
@@ -414,8 +414,10 @@ blockers[]: the reasons of `fyr pr status`'s `Ready: not ready:` line, in its or
 
 `fyr pr feedback publish <plan>` takes the writes that the `pr-feedback` skill decided on as one
 plan file, checks them against the live pull request and sends them. A skill that sends these writes
-by hand can push over a head that moved or answer a thread twice after a failure. `--dry-run` prints
-the plan and runs the preflight. `--sha256` runs the preflight and then sends the writes.
+by hand can push over a head that moved or answer a thread twice after a failure. `--dry-run` runs
+the preflight and prints the plan. `--sha256` sends a plan without drafts. The skill uses
+`--approved-sha256` for a plan with replies or a top-level comment after the owner accepts its
+drafts.
 
 - **Plan:** a JSON file with the decisions of one publish. It holds no state of the pull request.
   That state comes from the read document that the plan names, so the plan and the judgment share
@@ -447,18 +449,19 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
   by its run and its job, and a reply or a resolve names a thread. A plan that names a target the
   document does not hold is bad input, and so is a rerun of a job that ran for another head.
 - **Digest:** the digest of a plan is the SHA-256 of the bytes of its file. `--dry-run` prints it
-  before the result line, and `--sha256 <digest>` runs only the plan that has it, so a plan that was
-  edited after its preview is refused. The command compares the digest before it reads the plan
-  further. It then compares the SHA-256 of the document with the one that the plan names, so the
-  writes rest on the document that was judged.
+  before the result line. Both publish modes require that digest, so a plan edited after its preview
+  is refused. The command compares the digest before it reads the plan further. It then compares the
+  SHA-256 of the document with the one that the plan names, so the writes rest on the document that
+  was judged.
 - **Dry run:** `--dry-run` reads the live pull request, runs the whole preflight and prints each
   write in the order that publish sends them: the push, the body, the reruns, the replies, the
   summary comment and the resolves. It prints the `git push` arguments with the lease and says
   whether the push is a fast-forward or a force-push. It prints the body as a diff of its lines.
   When the two line counts multiply to more than 1,000,000, it prints the full removal and addition.
-  It prints each reply and the summary comment in full. It shows control characters as Unicode
-  escapes, apart from line feeds and tabs. Each write is `planned`, or `already` when its target
-  holds the planned state. A dry run takes no lock, because it writes nothing.
+  It prints each reply and the summary comment, with credential redaction and control characters
+  escaped except line feeds and tabs. The skill shows the exact draft text from the plan for
+  approval. Each write is `planned`, or `already` when its target holds the planned state. A dry run
+  takes no lock, because it writes nothing.
 - **Push:** the push names the head repository and the head branch of the document, and its lease
   names the head of the document. So it reaches the branch of the pull request whatever the remotes
   of the checkout are, and GitHub refuses it when the head moved after the preflight. It passes
@@ -532,7 +535,9 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
 - **Output:** one line per write, with its kind, its outcome and its target, in the order of the
   writes. A run that stopped ends with the reason. The last line of stdout is `Result: <tag>`, and
   the tag names what acts next:
-  - `previewed`: a dry run whose preflight passed. The plan goes out with `--sha256`.
+  - `previewed`: a dry run whose preflight passed. Drafts go to the owner for acceptance.
+  - `needs-approval`: `--sha256` was given for a plan with drafts. The gate stops before reading
+    GitHub or sending writes.
   - `done`: every write landed or was in place.
   - `drift`: a target drifted, in the preflight or before a write. The pull request is read again.
   - `refused`: the plan holds a write that the publish rules forbid, and no target drifted. The plan
@@ -551,9 +556,9 @@ the plan and runs the preflight. `--sha256` runs the preflight and then sends th
 - **Git reads:** each read passes `--no-replace-objects` and sets `GIT_GRAFT_FILE` to the null
   device. Replace refs and legacy grafts cannot change the history that the command reads.
 - **Exit codes:** the exit code says who acts next. 0 for `previewed` and `done`: nobody, the step
-  is done. 1 for `drift`, `refused` and `failed-call`: the agent, by the tag. 2 for `could-not-run`:
-  the agent fixes the call, or the command could not run. 5 for `unknown`: the owner, because the
-  outcome of a write is unknown.
+  is done. 1 for `drift`, `refused`, `needs-approval` and `failed-call`: the agent, by the tag. 2
+  for `could-not-run`: the agent fixes the call, or the command could not run. 5 for `unknown`: the
+  owner, because the outcome of a write is unknown.
 - **Limits:**
   - The rule for a rerun that is in place was not tested against a live rerun on GitHub.
   - GitHub may show a pushed head on the pull request only after the fourth read, which comes at
@@ -638,8 +643,8 @@ listed here.
 - **Lock:** one publish at a time for a branch of a clone, in `fyr/pr-publish` in the git folder
   that the worktrees share. A create has no pull request ID yet, so the branch names the lock.
 - **Output:** one line per write, and the URL of the pull request after the last one. The result
-  tags are those of `fyr pr feedback publish` and `needs-approval`, which exits 1: the agent asks
-  the owner, or stops. Drift wins over `needs-approval`, and `needs-approval` over `refused`,
+  tags and exit codes match `fyr pr feedback publish`. Here, `needs-approval` names a write the
+  grant does not cover. Drift wins over `needs-approval`, and `needs-approval` over `refused`,
   because a fixed plan would still need the grant.
 - **Credentials:** a push URL may hold a token, so both publish commands remove the user part of
   every URL from what they print and from their stop messages. That includes the SSH form
@@ -1104,8 +1109,10 @@ approval checks it, so a skill cannot skip a preview on its own say.
   does not call it yet. The check asks for an active grant of at least the needed kind, for the
   branch and the repository, with the token. Each other case is its own refusal: no grant, expired,
   another repository, a wrong token or a lower kind.
-- **Scope:** a grant covers the writes to the pull request of its branch in its repository. It never
-  covers closing a pull request or another branch. Linear writes need no grant, as ADR 0011 decides.
+- **Scope:** a grant covers PR publication and routine feedback writes on its branch in its
+  repository, including standalone resolutions and check reruns. A `full-send` grant also covers the
+  merge. Comment drafts need explicit acceptance. Closing a PR and writes to another branch fall
+  outside the grant. Linear writes need no grant, as ADR 0011 decides.
 - **Trust:** the record stops honest mistakes, not forgery. Any agent can run `fyr grant start` or
   edit the file. The ceiling, the expiry and the token keep an agent from acting on a grant that it
   did not start.

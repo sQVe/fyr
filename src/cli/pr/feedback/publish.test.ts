@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { it } from '@effect/vitest';
@@ -168,7 +168,41 @@ describe('fyr pr feedback publish --dry-run', () => {
   );
 });
 
-describe('fyr pr feedback publish --sha256', () => {
+describe('fyr pr feedback publish writes', () => {
+  it.effect.each(['inline reply', 'top-level comment', 'mixed plan'] as const)(
+    'requires draft approval and sends nothing: %s',
+    (kind) =>
+      Effect.gen(function* () {
+        const { runGit, head, fix } = makeHistory();
+        const before = { ...gitHub, details: { headRefOid: head } };
+
+        const plans = {
+          'inline reply': { replies: [reply] },
+          'top-level comment': { summaryComment: 'Both points are fixed.' },
+          'mixed plan': { push: fix, replies: [reply], resolves: ['thread-1'] },
+        };
+
+        const { planPath, digest: previewed } = writePlan(plans[kind], before);
+        const fake = makeGitHubFake(before, runGit);
+
+        const result = yield* runPublish(
+          [planPath, '--sha256', previewed],
+          fake.runGh,
+          fake.runGit,
+        );
+
+        expect(result).toEqual({
+          exitCode: 1,
+          stdout:
+            'Needs approval: show the drafts to the owner and get explicit acceptance before ' +
+            'using --approved-sha256\nResult: needs-approval\n',
+          stderr: 'fyr: pr feedback publish wrote nothing\n',
+        });
+
+        expect(fake.writeCalls).toBe(0);
+      }),
+  );
+
   it.effect('refuses a plan that was edited after its preview, and exits 2', () =>
     Effect.gen(function* () {
       const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
@@ -195,7 +229,7 @@ describe('fyr pr feedback publish --sha256', () => {
       const calls: string[][] = [];
 
       const result = yield* runPublish(
-        ['--sha256', previewed, planPath],
+        ['--approved-sha256', previewed, planPath],
         makeFeedbackGh({ threads: [] }, calls),
         runGit,
       );
@@ -230,7 +264,7 @@ describe('fyr pr feedback publish --sha256', () => {
       const readGit = recordGitWrites(runGit, gitWrites);
 
       const runGh = makeFeedbackGh({ details, threads: [thread] }, ghCalls);
-      const result = yield* runPublish([planPath, '--sha256', previewed], runGh, readGit);
+      const result = yield* runPublish([planPath, '--approved-sha256', previewed], runGh, readGit);
 
       expect(result).toEqual({
         exitCode: 1,
@@ -274,19 +308,19 @@ describe('fyr pr feedback publish --sha256', () => {
       const { planPath, digest: previewed } = writePlan(plan, gitHub);
       const fake = makeGitHubFake(gitHub, runGit);
 
-      expect(yield* runPublish([planPath, '--sha256', previewed], fake.runGh, fake.runGit)).toEqual(
-        {
-          exitCode: 0,
-          stdout: [
-            'Body: landed',
-            'Reply: landed thread-1 src/cli.ts:12',
-            'Resolve: landed thread-1 src/cli.ts:12',
-            'Result: done',
-            '',
-          ].join('\n'),
-          stderr: '',
-        },
-      );
+      expect(
+        yield* runPublish([planPath, '--approved-sha256', previewed], fake.runGh, fake.runGit),
+      ).toEqual({
+        exitCode: 0,
+        stdout: [
+          'Body: landed',
+          'Reply: landed thread-1 src/cli.ts:12',
+          'Resolve: landed thread-1 src/cli.ts:12',
+          'Result: done',
+          '',
+        ].join('\n'),
+        stderr: '',
+      });
     }),
   );
 
@@ -299,7 +333,9 @@ describe('fyr pr feedback publish --sha256', () => {
       mkdirSync(lockFolder, { recursive: true });
       writeFileSync(join(lockFolder, `${pullRequestId}.lock`), '1');
 
-      expect(yield* runPublish([planPath, '--sha256', previewed], refuseGh, runGit)).toEqual({
+      expect(
+        yield* runPublish([planPath, '--approved-sha256', previewed], refuseGh, runGit),
+      ).toEqual({
         exitCode: 2,
         stdout: 'Result: could-not-run\n',
         stderr: `fyr: pr feedback publish stopped: process 1 already publishes feedback on ${pullRequestUrl}\n`,
@@ -343,7 +379,7 @@ describe('fyr pr feedback publish --sha256', () => {
         const lockFile = join(repository.folder, '.git/fyr/pr-feedback', `${pullRequestId}.lock`);
 
         const result = yield* runPublish(
-          [planPath, '--sha256', previewed],
+          [planPath, '--approved-sha256', previewed],
           makeFeedbackGh({ threads: [] }),
           runGit,
           failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`),
@@ -366,7 +402,7 @@ describe('fyr pr feedback publish --sha256', () => {
       fake.failure = { at: 0, kind: 'lost' };
 
       const result = yield* publishWithFullStderr(
-        [planPath, '--sha256', previewed],
+        [planPath, '--approved-sha256', previewed],
         fake.runGh,
         fake.runGit,
       );
@@ -390,7 +426,7 @@ describe('fyr pr feedback publish --sha256', () => {
       const { planPath, digest: previewed } = writePlan({ replies: [reply] }, gitHub);
 
       const result = yield* publishWithFullStderr(
-        [planPath, '--sha256', previewed],
+        [planPath, '--approved-sha256', previewed],
         makeFeedbackGh({ threads: [] }),
         runGit,
       );
@@ -431,7 +467,7 @@ describe('fyr pr feedback publish --sha256', () => {
       fake.failure = { at: 0, kind: 'lost' };
 
       const result = yield* publishWithFullStderr(
-        [planPath, '--sha256', previewed],
+        [planPath, '--approved-sha256', previewed],
         fake.runGh,
         fake.runGit,
         failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`),
@@ -452,7 +488,7 @@ describe('fyr pr feedback publish --sha256', () => {
       fake.failure = { at: 0, kind: 'lost' };
 
       const result = yield* runPublish(
-        [planPath, '--sha256', previewed],
+        [planPath, '--approved-sha256', previewed],
         fake.runGh,
         fake.runGit,
         failLockRemoval(`EACCES: permission denied, unlink '${lockFile}'`),
@@ -527,20 +563,85 @@ describe('fyr pr feedback publish --sha256', () => {
 
       fake.failure = { at: 1, kind: 'refused' };
 
-      expect(yield* runPublish([planPath, '--sha256', previewed], fake.runGh, fake.runGit)).toEqual(
-        {
-          exitCode: 5,
-          stdout: [
-            'Body: landed',
-            'Reply: unknown thread-1 src/cli.ts:12',
-            'Resolve: not sent thread-1 src/cli.ts:12',
-            "Stopped: gh: Could not resolve to a node with the global id of 'thread-0'",
-            'Result: unknown',
-            '',
-          ].join('\n'),
-          stderr: 'fyr: pr feedback publish stopped before it sent every write\n',
-        },
+      expect(
+        yield* runPublish([planPath, '--approved-sha256', previewed], fake.runGh, fake.runGit),
+      ).toEqual({
+        exitCode: 5,
+        stdout: [
+          'Body: landed',
+          'Reply: unknown thread-1 src/cli.ts:12',
+          'Resolve: not sent thread-1 src/cli.ts:12',
+          "Stopped: gh: Could not resolve to a node with the global id of 'thread-0'",
+          'Result: unknown',
+          '',
+        ].join('\n'),
+        stderr: 'fyr: pr feedback publish stopped before it sent every write\n',
+      });
+    }),
+  );
+});
+
+describe('fyr pr feedback publish --approved-sha256', () => {
+  it.effect('sends the exact approved drafts to their targets before resolving the thread', () =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+      const replyBody = 'Fixed the first point.\n\nSee `index.ts`.';
+      const summaryComment = 'The second point needs a separate fix.\n';
+
+      const plan = {
+        replies: [{ ...reply, body: replyBody }],
+        summaryComment,
+        resolves: [reply.threadId],
+      };
+
+      const { planPath, digest: previewed } = writePlan(plan, gitHub);
+      const fake = makeGitHubFake(gitHub, runGit);
+
+      const preview = yield* runPublish([planPath, '--dry-run'], fake.runGh, fake.runGit);
+      expect(preview.stdout).toContain(`Digest: ${previewed}\nResult: previewed\n`);
+
+      const result = yield* runPublish(
+        [planPath, '--approved-sha256', previewed],
+        fake.runGh,
+        fake.runGit,
       );
+
+      expect(result.exitCode).toBe(0);
+
+      expect(fake.applied).toEqual([
+        `reply ${reply.threadId} ${replyBody}`,
+        `summaryComment ${pullRequestId} ${summaryComment}`,
+        `resolve ${reply.threadId}`,
+      ]);
+    }),
+  );
+
+  it.effect.each([
+    ['reply text', { replies: [{ ...reply, body: 'Edited draft.' }] }],
+    ['thread destination', { replies: [{ ...reply, threadId: 'thread-2' }] }],
+    ['paired resolution', { resolves: [] }],
+  ] as const)('rejects a change to the %s under the old approval', ([_name, changes]) =>
+    Effect.gen(function* () {
+      const { runGit } = makeHistory();
+
+      const { planPath, digest: previewed } = writePlan(
+        { replies: [reply], resolves: [reply.threadId] },
+        gitHub,
+      );
+
+      const plan = JSON.parse(readFileSync(planPath, 'utf8')) as Record<string, unknown>;
+      writeFileSync(planPath, JSON.stringify({ ...plan, ...changes }));
+      const fake = makeGitHubFake(gitHub, runGit);
+
+      const result = yield* runPublish(
+        [planPath, '--approved-sha256', previewed],
+        fake.runGh,
+        fake.runGit,
+      );
+
+      expect(result.exitCode).toBe(2);
+      expect(result.stderr).toContain('preview the plan again');
+      expect(fake.writeCalls).toBe(0);
     }),
   );
 });
@@ -549,17 +650,28 @@ describe('fyr pr feedback publish, with arguments it cannot use', () => {
   it.effect.each([
     [[], 'pr feedback publish needs a plan file'],
     [['--dry-run'], 'pr feedback publish needs a plan file'],
-    [['plan.json'], 'pr feedback publish needs --dry-run or --sha256 <digest>'],
+    [
+      ['plan.json'],
+      'pr feedback publish needs one of --dry-run, --sha256 <digest> or --approved-sha256 <digest>',
+    ],
     [
       ['plan.json', 'other.json', '--dry-run'],
       "unexpected argument 'other.json' for pr feedback publish",
     ],
     [['plan.json', '--json'], "unknown option '--json' for pr feedback publish"],
     [['plan.json', '--sha256'], '--sha256 needs the digest that --dry-run printed'],
+    [
+      ['plan.json', '--approved-sha256'],
+      '--approved-sha256 needs the digest of the plan whose drafts the owner accepted',
+    ],
     [['--sha256', '--dry-run', 'plan.json'], '--sha256 needs the digest that --dry-run printed'],
     [
       ['plan.json', '--sha256', digest, '--dry-run'],
-      'pr feedback publish takes --dry-run or --sha256, not both',
+      'pr feedback publish takes only one of --dry-run, --sha256 <digest> or --approved-sha256 <digest>',
+    ],
+    [
+      ['plan.json', '--sha256', digest, '--approved-sha256', digest],
+      'pr feedback publish takes only one of --dry-run, --sha256 <digest> or --approved-sha256 <digest>',
     ],
     [['plan.json', '--sha256', digest, '--sha256', digest], '--sha256 was given twice'],
     [

@@ -23,7 +23,7 @@ const findStopTag = (problems: StopProblem[]): ResultTag => {
     return 'drift';
   }
 
-  // A fixed plan would still need the grant.
+  // Fixing a refusal would still leave the plan waiting for approval.
   return has('needs-approval') ? 'needs-approval' : 'refused';
 };
 

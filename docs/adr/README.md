@@ -14,7 +14,7 @@
 - [0009: Ask the owner only for their decisions](./0009-ask-the-owner-only-for-their-decisions.md)
 - [0010: Use Effect for errors and services in fyr's code](./0010-effect-in-fyr-code.md)
 - [0011: Write to Linear without approval](./0011-write-to-linear-without-approval.md)
-- [0012: Publish PR writes without approval](./0012-publish-pr-writes-without-approval.md)
+- [0012: PR write approval](./0012-publish-pr-writes-without-approval.md)
 - [0013: Delegate implementation to a worker in the lead's family](./0013-delegate-implementation-to-a-worker-in-the-leads-family.md)
 
 ### Repository

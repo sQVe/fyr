@@ -4,7 +4,7 @@
 **Status**: Accepted\
 **Related**: [ADR 0004 (Ask the owner in the thread)](./0004-ask-the-owner-in-the-thread.md),
 [ADR 0011 (Write to Linear without approval)](./0011-write-to-linear-without-approval.md),
-[ADR 0012 (Publish PR writes without approval)](./0012-publish-pr-writes-without-approval.md)
+[ADR 0012 (PR write approval)](./0012-publish-pr-writes-without-approval.md)
 
 ## Context
 
@@ -19,8 +19,8 @@ prompt that matters must be rare, and must look different from routine ones.
 
 ## Decision
 
-Agents ask the owner only for a decision that is theirs to make. The agent decides everything else,
-writes included, and reports it. ADRs 0011 and 0012 drop the approval for Linear and PR writes.
+Agents ask the owner only for a decision that is theirs to make. The agent decides everything else
+and reports it. ADRs 0011 and 0012 say which writes need approval.
 
 ### Three tiers
 
@@ -30,9 +30,9 @@ writes included, and reports it. ADRs 0011 and 0012 drop the approval for Linear
   repository's rules settle. The agent takes its recommendation and lists it under "Decided without
   asking" with the alternative, so the owner can reverse it.
 - **Ask:** a priority, preference, risk or cost only the owner can set, whose options lead to
-  results others see or that cost real work to undo. Also a write the owner cannot revert or that
-  drops someone else's work: a merge, a release, a deleted branch or tag, or a force-push over
-  another author's commit.
+  results others see or that cost real work to undo. Also PR comment drafts and writes the owner
+  cannot revert or that drops someone else's work: a merge, a release, a deleted branch or tag, or a
+  force-push over another author's commit.
 
 A skill's offer, such as a huddle or a premortem, stays an offer. A choice the work does not depend
 on waits for the next reply that needs the owner anyway, so it never stops the work alone.
@@ -70,8 +70,8 @@ Rejected because the owner stopped reading routine prompts, which weakens the pr
 
 ### An up-front grant for all publishing
 
-Rejected because the owner would give the same grant at the start of every task. ADR 0012 drops the
-approval for PR writes instead.
+Rejected because the owner would give the same grant at the start of every task. ADR 0012 keeps
+approval for PR comment drafts.
 
 ### A model-based approval classifier
 
