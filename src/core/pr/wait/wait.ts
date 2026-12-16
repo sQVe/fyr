@@ -294,11 +294,9 @@ const watchPullRequest = Effect.fn('watchPullRequest')(function* (
 
     const outcome = findOutcome(watch.condition, facts, report);
 
-    if (outcome === 'met') {
-      yield* reportSkippedChecks(facts);
-    }
-
     if (outcome !== undefined) {
+      yield* reportSkippedChecks(facts);
+
       return outcome;
     }
 

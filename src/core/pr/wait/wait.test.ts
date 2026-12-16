@@ -156,6 +156,25 @@ describe('waitForPullRequest', () => {
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
+  it.effect('says that no check passed when a conflict ends the wait', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const skippedConflict = makePullRequestResponse({
+        ...checks('SKIPPED', 'NEUTRAL'),
+        mergeStateStatus: 'DIRTY',
+        mergeable: 'CONFLICTING',
+      });
+
+      const run = yield* wait(folder, 'green', [skippedConflict]);
+
+      expect({ outcome: run.outcome, events: run.events }).toEqual({
+        outcome: 'needs-action',
+        events: ['Merge state: DIRTY', 'Checks: none passed'],
+      });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
   it.effect('does not say that no check passed when one passed beside a skipped one', () =>
     Effect.gen(function* () {
       const folder = makeStateFolder();

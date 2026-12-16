@@ -944,8 +944,8 @@ checks and bot reviews by the same rules.
   counted check passed, by the rules of `fyr pr status`, so a head without any counted row is not
   green. A visible missing required check is counted and is not green. Skipped checks never report
   again, so a head where every counted check was skipped or ended neutral is green. The command then
-  prints `Checks: none passed` before it ends with its condition met or its time up. `any-change`
-  holds at the first event.
+  prints `Checks: none passed` before it ends, whatever ended the wait. `any-change` holds at the
+  first event.
 - **Needs action:** a failed required check, `DIRTY`, and `BEHIND` when a ruleset or the branch
   protection requires an up-to-date branch need action for as long as they last. A rule requires one
   only when it also names at least one check, as on GitHub. The command looks for problems after
