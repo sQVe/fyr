@@ -53,6 +53,25 @@ const listAccountFolders = Effect.fn('listAccountFolders')(function* (
   return [...new Set([configured, ...found])];
 });
 
+// T3 Code gives each Antigravity instance its own profile. It links the skills from
+// `~/.gemini/config/skills` into it, but not the rules.
+const listT3AntigravityHarnesses = Effect.fn('listT3AntigravityHarnesses')(function* (
+  home: string,
+  skillsFolder: string,
+): Effect.fn.Return<Harness[], PlatformError.PlatformError, FileSystem.FileSystem> {
+  const profilesFolder = join(home, '.t3/userdata/providers/antigravity');
+  const entries = yield* listEntryNames(profilesFolder);
+  const candidates = entries.toSorted().map((entry) => join(profilesFolder, entry));
+  const profiles = yield* Effect.filter(candidates, (folder) => isFolder(folder));
+
+  return profiles.map((folder) => ({
+    name: 'Antigravity in T3 Code',
+    folder,
+    skillsFolder,
+    rules: { kind: 'links', folder: join(folder, 'config/rules') },
+  }));
+});
+
 const listHarnesses = Effect.fn('listHarnesses')(function* (
   paths: InstallPaths,
 ): Effect.fn.Return<Harness[], PlatformError.PlatformError, FileSystem.FileSystem> {
@@ -80,6 +99,12 @@ const listHarnesses = Effect.fn('listHarnesses')(function* (
   );
 
   const antigravityFolder = join(paths.home, '.gemini/config');
+  const antigravitySkillsFolder = join(antigravityFolder, 'skills');
+
+  const t3AntigravityHarnesses = yield* listT3AntigravityHarnesses(
+    paths.home,
+    antigravitySkillsFolder,
+  );
 
   return [
     ...claudeHarnesses,
@@ -94,9 +119,10 @@ const listHarnesses = Effect.fn('listHarnesses')(function* (
     {
       name: 'Antigravity',
       folder: antigravityFolder,
-      skillsFolder: join(antigravityFolder, 'skills'),
+      skillsFolder: antigravitySkillsFolder,
       rules: { kind: 'links', folder: join(antigravityFolder, 'rules') },
     },
+    ...t3AntigravityHarnesses,
   ];
 });
 

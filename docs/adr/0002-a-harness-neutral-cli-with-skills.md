@@ -194,17 +194,20 @@ account, each Codex account, `~/.pi/agent` and Antigravity's `~/.gemini/config`.
 into each Claude Code account's `skills` folder and into `~/.agents/skills`, which every Codex
 account and Pi share. Antigravity reads `.agents/skills` only inside a workspace, so it gets its own
 links in `~/.gemini/config/skills`. Antigravity skips a linked skill inside a workspace whose target
-lies outside it, but follows links in `~/.gemini/config`. It links each rule file into each Claude
-Code account's `rules` folder and into `~/.gemini/config/rules`, and writes the rules block into
-`~/.pi/agent/AGENTS.md` and into the file each Codex account loads. Codex loads `AGENTS.override.md`
-when that file holds more than whitespace, else `AGENTS.md`. It also links `~/.local/bin/fyr` to the
-checkout's `src/cli.ts`, whether or not a harness folder exists, because skills can name a `fyr`
-command only when every harness finds it on `PATH`. The command runs only where `~/.local/bin` is on
-the harness's `PATH` with no other `fyr` before it, `node` is the version `package.json` names under
-`engines`, which runs TypeScript directly, and `pnpm install` has installed the checkout's packages.
-Without them the command names the missing package, says to run `pnpm install` in the checkout and
-exits 2. The links point at the checkout that runs the command, so the owner runs it from a checkout
-that stays on `main`, and runs `pnpm install` there after each pull that changes the packages.
+lies outside it, but follows links in `~/.gemini/config`. T3 Code runs Antigravity with a private
+profile per instance, `~/.t3/userdata/providers/antigravity/<id>`. It links the skills from
+`~/.gemini/config/skills` into that profile but not the rules, so fyr links each rule file into the
+profile's `config/rules`. It links each rule file into each Claude Code account's `rules` folder and
+into `~/.gemini/config/rules`, and writes the rules block into `~/.pi/agent/AGENTS.md` and into the
+file each Codex account loads. Codex loads `AGENTS.override.md` when that file holds more than
+whitespace, else `AGENTS.md`. It also links `~/.local/bin/fyr` to the checkout's `src/cli.ts`,
+whether or not a harness folder exists, because skills can name a `fyr` command only when every
+harness finds it on `PATH`. The command runs only where `~/.local/bin` is on the harness's `PATH`
+with no other `fyr` before it, `node` is the version `package.json` names under `engines`, which
+runs TypeScript directly, and `pnpm install` has installed the checkout's packages. Without them the
+command names the missing package, says to run `pnpm install` in the checkout and exits 2. The links
+point at the checkout that runs the command, so the owner runs it from a checkout that stays on
+`main`, and runs `pnpm install` there after each pull that changes the packages.
 
 - **Accounts:** the owner signs in to a second account of a harness with its own folder, such as
   `~/.claude_work` through `CLAUDE_CONFIG_DIR` or `~/.codex_work` through `CODEX_HOME`. A session in
@@ -215,12 +218,16 @@ that stays on `main`, and runs `pnpm install` there after each pull that changes
   must keep in step with their sign-ins. The folder an environment variable names counts as skipped
   when it does not exist; a folder found by name counts only when it exists.
 
+- **External skills:** `external-skills/` holds unchanged copies of skills other projects publish,
+  such as `open-code-review-delegate`, so one `fyr install` gives a new machine every skill the
+  owner uses. `external-skills/README.md` names each copy's source and version. The skill checks do
+  not read this folder, because fyr does not write its text.
 - **Ownership:** fyr owns a link in a skills folder when its real target is inside that checkout's
-  `skills/`, a link in a rules folder when its real target is inside `rules/`, and
-  `~/.local/bin/fyr` when its real target is inside `src/`. A link to nothing counts as owned only
-  when it holds an absolute path without `..` into those folders, the form fyr writes. It keeps no
-  record of what it wrote. It removes an owned link whose skill or rule is gone, and never touches
-  an entry it does not own.
+  `skills/` or `external-skills/`, a link in a rules folder when its real target is inside `rules/`,
+  and `~/.local/bin/fyr` when its real target is inside `src/`. A link to nothing counts as owned
+  only when it holds an absolute path without `..` into those folders, the form fyr writes. It keeps
+  no record of what it wrote. It removes an owned link whose skill or rule is gone, and never
+  touches an entry it does not own.
 - **Conflicts:** the command lists every conflict and writes nothing when an entry fyr does not own
   sits where a link must go, when a folder or file it needs is the wrong kind, a link to nothing or
   a link loop, when one folder must hold both skill and rule links, when a file has broken markers,

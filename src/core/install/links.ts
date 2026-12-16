@@ -16,10 +16,14 @@ import { combinePlanParts, conflictAt, noChange } from './plan.ts';
 import type { InstallConflict, PlanPart } from './plan.ts';
 import { listRuleNames } from './rules.ts';
 
+interface LinkSource {
+  folder: string;
+  names: string[];
+}
+
 interface LinkFolder {
   path: string;
-  sourceFolder: string;
-  names: string[];
+  sources: LinkSource[];
 }
 
 interface LinkFolderList {
@@ -27,33 +31,37 @@ interface LinkFolderList {
   conflicts: InstallConflict[];
 }
 
-const listSkillNames = Effect.fn('listSkillNames')(function* (
-  source: string,
-): Effect.fn.Return<string[], PlatformError.PlatformError, FileSystem.FileSystem> {
+const readSkillSource = Effect.fn('readSkillSource')(function* (
+  folder: string,
+): Effect.fn.Return<LinkSource, PlatformError.PlatformError, FileSystem.FileSystem> {
   const fileSystem = yield* FileSystem.FileSystem;
-  const folder = join(source, 'skills');
   const entries = (yield* fileSystem.readDirectory(folder)).toSorted();
 
-  return yield* Effect.filter(entries, (name) =>
+  const names = yield* Effect.filter(entries, (name) =>
     fileSystem.lstat(join(folder, name)).pipe(Effect.map((info) => info.type === 'Directory')),
   );
+
+  return { folder, names };
 });
 
 const isPlainAbsolutePath = (path: string): boolean => isAbsolute(path) && normalize(path) === path;
 
 const isOwnedEntry = (
   entry: ExistingEntry,
-  sourceFolder: string,
+  sourceFolders: string[],
 ): entry is Extract<ExistingEntry, { kind: 'link' }> => {
   if (entry.kind !== 'link') {
     return false;
   }
 
   if (entry.exists) {
-    return isInside(entry.target, sourceFolder);
+    return sourceFolders.some((folder) => isInside(entry.target, folder));
   }
 
-  return isPlainAbsolutePath(entry.written) && isInside(entry.written, sourceFolder);
+  return (
+    isPlainAbsolutePath(entry.written) &&
+    sourceFolders.some((folder) => isInside(entry.written, folder))
+  );
 };
 
 const describeForeignEntry = (entry: Exclude<ExistingEntry, { kind: 'missing' }>): string => {
@@ -67,7 +75,7 @@ const describeForeignEntry = (entry: Exclude<ExistingEntry, { kind: 'missing' }>
 const planWantedLink = Effect.fn('planWantedLink')(function* (
   path: string,
   target: string,
-  sourceFolder: string,
+  sourceFolders: string[],
 ): Effect.fn.Return<PlanPart, PlatformError.PlatformError, FileSystem.FileSystem> {
   const entry = yield* readEntry(path);
 
@@ -75,7 +83,7 @@ const planWantedLink = Effect.fn('planWantedLink')(function* (
     return { actions: [{ kind: 'link', path, target }], conflicts: [] };
   }
 
-  if (!isOwnedEntry(entry, sourceFolder)) {
+  if (!isOwnedEntry(entry, sourceFolders)) {
     return conflictAt(path, describeForeignEntry(entry));
   }
 
@@ -91,11 +99,11 @@ const planWantedLink = Effect.fn('planWantedLink')(function* (
 
 const planUnwantedEntry = Effect.fn('planUnwantedEntry')(function* (
   path: string,
-  sourceFolder: string,
+  sourceFolders: string[],
 ): Effect.fn.Return<PlanPart, PlatformError.PlatformError, FileSystem.FileSystem> {
   const entry = yield* readEntry(path);
 
-  if (!isOwnedEntry(entry, sourceFolder)) {
+  if (!isOwnedEntry(entry, sourceFolders)) {
     return noChange;
   }
 
@@ -112,14 +120,17 @@ const planLinkFolder = Effect.fn('planLinkFolder')(function* (
   }
 
   const existingNames = yield* listEntryNames(folder.path);
-  const names = [...new Set([...folder.names, ...existingNames])].toSorted();
+  const sourceFolders = folder.sources.map((source) => source.folder);
+  const wantedNames = folder.sources.flatMap((source) => source.names);
+  const names = [...new Set([...wantedNames, ...existingNames])].toSorted();
 
   const parts = yield* Effect.forEach(names, (name) => {
     const path = join(folder.path, name);
+    const source = folder.sources.find((candidate) => candidate.names.includes(name));
 
-    return folder.names.includes(name)
-      ? planWantedLink(path, join(folder.sourceFolder, name), folder.sourceFolder)
-      : planUnwantedEntry(path, folder.sourceFolder);
+    return source === undefined
+      ? planUnwantedEntry(path, sourceFolders)
+      : planWantedLink(path, join(source.folder, name), sourceFolders);
   });
 
   return combinePlanParts(parts);
@@ -136,25 +147,24 @@ export const planCommandLink = Effect.fn('planCommandLink')(function* (
     return conflictAt(folder, problem);
   }
 
-  return yield* planWantedLink(
-    join(folder, 'fyr'),
-    join(source, 'src/cli.ts'),
+  return yield* planWantedLink(join(folder, 'fyr'), join(source, 'src/cli.ts'), [
     join(source, 'src'),
-  );
+  ]);
 });
 
 const listLinkFolders = Effect.fn('listLinkFolders')(function* (
   installed: Harness[],
   source: string,
 ): Effect.fn.Return<LinkFolderList, PlatformError.PlatformError, FileSystem.FileSystem> {
-  const skillNames = yield* listSkillNames(source);
+  const fyrSkills = yield* readSkillSource(join(source, 'skills'));
+  const externalSkills = yield* readSkillSource(join(source, 'external-skills'));
   const ruleNames = yield* listRuleNames(source);
-  const skills = { sourceFolder: join(source, 'skills'), names: skillNames };
-  const rules = { sourceFolder: join(source, 'rules'), names: ruleNames };
+  const skills = [fyrSkills, externalSkills];
+  const rules = [{ folder: join(source, 'rules'), names: ruleNames }];
 
   const wanted = installed.flatMap((harness) => [
-    { path: harness.skillsFolder, ...skills },
-    ...(harness.rules.kind === 'links' ? [{ path: harness.rules.folder, ...rules }] : []),
+    { path: harness.skillsFolder, sources: skills },
+    ...(harness.rules.kind === 'links' ? [{ path: harness.rules.folder, sources: rules }] : []),
   ]);
 
   const folders = new Map<string, LinkFolder>();
@@ -166,7 +176,7 @@ const listLinkFolders = Effect.fn('listLinkFolders')(function* (
 
     if (known === undefined) {
       folders.set(realFolder, folder);
-    } else if (known.sourceFolder !== folder.sourceFolder) {
+    } else if (known.sources !== folder.sources) {
       const reason = `the same folder as ${known.path}, which needs other links`;
 
       conflicts.push({ path: folder.path, reason });

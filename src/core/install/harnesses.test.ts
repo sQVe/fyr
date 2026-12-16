@@ -206,4 +206,26 @@ describe('planInstall for Antigravity', () => {
       expect(plan.actions).toEqual([commandLinkFor(home, source)]);
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
+
+  it.effect('links rules into each T3 Antigravity profile and leaves its skills to T3', () =>
+    Effect.gen(function* () {
+      const source = makeSource();
+      const profiles = '.t3/userdata/providers/antigravity';
+      const home = makeHome(['.gemini/config', `${profiles}/one/config`, `${profiles}/two`]);
+      writeFileSync(join(home, profiles, 'notes.txt'), 'Not a profile.\n');
+
+      const plan = yield* planInstall(pathsFor(home, source));
+      const paths = plan.actions.map((action) => action.path);
+
+      expect(paths.filter((path) => path.startsWith(join(home, '.t3')))).toEqual([
+        join(home, profiles, 'one/config/rules/coding.md'),
+        join(home, profiles, 'one/config/rules/writing.md'),
+        join(home, profiles, 'two/config/rules/coding.md'),
+        join(home, profiles, 'two/config/rules/writing.md'),
+      ]);
+
+      expect(paths).toContain(join(home, '.gemini/config/skills/tdd'));
+      expect(plan.conflicts).toEqual([]);
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 });

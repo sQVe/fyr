@@ -1,4 +1,4 @@
-import { mkdirSync, readlinkSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 import * as NodeFileSystem from '@effect/platform-node/NodeFileSystem';
@@ -180,6 +180,33 @@ describe('planInstall', () => {
         path: join(home, '.claude/rules/writing.md'),
         target: join(source, 'rules/writing.md'),
       });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+});
+
+describe('planInstall for external skills', () => {
+  it.effect('links an external skill beside the fyr skills and removes it once it is gone', () =>
+    Effect.gen(function* () {
+      const source = makeSource();
+      const home = makeHome(['.claude', '.codex']);
+      const external = join(source, 'external-skills/outside');
+      mkdirSync(external);
+
+      yield* applyInstall(yield* planInstall(pathsFor(home, source)));
+
+      expect(readlinkSync(join(home, '.claude/skills/outside'))).toBe(external);
+      expect(readlinkSync(join(home, '.agents/skills/outside'))).toBe(external);
+      expect(readlinkSync(join(home, '.claude/skills/tdd'))).toBe(join(source, 'skills/tdd'));
+      expect((yield* planInstall(pathsFor(home, source))).actions).toEqual([]);
+
+      rmSync(external, { recursive: true });
+
+      const next = yield* planInstall(pathsFor(home, source));
+
+      expect(next.actions).toEqual([
+        { kind: 'remove', path: join(home, '.claude/skills/outside'), previousTarget: external },
+        { kind: 'remove', path: join(home, '.agents/skills/outside'), previousTarget: external },
+      ]);
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 });
