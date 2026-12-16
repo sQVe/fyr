@@ -33,9 +33,8 @@ description: >-
    When no saved design covers the topic and the design is easy to undo, use the short form if one
    or two answers would settle the goal, each open choice and the check that shows it is done. Ask
    those questions with your findings and recommendation, save no design file and skip steps 3 to 7.
-   When the owner asked for a change, say that the answers start the work, then size and start it as
-   step 8 does. When they only asked for advice, report the decision and stop. When an answer opens
-   another question, use the full form.
+   Say what the answers start, and end as step 8 does after the owner agrees. When an answer opens
+   another question or makes the design hard to undo, use the full form.
 
    For a new design in the full form, pick a short slug that does not exist in `fyr/designs/` and
    save it as `fyr/designs/<slug>.md`.
@@ -66,8 +65,11 @@ description: >-
    new approach. When no probe can run or its result does not settle the risk, keep the risk under
    open risks with what would settle it, and name it when you ask.
 
-8. Ask the owner to agree to the design or ask for changes, and say that agreeing starts the work.
-   When the owner agrees, add `Agreed: <date>` as the first non-blank line under the design's title.
-   In the same edit as any later change to what any part of the design means, delete that line and
-   ask again. Then report where the design is saved, size it by the workflow rules and start the
-   work, unless the owner said to wait.
+8. Ask the owner to agree to the design or ask for changes. Say that agreeing starts the work, or
+   that it starts none when they only asked for advice. When the owner agrees, add `Agreed: <date>`
+   as the first non-blank line under the design's title. In the same edit as any later change to
+   what any part of the design means, delete that line and ask again.
+
+   Then report the decision and where a saved design is. When another skill asked for the design, go
+   back to that skill. When the owner only asked for advice or said to wait, stop. Otherwise size
+   the design by the workflow rules and start the work.

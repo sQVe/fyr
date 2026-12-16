@@ -49,16 +49,17 @@ description: >-
    queue holds the PR. Else read the branch's PRs again, then stop and report it.
 
 3. For a slice, continue at `run-slice` step 3. Otherwise build it as the workflow rules say for
-   small work, but leave `pr` to step 4. On a blocker, commit what holds. When a PR can show it, go
-   to step 4: the owner names draft as its status, and the report names the blocker. Else go to
-   step 5.
+   small work. In both cases, leave `pr` to step 4. On a blocker, commit what holds. When a PR can
+   show it, go to step 4: the owner names draft as its status, and the report names the blocker.
+   Else go to step 5.
 
 4. Run the `pr` skill. Repeat step 2 before and after each publish or rerun that it or its
    `pr-feedback` run makes. Before the first publish of its step 7, unless this run started the
    grant before, also run step 1's command with `--sha256 <digest>` in place of `--dry-run`. Pass
    the token it prints to each publish of that step.
 
-5. When the grant started, run `fyr grant end --branch <branch> --token <token>`. Then repeat
-   step 2. Report the PR, its head and status, the proof, the review rounds and what stays
-   unverified, or the blocker and the branch that holds the work. Name the thread whose message
-   granted a handed-over run. Also report a grant that did not end, or a PR that merged on its own.
+5. When the grant started, run `fyr grant end --branch <branch> --token <token>`. Then repeat step
+   2, unless the run stopped in step 1. Report the PR, its head and status, the proof, the review
+   rounds and what stays unverified, or the blocker and the branch that holds the work. Name the
+   thread whose message granted a handed-over run. Also report a grant that did not end, or a PR
+   that merged on its own.
