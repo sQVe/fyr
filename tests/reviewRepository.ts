@@ -136,6 +136,12 @@ const answerGit = (
     return Effect.succeed(files.join(''));
   }
 
+  if (command === 'ls-tree') {
+    const files = history.commits.map((commit) => `added-${commit[0] ?? ''}.ts`);
+
+    return Effect.succeed([...files, 'old.ts', 'src/owner.ts', ''].join('\0'));
+  }
+
   if (command === 'merge-base' && option === '--is-ancestor') {
     const [ancestor = '', descendant = ''] = gitArguments.slice(2);
 

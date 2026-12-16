@@ -47,6 +47,7 @@ const reviewRecordCommand: Command<unknown, ReviewServices> = {
       requireText('--base', '<commit>', 'review record needs --base <commit>'),
       requireText('--head', '<commit>', 'review record needs --head <commit>'),
       requireText('--from', '<commit>', 'review record needs --from <commit>'),
+      { name: '--previous', value: '<file>' },
       requireText(
         '--status',
         '<complete|incomplete>',
@@ -84,11 +85,14 @@ const reviewRecordCommand: Command<unknown, ReviewServices> = {
     const record = Effect.gen(function* () {
       const findings = yield* readFindingsFile(read('--findings'));
 
+      const previous = values.get('--previous');
+
       yield* recordReview({
         report: read('--report'),
         base: read('--base'),
         head: read('--head'),
         from: read('--from'),
+        ...(previous === undefined ? {} : { previous }),
         status,
         independent: independence === 'kept',
         findings,

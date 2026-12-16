@@ -117,7 +117,7 @@ export const usage = [
   '         --source <owner|schedule> (--dry-run | --sha256 <digest>)',
   '       fyr grant show [--branch <branch>] [--json]',
   '       fyr grant end --branch <branch> --token <token>',
-  '       fyr review record --report <file> --base <commit> --head <commit> --from <commit>',
+  '       fyr review record --report <file> --base <commit> --head <commit> --from <commit> [--previous <file>]',
   '         --status <complete|incomplete> --independence <kept|lost> --findings <json-file>',
   '       fyr review verdicts --report <file> --verdicts <json-file>',
   '       fyr review status --base <commit> --head <commit>',

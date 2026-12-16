@@ -1159,12 +1159,13 @@ with the tag of its first refusal, in the order ceiling, schedule, default branc
 
 ### Review records
 
-`fyr review record --report <file> --base <commit> --head <commit> --from <commit> --status <complete|incomplete> --independence <kept|lost> --findings <json-file>`
+`fyr review record --report <file> --base <commit> --head <commit> --from <commit> [--previous <file>] --status <complete|incomplete> --independence <kept|lost> --findings <json-file>`
 records one review round of a range, and
 `fyr review verdicts --report <file> --verdicts <json-file>` adds the triage verdicts of a report.
 `fyr review status --base <commit> --head <commit>` says whether the records cover a range and
-settle its findings. It runs the merge check of `fyr pr merge` and writes nothing. ADR 0003 decides
-why the records exist and what they hold.
+settle its findings. It runs the merge check of `fyr pr merge` and changes no record, ref or file of
+the checkout. The comparison with a rebased round can leave loose git objects. ADR 0003 decides why
+the records exist and what they hold.
 
 - **Store:** one JSON file per report, beside it in `fyr/reviews/` inside the folder that
   `git rev-parse --git-common-dir` prints, named as the report with `.json` for `.md`. The report's
@@ -1185,7 +1186,8 @@ why the records exist and what they hold.
   later round lists a finding again under its first ID, and `resolved` says that it is gone.
 - **First format:** a record with no `version` holds only the IDs of its findings. The commands
   still read it, so a clone with old records keeps working. The merge check refuses a chain that
-  holds one, since nothing says how harmful its findings are.
+  holds one with `old-record`, and no later round clears it, since nothing says how harmful its
+  findings are.
 - **Independent:** a record saved before the field existed reads as not independent. A record that
   is not independent never covers a range for the merge check, also after a rebase carried it over.
   Its findings still count, and neither its verdicts nor its `resolved` settle a finding.
@@ -1200,21 +1202,22 @@ why the records exist and what they hold.
 - **Objects:** `record` and `verdicts` read commits and the checkout without replacement refs or
   grafts, which a push does not send. A clone that holds a replacement ref or a graft file makes the
   record not clean, since a review helper's plain git reads follow them.
-- **Previous:** a whole-range round names the clean record of its own `base` that no other record
-  names, and of those the one whose head is nearest to its own. It covers its range alone, so that
-  link only carries the earlier findings on. Any other round continues only a record of its own
-  `base` whose head is `from`. When several records match, a clean, complete, independent one wins
-  over the others, then the latest round at that head, by the number of a repeated report (`x.md`,
-  `x-2.md`, `x-3.md`), and among equals the first report name in code point order, so the choice
-  never depends on the order the folder lists its files in. Only one clean, complete, independent
-  record may end at `from`, so that each round continues one chain.
+- **Previous:** a whole-range round covers its range alone. `--previous` names the round whose
+  findings it answers, of any `base`, and `record` never picks one, because the checker takes the
+  finding IDs from the report that the skill chose. Without it, the earlier round stays a chain of
+  its own for the merge check. Any other round continues only a record of its own `base` whose head
+  is `from`. When several records match, a clean, complete, independent one wins over the others,
+  then the latest round at that head, by the number of a repeated report (`x.md`, `x-2.md`,
+  `x-3.md`), and among equals the first report name in code point order, so the choice never depends
+  on the order the folder lists its files in. Only one clean, complete, independent record may end
+  at `from`, so that each round continues one chain.
 - **Input files:** the findings file is a JSON array of findings as the record holds them, with
   distinct, non-empty IDs and no control character in a text. The verdicts file is a JSON object
   from finding ID to a verdict as the record holds it, where a fixed commit is any name git resolves
   that has no control character. A `--base`, `--head` or `--from` that holds a NUL is a bad
   argument, since git takes no argument with a NUL. A key that the schema does not name fails the
-  call, so a typo shows in the round that made it. A key that an object of the verdicts file holds
-  twice fails the call, since JSON readers keep only the last value.
+  call, so a typo shows in the round that made it. A key that an object of either file holds twice
+  fails the call, since JSON readers keep only the last value.
 - **Refusals:** `record` refuses a report that does not exist, is not in `fyr/reviews/`, is not a
   Markdown file or is not a regular file; a report not named `<base>..<head>.md` with full commit
   IDs, where `-dirty` and a repeat number such as `-2` may come before `.md`; a report named for
@@ -1223,13 +1226,15 @@ why the records exist and what they hold.
   record; a checkout that is not `head` with no change, for a report that is not `-dirty`; a `from`
   that is not `base` and that no record of the same `base` has as its head; a `from` whose chosen
   record is not clean; a `from` that more than one clean, complete, independent record of the same
-  `base` has as its head; and a finding with the origin `existing` in a file that the range added.
-  git finds renames, so a moved file is not an added one. `verdicts` refuses the same reports, a
-  report without a record, a chain from it through `previous` that reaches a record that does not
-  exist, one whose `head` is not the `from` of the record after it unless that one read its whole
-  range, or one it saw before, a finding ID that no record of the chain lists, and a fixed commit
-  outside `<base>..HEAD`. A fix lands after the round that found it, so the range ends at the
-  checkout, not at the round's head. A later verdict of a finding replaces the earlier one.
+  `base` has as its head; a `--previous` without a record, or for a round that does not read from
+  its base; and a finding with the origin `existing` whose place names no file of the head, or a
+  file that the range added. git finds renames, so a moved file is not an added one. `verdicts`
+  refuses the same reports, a report without a record, a chain from it through `previous` that
+  reaches a record that does not exist, one whose `head` is not the `from` of the record after it
+  unless that one read its whole range, or one it saw before, a finding ID that no record of the
+  chain lists, and a fixed commit outside `<base>..HEAD`. A fix lands after the round that found it,
+  so the range ends at the checkout, not at the round's head. A later verdict of a finding replaces
+  the earlier one.
 - **Writes:** each command takes the lock of the record through the lock module of `fyr pr wait`,
   named by the SHA-256 digest of the report name so a long name fits, and checks and writes under
   it. It writes the record to a part file of a random name and renames it into place, so a reader
@@ -1244,14 +1249,15 @@ why the records exist and what they hold.
   `report-outside-reviews`, `report-not-markdown`, `report-not-file`, `report-not-range`,
   `report-range-mismatch`, `unknown-commit`, `base-not-ancestor`, `from-not-ancestor`,
   `record-exists`, `checkout-not-at-head`, `unknown-from`, `ambiguous-from`, `unclean-from`,
-  `existing-in-added-file`, `no-record`, `broken-chain`, `unknown-finding` or `fixed-outside-range`.
-  `status` exits 0 with `Result: settled`, and 1 with one `Refused:` line and the tag of the merge
-  check as `Result:`. `unreviewed-head` means that the head needs a round. Bad arguments, an input
-  file that cannot be read or decoded, a record that cannot be read, a lock that another run holds
-  and a failed `git` call also exit 2, on stderr. It exits 4 when `git` is not installed. A lock
-  release that fails as the command ends turns its result into a stop on stderr with exit 2. The
-  stop names the refusal when there was one, so it then prints no `Refused:` or `Result:` line, and
-  a record or verdict it saved stays saved.
+  `unexpected-previous`, `unknown-previous`, `unknown-place`, `existing-in-added-file`, `no-record`,
+  `broken-chain`, `unknown-finding` or `fixed-outside-range`. `status` exits 0 with
+  `Result: settled`, and 1 with one `Refused:` line and the tag of the merge check as `Result:`.
+  `unreviewed-head` means that the head needs a round. Bad arguments, an input file that cannot be
+  read or decoded, a record that cannot be read, a lock that another run holds and a failed `git`
+  call also exit 2, on stderr. It exits 4 when `git` is not installed. A lock release that fails as
+  the command ends turns its result into a stop on stderr with exit 2. The stop names the refusal
+  when there was one, so it then prints no `Refused:` or `Result:` line, and a record or verdict it
+  saved stays saved.
 
 ### PR merge
 
@@ -1271,13 +1277,13 @@ triaged review saw the exact head.
     with an item. The marker counts in any letter case and with any space between its words, after
     up to three spaces or heading signs, and at the start of a list item, a task item or a quote at
     any depth. Text after it is an item. So is the first line below it that is not blank, unless
-    that line is a heading or holds only a bold label. Only a space or a tab after number signs
-    makes a heading. A plain Markdown heading named `Not verified` also counts as a marker, with or
-    without a colon.
+    that line is a heading, holds only a bold label or starts with `**Follow-ups:**`. Only a space
+    or a tab after number signs makes a heading. A plain Markdown heading named `Not verified` also
+    counts as a marker, with or without a colon.
   - `merge-method`: the repository allows no merge method, or more than one while
     `git config fyr.merge.method` names none of them as `merge`, `squash` or `rebase`.
-  - `unreviewed-head`, `untriaged-finding`, `blocked-finding` or `open-finding`: the merge check
-    refuses.
+  - `unreviewed-head`, `old-record`, `untriaged-finding`, `blocked-finding` or `open-finding`: the
+    merge check refuses.
 
   The checks of the pull request and the grant run again right before the merge call, since the
   status, the base, the body and the grant can change while the other checks read. A head that moved
@@ -1334,8 +1340,8 @@ triaged review saw the exact head.
   - The merge was tested against a fake `gh`, not the live GitHub.
   - A round that ends before the head is not carried over a rebase. After a rebase, its findings are
     read only through a later round that continues it.
-  - A record that a chain names in `previous` but never reaches, as after a hand edit, is no tip, so
-    its findings can go unread.
+  - A chain with a gap, as after a deleted record, does not show the findings behind the gap. A
+    record there is still read on its own when it is a candidate.
 
 It prints the merge commit, or the result with its reason:
 
@@ -1343,7 +1349,7 @@ It prints the merge commit, or the result with its reason:
 Merge: <sha>
 Refused: <text>
 Unknown: <text>
-Result: <not-ready|no-grant|stacked|not-verified|merge-method|unreviewed-head|untriaged-finding|blocked-finding|open-finding|merge-queued|head-changed|unknown>
+Result: <not-ready|no-grant|stacked|not-verified|merge-method|unreviewed-head|old-record|untriaged-finding|blocked-finding|open-finding|merge-queued|head-changed|unknown>
 ```
 
 ### Coding defaults

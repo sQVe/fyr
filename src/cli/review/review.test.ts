@@ -671,6 +671,56 @@ describe('fyr review, on a bad call', () => {
     ),
   );
 
+  it.effect('records the round that --previous names for a whole-range round', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const previous = yield* recordTwoRounds(commonFolder);
+        const report = yield* writeReport(commonFolder, `${commitAt(1)}..${commitAt(5)}-2.md`);
+        const findings = yield* writeJson(commonFolder, 'whole.json', []);
+        const wholeRound = { base: commitAt(1), head: commitAt(5), from: commitAt(1) };
+
+        const result = yield* atCheckout(
+          commonFolder,
+          wholeRound.head,
+          runReview([...recordArguments(report, findings, wholeRound), '--previous', previous]),
+        );
+
+        const recordName = `${commitAt(1)}..${commitAt(5)}-2.json`;
+
+        expect(result).toEqual({ exitCode: 0, stdout: 'Result: recorded\n', stderr: '' });
+
+        expect(yield* readRecordFile(commonFolder, recordName)).toMatchObject({
+          previous: nextName,
+        });
+      }),
+    ),
+  );
+
+  it.effect('stops when a finding holds one key twice, and records nothing', () =>
+    inRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const report = yield* writeReport(commonFolder, firstName);
+        const findings = join(commonFolder, 'findings.json');
+        const text = JSON.stringify([makeFinding('1')]);
+
+        yield* fileSystem.writeFileString(findings, text.replace('{', '{"rating":"high",'));
+
+        const result = yield* runReview(recordArguments(report, findings, firstRound));
+
+        expect(result).toEqual({
+          exitCode: 2,
+          stdout: '',
+          stderr:
+            `fyr: review record stopped: the findings file ${findings} is invalid: ` +
+            'it holds the key "rating" twice\n',
+        });
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([firstName]);
+      }),
+    ),
+  );
+
   it.effect('escapes a line break of the verdicts file in its stop line', () =>
     inRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {

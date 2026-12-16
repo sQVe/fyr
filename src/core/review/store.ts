@@ -2,15 +2,19 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 import { Effect, FileSystem, Predicate, Schema } from 'effect';
-import type { PlatformError } from 'effect';
+import type { PlatformError, Scope } from 'effect';
 import type { SecureRandom } from 'effect/crypto';
 
 import { findStateFolder } from '../git.ts';
+import type { Git, GitCommandError } from '../git.ts';
+import { holdLock } from '../lock.ts';
+import type { Lock } from '../lock.ts';
 import { isNotFound } from '../platformError.ts';
 import { readTextIfPresent, writeWhole } from '../stateFile.ts';
 import { findingsFile, readsWholeRange, reviewRecord, verdictsFile } from './record.ts';
 import type { Finding, RequestedVerdicts, ReviewRecord } from './record.ts';
 import { escapeRawLineBreaks, quote } from './refusal.ts';
+import type { ReviewRefusedError } from './refusal.ts';
 import { readReportRange } from './report.ts';
 
 // `records` runs from the record the walk started at back along `previous`. A walk that ends in a
@@ -20,6 +24,21 @@ import { readReportRange } from './report.ts';
 export type Chain =
   | { records: readonly [ReviewRecord, ...ReviewRecord[]]; end: 'root' }
   | { records: readonly [ReviewRecord, ...ReviewRecord[]]; end: 'gap' | 'loop'; previous: string };
+
+export type ReviewError =
+  | GitCommandError
+  | ReviewFileError
+  | ReviewLockError
+  | ReviewRefusedError
+  | PlatformError.PlatformError;
+
+export type ReviewServices = Git | FileSystem.FileSystem | Lock | SecureRandom.SecureRandom;
+
+type InputRead<Value> = Effect.Effect<
+  Value,
+  ReviewFileError | PlatformError.PlatformError,
+  FileSystem.FileSystem
+>;
 
 export class ReviewFileError extends Schema.TaggedError<
   ReviewFileError,
@@ -76,6 +95,29 @@ export const readRecord = Effect.fn('readRecord')(function* (
 
   return record;
 });
+
+class ReviewLockError extends Schema.TaggedError<
+  ReviewLockError,
+  { readonly brand: unique symbol }
+>()('ReviewLockError', { message: Schema.String }) {}
+
+// Holds the lock of the record until the scope closes.
+export const holdRecordLock = (
+  folder: string,
+  report: string,
+): Effect.Effect<
+  void,
+  ReviewLockError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Lock | Scope.Scope
+> =>
+  holdLock(
+    folder,
+    nameRecordLock(report),
+    (holder) =>
+      new ReviewLockError({
+        message: `process ${String(holder)} holds the lock of the review record of ${quote(report)}`,
+      }),
+  );
 
 export const walkChain = Effect.fn('walkChain')(function* (
   folder: string,
@@ -178,21 +220,6 @@ const describeInvalid = (kind: string, file: string, problem: string): ReviewFil
     message: `the ${kind} file ${file} is invalid: ${escapeRawLineBreaks(problem)}`,
   });
 
-export const readFindingsFile = Effect.fn('readFindingsFile')(function* (
-  file: string,
-): Effect.fn.Return<
-  readonly Finding[],
-  ReviewFileError | PlatformError.PlatformError,
-  FileSystem.FileSystem
-> {
-  const fileSystem = yield* FileSystem.FileSystem;
-  const text = yield* fileSystem.readFileString(file);
-
-  return yield* decodeFindings(text).pipe(
-    Effect.mapError((error) => describeInvalid('findings', file, error.message)),
-  );
-});
-
 const keyEndPattern = /\s*:/uy;
 
 // `start` is the index of a string's opening quote in valid JSON.
@@ -267,25 +294,30 @@ const findRepeatedKey = (text: string): string | undefined => {
   return undefined;
 };
 
-export const readVerdictsFile = Effect.fn('readVerdictsFile')(function* (
+// Reads an input file as `decode` does, and fails on a key that one of its objects holds twice.
+const readInputFile = Effect.fn('readInputFile')(function* <Value>(
+  kind: string,
   file: string,
-): Effect.fn.Return<
-  RequestedVerdicts,
-  ReviewFileError | PlatformError.PlatformError,
-  FileSystem.FileSystem
-> {
+  decode: (text: string) => Effect.Effect<Value, Schema.SchemaError>,
+): Effect.fn.Return<Value, ReviewFileError | PlatformError.PlatformError, FileSystem.FileSystem> {
   const fileSystem = yield* FileSystem.FileSystem;
   const text = yield* fileSystem.readFileString(file);
 
-  const verdicts = yield* decodeVerdicts(text).pipe(
-    Effect.mapError((error) => describeInvalid('verdicts', file, error.message)),
+  const value = yield* decode(text).pipe(
+    Effect.mapError((error) => describeInvalid(kind, file, error.message)),
   );
 
   const repeatedKey = findRepeatedKey(text);
 
   if (repeatedKey !== undefined) {
-    return yield* describeInvalid('verdicts', file, `it holds the key ${quote(repeatedKey)} twice`);
+    return yield* describeInvalid(kind, file, `it holds the key ${quote(repeatedKey)} twice`);
   }
 
-  return verdicts;
+  return value;
 });
+
+export const readFindingsFile = (file: string): InputRead<readonly Finding[]> =>
+  readInputFile('findings', file, decodeFindings);
+
+export const readVerdictsFile = (file: string): InputRead<RequestedVerdicts> =>
+  readInputFile('verdicts', file, decodeVerdicts);

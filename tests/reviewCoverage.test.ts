@@ -9,7 +9,9 @@ const readSkill = (name: string) => {
 };
 
 test('pr requires a record before a complete review report can cover the range', () => {
-  expect(readSkill('pr')).toMatch(/Run `fyr review status --base <merge-base> --head <head>`/u);
+  expect(readSkill('pr')).toMatch(
+    /JSON records cover the range [^.]*when `fyr review status --base <merge-base> --head <head>`/u,
+  );
 });
 
 test('review reviews the whole range when the previous report has no record', () => {

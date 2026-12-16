@@ -281,7 +281,8 @@ describe('findMergeRefusal', () => {
 
       expect(refusal).toEqual({
         tag: 'untriaged-finding',
-        message: 'finding "constructor" has no triage verdict since the last round that lists it',
+        message:
+          'finding "constructor" has no verdict in an independent round since the last round that lists it',
       });
     }),
   );
@@ -400,7 +401,8 @@ describe('findMergeRefusal', () => {
 
       expect(refusal).toEqual({
         tag: 'untriaged-finding',
-        message: 'finding "1" has no triage verdict since the last round that lists it',
+        message:
+          'finding "1" has no verdict in an independent round since the last round that lists it',
       });
     }),
   );
@@ -619,7 +621,7 @@ describe('findMergeRefusal', () => {
       ]);
 
       expect(refusal).toEqual({
-        tag: 'unreviewed-head',
+        tag: 'old-record',
         message: `the round "${wholeRangeName}" was recorded by an older fyr, without ratings`,
       });
     }),

@@ -326,7 +326,7 @@ describe('the merge check after a rebase', () => {
       const refusal = yield* checkRounds(branch, [earlier, latest]);
 
       expect(refusal?.message).toBe(
-        'finding "2" has no triage verdict since the last round that lists it',
+        'finding "2" has no verdict in an independent round since the last round that lists it',
       );
     }),
   );

@@ -47,6 +47,14 @@ const finding = Schema.Union([
   Schema.Struct({ ...findingPlace, status: Schema.Literals(['unsure', 'resolved']) }),
 ]);
 
+const hasDistinctIds = Schema.makeFilter((findings: readonly Finding[]) => {
+  const ids = new Set(findings.map(({ id }) => id));
+
+  return ids.size === findings.length ? undefined : 'holds a finding ID twice';
+});
+
+export const findingsFile = Schema.Array(finding).check(hasDistinctIds);
+
 const recordFields = {
   report: reportName,
   base: commitId,
@@ -63,7 +71,7 @@ const recordFields = {
 const currentRecord = Schema.Struct({
   version: Schema.Literal(2),
   ...recordFields,
-  findings: Schema.Array(finding),
+  findings: findingsFile,
 });
 
 const firstFormat = Effect.succeed(1 as const);
@@ -87,14 +95,6 @@ export const verdictsFile = Schema.Record(
     settledVerdict,
   ]),
 );
-
-const hasDistinctIds = Schema.makeFilter((findings: readonly Finding[]) => {
-  const ids = new Set(findings.map(({ id }) => id));
-
-  return ids.size === findings.length ? undefined : 'holds a finding ID twice';
-});
-
-export const findingsFile = Schema.Array(finding).check(hasDistinctIds);
 
 export type Finding = typeof finding.Type;
 

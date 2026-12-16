@@ -70,6 +70,10 @@ describe('listsUnverified', () => {
     { case: 'a line followed by a bold line', body: '**Not verified:**\n\n**Proof**:\n- x' },
     { case: 'the words inside a sentence', body: 'The **Not verified:** line lists gaps.' },
     { case: 'an empty marker with its colon outside', body: '**Not verified**:\n\n## Proof' },
+    {
+      case: 'a line followed by follow-up tickets',
+      body: '**Not verified:**\n\n**Follow-ups:** ME-2, a slow search.',
+    },
     { case: 'a marker indented as code', body: '    **Not verified:** Windows.' },
   ])('finds no item in $case', ({ body }) => {
     expect(listsUnverified(body)).toBe(false);

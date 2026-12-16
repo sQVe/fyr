@@ -108,10 +108,33 @@ describe('recordReview', () => {
     ),
   );
 
-  it.effect('links a second whole-range round to the newest round of its base', () =>
+  it.effect('links a whole-range round to the round that the caller names, of any base', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
         const previous = yield* recordTwoRounds(commonFolder);
+        const report = yield* writeReport(commonFolder, `${commitAt(2)}..${commitAt(5)}.md`);
+
+        const record = yield* recordAtHead(commonFolder, {
+          report,
+          base: commitAt(2),
+          head: commitAt(5),
+          from: commitAt(2),
+          previous,
+          status: 'complete',
+          independent: true,
+          findings: [],
+        });
+
+        expect(record.previous).toBe(nextName);
+      }),
+    ),
+  );
+
+  it.effect('links a whole-range round to nothing when the caller names no round', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        yield* recordTwoRounds(commonFolder);
+
         const report = yield* writeReport(commonFolder, `${commitAt(1)}..${commitAt(5)}-2.md`);
 
         const record = yield* recordAtHead(commonFolder, {
@@ -124,8 +147,7 @@ describe('recordReview', () => {
           findings: [],
         });
 
-        expect(previous.endsWith(nextName)).toBe(true);
-        expect(record.previous).toBe(nextName);
+        expect(record.previous).toBeNull();
       }),
     ),
   );

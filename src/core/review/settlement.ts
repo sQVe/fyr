@@ -7,7 +7,7 @@ import type { CurrentRecord, Finding, Rating, RecordedVerdict, ReviewRecord } fr
 import { quote } from './refusal.ts';
 
 export interface MergeRefusal {
-  tag: 'unreviewed-head' | 'untriaged-finding' | 'blocked-finding' | 'open-finding';
+  tag: 'unreviewed-head' | 'old-record' | 'untriaged-finding' | 'blocked-finding' | 'open-finding';
   message: string;
 }
 
@@ -110,7 +110,7 @@ const checkFinding = Effect.fn('checkFinding')(function* (
   if (latest === undefined || verdict === undefined) {
     return {
       tag: 'untriaged-finding',
-      message: `finding ${quote(id)} has no triage verdict since the last round that lists it`,
+      message: `finding ${quote(id)} has no verdict in an independent round since the last round that lists it`,
     };
   }
 
@@ -128,7 +128,6 @@ const checkFinding = Effect.fn('checkFinding')(function* (
 });
 
 const refusalOrder: readonly MergeRefusal['tag'][] = [
-  'unreviewed-head',
   'untriaged-finding',
   'blocked-finding',
   'open-finding',
@@ -146,7 +145,7 @@ export const findFindingRefusal = Effect.fn('findFindingRefusal')(function* (
 
   if (older !== undefined) {
     return {
-      tag: 'unreviewed-head',
+      tag: 'old-record',
       message: `the round ${quote(older.report)} was recorded by an older fyr, without ratings`,
     };
   }

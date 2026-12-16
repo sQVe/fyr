@@ -34,7 +34,7 @@ const changedFile = `1 .M N... 100644 100644 100644 ${unchangedBlob} ${unchanged
 const recordRound = (
   commonFolder: string,
   report: string,
-  commits: { base: string; head: string; from: string },
+  commits: { base: string; head: string; from: string; previous?: string },
   findings: readonly Finding[] = [],
 ) =>
   recordAtHead(commonFolder, {
@@ -231,6 +231,61 @@ describe('recordReview, on input to refuse', () => {
         );
 
         expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
+      }),
+    ),
+  );
+
+  it.effect('refuses a previous round without a record, and writes nothing', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+        const previous = yield* writeReport(commonFolder, nextName);
+        const recording = recordRound(commonFolder, report, { ...firstRound, previous });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'unknown-previous',
+            `--previous "${nextName}" has no review record; leave --previous out`,
+          ),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName, nextName].toSorted());
+      }),
+    ),
+  );
+
+  it.effect('refuses a previous round for a round that names one with its from', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const previous = yield* recordTwoRounds(commonFolder);
+        const report = yield* writeReport(commonFolder, `${commitAt(1)}..${commitAt(5)}-2.md`);
+        const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
+        const recording = recordRound(commonFolder, report, { ...commits, previous });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'unexpected-previous',
+            '--previous is only for a round whose --from is --base; --from names the round before',
+          ),
+        );
+      }),
+    ),
+  );
+
+  it.effect.each([
+    { spelling: 'a leading dot', place: './added-2.ts:7', tag: 'unknown-place' as const },
+    { spelling: 'a path that no file has', place: 'gone.ts', tag: 'unknown-place' as const },
+    { spelling: 'lines', place: 'added-2.ts:7-9', tag: 'existing-in-added-file' as const },
+    { spelling: 'a column', place: 'added-2.ts:7:9', tag: 'existing-in-added-file' as const },
+  ])('refuses an existing problem in an added file, spelled with $spelling', ({ place, tag }) =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+        const findings = [makeFinding('1', { place, origin: 'existing' })];
+
+        const error = yield* Effect.flip(recordRound(commonFolder, report, firstRound, findings));
+
+        expect(error).toMatchObject({ refusals: [{ tag }] });
       }),
     ),
   );
