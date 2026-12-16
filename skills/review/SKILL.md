@@ -43,13 +43,14 @@ description: >-
        tagged `write safety` also makes it risky.
      - **Normal, at most 3 rounds:** the rest.
    - Pick the round. The first line that fits decides:
-     1. No previous report: a **full search** of the whole range.
-     2. A commit follows the last reviewed head, or a whole-range reason below holds: a **fix
-        check**, at most two per PR, plus each round the owner added. With none left, or with every
-        round of the tier used, start no helper, and reply with the reason and the open findings.
-     3. The change is risky and had no second full search: a **second full search** of the whole
+     1. The PR used every round its tier allows, plus each round the owner added: start no helper,
+        and reply with the open findings and any commit no round read.
+     2. No previous report: a **full search** of the whole range.
+     3. A commit follows the last reviewed head, or a whole-range reason below holds, and the PR had
+        fewer than two fix checks, plus each round the owner added: a **fix check**.
+     4. The change is risky and had no second full search: a **second full search** of the whole
         range, also when the first one found nothing.
-     4. Else report that nothing changed and stop.
+     5. Else report that nothing changed and stop.
    - Count every round of the PR, incomplete ones included, in any skill or session. The count never
      resets, also not after a rebase. A previous report with no Rounds section is round 1. Only the
      owner adds rounds, in their own words. Never ask for one. Save each grant in the previous
@@ -92,9 +93,9 @@ description: >-
    When it leaves files in the scope unread, start its role once more on only those files.
 
 5. If a helper's model cannot run, follow the model rules. If a helper fails in another way or
-   returns nothing usable, run it once more. If it fails again, report the review as incomplete,
-   with the failed helper's notes as unchecked leads. A failed structure reviewer does not make it
-   incomplete. Name it under "Not read".
+   returns nothing usable, run it once more, a finder before the checker starts. If it fails again,
+   report the review as incomplete, with the failed helper's notes as unchecked leads. A failed
+   structure reviewer does not make it incomplete. Name it under "Not read".
 
 6. Write the report in the shape of the [report template](templates/report.md) and save it in
    `fyr/reviews/` inside the folder that `git rev-parse --git-common-dir` prints.

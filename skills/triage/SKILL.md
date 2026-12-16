@@ -36,14 +36,14 @@ description: >-
    - **Incorrect:** the claim does not hold. First write the best case that the finding is right,
      then note the `file:line` or the run that beats it.
    - **Not worth changing:** the claim holds, but the fix costs more than the harm it prevents, or a
-     repository rule says to keep the code. Give the reason. Never use it for a high finding tagged
-     `write safety`.
+     repository rule says to keep the code. Give the reason. Never use it for an existing problem or
+     a finding tagged `write safety`.
    - An unsure finding that nothing settles is **Blocked**, with what would settle it.
    - Any other finding goes to step 3.
 
 3. Decide whether to fix each remaining finding in this change. The first rule that fits decides. A
-   `review` report holds the rating, the `write safety` tag and the fix checks left. For a finding
-   with no rating, use only the last rule.
+   `review` report holds the rating, the `write safety` tag and the fix checks left. A finding with
+   no rating counts as a medium one that the change added.
    - **It already has a ticket from an earlier round:** keep its verdict and its ticket.
    - **An existing problem:** never fix it here, whatever its rating. Mark it **Ticketed**. When it
      is high and tagged `write safety`, mark it **Blocked**, and still file its ticket.
@@ -58,9 +58,7 @@ description: >-
      change well beyond its purpose. Note what would unblock it: the decision needed, or a ticket.
      For work that belongs in another change, use an existing ticket that covers it, or offer a new
      one with the `tickets` skill. Else fix it.
-   - For each ticket these rules ask for, use an open one that covers the finding, or file one with
-     the `tickets` skill. Put the report's path and the finding's ID in it. Never start that ticket
-     in this task. When it cannot be filed, mark the finding **Blocked** with the reason.
+   - Never start a follow-up ticket in this task.
    - Never hold a point from a reviewer on a PR for these limits, because the reviewer reviews the
      push.
 
@@ -80,7 +78,10 @@ description: >-
    - When the checks pass, mark each finding you fixed or found already fixed **Fixed**, with its
      commit.
 
-6. Report the verdicts and update the report record.
+6. File the tickets, report the verdicts and update the report record.
+   - For each finding that step 3 or 4 gave a ticket, use an open one that covers it, unchanged.
+     Else file one with the `tickets` skill, with the report's path and the finding's ID. When it
+     cannot be filed, mark the finding **Blocked** with the reason.
    - Report each finding with its verdict, evidence and fix commit. List findings held because no
      fix check is left apart as open risks, with no choice. Name the ticket of each Ticketed one.
      Put each other Blocked finding that needs a design choice as a choice right after the opening

@@ -45,7 +45,8 @@ description: >-
 2. Commit the task in logical groups with any required release note.
 
 3. Check review coverage from merge base to head. A change that holds only prose no agent or tool
-   reads needs no review. Without `review`, count all commits as unreviewed.
+   reads needs no review, unless `full-send` asks for one. Without `review`, count all commits as
+   unreviewed.
    - A report from this range is a report that `review` saved for the merge base and a commit that
      is the head or an ancestor of the head, with no `-dirty`.
    - Run [automatic comment cleanup](cleanup.md) on every change. Repeat after each batch of fixes
@@ -58,8 +59,9 @@ description: >-
    - A rebase alone needs no round when such a report covers the old head and
      `fyr pr rebased <old-base> <old-head> <new-base> <new-head>` exits 0.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
-     not hold, and on each ledger entry it calls resolved whose saved verdict is `blocked`. An older
-     verdict in the ledger does not count. Always triage before the next round.
+     not hold or marks Fixed in a commit the head lacks, and on each ledger entry it calls resolved
+     whose saved verdict is `blocked`. An older verdict in the ledger does not count. Always triage
+     before the next round.
    - A review must cover each criterion in scope. If its intent omits any, count the range as
      unreviewed. When no report covers the range, run `review` on it. Repeat triage and `review`
      while triage commits a fix or a second full search is due. The loop ends when a report covers
