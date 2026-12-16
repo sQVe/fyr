@@ -4,8 +4,9 @@ import { Effect } from 'effect';
 import { describe, expect } from 'vitest';
 
 import { parseFacts } from '../../../../tests/pullRequestFacts.ts';
-import { pullRequestId } from '../../../../tests/pullRequestResponse.ts';
+import { makePullRequestResponse, pullRequestId } from '../../../../tests/pullRequestResponse.ts';
 import {
+  checks,
   failed,
   halfDone,
   listenCalls,
@@ -106,6 +107,25 @@ describe('waitForPullRequest limits', () => {
         outcome: 'timed-out',
         sleeps: [30_000, 15_000],
         elapsed: 60_000,
+      });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
+  it.effect('says that no check passed when a draft with skipped checks runs out of time', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const skippedDraft = makePullRequestResponse({
+        ...checks('SKIPPED', 'NEUTRAL'),
+        isDraft: true,
+      });
+
+      const reads = [skippedDraft, skippedDraft, skippedDraft];
+      const run = yield* waitAtMost(folder, 2, reads, ['timeout', 'timeout']);
+
+      expect({ outcome: run.outcome, events: run.events }).toEqual({
+        outcome: 'timed-out',
+        events: ['Checks: none passed', 'Timed out'],
       });
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );

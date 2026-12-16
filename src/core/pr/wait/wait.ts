@@ -268,6 +268,9 @@ const reportWatchedRead = Effect.fn('reportWatchedRead')(function* (
   return reportRead(snapshot, facts, baseChanges);
 });
 
+const reportSkippedChecks = (facts: PullRequestFacts): Effect.Effect<void> =>
+  hasOnlySkippedChecks(facts) ? Console.log('Checks: none passed') : Effect.void;
+
 const watchPullRequest = Effect.fn('watchPullRequest')(function* (
   watch: Watch,
 ): Effect.fn.Return<
@@ -291,8 +294,8 @@ const watchPullRequest = Effect.fn('watchPullRequest')(function* (
 
     const outcome = findOutcome(watch.condition, facts, report);
 
-    if (outcome === 'met' && hasOnlySkippedChecks(facts)) {
-      yield* Console.log('Checks: none passed');
+    if (outcome === 'met') {
+      yield* reportSkippedChecks(facts);
     }
 
     if (outcome !== undefined) {
@@ -302,6 +305,7 @@ const watchPullRequest = Effect.fn('watchPullRequest')(function* (
     const timeLeft = yield* findTimeLeft(watch.deadline);
 
     if (timeLeft <= 0) {
+      yield* reportSkippedChecks(facts);
       yield* Console.log('Timed out');
 
       return 'timed-out';

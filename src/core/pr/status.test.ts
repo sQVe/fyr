@@ -427,8 +427,14 @@ describe('describeStatus', () => {
       const lines = report.text.split('\n');
       const checkLine = lines.find((line) => line.endsWith(' Check'));
 
-      expect({ isReady: report.isReady, checkLine, verdict: lines.at(-1) }).toEqual({
+      expect({
+        isReady: report.isReady,
+        checksLine: lines[2],
+        checkLine,
+        verdict: lines.at(-1),
+      }).toEqual({
         isReady: true,
+        checksLine: 'Checks: required',
         checkLine: `Check: ${state} Check`,
         verdict: 'Ready: ready',
       });
