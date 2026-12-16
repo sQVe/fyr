@@ -16,7 +16,7 @@ Use the imperative mood.
   choices and word counts.
 - While an open item blocks the merge, put `**Blocked:** <wrong result>. <what clears it>.` on its
   own line above everything else, also in a repository template. Take the most harmful item and say
-  what goes wrong for a user. List the others under "Not verified".
+  what goes wrong for a user. List every open item, this one too, under "Not verified".
 - Open with a bold lead of one or two sentences, on its own line, that a reader can stop after. Lead
   with the outcome by PR type. A feature says what the user gets. A fix gives the symptom, then the
   cause. A refactor says "no behavior change" and why. Tooling names the new developer action. Keep
