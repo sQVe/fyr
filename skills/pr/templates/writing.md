@@ -19,6 +19,11 @@ Use the imperative mood.
   cause. A refactor says "no behavior change" and why. Tooling names the new developer action. Keep
   code names out of the lead. With a repository template, put the lead first in its summary section.
 - Aim for 100 to 200 words, not counting artifacts.
+- Verification files: when the diff touches `.github/workflows/`, `stomme.toml`, `knip.json`,
+  `stryker*`, `vitest*`, `vite.config.*`, `sgconfig.yml`, `ast-grep/`, `.dependency-cruiser*`,
+  `CODEOWNERS`, or `tests/laws/` (including renames and deletions), list every touched path under
+  `**Verification files:**` right after the lead, also in a repository template. Leave the section
+  out when untouched.
 - Proof is a list of at most 4 items. Each names the command or scenario and what it showed on the
   head commit. Name that commit by its SHA. List only checks that ran on the head commit.
 - "Not verified" lists at most 3 items, each with what could go wrong: a behavior of the change that
@@ -42,6 +47,10 @@ Leave out a section with nothing to say, except "Not verified" when something is
 
 ```markdown
 **<The lead: what changes and for whom, in one or two sentences.>**
+
+**Verification files:**
+
+- `<only when touched: each changed CI, test, check or governance path>`
 
 <Why this is the fix, and the cause or constraint the diff cannot show. One short paragraph, no
 history.>
