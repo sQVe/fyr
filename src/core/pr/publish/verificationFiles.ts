@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { catchStatusOne, Git, ignoreReplacements, resolveCommit } from '../../git.ts';
 import type { GitCommandError } from '../../git.ts';
 import { escapeValue } from '../../publish/publish.ts';
-import { findFetchRemotes } from '../parent/parent.ts';
+import { findFetchRemotes } from '../parent/fetchRemotes.ts';
 
 export type VerificationFilesResult =
   | { outcome: 'checked'; files: string[] }

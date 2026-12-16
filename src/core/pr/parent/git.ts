@@ -102,7 +102,7 @@ const scpPattern = /^(?:[^@/:]+@)?([^/:]+):([^/:]+)\/([^/]+?)(?:\.git)?\/*$/u;
 // GitHub serves SSH over port 443 at this host.
 const sshOverHttpsHost = 'ssh.github.com';
 
-const readUrlRepository = (url: string): BranchRepository | undefined => {
+export const readUrlRepository = (url: string): BranchRepository | undefined => {
   const match = urlPattern.exec(url) ?? scpPattern.exec(url);
 
   if (match === null) {
@@ -159,33 +159,6 @@ export const readPushUrls = Effect.fn('readPushUrls')(function* (
   const output = yield* git.run(['remote', 'get-url', '--push', '--all', remote]);
 
   return output.split('\n').filter((url) => url !== '');
-});
-
-// The remotes whose fetch URL names the repository at `repositoryUrl`.
-export const findFetchRemotes = Effect.fn('findFetchRemotes')(function* (
-  repositoryUrl: string,
-): Effect.fn.Return<string[], GitCommandError, Git> {
-  const git = yield* Git;
-  const repository = readUrlRepository(repositoryUrl);
-  const remotes: string[] = [];
-
-  if (repository === undefined) {
-    return remotes;
-  }
-
-  for (const name of yield* readRemoteNames) {
-    if ((yield* readConfig(`remote.${name}.url`)) === undefined) {
-      continue;
-    }
-
-    const url = yield* git.run(['remote', 'get-url', name]);
-
-    if (namesOneRepository([readUrlRepository(url.trimEnd())], describeAddress(repository))) {
-      remotes.push(name);
-    }
-  }
-
-  return remotes;
 });
 
 // The repositories that push URLs name, as `host/owner/name` in lower case. A URL that names no

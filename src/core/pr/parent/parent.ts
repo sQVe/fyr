@@ -17,7 +17,6 @@ import {
 import type { ParsedPushUrls, PushRemote } from './git.ts';
 import { checkStackTools } from './tools.ts';
 
-export { findFetchRemotes } from './git.ts';
 export type { ParsedPushUrls } from './git.ts';
 
 export interface ParentReport {
