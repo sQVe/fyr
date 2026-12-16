@@ -29,6 +29,8 @@ and code comment. Follow explicit user instructions and repository requirements 
 - State the point directly. Avoid "not just X, but Y", forced groups of three, and comparisons
   between things that do not share a useful scale.
 - Name sources for attributed claims. Do not invent sources, measurements, or certainty.
+- Never add a `Co-Authored-By` trailer for an AI agent, or a "Generated with" line, to a commit or
+  pull request.
 - Do not repeat earlier messages unless something changed or the reader needs a short reminder.
 
 ## Keep formatting useful
