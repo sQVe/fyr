@@ -55,8 +55,8 @@ description: >-
 
 4. Run the `pr` skill. Repeat step 2 before and after each publish or rerun that it or its
    `pr-feedback` run makes. Before the first publish of its step 7, unless this run started the
-   grant before, also run step 1's command with `--sha256 <digest>` in place of `--dry-run`. Pass
-   the token it prints to each publish of that step.
+   grant before, also run step 1's command with `--sha256 <digest>` in place of `--dry-run`. On a
+   refusal, publish nothing and go to step 5. Pass the token it prints to each publish of that step.
 
 5. When the grant started, run `fyr grant end --branch <branch> --token <token>`. Then repeat step
    2, unless the run stopped in step 1. Report the PR, its head and status, the proof, the review

@@ -30,11 +30,12 @@ description: >-
    obvious. Hand wide reading to a helper agent with the full text of the
    [researcher brief](briefs/researcher.md) when the harness can start one.
 
-   When no saved design covers the topic and the design is easy to undo, use the short form if one
-   or two answers would settle the goal, each open choice and the check that shows it is done. Ask
-   those questions with your findings and recommendation, save no design file and skip steps 3 to 7.
-   Say what the answers start, and end as step 8 does after the owner agrees. When an answer opens
-   another question or makes the design hard to undo, use the full form.
+   A design is hard to undo when saved data, a published interface or a permission depends on it.
+   When no saved design covers the topic and the design is not hard to undo, use the short form if
+   one or two answers would settle the goal, each open choice and the check that shows it is done.
+   Ask those questions with your findings and recommendation, save no design file and skip steps 3
+   to 7. Say what the answers start, and end as step 8 does after the owner agrees. When an answer
+   opens another question or makes the design hard to undo, use the full form.
 
    For a new design in the full form, pick a short slug that does not exist in `fyr/designs/` and
    save it as `fyr/designs/<slug>.md`.
@@ -66,10 +67,10 @@ description: >-
    open risks with what would settle it, and name it when you ask.
 
 8. Ask the owner to agree to the design or ask for changes. Say that agreeing starts the work, or
-   that it starts none when they only asked for advice. When the owner agrees, add `Agreed: <date>`
-   as the first non-blank line under the design's title. In the same edit as any later change to
-   what any part of the design means, delete that line and ask again.
+   that it starts none when they only asked for advice. When the owner agrees to a saved design, add
+   `Agreed: <date>` as the first non-blank line under its title. In the same edit as any later
+   change to what any part of the design means, delete that line and ask again.
 
-   Then report the decision and where a saved design is. When another skill asked for the design, go
-   back to that skill. When the owner only asked for advice or said to wait, stop. Otherwise size
-   the design by the workflow rules and start the work.
+   Then report the decision and where a saved design is. When the owner said to wait, stop. When
+   another skill asked for the design, go back to that skill. When the owner only asked for advice,
+   stop. Otherwise size the design by the workflow rules and start the work.
