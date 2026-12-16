@@ -156,6 +156,24 @@ describe('waitForPullRequest', () => {
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
 
+  it.effect('does not say that no check passed when a skipped check passes during the wait', () =>
+    Effect.gen(function* () {
+      const folder = makeStateFolder();
+
+      const skippedDraft = makePullRequestResponse({
+        ...checks('SKIPPED', 'NEUTRAL'),
+        isDraft: true,
+      });
+
+      const run = yield* wait(folder, 'ready', [skippedDraft, ready], ['event']);
+
+      expect({ outcome: run.outcome, events: run.events }).toEqual({
+        outcome: 'met',
+        events: ['Check: passed Check', 'Check: passed review / OCR review'],
+      });
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
+
   it.effect('says that no check passed when a conflict ends the wait', () =>
     Effect.gen(function* () {
       const folder = makeStateFolder();
