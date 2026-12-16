@@ -39,7 +39,6 @@ export interface PlannedPublish {
 // Where the push of a plan goes.
 interface PushTarget {
   push: PlannedPush;
-  remote: string;
   // `owner/name` of the repository that the push goes to, and its owner.
   headRepository: string;
   headOwner: string;
@@ -122,7 +121,7 @@ const findTarget = (
   const { owner, name } = repository;
   const push = makeLeasedPush({ sha: plan.head, url, branch: plan.branch, lease: plan.lease });
 
-  return { push, remote, headRepository: `${owner}/${name}`, headOwner: owner };
+  return { push, headRepository: `${owner}/${name}`, headOwner: owner };
 };
 
 // Reads again what `fyr pr parent --sha256` checks, so a parent, stack or remote that changed since
@@ -214,26 +213,13 @@ export const checkPublish = Effect.fn('checkPublish')(function* (
     return stop(problems);
   }
 
-  const writes = [
-    ...remoteBranch.writes,
-    ...planPullRequestWrites(plan, headOwner, judged.pullRequest),
-  ];
+  const writes = [...remoteBranch.writes, ...planPullRequestWrites(plan, headOwner, pullRequest)];
 
-  const isSameRepository = headRepository.toLowerCase() === plan.repository.toLowerCase();
-
-  const verificationFiles = yield* readVerificationFiles({
-    base: plan.base,
-    head: plan.head,
-    remote: target.remote,
-    isSameRepository,
-  });
-
-  const publishTarget = {
-    ...target,
-    repositoryUrl: live.repositoryUrl,
-    url: judged.pullRequest?.url,
-    verificationFiles,
-  };
+  const { repositoryUrl } = live;
+  // An open pull request can target another base than the plan names.
+  const base = pullRequest?.baseRefName ?? plan.base;
+  const verificationFiles = yield* readVerificationFiles({ repositoryUrl, base, head: plan.head });
+  const publishTarget = { ...target, repositoryUrl, url: pullRequest?.url, verificationFiles };
 
   return { outcome: 'clear', writes, live: publishTarget };
 });

@@ -161,6 +161,33 @@ export const readPushUrls = Effect.fn('readPushUrls')(function* (
   return output.split('\n').filter((url) => url !== '');
 });
 
+// The remotes whose fetch URL names the repository at `repositoryUrl`.
+export const findFetchRemotes = Effect.fn('findFetchRemotes')(function* (
+  repositoryUrl: string,
+): Effect.fn.Return<string[], GitCommandError, Git> {
+  const git = yield* Git;
+  const repository = readUrlRepository(repositoryUrl);
+  const remotes: string[] = [];
+
+  if (repository === undefined) {
+    return remotes;
+  }
+
+  for (const name of yield* readRemoteNames) {
+    if ((yield* readConfig(`remote.${name}.url`)) === undefined) {
+      continue;
+    }
+
+    const url = yield* git.run(['remote', 'get-url', name]);
+
+    if (namesOneRepository([readUrlRepository(url.trimEnd())], describeAddress(repository))) {
+      remotes.push(name);
+    }
+  }
+
+  return remotes;
+});
+
 // The repositories that push URLs name, as `host/owner/name` in lower case. A URL that names no
 // repository adds none.
 export const readParsedPushAddresses = (parsed: ParsedPushUrls): string[] =>

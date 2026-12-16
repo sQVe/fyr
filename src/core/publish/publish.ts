@@ -24,8 +24,8 @@ export {
   describePushCommand,
   describePushHeader,
   describeSent,
+  escapeValue,
   indent,
-  toUnicodeEscape,
 } from './describe.ts';
 
 export { absolutePath, argumentText, digestOfField, fullCommit } from './fields.ts';
@@ -93,7 +93,7 @@ export interface PublishCommand<Plan, Planned, Write, Live> {
   findUrl: (planned: Planned, live: Live) => string | undefined;
   // The repository that a preview names.
   findRepository?: (planned: Planned) => string;
-  // Extra lines that a preview and a completed publish report print.
+  // Extra lines that a preview and a publish report print.
   findNotes?: (planned: Planned, live: Live) => string[];
   // The folder of the command's locks in the Git common folder. No two commands share one.
   lockFolder: string;

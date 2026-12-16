@@ -54,10 +54,7 @@ export const describePreview = (preview: Preview<PublishWrite>): string =>
   describePlanned(preview, { describeHeader, describeContent });
 
 export const describeReports = (result: SentResult<PublishWrite>): string => {
-  const closingLines = [
-    ...(result.url === undefined ? [] : [`Pull request: ${result.url}`]),
-    ...(result.notes ?? []),
-  ];
+  const closingLines = result.url === undefined ? [] : [`Pull request: ${result.url}`];
 
   return describeSent(result, describeHeader, closingLines);
 };

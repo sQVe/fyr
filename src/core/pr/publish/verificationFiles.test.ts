@@ -10,7 +10,6 @@ import { runGitIn } from '../../../../tests/rebaseRepository.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
 import {
   describeVerificationNotes,
-  filterVerificationFiles,
   isVerificationFile,
   readVerificationFiles,
 } from './verificationFiles.ts';
@@ -19,6 +18,7 @@ describe('isVerificationFile', () => {
   test.each([
     '.github/workflows/ci.yml',
     '.github/workflows/nested/release.yaml',
+    'templates/.github/workflows/ci.yml',
     'stomme.toml',
     'packages/cli/stomme.toml',
     'knip.json',
@@ -51,9 +51,6 @@ describe('isVerificationFile', () => {
 
   test.each([
     '',
-    '.github/workflows/',
-    'ast-grep/',
-    'tests/laws/',
     'src/index.ts',
     'tests/unit.test.ts',
     'docs/stomme/coding.md',
@@ -64,35 +61,15 @@ describe('isVerificationFile', () => {
     'src/my-stryker.ts',
     'src/my-vitest.ts',
     'src/vite-env.d.ts',
-    'vite.config.',
     'my-sgconfig.yml',
     'ast-grep-rules/rule.yml',
+    'my-ast-grep/rule.yml',
     'my.dependency-cruiser.ts',
     'CODEOWNERS.md',
     'tests/lawsExtra/order.test.ts',
-    'sub/.github/workflows/ci.yml',
     'rules/workflow.md',
   ])('ignores unrelated path %j', (path) => {
     expect(isVerificationFile(path)).toBe(false);
-  });
-});
-
-describe('filterVerificationFiles', () => {
-  test('returns sorted unique matching paths and omits unrelated ones', () => {
-    const result = filterVerificationFiles([
-      'src/index.ts',
-      'stomme.toml',
-      '.github/workflows/ci.yml',
-      'stomme.toml',
-      'tests/laws/order.test.ts',
-      'README.md',
-    ]);
-
-    expect(result).toEqual(['.github/workflows/ci.yml', 'stomme.toml', 'tests/laws/order.test.ts']);
-  });
-
-  test('returns an empty list when no verification file changed', () => {
-    expect(filterVerificationFiles(['src/index.ts', 'tests/index.test.ts'])).toEqual([]);
   });
 });
 
@@ -124,6 +101,8 @@ describe('describeVerificationNotes', () => {
     ]);
   });
 });
+
+const repositoryUrl = 'https://github.com/sQVe/fyr';
 
 const makeRepository = () => {
   const folder = makeTemporaryFolder('fyr-verification-');
@@ -157,8 +136,7 @@ describe('readVerificationFiles', () => {
       const result = yield* readVerificationFiles({
         base: 'main',
         head,
-        remote: 'origin',
-        isSameRepository: true,
+        repositoryUrl,
       }).pipe(withGit(repo.runGit));
 
       expect(result).toEqual({ outcome: 'checked', files: [] });
@@ -187,14 +165,33 @@ describe('readVerificationFiles', () => {
       const result = yield* readVerificationFiles({
         base: 'main',
         head,
-        remote: 'origin',
-        isSameRepository: true,
+        repositoryUrl,
       }).pipe(withGit(repo.runGit));
 
       expect(result).toEqual({
         outcome: 'checked',
         files: ['.github/workflows/ci.yml', 'knip.json', 'stomme.toml'],
       });
+    }),
+  );
+
+  it.effect('reads the whole tree from a subfolder whatever the diff settings say', () =>
+    Effect.gen(function* () {
+      const repo = makeRepository();
+
+      repo.runGit(['switch', '--quiet', '--create', 'feat/settings']);
+      repo.commitFile('src/app.ts', 'export const one = 1;\n', 'add app');
+      const head = repo.commitFile('stomme.toml', 'schema = 1\n', 'add stomme');
+      repo.runGit(['config', 'diff.relative', 'true']);
+      repo.runGit(['config', 'diff.orderFile', join(repo.folder, 'missing')]);
+
+      const result = yield* readVerificationFiles({
+        base: 'main',
+        head,
+        repositoryUrl,
+      }).pipe(withGit(runGitIn(join(repo.folder, 'src'))));
+
+      expect(result).toEqual({ outcome: 'checked', files: ['stomme.toml'] });
     }),
   );
 
@@ -211,45 +208,13 @@ describe('readVerificationFiles', () => {
       const result = yield* readVerificationFiles({
         base: 'main',
         head,
-        remote: 'origin',
-        isSameRepository: true,
+        repositoryUrl,
       }).pipe(withGit(repo.runGit));
 
       expect(result).toEqual({
         outcome: 'checked',
         files: ['tests/laws/order.test.ts'],
       });
-    }),
-  );
-
-  it.effect('prefers the remote tracking base over a stale local base on the same repository', () =>
-    Effect.gen(function* () {
-      const repo = makeRepository();
-
-      // Local main stays behind while origin/main includes the stomme.toml commit already merged.
-      repo.runGit(['switch', '--quiet', '--create', 'feat/after-main']);
-      const remoteMain = repo.commitFile('stomme.toml', 'schema = 1\n', 'merged on origin');
-      repo.runGit(['update-ref', 'refs/remotes/origin/main', remoteMain]);
-      const head = repo.commitFile('src/feature.ts', 'export const x = 1;\n', 'feature');
-
-      const sameRepo = yield* readVerificationFiles({
-        base: 'main',
-        head,
-        remote: 'origin',
-        isSameRepository: true,
-      }).pipe(withGit(repo.runGit));
-
-      expect(sameRepo).toEqual({ outcome: 'checked', files: [] });
-
-      // On a fork, the push remote's main is ignored so local main is used instead.
-      const forkRepo = yield* readVerificationFiles({
-        base: 'main',
-        head,
-        remote: 'origin',
-        isSameRepository: false,
-      }).pipe(withGit(repo.runGit));
-
-      expect(forkRepo).toEqual({ outcome: 'checked', files: ['stomme.toml'] });
     }),
   );
 
@@ -261,8 +226,7 @@ describe('readVerificationFiles', () => {
       const result = yield* readVerificationFiles({
         base: 'missing',
         head,
-        remote: 'origin',
-        isSameRepository: true,
+        repositoryUrl,
       }).pipe(withGit(repo.runGit));
 
       expect(result).toEqual({
@@ -282,8 +246,7 @@ describe('readVerificationFiles', () => {
       const result = yield* readVerificationFiles({
         base: 'main',
         head,
-        remote: 'origin',
-        isSameRepository: true,
+        repositoryUrl,
       }).pipe(withGit(repo.runGit));
 
       expect(result).toEqual({

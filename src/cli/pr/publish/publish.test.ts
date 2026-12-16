@@ -703,6 +703,93 @@ describe('fyr pr publish verification file alerts', () => {
     }),
   );
 
+  it.effect('compares a fork publish with the remote that fetches from the base repository', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const merged = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      world.git(['remote', 'set-url', 'origin', 'https://github.com/octocat/fyr.git']);
+      world.git(['remote', 'add', 'upstream', 'git@github.com:SQVE/fyr.git']);
+      world.git(['update-ref', 'refs/remotes/upstream/main', merged]);
+      world.git(['branch', '-D', 'main']);
+      world.head = commitInWorld(world, 'knip.json', '{}\n');
+
+      const previewed = yield* preview(world, yield* writePublishPlan(world));
+
+      expect(previewed.stdout).toContain(
+        'Pull request: none yet\nVerification file: knip.json\nPush: ',
+      );
+    }),
+  );
+
+  it.effect('ignores the tracking base of a remote that only pushes to the base repository', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const pushUrl = world.git(['remote', 'get-url', 'origin']).trim();
+
+      world.git(['remote', 'set-url', 'origin', 'https://github.com/octocat/fyr.git']);
+      world.git(['remote', 'set-url', '--push', 'origin', pushUrl]);
+      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+      world.git(['update-ref', 'refs/remotes/origin/main', world.head]);
+
+      const previewed = yield* preview(world, yield* writePublishPlan(world));
+
+      expect(previewed.stdout).toContain(
+        'Pull request: none yet\nVerification file: stomme.toml\nPush: ',
+      );
+    }),
+  );
+
+  it.effect('compares an open pull request with the base that it targets on GitHub', () =>
+    Effect.gen(function* () {
+      const pullRequest = existingPullRequest({ base: 'release' });
+      const world = makePublishWorld([pullRequest]);
+
+      world.pushToRemote(world.earlier);
+      world.git(['branch', 'release', 'main']);
+      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+      world.git(['branch', '--force', 'main', world.head]);
+
+      const files = yield* writePublishPlan(world, {
+        lease: world.earlier,
+        pullRequest: asRead(pullRequest),
+      });
+
+      const previewed = yield* preview(world, files);
+
+      expect(previewed.stdout).toContain('/pull/30\nVerification file: stomme.toml\nPush: ');
+    }),
+  );
+
+  it.effect('lists the verification files that a halted publish already pushed', () =>
+    Effect.gen(function* () {
+      const pullRequest = existingPullRequest();
+      const world = makePublishWorld([pullRequest]);
+
+      world.pushToRemote(world.earlier);
+      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      const files = yield* writePublishPlan(world, {
+        lease: world.earlier,
+        pullRequest: asRead(pullRequest),
+      });
+
+      world.afterPush = () => {
+        world.gitHub.pullRequests[0]!.title = 'feat: theirs';
+      };
+
+      const sent = yield* publishPreviewed(world, files);
+
+      expect(sent.stdout).toContain(
+        [
+          'Stopped: the title of #30 changed since the read',
+          'Verification file: stomme.toml',
+          'Result: drift',
+        ].join('\n'),
+      );
+    }),
+  );
+
   it.effect('reports unknown verification files when the base branch is missing locally', () =>
     Effect.gen(function* () {
       const world = makePublishWorld();

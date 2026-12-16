@@ -1,26 +1,13 @@
 import { describe, expect, test } from 'vitest';
 
+import { verificationPatterns } from '../src/core/pr/publish/verificationFiles.ts';
 import { readInstructions } from './readInstructions.ts';
-
-const requiredPatterns = [
-  '.github/workflows/',
-  'stomme.toml',
-  'knip.json',
-  'stryker*',
-  'vitest*',
-  'vite.config.*',
-  'sgconfig.yml',
-  'ast-grep/',
-  '.dependency-cruiser*',
-  'CODEOWNERS',
-  'tests/laws/',
-];
 
 describe('PR verification file instructions', () => {
   test('writing rules list every verification and governance pattern and require omitting when untouched', () => {
     const writing = readInstructions('pr/templates/writing.md');
 
-    for (const pattern of requiredPatterns) {
+    for (const pattern of verificationPatterns) {
       expect(writing).toContain(`\`${pattern}\``);
     }
 

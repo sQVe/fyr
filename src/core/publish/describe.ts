@@ -14,7 +14,7 @@ interface WriteLines<Write> {
 const hexadecimalRadix = 16;
 const unicodeEscapeWidth = 4;
 
-export const toUnicodeEscape = (character: string): string => {
+const toUnicodeEscape = (character: string): string => {
   const code = character.charCodeAt(0);
   const hex = code.toString(hexadecimalRadix).padStart(unicodeEscapeWidth, '0');
 
@@ -23,6 +23,10 @@ export const toUnicodeEscape = (character: string): string => {
 
 const escapeControls = (text: string): string =>
   text.replaceAll(/(?![\n\t])\p{Cc}/gu, toUnicodeEscape);
+
+// A value from GitHub or Git that fills part of a line. It may hold a line break, so every control
+// character is escaped here to keep it on its line.
+export const escapeValue = (value: string): string => value.replaceAll(/\p{Cc}/gu, toUnicodeEscape);
 
 export const indent = (lines: string[]): string[] => lines.map((line) => `  ${line}`);
 
@@ -64,9 +68,10 @@ export const describePlanned = <Write extends { state: WriteState }>(
   return escapeControls(`${lines.join('\n')}\n`);
 };
 
-// One line per write with its outcome, then the reason of a stop, or `closingLines`.
+// One line per write with its outcome, then the reason of a stop, or `closingLines`, then the notes.
+// A run can stop after a write landed, so a stop prints the notes too.
 export const describeSent = <Write>(
-  result: SendResult<Write>,
+  result: SendResult<Write> & { notes?: string[] },
   describeHeader: WriteLines<Write>['describeHeader'],
   closingLines: string[] = [],
 ): string => {
@@ -77,6 +82,8 @@ export const describeSent = <Write>(
   } else {
     lines.push(...closingLines);
   }
+
+  lines.push(...(result.notes ?? []));
 
   return escapeControls(`${lines.join('\n')}\n`);
 };
