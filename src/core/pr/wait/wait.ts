@@ -30,7 +30,7 @@ import type {
   PullRequestFacts,
   Repository,
 } from '../gh/gh.ts';
-import { describeStatus, isGreen } from '../status.ts';
+import { describeStatus, hasOnlySkippedChecks, isGreen } from '../status.ts';
 import { loadSnapshot, saveSnapshot } from './store.ts';
 import type { SavedStateError } from './store.ts';
 
@@ -268,6 +268,9 @@ const reportWatchedRead = Effect.fn('reportWatchedRead')(function* (
   return reportRead(snapshot, facts, baseChanges);
 });
 
+const reportSkippedChecks = (facts: PullRequestFacts): Effect.Effect<void> =>
+  hasOnlySkippedChecks(facts) ? Console.log('Checks: none passed') : Effect.void;
+
 const watchPullRequest = Effect.fn('watchPullRequest')(function* (
   watch: Watch,
 ): Effect.fn.Return<
@@ -292,12 +295,15 @@ const watchPullRequest = Effect.fn('watchPullRequest')(function* (
     const outcome = findOutcome(watch.condition, facts, report);
 
     if (outcome !== undefined) {
+      yield* reportSkippedChecks(facts);
+
       return outcome;
     }
 
     const timeLeft = yield* findTimeLeft(watch.deadline);
 
     if (timeLeft <= 0) {
+      yield* reportSkippedChecks(facts);
       yield* Console.log('Timed out');
 
       return 'timed-out';

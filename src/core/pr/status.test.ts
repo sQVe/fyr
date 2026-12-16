@@ -427,13 +427,41 @@ describe('describeStatus', () => {
       const lines = report.text.split('\n');
       const checkLine = lines.find((line) => line.endsWith(' Check'));
 
-      expect({ isReady: report.isReady, checkLine, verdict: lines.at(-1) }).toEqual({
+      expect({
+        isReady: report.isReady,
+        checksLine: lines[2],
+        checkLine,
+        verdict: lines.at(-1),
+      }).toEqual({
         isReady: true,
+        checksLine: 'Checks: required',
         checkLine: `Check: ${state} Check`,
         verdict: 'Ready: ready',
       });
     },
   );
+
+  test.each([
+    { name: 'required', isRequired: true, line: 'Checks: required, none passed' },
+    {
+      name: 'optional',
+      isRequired: false,
+      line: 'Checks: no required check visible, none passed',
+    },
+  ])('says that no $name check passed when all were skipped or neutral', ({ isRequired, line }) => {
+    const report = describeStatus({
+      ...readyFacts,
+      checks: [
+        { name: 'Check', state: 'skipped', isRequired },
+        { name: 'Lint', state: 'neutral', isRequired },
+      ],
+    });
+
+    expect({ isReady: report.isReady, line: report.text.split('\n')[2] }).toEqual({
+      isReady: true,
+      line,
+    });
+  });
 
   test('stays ready when a bot reviewed an earlier head only, and prints that state', () => {
     const report = describeStatus({
@@ -567,6 +595,16 @@ const greenCases: { name: string; changes: Partial<PullRequestFacts>; isGreen: b
         { name: 'Docs', state: 'skipped', isRequired: true },
         { name: 'Lint', state: 'neutral', isRequired: true },
         { name: 'Dependency review', state: 'failed', isRequired: false },
+      ],
+    },
+    isGreen: true,
+  },
+  {
+    name: 'every required check was skipped or ended neutral',
+    changes: {
+      checks: [
+        { name: 'Check', state: 'skipped', isRequired: true },
+        { name: 'Lint', state: 'neutral', isRequired: true },
       ],
     },
     isGreen: true,

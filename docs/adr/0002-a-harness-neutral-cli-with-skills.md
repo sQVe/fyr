@@ -256,13 +256,15 @@ check that has not reported never counts as passed.
   highest run ID counts. The start time does not order runs, because a run that never started has
   none. A commit status has no run ID, and each status on the head counts. A check passes when it
   succeeded, was skipped or ended neutral, as GitHub counts them, and the command still prints which
-  of the three it was. A required check with no report on the head is `missing` and does not pass.
-  Optional checks never block readiness. When the command sees no required check, it prints reported
-  checks but ignores their states for readiness. A head without any check report is not ready. Its
-  line says that no required check is visible; that does not prove no hidden rule exists. When an
-  `UNSTABLE` merge state accompanies a non-passing optional check and every required check passes,
-  the optional status does not block readiness. The status output includes that optional result to
-  explain why GitHub reported `UNSTABLE`.
+  of the three it was. When every counted check was skipped or ended neutral, the `Checks` line ends
+  with `, none passed`, so nobody reads the verdict as a proof that the checks ran. A required check
+  with no report on the head is `missing` and does not pass. Optional checks never block readiness.
+  When the command sees no required check, it prints reported checks but ignores their states for
+  readiness. A head without any check report is not ready. Its line says that no required check is
+  visible; that does not prove no hidden rule exists. When an `UNSTABLE` merge state accompanies a
+  non-passing optional check and every required check passes, the optional status does not block
+  readiness. The status output includes that optional result to explain why GitHub reported
+  `UNSTABLE`.
 - **Bot reviews:** a bot blocks only while it is a requested reviewer, which means its review of the
   head is pending. A bot that reviewed only an earlier head is printed as such and does not block. A
   bot such as Copilot reviews once and never reviews a fix push, so a rule that asked every bot to
@@ -297,7 +299,7 @@ commands read these lines, so a change to them is a change to this ADR:
 ```text
 Head: <sha>
 Draft: <yes|no>
-Checks: required | Checks: no required check visible
+Checks: <required|no required check visible>[, none passed]
 Check: <passed|failed|pending|skipped|neutral|missing> <name>
 Bot review: <this-head|earlier-head|pending> <login> | Bot reviews: none
 Threads: <count> unresolved
@@ -335,7 +337,8 @@ people can become the default.
 - **Checks:** `checks` summarizes the checks shown by `fyr pr status`. When required checks are
   visible, it summarizes only those; otherwise it summarizes all reported checks. It is `none` when
   there are no counted rows; else `failed` when one failed or was cancelled, else `pending` when one
-  still runs or a required one has not reported, else `passed`.
+  still runs or a required one has not reported, else `skipped` when every one was skipped or ended
+  neutral, else `passed`.
 - **Threads and reviews:** the document holds each thread with every comment, says whether it is
   resolved, and names the author of the last comment. It keeps resolved threads, because a reviewer
   can answer in a thread that was resolved. It holds a review only when the review is submitted and
@@ -384,18 +387,18 @@ people can become the default.
     runs makes the same choice.
 
 The `pr-feedback` skill reads these keys, so a change to them is a change to this ADR. A value that
-GitHub does not have is `null`. The document holds its format in `version`, which is 2. Publish
+GitHub does not have is `null`. The document holds its format in `version`, which is 3. Publish
 reads only that version and refuses a key that the format does not have, at every level, so it never
 judges a plan against a document whose meaning it cannot tell. A document without a version, or with
 another one, is bad input, and its message says to run `fyr pr feedback <pr> --json` again and write
 the plan from the new document. fyr does not read documents or plans of earlier formats.
 
 ```text
-version: 2
+version: 3
 pullRequest: number, id, url, state <open|merged|closed>, isDraft, author, viewer, baseRefName,
              baseHead, headRefName, headRefOid, headRepositoryUrl, isCrossRepository, mergeable,
              mergeState, rebase <conflict|behind|none|null>,
-             checks <none|failed|pending|passed|null>, body
+             checks <none|failed|pending|skipped|passed|null>, body
 threads[]: id, path, line, isResolved, isOutdated, lastCommentAuthor,
            comments[]: id, author, authorKind <bot|admin|write|other|unknown>, body, createdAt, lastEditedAt
 reviews[]: id, author, authorKind, state, body, lastEditedAt
@@ -939,7 +942,9 @@ checks and bot reviews by the same rules.
   closed reports no move, because a merge moves the base branch itself.
 - **Conditions:** `ready`, the default, is the verdict of `fyr pr status`. `green` holds when every
   counted check passed, by the rules of `fyr pr status`, so a head without any counted row is not
-  green. A visible missing required check is counted and is not green. `any-change` holds at the
+  green. A visible missing required check is counted and is not green. Skipped checks never report
+  again, so a head where every counted check was skipped or ended neutral is green. The command then
+  prints `Checks: none passed` before it ends, whatever ended the wait. `any-change` holds at the
   first event.
 - **Needs action:** a failed required check, `DIRTY`, and `BEHIND` when a ruleset or the branch
   protection requires an up-to-date branch need action for as long as they last. A rule requires one
@@ -1059,6 +1064,7 @@ Base: moved, touches <n> files | Base: moved
 Merge state: <BEHIND|DIRTY>
 Mergeable: CONFLICTING
 State: <merged|closed>
+Checks: none passed
 Timed out
 ```
 
