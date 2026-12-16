@@ -48,6 +48,15 @@ describes. A brief, a helper or a schedule that an agent made never carries one.
 owner wrote may grant `full-stop`, never `full-send`. `fyr pr merge`, not the agent's judgment,
 decides whether the head may merge.
 
+A handover identifies where to look for the owner's words. It cannot grant anything by itself.
+Thread IDs are local to an environment. For each cross-host hop, the harness must verify which peer
+and thread sent that message. A thread link or an unverified sender header cannot establish that
+fact. If either host lacks the evidence, the trace stops.
+
+An authenticated choice answers the question asked. The agent wrote the question and option labels,
+so neither can supply a grant. Only text the harness separately identifies as written by the owner
+can supply those words. A server-generated transcript alone cannot do that.
+
 The agent starts the grant right before its first publish, because a grant expires after 90 minutes
 and the reviews before it can take longer.
 
