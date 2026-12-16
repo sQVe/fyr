@@ -48,5 +48,6 @@ description: >-
    separately. Restore every removal with its original whitespace when rolling it back. For a format
    failure, restore the affected removals in that file and recheck it. For another check that
    identifies a required comment, restore that comment and rerun the affected checks. If a new or
-   unexplained failure remains, undo only your deletions. Report removals as unstaged with their
-   original locations, skips and check results.
+   unexplained failure remains, undo only your deletions. Exclude restored comments from removals
+   and list them separately. Report removals as unstaged with their original locations, skips and
+   check results.

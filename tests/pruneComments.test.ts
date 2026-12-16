@@ -71,6 +71,10 @@ test.each([
   'If a new or unexplained failure remains, undo only your deletions',
   'For a format failure, restore the affected removals in that file',
   'Report removals as unstaged',
+  'Exclude restored comments from removals',
+  'use it instead of an earlier merge base',
+  'If the boundary is uncertain, ask for the base commit and stop',
+  'Compare your patch with the starting files',
 ])('protects the instruction "%s"', (instruction) => {
   expect(readSkill()).toContain(instruction);
 });
