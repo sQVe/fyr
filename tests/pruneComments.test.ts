@@ -7,9 +7,10 @@ import { readInstructions } from './readInstructions.ts';
 test('routes redundant code comments separately from PR feedback', () => {
   const workflow = readFileSync(new URL('../rules/workflow.md', import.meta.url), 'utf8');
 
-  const routes = workflow.match(/`(?:pr-feedback|triage|prune-comments)`/gu);
+  const rows = workflow.match(/^\|.*\| `(?:pr-feedback|triage|prune-comments)` +\|$/gmu) ?? [];
+  const routes = rows.map((row) => row.split('`').at(-2));
 
-  expect(routes?.slice(0, 3)).toEqual(['`pr-feedback`', '`triage`', '`prune-comments`']);
+  expect(routes).toEqual(['pr-feedback', 'triage', 'prune-comments']);
   expect(workflow).toMatch(/^\| Remove redundant code comments .*\| `prune-comments` +\|$/mu);
 });
 
@@ -92,8 +93,10 @@ test('cleanup uses the actual fork and retains a rollback baseline', () => {
 test('PRs prune after the task commit and before structure even for small changes', () => {
   const procedure = readInstructions('pr/SKILL.md');
 
+  expect(procedure).toContain('Repeat after each batch of fixes before review or checks');
+
   expect(procedure).toMatch(
-    /Commit the task.*Run \[prune-comments\]\(cleanup\.md\).*Run `structure` once/su,
+    /Commit the task.*Run \[automatic comment cleanup\]\(cleanup\.md\).*Run `structure` once/su,
   );
 });
 

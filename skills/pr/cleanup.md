@@ -7,8 +7,8 @@
 
 2. Skip dirty trees and uncertain ownership or scope. Check ownership as in
    [review](../review/SKILL.md) step 1. Skip work the owner does not own. On a stack, confirm the
-   child boundary from the recorded branch start or an explicit owner base. A parent reflog alone is
-   insufficient. Skip if the range includes inherited commits.
+   child boundary from the child reflog's branch creation entry or an explicit owner base. A parent
+   reflog alone is insufficient. Skip if the range includes inherited commits.
 
 3. Run [prune-comments](../prune-comments/SKILL.md) on that committed diff only. Skip the commit if
    nothing remains. Before committing, check that HEAD still matches the pinned commit, focused
