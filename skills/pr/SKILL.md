@@ -18,7 +18,7 @@ description: >-
 - If an attach or a stack link fails, or the recheck before the link finds a stop or a change that
   step 7 did not write, stop and report what landed. Before a retry, read the PR and its stack, and
   send only what has not landed.
-- Start every report, also after a stop, with the body's `**Blocked:**` line, if any.
+- Start every report, also after a stop, with the `**Blocked:**` line step 6 wrote, if any.
 - Do not merge or request reviewers. Of the `gh stack` commands that write, run only `link`.
 
 ## Procedure
