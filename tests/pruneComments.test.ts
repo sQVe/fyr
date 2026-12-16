@@ -1,0 +1,36 @@
+import { readFileSync } from 'node:fs';
+
+import { expect, test } from 'vitest';
+
+import { readInstructions } from './readInstructions.ts';
+
+test('routes redundant code comments separately from PR feedback', () => {
+  const workflow = readFileSync(new URL('../rules/workflow.md', import.meta.url), 'utf8');
+
+  expect(workflow).toMatch(/^\| Remove redundant code comments .*\| `prune-comments` +\|$/mu);
+});
+
+const readSkill = () => readInstructions('prune-comments/SKILL.md');
+
+test('a diff limits deletion to comment changes even with named files', () => {
+  expect(readSkill()).toContain('only comments the diff adds or changes');
+  expect(readSkill()).toContain('When given both, restrict the diff to those files');
+  expect(readSkill()).toContain('Keep a comment if deletion would remove unchanged lines');
+});
+
+test('cleanup preserves rationale, tooling and behavior', () => {
+  const skill = readSkill();
+
+  expect(skill).toContain('Delete only whole redundant comments');
+  expect(skill).toContain('Keep required documentation, license headers and tool directives');
+  expect(skill).toContain('Keep any comment whose removal could change behavior');
+  expect(skill).toContain('Keep the whole comment if it explains a constraint');
+});
+
+test('a preview or stale selection cannot authorize a deletion', () => {
+  const skill = readSkill();
+
+  expect(skill).toContain('For a read-only request, list the candidates and stop');
+  expect(skill).toContain('Skip stale or ambiguous matches');
+  expect(skill).toContain('undo only your deletions');
+});
