@@ -42,8 +42,7 @@ description: >-
    - Resolve scope by [audit](../audit/SKILL.md) step 1 when criteria apply. Give review this PR's
      criteria and distinguish remaining work.
 
-2. Commit the task in logical groups with any required release note. Before the first review,
-   [split a large change](split.md).
+2. Commit the task in logical groups with any required release note.
 
 3. Check review coverage from merge base to head. A change that holds only prose no agent or tool
    reads needs no review, unless `full-send` asks for one. Without `review`, count all commits as
