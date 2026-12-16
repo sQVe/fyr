@@ -2,7 +2,7 @@
 name: prune-comments
 description: >-
   Remove redundant code comments. Use when the owner asks for comment cleanup in named files or a
-  diff.
+  diff. Use `pr-feedback` for PR comments and `triage` for review findings.
 ---
 
 # Prune comments
@@ -20,10 +20,12 @@ description: >-
 
 1. Resolve the target. For named files, consider every comment in those files. For a commit, range
    or other diff, consider only comments the diff adds or changes. When given both, restrict the
-   diff to those files. Compare the comment itself on both sides. A change to adjacent code does not
-   qualify it. Keep a comment if deletion would remove unchanged lines. With no target, use the diff
-   from the merge base with the default branch to the working tree, including staged and unstaged
-   changes. If you cannot resolve the target unambiguously, ask and stop.
+   diff to those files, but detect renames before filtering by path. Compare the comment itself on
+   both sides. A change to adjacent code does not qualify it. Keep a comment if deletion would
+   remove unchanged lines. With no target, use the diff from the merge base with the base branch to
+   the working tree, including staged and unstaged changes. Use the stack parent as base when
+   stacked and the default branch otherwise. If you cannot resolve the target unambiguously, ask and
+   stop.
 
 2. Read each target in context using the language's comment syntax, including doc comments. Select
    comments that only repeat names, types, code or tests. Keep the whole comment if it explains a
@@ -35,6 +37,9 @@ description: >-
    it still qualifies in the requested scope. Skip stale or ambiguous matches. Preserve all existing
    edits and staging. If nothing remains, report the skips and stop.
 
-4. Compare your edits with the starting files. Run the focused checks. If anything beyond the
-   selected comments changed in your patch or a check fails, undo only your deletions and report the
-   problem. Otherwise report each removal by its original location, skips and check results.
+4. Compare your patch with the starting files. If it contains any other edit, undo your entire
+   patch, report the error and stop. Never undo someone else's work.
+
+5. Run the focused checks. Report proven pre-existing failures and checks that could not run
+   separately. For any new or unexplained failure, undo only your deletions. Report each remaining
+   removal by original location, skips and check results.

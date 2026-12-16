@@ -7,6 +7,9 @@ import { readInstructions } from './readInstructions.ts';
 test('routes redundant code comments separately from PR feedback', () => {
   const workflow = readFileSync(new URL('../rules/workflow.md', import.meta.url), 'utf8');
 
+  const routes = workflow.match(/`(?:pr-feedback|triage|prune-comments)`/gu);
+
+  expect(routes?.slice(0, 3)).toEqual(['`pr-feedback`', '`triage`', '`prune-comments`']);
   expect(workflow).toMatch(/^\| Remove redundant code comments .*\| `prune-comments` +\|$/mu);
 });
 
@@ -33,4 +36,21 @@ test('a preview or stale selection cannot authorize a deletion', () => {
   expect(skill).toContain('For a read-only request, list the candidates and stop');
   expect(skill).toContain('Skip stale or ambiguous matches');
   expect(skill).toContain('undo only your deletions');
+});
+
+test('branch cleanup excludes inherited and renamed comments', () => {
+  const skill = readSkill();
+
+  expect(skill).toContain('Use the stack parent as base when stacked');
+  expect(skill).toContain('detect renames before filtering by path');
+});
+
+test('rollback removes accidental edits and separates unrelated failures', () => {
+  const skill = readSkill();
+
+  expect(skill).toContain('undo your entire patch');
+
+  expect(skill).toContain(
+    'Report proven pre-existing failures and checks that could not run separately',
+  );
 });

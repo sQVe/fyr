@@ -19,7 +19,6 @@ When no row matches, work without a skill.
 | "Full stop" for a task: take it to a ready pull request                                                     | `full-stop`      |
 | Review how a task went or compare saved task logs for workflow mistakes (exclude code review)               | `retrospective`  |
 | "Huddle", "discuss this with Fable & Astra", or a second opinion on a design, plan or question, not on code | `huddle`         |
-| Remove redundant code comments from named files or a diff                                                   | `prune-comments` |
 | Review comments, failing checks, a merge conflict or an out-of-date branch on an open pull request          | `pr-feedback`    |
 | Plan delivery outcomes and ticket dependencies from an agreed design                                        | `slice`          |
 | Resume a previewed slice plan, including "Add to Linear"                                                    | `slice`          |
@@ -27,6 +26,7 @@ When no row matches, work without a skill.
 | Audit acceptance criteria for a ticket, slice or PR without edits                                           | `audit`          |
 | File or update a ticket, including "file a bug", or write a Linear comment, relation or status              | `tickets`        |
 | Act on review findings about your own change                                                                | `triage`         |
+| Remove redundant code comments from named files or a diff                                                   | `prune-comments` |
 | Test a user journey in the running product                                                                  | `qa`             |
 | An unclear request, a design question, "how should we build X"                                              | `brainstorm`     |
 | Hand a piece of agreed work to a helper agent, "delegate this"                                              | `delegate`       |
