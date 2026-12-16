@@ -244,4 +244,27 @@ describe('planInstall for Antigravity', () => {
       ]);
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
+
+  it.effect('skips the T3 profiles when a file sits in their path', () =>
+    Effect.gen(function* () {
+      const source = makeSource();
+      const homeWithT3File = makeHome(['.claude']);
+      const homeWithProfilesFile = makeHome(['.claude', '.t3/userdata/providers']);
+      writeFileSync(join(homeWithT3File, '.t3'), 'Not a folder.\n');
+
+      writeFileSync(
+        join(homeWithProfilesFile, '.t3/userdata/providers/antigravity'),
+        'Not a folder.\n',
+      );
+
+      for (const home of [homeWithT3File, homeWithProfilesFile]) {
+        const plan = yield* planInstall(pathsFor(home, source));
+        const paths = plan.actions.map((action) => action.path);
+
+        expect(paths).toContain(join(home, '.claude/rules/coding.md'));
+        expect(paths.filter((path) => path.startsWith(join(home, '.t3')))).toEqual([]);
+        expect(plan.conflicts).toEqual([]);
+      }
+    }).pipe(Effect.provide(NodeFileSystem.layer)),
+  );
 });

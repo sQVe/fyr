@@ -59,6 +59,11 @@ const listT3AntigravityHarnesses = Effect.fn('listT3AntigravityHarnesses')(funct
   home: string,
 ): Effect.fn.Return<Harness[], PlatformError.PlatformError, FileSystem.FileSystem> {
   const profilesFolder = join(home, '.t3/userdata/providers/antigravity');
+
+  if (!(yield* isFolder(profilesFolder))) {
+    return [];
+  }
+
   const entries = yield* listEntryNames(profilesFolder);
   const candidates = entries.toSorted().map((entry) => join(profilesFolder, entry));
   const profiles = yield* Effect.filter(candidates, (folder) => isFolder(folder));
