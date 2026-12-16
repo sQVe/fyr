@@ -45,7 +45,8 @@ description: >-
    undo your entire patch, report the error and stop. Never undo someone else's work.
 
 5. Run the focused checks. Report proven pre-existing failures and checks that could not run
-   separately. Restore every removal with its original whitespace when rolling it back. If a check
+   separately. Restore every removal with its original whitespace when rolling it back. For a format
+   failure, restore the affected removals in that file and recheck it. For another check that
    identifies a required comment, restore that comment and rerun the affected checks. If a new or
-   unexplained failure remains, undo only your deletions. Report each remaining removal by original
-   location, skips and check results.
+   unexplained failure remains, undo only your deletions. Report removals as unstaged with their
+   original locations, skips and check results.

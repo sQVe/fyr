@@ -22,46 +22,36 @@ test('a diff limits deletion to comment changes even with named files', () => {
 });
 
 test('cleanup preserves rationale, tooling and behavior', () => {
-  const skill = readSkill();
-
-  expect(skill).toContain('Delete only whole redundant comments');
-  expect(skill).toContain('Keep required documentation, license headers and tool directives');
-  expect(skill).toContain('Keep any comment whose removal could change behavior');
-  expect(skill).toContain('Keep the whole comment if it explains a constraint');
+  expect(readSkill()).toContain('Delete only whole redundant comments');
+  expect(readSkill()).toContain('Keep required documentation, license headers and tool directives');
+  expect(readSkill()).toContain('Keep any comment whose removal could change behavior');
+  expect(readSkill()).toContain('Keep the whole comment if it explains a constraint');
 });
 
 test('a preview or stale selection cannot authorize a deletion', () => {
-  const skill = readSkill();
-
-  expect(skill).toContain('For a read-only request, list the candidates and stop');
-  expect(skill).toContain('Skip stale or ambiguous matches');
-  expect(skill).toContain('undo only your deletions');
+  expect(readSkill()).toContain('For a read-only request, list the candidates and stop');
+  expect(readSkill()).toContain('Skip stale or ambiguous matches');
+  expect(readSkill()).toContain('undo only your deletions');
 });
 
 test('branch cleanup excludes inherited and renamed comments', () => {
-  const skill = readSkill();
-
-  expect(skill).toContain('Use the stack parent as base when stacked');
-  expect(skill).toContain('detect renames before filtering by path');
+  expect(readSkill()).toContain('Use the stack parent as base when stacked');
+  expect(readSkill()).toContain('detect renames before filtering by path');
 });
 
 test('rollback removes accidental edits and separates unrelated failures', () => {
-  const skill = readSkill();
+  expect(readSkill()).toContain('undo your entire patch');
 
-  expect(skill).toContain('undo your entire patch');
-
-  expect(skill).toContain(
+  expect(readSkill()).toContain(
     'Report proven pre-existing failures and checks that could not run separately',
   );
 });
 
 test('cleanup handles new files, obsolete comments and isolated lint failures', () => {
-  const skill = readSkill();
-
-  expect(skill).toContain('including staged, unstaged and untracked changes');
-  expect(skill).toContain('commented-out code and temporary notes');
-  expect(skill).toContain('Delete only whitespace made redundant by that removal');
-  expect(skill).toContain('restore that comment and rerun the affected checks');
+  expect(readSkill()).toContain('including staged, unstaged and untracked changes');
+  expect(readSkill()).toContain('commented-out code and temporary notes');
+  expect(readSkill()).toContain('Delete only whitespace made redundant by that removal');
+  expect(readSkill()).toContain('restore that comment and rerun the affected checks');
 });
 
 test.each([
@@ -73,14 +63,24 @@ test.each([
   'If you cannot resolve the target unambiguously, ask and stop',
   'A change to adjacent code does not qualify it',
   'Preserve all existing edits and staging',
+  'For named files, consider every comment in those files',
+  'Compare the comment itself on both sides',
+  'the default branch otherwise',
+  'Select comments that only repeat names, types, code or tests',
+  "Never undo someone else's work",
+  'If a new or unexplained failure remains, undo only your deletions',
+  'For a format failure, restore the affected removals in that file',
+  'Report removals as unstaged',
 ])('protects the instruction "%s"', (instruction) => {
   expect(readSkill()).toContain(instruction);
 });
 
 test('cleanup uses the actual fork and retains a rollback baseline', () => {
-  const skill = readSkill();
+  expect(readSkill()).toContain('verify the fork point from the parent reflog');
 
-  expect(skill).toContain('verify the fork point from the parent reflog');
-  expect(skill).toContain('Retain the exact working-tree contents of each target before editing');
-  expect(skill).toContain('Restore every removal with its original whitespace');
+  expect(readSkill()).toContain(
+    'Retain the exact working-tree contents of each target before editing',
+  );
+
+  expect(readSkill()).toContain('Restore every removal with its original whitespace');
 });
