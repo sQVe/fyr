@@ -4,19 +4,19 @@
   "skills/brainstorm": 1041,
   "skills/delegate": 754,
   "skills/fix-bug": 297,
-  "skills/full-send": 328,
+  "skills/full-send": 345,
   "skills/full-stop": 719,
   "skills/huddle": 503,
   "skills/pr-feedback": 1906,
-  "skills/pr": 2540,
+  "skills/pr": 2586,
   "skills/prune-comments": 523,
   "skills/qa": 508,
   "skills/retrospective": 325,
-  "skills/review": 2886,
+  "skills/review": 2934,
   "skills/run-slice": 338,
   "skills/slice": 867,
   "skills/structure": 604,
   "skills/tdd": 659,
   "skills/tickets": 1073,
-  "skills/triage": 1129
+  "skills/triage": 1201
 }

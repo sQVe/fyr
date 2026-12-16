@@ -47,7 +47,8 @@ Every fix gets a check, also one for a low-harm finding. In one PR a commit that
 findings wrote the lines behind two medium defects. So a low finding is fixed only together with a
 fix that gets a check anyway. Otherwise it becomes a follow-up ticket. An existing problem also
 becomes a ticket, because a fix for it grows the change. When no check is left, agents fix nothing
-more. What is still open above low harm blocks the PR, which stays a draft.
+more. What the change added and is still open above low harm blocks the PR, which stays a draft. An
+existing problem blocks only when it is a high write-safety one.
 
 ## Consequences
 

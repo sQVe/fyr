@@ -30,8 +30,9 @@ description: >-
    step 4. Never run it again after exit 5, so the owner reads the PR and decides. On
    `merge-queued`, leave the PR in the queue, and report that GitHub has not merged it yet.
 
-3. Run the `review` skill on the final head, within the rounds its tier allows. When the round
-   confirms no finding, run step 2 again. Else report the blocker and go to step 4.
+3. Run step 4 of the full-stop skill once more, within the rounds the change's tier allows. Review
+   the range even when it holds only prose, because the merge check needs a record. When the PR ends
+   ready, run step 2 again. Else report the blocker and go to step 4.
 
 4. Run step 5 of the full-stop skill, without its step 2 when the PR merged or joined the queue. Add
    the merge commit to the report.
