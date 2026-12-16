@@ -13,8 +13,8 @@ Author: <you, or the name of whoever wrote the change>
 
 ## Helpers
 
-<The finder and the checker, as the model rules say to record helpers. Add any lost independence,
-and why.>
+<The finder, the checker and any structure reviewer, as the model rules say to record helpers. Add
+any lost independence, and why.>
 
 ## Findings
 
@@ -59,5 +59,6 @@ Previous: <a link to the previous report, from round 2 on>.
 
 - Finder: <the scope files and other areas it did not read, or "None">.
 - Checker: <the scope files and other areas it did not read, or "None">.
+- Structure: <the same for the structure reviewer, or why it did not run>.
 - Failed: <each helper that failed twice, or "None">.
 ```

@@ -44,7 +44,8 @@ description: >-
 
 2. Commit the task in logical groups with any required release note.
 
-3. Check review coverage from merge base to head. Without `review`, count all commits as unreviewed.
+3. Check review coverage from merge base to head. A change that holds only prose no agent or tool
+   reads needs no review. Without `review`, count all commits as unreviewed.
    - A report from this range is a report that `review` saved for the merge base and a commit that
      is the head or an ancestor of the head, with no `-dirty`.
    - Run [automatic comment cleanup](cleanup.md) on every change. Repeat after each batch of fixes
@@ -53,7 +54,7 @@ description: >-
      when its Rounds section shows no second full search due. Its commit must be the head, or each
      later commit must fix no finding and change only formatter output or code comments that are not
      tool directives. Any other commit needs a round, Markdown included, because a skill or a rule
-     is behavior. A change whose [tier](../review/SKILL.md) is none needs no report.
+     is behavior.
    - A review must cover each criterion in scope. If its intent omits any, count the range as
      unreviewed. When no report covers the range, run `review` on it.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does

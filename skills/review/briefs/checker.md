@@ -28,7 +28,7 @@ For each candidate, give one status:
   change brought in counts as added. Tag it `write safety` when the wrong result is a write the task
   did not call for, a write to the wrong target, data loss, or a security or permission hole. For a
   structure candidate, confirm that the cost is real and that the smaller shape keeps the behavior,
-  and rate the cost.
+  and rate the cost as medium or low.
 - `refuted`: the code shows the defect cannot happen. Quote the line that shows it.
 - `unsure`: you could neither confirm nor refute it. Say what would settle it.
 

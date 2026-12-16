@@ -40,20 +40,21 @@ description: >-
    - An unsure finding that nothing settles is **Blocked**, with what would settle it.
    - Any other finding goes to step 3.
 
-3. Mark a finding **Blocked** and hold its fix when the fix needs a design choice, changes a
-   contract outside the change, such as a public API, a command or a file format, or grows the
-   change well beyond its purpose. Note what would unblock it: the decision needed, or a ticket. For
-   work that belongs in another change, use an existing ticket that covers it, or offer a new one
-   with the `tickets` skill.
-   - For a finding from a `review` report, read the rating, the `write safety` tag and the fix
-     checks left in its Rounds section. Apply these rules before the one above. The first that fits
-     decides:
-     - An existing problem is never fixed in this change. Mark it **Ticketed**. When it is high and
-       tagged `write safety`, mark it Blocked, and still file its ticket.
-     - When no fix check is left, fix nothing. Mark a finding **Ticketed** when it is low, confirmed
-       and without the tag, else Blocked until the owner adds a round in their own words.
-     - Fix a low finding without the tag only together with a fix of another finding that is above
-       low or tagged. Else mark it **Ticketed**.
+3. Decide whether to fix each remaining finding in this change. The first rule that fits decides.
+   The first three need a `review` report, which holds the rating, the `write safety` tag and the
+   fix checks left.
+   - **An existing problem:** never fix it here. Mark it **Ticketed**. When it is high and tagged
+     `write safety`, mark it **Blocked**, and still file its ticket.
+   - **No fix check is left:** fix nothing. Mark a confirmed low finding without the tag
+     **Ticketed**, and any other **Blocked** until the owner adds a round in their own words.
+   - **A low finding without the tag:** fix it when this run also fixes a finding that is medium,
+     high or tagged, because the same check then reads both. Mark it **Ticketed** otherwise, or when
+     the last rule would block it.
+   - **Any other finding:** mark it **Blocked** when the fix needs a design choice, changes a
+     contract outside the change, such as a public API, a command or a file format, or grows the
+     change well beyond its purpose. Note what would unblock it: the decision needed, or a ticket.
+     For work that belongs in another change, use an existing ticket that covers it, or offer a new
+     one with the `tickets` skill. Else fix it.
    - For each Ticketed finding, use an open ticket that covers it, or file one with the `tickets`
      skill. Put the report's path and the finding's ID in it. Never start that ticket in this task.
      An entry that already has a ticket keeps it. When a ticket cannot be filed, keep the verdict

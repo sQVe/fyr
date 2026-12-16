@@ -35,25 +35,25 @@ description: >-
    - For a range, look in `fyr/reviews/` inside `git rev-parse --git-common-dir` for the latest
      earlier range report on this branch (or, if none names the branch, the latest whose head is a
      commit in this range). A `structure-` report is never a previous report.
-   - Pick the tier from the whole diff before any helper starts. When unsure, take the higher one. A
-     tier never goes down on a later round.
-     - **None:** the change holds only prose that no agent or tool reads. Say that it needs no
-       review, and stop, unless the owner or `full-send` asked for one.
-     - **Risky, 4 rounds:** the changed lines alter what gets written outside the worktree, deleted
-       or merged, what counts as approval, sign-in, permissions or payments, a saved format, or what
-       a merge check accepts. A confirmed finding that the change added and that is high or tagged
-       `write safety` also makes it risky.
-     - **Normal, 3 rounds:** the rest.
-   - Pick the round. Round 1 is a full search of the whole range. After it come at most two fix
-     checks, each for the commits after the last reviewed head. A risky change also gets one second
-     full search, when no commit waits for a fix check.
-     - The count belongs to the PR and never resets, in any skill or session, also after a rebase. A
-       report with no Rounds section is round 1, and an incomplete round counts. A fix check that
-       must read the whole range still counts as a fix check.
-     - Only the owner adds rounds, in their own words. Never ask for one. Save each grant in the
-       previous report's Rounds section at once, and count it in later rounds.
-     - When commits wait for a fix check and none is left, or no round is left, start no helper.
-       Reply with the reason and the open findings.
+   - Pick the tier from the whole diff before any helper starts. When unsure, take risky. A risky
+     change stays risky on later rounds.
+     - **Risky, at most 4 rounds:** the changed lines alter what gets written outside the worktree,
+       deleted or merged, what counts as approval, sign-in, permissions or payments, a saved format,
+       or what a merge check accepts. A confirmed finding that the change added and that is high or
+       tagged `write safety` also makes it risky.
+     - **Normal, at most 3 rounds:** the rest.
+   - Pick the round. The first line that fits decides:
+     1. No previous report: a **full search** of the whole range.
+     2. The previous report is incomplete, or does not cover the current base, head and criteria: a
+        **fix check**, at most two per PR, plus each round the owner added. With none left, start no
+        helper, and reply with the reason and the open findings.
+     3. The change is risky and had no second full search: a **second full search** of the whole
+        range, also when the first one found nothing.
+     4. Else report that nothing changed and stop.
+   - Count every round of the PR, incomplete ones included, in any skill or session. The count never
+     resets, also not after a rebase. A previous report with no Rounds section is round 1. Only the
+     owner adds rounds, in their own words. Never ask for one. Save each grant in the previous
+     report's Rounds section at once.
    - Scope of a fix check:
      - Review the whole range (`--from <base>`) when the previous report is incomplete, is `-dirty`
        or has no JSON record, or when its record lacks `"independent": true` or `"clean": true`.
@@ -62,8 +62,6 @@ description: >-
        previous head is no ancestor of the new head, as after a rebase.
      - Otherwise review every commit after the previous report's head (`--from <prev-head>`), its
        callers and tests, and the findings it answers.
-   - When no commit follows the previous report's head and no second full search is due, report that
-     nothing changed and stop.
 
 2. Write the intent and, for a follow-up round, the ledger.
    - Use supplied scope to separate this contribution's criteria from later work. Give helpers only
@@ -102,8 +100,8 @@ description: >-
    - File name: `<base>..<head>.md` with full commit IDs (whole range even on a follow-up), adding
      `-dirty` before `.md` when the scope includes uncommitted changes, or `files-<head>.md` for
      named files. When that name exists, add `-2`, `-3` and so on before `.md`.
-   - Status: `incomplete` when the finder or the checker failed, or when a file in the scope is
-     still unread, else `complete`.
+   - Status: `incomplete` when the finder or the checker failed, or when either of them left a file
+     in the scope unread, else `complete`.
    - IDs: number Findings, Existing problems and Unsure in one sequence, most harmful first by the
      checker's rating. In a follow-up round, start past the highest ID of the previous report, and
      re-list each still-open ledger entry in the section it came from with its original ID.
