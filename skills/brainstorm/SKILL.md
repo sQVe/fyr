@@ -30,11 +30,12 @@ description: >-
    obvious. Hand wide reading to a helper agent with the full text of the
    [researcher brief](briefs/researcher.md) when the harness can start one.
 
-   When no saved design covers the topic, use the short form if one or two answers would settle the
-   goal, each open choice and the check that shows it is done. Ask those questions with your
-   findings and recommendation, and say that the answers start the work. Save no design file. Skip
-   steps 3 to 7, then size and start the work as step 8 does. When an answer opens another question,
-   use the full form.
+   When no saved design covers the topic and the design is easy to undo, use the short form if one
+   or two answers would settle the goal, each open choice and the check that shows it is done. Ask
+   those questions with your findings and recommendation, save no design file and skip steps 3 to 7.
+   When the owner asked for a change, say that the answers start the work, then size and start it as
+   step 8 does. When they only asked for advice, report the decision and stop. When an answer opens
+   another question, use the full form.
 
    For a new design in the full form, pick a short slug that does not exist in `fyr/designs/` and
    save it as `fyr/designs/<slug>.md`.

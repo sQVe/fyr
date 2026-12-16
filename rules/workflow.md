@@ -51,7 +51,7 @@ separately. Never ask the owner for the size. A planned slice is already sized.
 
 Name the one fact that would make this approach wrong, and test it where the result will run, or say
 that it is untested. Size again when a second outcome or a choice for the owner appears. In an
-unattended run, stop and report unclear or large work.
+unattended run, stop and report unclear or large work, and start no skill for it.
 
 Move to the next step without asking. A task may start at any step its request names. Commit and
 rebase local branches, run local checks and the review rounds the limit allows, and start `pr` when
