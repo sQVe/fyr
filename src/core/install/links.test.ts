@@ -188,7 +188,7 @@ describe('planInstall for external skills', () => {
   it.effect('links an external skill beside the fyr skills and removes it once it is gone', () =>
     Effect.gen(function* () {
       const source = makeSource();
-      const home = makeHome(['.claude', '.codex']);
+      const home = makeHome(['.claude', '.codex', '.gemini/config']);
       const external = join(source, 'external-skills/outside');
       mkdirSync(external);
 
@@ -196,6 +196,7 @@ describe('planInstall for external skills', () => {
 
       expect(readlinkSync(join(home, '.claude/skills/outside'))).toBe(external);
       expect(readlinkSync(join(home, '.agents/skills/outside'))).toBe(external);
+      expect(readlinkSync(join(home, '.gemini/config/skills/outside'))).toBe(external);
       expect(readlinkSync(join(home, '.claude/skills/tdd'))).toBe(join(source, 'skills/tdd'));
       expect((yield* planInstall(pathsFor(home, source))).actions).toEqual([]);
 
@@ -206,6 +207,11 @@ describe('planInstall for external skills', () => {
       expect(next.actions).toEqual([
         { kind: 'remove', path: join(home, '.claude/skills/outside'), previousTarget: external },
         { kind: 'remove', path: join(home, '.agents/skills/outside'), previousTarget: external },
+        {
+          kind: 'remove',
+          path: join(home, '.gemini/config/skills/outside'),
+          previousTarget: external,
+        },
       ]);
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   );
