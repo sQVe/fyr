@@ -6,6 +6,7 @@ items section when empty.
 
 ```markdown
 - Design: <saved design path>, sha256 <digest of the design file that step 1 read>
+- Request: "<the owner's words and each answered question, when there is no design>"
 - Parent: <issue ID or plan reference and title, when used>
 
 | Slice                        | Ticket  | Outcome                             | Usable when                    | Acceptance          | Blocked by                                                 |

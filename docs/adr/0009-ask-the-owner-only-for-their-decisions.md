@@ -28,7 +28,8 @@ and reports it. ADRs 0011 and 0012 say which writes need approval.
   research, review rounds inside the limit, and the next step of an agreed plan or skill chain.
 - **Act and tell:** a reversible choice that the owner's earlier answers, the agreed design or the
   repository's rules settle. The agent takes its recommendation and lists it under "Decided without
-  asking" with the alternative, so the owner can reverse it.
+  asking" with the alternative, so the owner can reverse it. The size of the work is such a choice:
+  it decides whether the agent designs, plans slices or builds at once.
 - **Ask:** a priority, preference, risk or cost only the owner can set, whose options lead to
   results others see or that cost real work to undo. Also PR comment drafts and writes the owner
   cannot revert or that drops someone else's work: a merge, a release, a deleted branch or tag, or a
