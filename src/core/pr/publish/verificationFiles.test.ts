@@ -8,6 +8,8 @@ import { describe, expect, test } from 'vitest';
 import { withGit } from '../../../../tests/gitService.ts';
 import { runGitIn } from '../../../../tests/rebaseRepository.ts';
 import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
+import type { RunGit } from '../../git.ts';
+import { CommandFailureError } from '../../process.ts';
 import {
   describeVerificationNotes,
   isVerificationFile,
@@ -102,8 +104,6 @@ describe('describeVerificationNotes', () => {
   });
 });
 
-const repositoryUrl = 'https://github.com/sQVe/fyr';
-
 const makeRepository = () => {
   const folder = makeTemporaryFolder('fyr-verification-');
   const runGit = runGitIn(folder);
@@ -125,6 +125,16 @@ const makeRepository = () => {
   return { folder, runGit, commitFile };
 };
 
+const compareWithMain = (
+  repo: ReturnType<typeof makeRepository>,
+  head: string,
+  runGit: RunGit = repo.runGit,
+) => {
+  const baseHead = repo.runGit(['rev-parse', 'main']).trim();
+
+  return readVerificationFiles({ base: 'main', baseHead, head }).pipe(withGit(runGit));
+};
+
 describe('readVerificationFiles', () => {
   it.effect('returns no files when the diff touches only regular files', () =>
     Effect.gen(function* () {
@@ -133,11 +143,7 @@ describe('readVerificationFiles', () => {
       repo.runGit(['switch', '--quiet', '--create', 'feat/regular']);
       const head = repo.commitFile('src/app.ts', 'export const one = 1;\n', 'add app');
 
-      const result = yield* readVerificationFiles({
-        base: 'main',
-        head,
-        repositoryUrl,
-      }).pipe(withGit(repo.runGit));
+      const result = yield* compareWithMain(repo, head);
 
       expect(result).toEqual({ outcome: 'checked', files: [] });
     }),
@@ -162,11 +168,7 @@ describe('readVerificationFiles', () => {
       repo.runGit(['switch', '--quiet', 'main']);
       repo.commitFile('CODEOWNERS', '* @owner\n', 'add codeowners on main');
 
-      const result = yield* readVerificationFiles({
-        base: 'main',
-        head,
-        repositoryUrl,
-      }).pipe(withGit(repo.runGit));
+      const result = yield* compareWithMain(repo, head);
 
       expect(result).toEqual({
         outcome: 'checked',
@@ -185,11 +187,7 @@ describe('readVerificationFiles', () => {
       repo.runGit(['config', 'diff.relative', 'true']);
       repo.runGit(['config', 'diff.orderFile', join(repo.folder, 'missing')]);
 
-      const result = yield* readVerificationFiles({
-        base: 'main',
-        head,
-        repositoryUrl,
-      }).pipe(withGit(runGitIn(join(repo.folder, 'src'))));
+      const result = yield* compareWithMain(repo, head, runGitIn(join(repo.folder, 'src')));
 
       expect(result).toEqual({ outcome: 'checked', files: ['stomme.toml'] });
     }),
@@ -205,11 +203,7 @@ describe('readVerificationFiles', () => {
       repo.runGit(['commit', '--quiet', '-m', 'move law']);
       const head = repo.runGit(['rev-parse', 'HEAD']).trim();
 
-      const result = yield* readVerificationFiles({
-        base: 'main',
-        head,
-        repositoryUrl,
-      }).pipe(withGit(repo.runGit));
+      const result = yield* compareWithMain(repo, head);
 
       expect(result).toEqual({
         outcome: 'checked',
@@ -218,21 +212,37 @@ describe('readVerificationFiles', () => {
     }),
   );
 
-  it.effect('reports unknown when the base branch is not present locally', () =>
+  it.effect('reports unknown when GitHub has no base branch', () =>
     Effect.gen(function* () {
       const repo = makeRepository();
       const head = repo.runGit(['rev-parse', 'HEAD']).trim();
+      const request = { base: 'gone', baseHead: undefined, head };
+      const result = yield* readVerificationFiles(request).pipe(withGit(repo.runGit));
 
-      const result = yield* readVerificationFiles({
-        base: 'missing',
-        head,
-        repositoryUrl,
-      }).pipe(withGit(repo.runGit));
+      expect(result).toEqual({ outcome: 'unknown', reason: 'GitHub has no branch gone' });
+    }),
+  );
 
-      expect(result).toEqual({
-        outcome: 'unknown',
-        reason: 'base branch missing is not in this repository',
-      });
+  it.effect('reports unknown when Git cannot compare, and never lets Git fetch', () =>
+    Effect.gen(function* () {
+      const repo = makeRepository();
+      const head = repo.runGit(['rev-parse', 'HEAD']).trim();
+      const fetchSettings: (string | undefined)[] = [];
+
+      const result = yield* readVerificationFiles({ base: 'main', baseHead: head, head }).pipe(
+        withGit((gitArguments, environment) => {
+          fetchSettings.push(environment?.['GIT_NO_LAZY_FETCH']);
+
+          if (gitArguments.includes('diff-tree')) {
+            throw new CommandFailureError('fatal: unable to read tree', 128);
+          }
+
+          return repo.runGit(gitArguments, environment);
+        }),
+      );
+
+      expect(result).toEqual({ outcome: 'unknown', reason: 'fatal: unable to read tree' });
+      expect(fetchSettings).toEqual(['1', '1', '1']);
     }),
   );
 
@@ -243,11 +253,7 @@ describe('readVerificationFiles', () => {
       repo.runGit(['switch', '--quiet', '--orphan', 'feat/orphan']);
       const head = repo.commitFile('stomme.toml', 'schema = 1\n', 'orphan');
 
-      const result = yield* readVerificationFiles({
-        base: 'main',
-        head,
-        repositoryUrl,
-      }).pipe(withGit(repo.runGit));
+      const result = yield* compareWithMain(repo, head);
 
       expect(result).toEqual({
         outcome: 'unknown',

@@ -119,10 +119,10 @@ description: >-
      null or step 1's `number`, `title`, `isDraft` and `bodySha256`, the digest that
      `jq -j .body <pr-file> > <body-file> && sha256sum <body-file> | cut -d ' ' -f 1` prints, with
      `<body-file>` outside the worktree; and the wanted `title`, `body` and `draft`.
-   - Run `fyr pr publish <plan> --dry-run`. On `Verification files: unknown`, fetch the base, else
-     name the gap under "Not verified". Put each `Verification file:` path under
-     `**Verification files:**`. Rerun after a change, then run it with `--sha256 <digest>` instead.
-     Under a grant, pass `--token <token>` to both.
+   - Run `fyr pr publish <plan> --dry-run`. On `Verification files: unknown`, fetch the base and run
+     it again. Put each `Verification file:` path under `**Verification files:**`, or what stays
+     unknown under "Not verified". Rerun after a change, then run it with `--sha256 <digest>`
+     instead. Under a grant, pass `--token <token>` to both.
    - Act on the last line, `Result: <tag>`. On `drift`, go back to step 1. On `failed-call`, run the
      same command once more. On `could-not-run`, fix the call once, else stop. On `refused` or
      `needs-approval`, stop. On exit 5, run nothing again, so the owner reads the PR and decides.

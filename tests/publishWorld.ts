@@ -182,6 +182,10 @@ export const makePublishWorld = (pullRequests: FakePullRequest[] = []): PublishW
     },
   };
 
+  // GitHub holds each branch at the commit of the local branch, until a test says otherwise.
+  world.gitHub.findBranchHead = (name) =>
+    git(['for-each-ref', '--format=%(objectname)', `refs/heads/${name}`]).trim() || undefined;
+
   return world;
 };
 

@@ -76,7 +76,7 @@ const unclearProblem = (pullRequests: BranchPullRequest[], branch: string, what:
 
 const plainWordPattern = /^[\w./-]+$/u;
 
-export const quoteForShell = (word: string): string =>
+const quoteForShell = (word: string): string =>
   plainWordPattern.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`;
 
 // With a stack number, `gh stack link` adds the pull request on top of that stack and keeps every

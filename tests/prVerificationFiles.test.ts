@@ -20,6 +20,8 @@ describe('PR verification file instructions', () => {
 
     expect(prSkill).toContain('`Verification file:`');
     expect(prSkill).toContain('`**Verification files:**`');
+    expect(prSkill).toMatch(/On `Verification files: unknown`, fetch the base and run it again/u);
+    expect(prSkill).toMatch(/what stays unknown under "Not verified"/u);
     expect(prSkill).toMatch(/Report .*verification files.*omit when none/iu);
   });
 });

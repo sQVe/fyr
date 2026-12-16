@@ -655,8 +655,8 @@ listed here.
 - **Output:** one line per write, and the URL of the pull request after the last one. The preview
   and the report also name each CI, test, check or governance file that the pull request changes, so
   a weakened check cannot pass unseen. Both say so when the local repository cannot answer, and a
-  report of a stopped run names the files too, because its push may have landed. The comparison
-  reads local refs, and fetches nothing. The result tags and exit codes match
+  report of a stopped run names the files too, because its push may have landed. The comparison uses
+  the base commit that GitHub names, and fetches nothing. The result tags and exit codes match
   `fyr pr feedback publish`. Here, `needs-approval` names a write the grant does not cover. Drift
   wins over `needs-approval`, and `needs-approval` over `refused`, because a fixed plan would still
   need the grant.

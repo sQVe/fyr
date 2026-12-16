@@ -110,7 +110,6 @@ imports = ["git", "grant", "pr/gh", "pr/status", "review"]
 
 [modules."pr/parent"]
 path = "src/core/pr/parent"
-public = ["src/core/pr/parent/fetchRemotes.ts"]
 imports = ["git", "pr/gh"]
 
 [modules."pr/publish"]

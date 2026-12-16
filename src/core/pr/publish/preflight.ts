@@ -16,6 +16,7 @@ import type {
   ReadError,
   StopProblem,
 } from '../../publish/publish.ts';
+import { readBranchHead } from '../gh/gh.ts';
 import type { Gh, GhCommandError, GhResponseError } from '../gh/gh.ts';
 import { checkParent, compareWithApproved } from '../parent/parent.ts';
 import type { ParsedPushUrls } from '../parent/parent.ts';
@@ -215,10 +216,11 @@ export const checkPublish = Effect.fn('checkPublish')(function* (
 
   const writes = [...remoteBranch.writes, ...planPullRequestWrites(plan, headOwner, pullRequest)];
 
-  const { repositoryUrl } = live;
   // An open pull request can target another base than the plan names.
   const base = pullRequest?.baseRefName ?? plan.base;
-  const verificationFiles = yield* readVerificationFiles({ repositoryUrl, base, head: plan.head });
+  const baseHead = yield* readBranchHead(base);
+  const verificationFiles = yield* readVerificationFiles({ base, baseHead, head: plan.head });
+  const { repositoryUrl } = live;
   const publishTarget = { ...target, repositoryUrl, url: pullRequest?.url, verificationFiles };
 
   return { outcome: 'clear', writes, live: publishTarget };

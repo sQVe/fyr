@@ -102,7 +102,7 @@ const scpPattern = /^(?:[^@/:]+@)?([^/:]+):([^/:]+)\/([^/]+?)(?:\.git)?\/*$/u;
 // GitHub serves SSH over port 443 at this host.
 const sshOverHttpsHost = 'ssh.github.com';
 
-export const readUrlRepository = (url: string): BranchRepository | undefined => {
+const readUrlRepository = (url: string): BranchRepository | undefined => {
   const match = urlPattern.exec(url) ?? scpPattern.exec(url);
 
   if (match === null) {

@@ -3,16 +3,15 @@ import { Effect } from 'effect';
 import { catchStatusOne, Git, ignoreReplacements, resolveCommit } from '../../git.ts';
 import type { GitCommandError } from '../../git.ts';
 import { escapeValue } from '../../publish/publish.ts';
-import { findFetchRemotes } from '../parent/fetchRemotes.ts';
 
 export type VerificationFilesResult =
   | { outcome: 'checked'; files: string[] }
   | { outcome: 'unknown'; reason: string };
 
 export interface VerificationFilesRequest {
-  // The repository on GitHub that holds the base branch.
-  repositoryUrl: string;
   base: string;
+  // The commit that the base is at on GitHub, or `undefined` when GitHub has no such branch.
+  baseHead: string | undefined;
   head: string;
 }
 
@@ -53,24 +52,7 @@ export const describeVerificationNotes = (result: VerificationFilesResult): stri
   return result.files.map((file) => `Verification file: ${escapeValue(file)}`);
 };
 
-// A local base branch can be behind the base on GitHub, so a tracking branch of the base repository
-// comes first. A remote that fetches from a fork tracks the base of the fork.
-const resolveBaseCommit = Effect.fn('resolveBaseCommit')(function* ({
-  repositoryUrl,
-  base,
-}: VerificationFilesRequest): Effect.fn.Return<string | undefined, GitCommandError, Git> {
-  const remotes = yield* findFetchRemotes(repositoryUrl);
-
-  for (const remote of remotes) {
-    const tracked = yield* resolveCommit(`refs/remotes/${remote}/${base}`);
-
-    if (tracked !== undefined) {
-      return tracked;
-    }
-  }
-
-  return yield* resolveCommit(`refs/heads/${base}`);
-});
+const unknown = (reason: string): VerificationFilesResult => ({ outcome: 'unknown', reason });
 
 // `diff-tree` ignores the user's diff settings, which can hide paths or stop `git diff`.
 // `--no-renames` lists the old path of a file that moved out of a watched folder.
@@ -85,28 +67,43 @@ const readChangedPaths = Effect.fn('readChangedPaths')(function* (
   return output.split('\0');
 });
 
-export const readVerificationFiles: (
-  request: VerificationFilesRequest,
-) => Effect.Effect<VerificationFilesResult, GitCommandError, Git> = Effect.fn(
-  'readVerificationFiles',
-)(function* (request: VerificationFilesRequest) {
-  const baseCommit = yield* resolveBaseCommit(request);
+const compareWithBase = Effect.fn('compareWithBase')(function* ({
+  base,
+  baseHead,
+  head,
+}: VerificationFilesRequest): Effect.fn.Return<VerificationFilesResult, GitCommandError, Git> {
+  if (baseHead === undefined) {
+    return unknown(`GitHub has no branch ${base}`);
+  }
 
-  if (baseCommit === undefined) {
-    return {
-      outcome: 'unknown' as const,
-      reason: `base branch ${request.base} is not in this repository`,
-    };
+  if ((yield* resolveCommit(baseHead)) === undefined) {
+    return unknown(`this repository lacks the latest commit of ${base} on GitHub`);
   }
 
   const git = yield* Git;
-  const mergeBaseOutput = yield* catchStatusOne(git.run(['merge-base', baseCommit, request.head]));
+  const mergeBase = yield* catchStatusOne(git.run(['merge-base', baseHead, head]));
 
-  if (mergeBaseOutput === undefined) {
-    return { outcome: 'unknown' as const, reason: `no merge base with ${request.base}` };
+  if (mergeBase === undefined) {
+    return unknown(`no merge base with ${base}`);
   }
 
-  const changedPaths = yield* readChangedPaths(mergeBaseOutput.trimEnd(), request.head);
+  const changedPaths = yield* readChangedPaths(mergeBase.trimEnd(), head);
 
-  return { outcome: 'checked' as const, files: changedPaths.filter(isVerificationFile) };
-}, ignoreReplacements);
+  return { outcome: 'checked', files: changedPaths.filter(isVerificationFile) };
+});
+
+// A partial clone fetches a missing object on its own, which can wait on the network or fail.
+const withoutFetch = Effect.updateService(Git, (git) => ({
+  run: (gitArguments, environment) =>
+    git.run(gitArguments, { ...environment, GIT_NO_LAZY_FETCH: '1' }),
+}));
+
+// The files only inform the reviewer, so a comparison that fails never stops the publish.
+export const readVerificationFiles = (
+  request: VerificationFilesRequest,
+): Effect.Effect<VerificationFilesResult, never, Git> =>
+  compareWithBase(request).pipe(
+    Effect.catchTag('GitCommandError', ({ message }) => Effect.succeed(unknown(message))),
+    withoutFetch,
+    ignoreReplacements,
+  );

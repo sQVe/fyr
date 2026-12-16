@@ -31,6 +31,8 @@ export interface PublishGitHub {
   pullRequests: FakePullRequest[];
   // The repository that gh uses, as `owner/name`.
   defaultRepository: string;
+  // The commit that a branch of that repository is at.
+  findBranchHead: (branch: string) => string | undefined;
   // The base of the plan is the head of a pull request, and gh has no `stack` command.
   isParentWithoutStackTools?: boolean;
   // Every call, reads included, each as its arguments.
@@ -127,7 +129,18 @@ const answerBranches = (gitHub: PublishGitHub): string =>
     ...(gitHub.isParentWithoutStackTools === true ? parentBranches : {}),
   });
 
-const answerQuery = (gitHub: PublishGitHub, query: string): string => {
+const answerBranchHead = (gitHub: PublishGitHub, ref: string): string => {
+  const oid = gitHub.findBranchHead(ref.replace('refs/heads/', ''));
+  const answer = oid === undefined ? null : { target: { oid } };
+
+  return JSON.stringify({ data: { repository: { ref: answer } } });
+};
+
+const answerQuery = (gitHub: PublishGitHub, query: string, ref: string): string => {
+  if (query.includes('ref(qualifiedName: $ref)')) {
+    return answerBranchHead(gitHub, ref);
+  }
+
   if (query.includes('head: pullRequests(')) {
     return answerBranches(gitHub);
   }
@@ -215,6 +228,7 @@ const write = (gitHub: PublishGitHub, kind: GhWriteKind, ghArguments: string[]):
 export const makePublishGitHub = (pullRequests: FakePullRequest[] = []): PublishGitHub => ({
   pullRequests,
   defaultRepository: 'sQVe/fyr',
+  findBranchHead: () => undefined,
   calls: [],
   writes: [],
   createdBodies: [],
@@ -236,5 +250,7 @@ export const makePublishGh =
       return write(gitHub, kind, ghArguments);
     }
 
-    return answerQuery(gitHub, readField(ghArguments, 'query') ?? '');
+    const query = readField(ghArguments, 'query') ?? '';
+
+    return answerQuery(gitHub, query, readField(ghArguments, 'ref') ?? '');
   };

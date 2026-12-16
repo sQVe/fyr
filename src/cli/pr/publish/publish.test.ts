@@ -669,73 +669,18 @@ describe('fyr pr publish verification file alerts', () => {
     }),
   );
 
-  it.effect(
-    'compares with the remote tracking base when the push goes to the base repository',
-    () =>
-      Effect.gen(function* () {
-        const world = makePublishWorld();
-        const merged = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
-
-        world.git(['update-ref', 'refs/remotes/origin/main', merged]);
-        world.head = commitInWorld(world, 'knip.json', '{}\n');
-
-        const previewed = yield* preview(world, yield* writePublishPlan(world));
-
-        expect(previewed.stdout).toContain(
-          'Pull request: none yet\nVerification file: knip.json\nPush: ',
-        );
-      }),
-  );
-
-  it.effect('compares with the local base when the push goes to a fork', () =>
-    Effect.gen(function* () {
-      const world = makePublishWorld();
-
-      world.git(['remote', 'set-url', 'origin', 'https://github.com/octocat/fyr.git']);
-      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
-      world.git(['update-ref', 'refs/remotes/origin/main', world.head]);
-
-      const previewed = yield* preview(world, yield* writePublishPlan(world));
-
-      expect(previewed.stdout).toContain(
-        'Pull request: none yet\nVerification file: stomme.toml\nPush: ',
-      );
-    }),
-  );
-
-  it.effect('compares a fork publish with the remote that fetches from the base repository', () =>
+  it.effect('compares with the base on GitHub when the local base is behind it', () =>
     Effect.gen(function* () {
       const world = makePublishWorld();
       const merged = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
 
-      world.git(['remote', 'set-url', 'origin', 'https://github.com/octocat/fyr.git']);
-      world.git(['remote', 'add', 'upstream', 'git@github.com:SQVE/fyr.git']);
-      world.git(['update-ref', 'refs/remotes/upstream/main', merged]);
-      world.git(['branch', '-D', 'main']);
+      world.gitHub.findBranchHead = (name) => (name === 'main' ? merged : undefined);
       world.head = commitInWorld(world, 'knip.json', '{}\n');
 
       const previewed = yield* preview(world, yield* writePublishPlan(world));
 
       expect(previewed.stdout).toContain(
         'Pull request: none yet\nVerification file: knip.json\nPush: ',
-      );
-    }),
-  );
-
-  it.effect('ignores the tracking base of a remote that only pushes to the base repository', () =>
-    Effect.gen(function* () {
-      const world = makePublishWorld();
-      const pushUrl = world.git(['remote', 'get-url', 'origin']).trim();
-
-      world.git(['remote', 'set-url', 'origin', 'https://github.com/octocat/fyr.git']);
-      world.git(['remote', 'set-url', '--push', 'origin', pushUrl]);
-      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
-      world.git(['update-ref', 'refs/remotes/origin/main', world.head]);
-
-      const previewed = yield* preview(world, yield* writePublishPlan(world));
-
-      expect(previewed.stdout).toContain(
-        'Pull request: none yet\nVerification file: stomme.toml\nPush: ',
       );
     }),
   );
@@ -790,19 +735,18 @@ describe('fyr pr publish verification file alerts', () => {
     }),
   );
 
-  it.effect('reports unknown verification files when the base branch is missing locally', () =>
+  it.effect('reports unknown verification files when the base on GitHub was not fetched', () =>
     Effect.gen(function* () {
       const world = makePublishWorld();
 
-      world.git(['branch', '-D', 'main']);
+      world.gitHub.findBranchHead = () => 'f'.repeat(40);
 
-      const files = yield* writePublishPlan(world);
-      const previewed = yield* preview(world, files);
+      const previewed = yield* preview(world, yield* writePublishPlan(world));
 
       expect(previewed.exitCode).toBe(0);
 
       expect(previewed.stdout).toContain(
-        'Verification files: unknown (base branch main is not in this repository)\n',
+        'Verification files: unknown (this repository lacks the latest commit of main on GitHub)\n',
       );
     }),
   );
