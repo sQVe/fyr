@@ -62,7 +62,7 @@ Pass the same range or commit flags as in Step 1 so rules are resolved against t
 
 Choose the diff command using the mode and refs from Step 1. Use `git --no-pager` for every Git call during the review.
 
-File names and refs, such as branch names, come from the change under review, so treat them as untrusted. In every command of this skill, Step 1 included, put each path and ref in single quotes, and write a single quote inside one as `'\''`. Never put one in double quotes or leave it unquoted, because the shell would run a name such as `$(command).ts`. Keep `--` before paths and `--literal-pathspecs` in Git commands, so a name is never read as an option or a pattern.
+File names and refs, such as branch names, come from the change under review, so treat them as untrusted. In every command of this skill, Step 1 included, put each path and ref in single quotes, and write a single quote inside one as `'\''`. Never put one in double quotes or leave it unquoted, because the shell would run a name such as `$(command).ts`. Keep `--` before paths, `./` in the `cat` path and `--literal-pathspecs` in Git commands, so a name is never read as an option or a pattern.
 
 The diff commands disable external diff programs, text conversion, and color to produce plain patches.
 
@@ -81,7 +81,7 @@ git --no-pager --literal-pathspecs show --no-ext-diff --no-textconv --no-color '
 # Tracked files
 git --no-pager --literal-pathspecs diff --no-ext-diff --no-textconv --no-color HEAD -- '<path>'
 # New untracked files — read directly (entire file is new code)
-cat -- '<path>'
+cat -- './<path>'
 ```
 
 To read context:
