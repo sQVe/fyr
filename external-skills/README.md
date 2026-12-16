@@ -10,8 +10,8 @@ owner, and list the change here.
 
 Changes to `open-code-review-delegate`: the command examples put paths and refs in single quotes,
 and step 3 tells the agent to do so, because otherwise a file or branch name can run a shell
-command. The examples also use `--` and `--literal-pathspecs`, so no name is read as an option or a
-pattern.
+command. The examples also use `--`, `--literal-pathspecs` and a `./` prefix, so no name is read as
+an option or a pattern. A notice under the title of `SKILL.md` says that the copy is modified.
 
 To update a copy, replace its files with the files of the new release tag, make each listed change
 again unless upstream fixed it, and change the version here. `open-code-review-delegate` needs the

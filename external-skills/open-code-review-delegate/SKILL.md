@@ -21,6 +21,9 @@ metadata:
 
 # Open Code Review — Delegation Mode
 
+> Modified by the fyr project from `alibaba/open-code-review` v1.14.14: the commands and step 3 guard
+> against branch and file names that a shell or Git would read as a command, an option or a pattern.
+
 ## Workflow
 
 ### Step 1: Preview — Determine What to Review
