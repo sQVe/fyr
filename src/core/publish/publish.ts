@@ -156,7 +156,7 @@ export const previewPlan: <Plan, Planned, Write, Live>(
       outcome: 'clear' as const,
       ...(repository === undefined ? {} : { repository }),
       url: command.findUrl(planned, preflight.live),
-      ...(notes === undefined || notes.length === 0 ? {} : { notes }),
+      ...(notes === undefined ? {} : { notes }),
       writes: preflight.writes,
       digest: file.digest,
     };
@@ -199,7 +199,7 @@ const sendPlanned = Effect.fn('sendPlanned')(function* <Plan, Planned, Write, Li
   return {
     ...sent,
     url: command.findUrl(planned, live),
-    ...(notes === undefined || notes.length === 0 ? {} : { notes }),
+    ...(notes === undefined ? {} : { notes }),
   };
 });
 

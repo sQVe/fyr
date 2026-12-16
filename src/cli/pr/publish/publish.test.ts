@@ -669,6 +669,40 @@ describe('fyr pr publish verification file alerts', () => {
     }),
   );
 
+  it.effect(
+    'compares with the remote tracking base when the push goes to the base repository',
+    () =>
+      Effect.gen(function* () {
+        const world = makePublishWorld();
+        const merged = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+        world.git(['update-ref', 'refs/remotes/origin/main', merged]);
+        world.head = commitInWorld(world, 'knip.json', '{}\n');
+
+        const previewed = yield* preview(world, yield* writePublishPlan(world));
+
+        expect(previewed.stdout).toContain(
+          'Pull request: none yet\nVerification file: knip.json\nPush: ',
+        );
+      }),
+  );
+
+  it.effect('compares with the local base when the push goes to a fork', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      world.git(['remote', 'set-url', 'origin', 'https://github.com/octocat/fyr.git']);
+      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+      world.git(['update-ref', 'refs/remotes/origin/main', world.head]);
+
+      const previewed = yield* preview(world, yield* writePublishPlan(world));
+
+      expect(previewed.stdout).toContain(
+        'Pull request: none yet\nVerification file: stomme.toml\nPush: ',
+      );
+    }),
+  );
+
   it.effect('reports unknown verification files when the base branch is missing locally', () =>
     Effect.gen(function* () {
       const world = makePublishWorld();

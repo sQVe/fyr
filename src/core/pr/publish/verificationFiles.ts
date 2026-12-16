@@ -11,7 +11,7 @@ export type VerificationFilesResult =
 export interface VerificationFilesRequest {
   base: string;
   head: string;
-  remote: string | undefined;
+  remote: string;
   isSameRepository: boolean;
 }
 
@@ -44,8 +44,7 @@ const isInVerificationFolder = (path: string): boolean => {
 };
 
 export const isVerificationFile = (path: string): boolean => {
-  const slash = path.lastIndexOf('/');
-  const name = slash === -1 ? path : path.slice(slash + 1);
+  const name = path.slice(path.lastIndexOf('/') + 1);
 
   if (name === '') {
     return false;
@@ -78,7 +77,7 @@ const resolveBaseCommit = Effect.fn('resolveBaseCommit')(function* ({
   GitCommandError,
   Git
 > {
-  if (isSameRepository && remote !== undefined) {
+  if (isSameRepository) {
     const tracked = yield* resolveCommit(`refs/remotes/${remote}/${base}`);
 
     if (tracked !== undefined) {
@@ -98,7 +97,7 @@ const readChangedPaths = Effect.fn('readChangedPaths')(function* (
   // still reported.
   const output = yield* git.run(['diff', '--no-renames', '--name-only', '-z', mergeBase, head]);
 
-  return output.split('\0').filter((path) => path !== '');
+  return output.split('\0');
 });
 
 export const readVerificationFiles: (

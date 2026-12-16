@@ -60,4 +60,15 @@ describe('the preview of an edit', () => {
       [`Pull request: ${read.url}`, 'Verification file: stomme.toml', ''].join('\n'),
     );
   });
+
+  test('prints no pull request line when the publish found no URL', () => {
+    const text = describeReports({
+      outcome: 'published',
+      reports: [],
+      url: undefined,
+      notes: ['Verification file: stomme.toml'],
+    });
+
+    expect(text).toBe('Verification file: stomme.toml\n');
+  });
 });
