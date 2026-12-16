@@ -21,15 +21,21 @@ description: >-
 
    Check `fyr/designs/` inside the folder that `git rev-parse --git-common-dir` prints for an
    existing design on this topic, so every worktree of the clone sees it. If one exists, read it and
-   resume from its open questions. If several match, ask the owner which file to use. Otherwise pick
-   a short slug that does not exist in `fyr/designs/` and save it as `fyr/designs/<slug>.md`. Do not
-   reopen a rejected approach unless its condition to revisit holds.
+   resume from its open questions. If several match, ask the owner which file to use. Do not reopen
+   a rejected approach unless its condition to revisit holds.
 
 2. Research before you ask. Read the code the request touches and the decision records that cover
    it. Find the module that owns the concept, the helpers and patterns to reuse, and any refactor
    the change needs first. Look at how other projects solved the same problem when the answer is not
    obvious. Hand wide reading to a helper agent with the full text of the
    [researcher brief](briefs/researcher.md) when the harness can start one.
+
+   When no saved design covers the topic, and one or two answers would settle both the goal and the
+   check that shows it is done, use the short form. Ask those questions with your findings and
+   recommendation, and save no design file. The answers are the agreement: size the work by the
+   workflow rules and start it, unless the owner said to wait. When an answer opens another
+   question, go on with the full form. For it, pick a short slug that does not exist in
+   `fyr/designs/` and save the design as `fyr/designs/<slug>.md`.
 
 3. Ask the owner a few questions whose prerequisites are settled, and present the findings that led
    to them. Hold back a question that depends on an open one, or on a fact you have not found yet.
@@ -57,8 +63,8 @@ description: >-
    new approach. When no probe can run or its result does not settle the risk, keep the risk under
    open risks with what would settle it, and name it when you ask.
 
-8. Ask the owner to agree to the design or ask for changes, and say that agreeing starts the first
-   piece of work. When the owner agrees, add `Agreed: <date>` as the first non-blank line under the
-   design's title. In the same edit as any later change to what any part of the design means, delete
-   that line and ask again. Then report where the design is saved, and start the first piece of work
-   unless the owner said to wait.
+8. Ask the owner to agree to the design or ask for changes, and say that agreeing starts the work.
+   When the owner agrees, add `Agreed: <date>` as the first non-blank line under the design's title.
+   In the same edit as any later change to what any part of the design means, delete that line and
+   ask again. Then report where the design is saved, size it by the workflow rules and start the
+   work, unless the owner said to wait.

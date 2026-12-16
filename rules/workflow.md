@@ -11,7 +11,8 @@ over them.
 
 Before you act on a request, find the first row that matches it. Load that skill and follow it. Do
 not work from memory of a skill, because skills change. When the user names a skill, use that one.
-When no row matches, work without a skill.
+When no row matches, size a request for a change as the next section says, and handle anything else
+without a skill.
 
 | Request                                                                                                     | Skill            |
 | ----------------------------------------------------------------------------------------------------------- | ---------------- |
@@ -20,7 +21,7 @@ When no row matches, work without a skill.
 | Review how a task went or compare saved task logs for workflow mistakes (exclude code review)               | `retrospective`  |
 | "Huddle", "discuss this with Fable & Astra", or a second opinion on a design, plan or question, not on code | `huddle`         |
 | Review comments, failing checks, a merge conflict or an out-of-date branch on an open pull request          | `pr-feedback`    |
-| Plan delivery outcomes and ticket dependencies from an agreed design                                        | `slice`          |
+| Plan delivery outcomes and ticket dependencies from agreed work                                             | `slice`          |
 | Resume a previewed slice plan, including "Add to Linear"                                                    | `slice`          |
 | Start or resume a planned slice, or select the next one                                                     | `run-slice`      |
 | Audit acceptance criteria for a ticket, slice or PR without edits                                           | `audit`          |
@@ -30,19 +31,32 @@ When no row matches, work without a skill.
 | Test a user journey in the running product                                                                  | `qa`             |
 | An unclear request, a design question, "how should we build X"                                              | `brainstorm`     |
 | Hand a piece of agreed work to a helper agent, "delegate this"                                              | `delegate`       |
-| Fix a defect: broken behavior, a regression, a test that fails unexpectedly                                 | `fix-bug`        |
-| Any other code change that adds or changes behavior                                                         | `tdd`            |
 | Review a change or a teammate's pull request, "is this ready"                                               | `review`         |
 | Open, update or mark ready a pull request                                                                   | `pr`             |
 
-A change starts with `brainstorm`, with optional `huddle`, when the design is unclear. Then run
-`tdd` or `fix-bug`, or `delegate` for a piece a helper can build, then `pr`, which runs `review` and
-`triage` when no review covers the branch. A task may start at any step its request names. When the
-owner asks for a ticket plan, use `slice` after design agreement.
+## Size a change
 
-Move to the next step without asking. After design agreement, start the first piece of work. Commit
-and rebase local branches, run local checks and the review rounds the limit allows, and start `pr`
-when the work is done. Stop only for a choice the reply rules say to ask, or a stop a skill names.
+Read the request and the code, then take the first size that fits. Size unrelated changes
+separately. Never ask the owner for the size.
+
+- **Unclear:** the code and its conventions do not settle the goal, or you cannot name the check
+  that shows it is done. Run `brainstorm`, then size the agreed design. For a speed or size goal,
+  measure first. For a cleanup with no named scope, run `structure` first and use its findings as
+  the scope.
+- **Large:** the goal needs two or more outcomes that each ship and pass a check alone. Run `slice`,
+  then `run-slice` for the slice the owner picks. Filing a plan or a schedule starts nothing.
+- **Small:** everything else. Use `fix-bug` for a defect: broken behavior, a regression or a test
+  that fails unexpectedly. Use `tdd` for any other change to behavior in code. Edit directly only
+  when the change is prose, or when no caller, user or saved file can observe it. Then run `pr`,
+  which runs `review` and `triage` when no review covers the branch.
+
+Name the one fact that would make this approach wrong, and test it where the result will run, or say
+that it is untested. Size again when a second outcome or a choice for the owner appears. In an
+unattended run, stop and report unclear work, and large work unless the owner named the slice.
+
+Move to the next step without asking. A task may start at any step its request names. Commit and
+rebase local branches, run local checks and the review rounds the limit allows, and start `pr` when
+the work is done. Stop only for a choice the reply rules say to ask, or a stop a skill names.
 
 ## Hand over to another thread
 

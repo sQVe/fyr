@@ -2,14 +2,15 @@
 name: structure
 description: >-
   Find removable complexity, scattered special cases, oversized files and logic in the wrong layer,
-  and report without code edits. Run it when the owner names this skill.
+  and report without code edits. Run it when the owner names this skill or asks for a cleanup with
+  no named scope.
 ---
 
 # Structure
 
 ## Hard rules
 
-- Start only at the owner's explicit request for a structure review.
+- Start only when the owner asks for a structure review, or for a cleanup with no named scope.
 - Change no code. Write only the report.
 
 ## Procedure

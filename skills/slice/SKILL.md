@@ -1,9 +1,9 @@
 ---
 name: slice
 description: >-
-  Plan ordered outcomes and ticket dependencies from an agreed design. Use for ticket planning or
-  "Add to Linear" after a slice preview. For scoped tickets use `tickets`. To deliver a planned
-  slice use `run-slice`.
+  Plan ordered outcomes and ticket dependencies from an agreed design or request. Use for ticket
+  planning or "Add to Linear" after a slice preview. For scoped tickets use `tickets`. To deliver a
+  planned slice use `run-slice`.
 ---
 
 # Slice
@@ -14,19 +14,23 @@ description: >-
 
 ## Procedure
 
-When the owner asks to file a previewed slice plan, recover that plan, and check the design's
-agreement as step 1 does. When the plan names no digest, or the design's `sha256sum` differs from
-it, start at step 2 and ask about the new plan as if no filing was asked for. Else start at filing
-in step 5, or at step 4 when the request names an issue template that the plan does not show. If the
-preview is missing or ambiguous, ask which plan to use.
+When the owner asks to file a previewed slice plan, recover that plan, and check the agreement as
+step 1 does. When the plan names neither a digest nor the owner's request, the design's `sha256sum`
+differs from the digest, or a later owner message changed the request, start at step 2 and ask about
+the new plan as if no filing was asked for. Else start at filing in step 5, or at step 4 when the
+request names an issue template that the plan does not show. If the preview is missing or ambiguous,
+ask which plan to use.
 
-1. Read the saved design by path, or find its slug in `fyr/designs/` under the directory that
-   `git rev-parse --git-common-dir` prints. If the design is missing or several match, ask which
-   file to use. A first non-blank line under the title that starts with `Agreed: <date>` and does
-   not say the design was reopened, replaced or canceled shows agreement, as does the owner's
+1. When the owner's request in this task settles the outcomes and no design question is open, the
+   request is the agreement. Quote it in the plan and go to step 2.
+
+   Otherwise read the saved design by path, or find its slug in `fyr/designs/` under the directory
+   that `git rev-parse --git-common-dir` prints. If the design is missing or several match, ask
+   which file to use. A first non-blank line under the title that starts with `Agreed: <date>` and
+   does not say the design was reopened, replaced or canceled shows agreement, as does the owner's
    agreement in this task to the design as it now reads. Without agreement, or when an open decision
-   affects the slices, settle it with `brainstorm`, then start again at step 1 in place of the first
-   piece of work that `brainstorm` would start.
+   affects the slices, settle it with `brainstorm`, then start again at step 1 in place of the work
+   that `brainstorm` would start.
 
 2. Read the parts of the repository the design touches. Find the first useful version and what each
    later slice adds. For each slice, name who benefits, what they can do, how to check the outcome,
@@ -48,9 +52,10 @@ preview is missing or ambiguous, ask which plan to use.
    only if it needs its own assignment or status. When the owner names an issue template, read it as
    [tickets](../tickets/SKILL.md) step 1 does and show the fields it fills in with the plan. If the
    owner has yet to ask for filing, show the plan and ask the owner with **Add to Linear** as an
-   option. Use the same plan if the owner chooses it. For unfiled delivery save the agreed plan
-   under `fyr/slices/<slug>.md` in the shared Git directory. Use stable branch-safe references,
-   report the path and update that same plan on agreed revisions. Never overwrite another plan.
+   option. When the owner asked for the work itself, each option also names the slice it starts, if
+   any. Use the same plan if the owner chooses it. For unfiled delivery save the agreed plan under
+   `fyr/slices/<slug>.md` in the shared Git directory. Use stable branch-safe references, report the
+   path and update that same plan on agreed revisions. Never overwrite another plan.
 
 5. For filing, follow [tickets](../tickets/SKILL.md), with these slice rules:
    - Keep a reused issue's current parent unless the owner asks to move it, and name each parent
