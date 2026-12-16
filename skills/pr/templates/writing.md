@@ -21,9 +21,9 @@ Use the imperative mood.
 - Aim for 100 to 200 words, not counting artifacts.
 - Verification files: when the diff touches `.github/workflows/`, `stomme.toml`, `knip.json`,
   `stryker*`, `vitest*`, `vite.config.*`, `sgconfig.yml`, `ast-grep/`, `.dependency-cruiser*`,
-  `CODEOWNERS`, or `tests/laws/` (including renames and deletions), list every touched path under
-  `**Verification files:**` right after the lead, also in a repository template. Leave the section
-  out when untouched.
+  `CODEOWNERS`, or `tests/laws/` at any depth (including renames and deletions), list every touched
+  path under `**Verification files:**` right after the lead, also in a repository template. Leave
+  the section out when untouched.
 - Proof is a list of at most 4 items. Each names the command or scenario and what it showed on the
   head commit. Name that commit by its SHA. List only checks that ran on the head commit.
 - "Not verified" lists at most 3 items, each with what could go wrong: a behavior of the change that

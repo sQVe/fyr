@@ -119,15 +119,16 @@ description: >-
      null or step 1's `number`, `title`, `isDraft` and `bodySha256`, the digest that
      `jq -j .body <pr-file> > <body-file> && sha256sum <body-file> | cut -d ' ' -f 1` prints, with
      `<body-file>` outside the worktree; and the wanted `title`, `body` and `draft`.
-   - Run `fyr pr publish <plan> --dry-run`. If it prints `Verification file:` paths the body omits,
-     add them under `**Verification files:**`, update the plan and dry-run again. Then run
-     `fyr pr publish <plan> --sha256 <digest>`. Under a grant, pass `--token <token>` to both.
+   - Run `fyr pr publish <plan> --dry-run`. On `Verification files: unknown`, fetch the base, else
+     name the gap under "Not verified". Put each `Verification file:` path under
+     `**Verification files:**`. Rerun after a change, then run it with `--sha256 <digest>` instead.
+     Under a grant, pass `--token <token>` to both.
    - Act on the last line, `Result: <tag>`. On `drift`, go back to step 1. On `failed-call`, run the
      same command once more. On `could-not-run`, fix the call once, else stop. On `refused` or
      `needs-approval`, stop. On exit 5, run nothing again, so the owner reads the PR and decides.
      Report each stop with what the command printed.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
-   - Under a grant, skip `--attach` and `link`, and report them as blockers.
+   - Under a grant, run no `--attach` and no `link`: report each file and command as a blocker.
    - Else attach each image or video with `gh pr edit <number> --attach <path>`, which needs `gh`
      2.99 or later and push access. Then, when `link` is set, run step 1's `fyr pr parent` again
      with `--sha256` and step 1's `digest`. Stop on a stop, or on a change that this step did not
@@ -137,9 +138,9 @@ description: >-
    and compare its title, body, base, head commit and draft status with what step 7 sent. After a
    link, compare the PR's stack and position and the parent's base that step 1's `fyr pr parent` now
    prints, never `gh stack view`. Expect `--attach` URLs in place of local artifact paths in the
-   body. Report each write, the URL, the status, any force-push, each difference, any touched
-   verification files (omit when none), the confirmed findings not marked Fixed, and the review
-   rounds.
+   body. Report each write, the URL, the status, any force-push, each difference, any touched or
+   unknown verification files (omit when none), the confirmed findings not marked Fixed, and the
+   review rounds.
 
 9. Settle the PR's feedback with one run of the `pr-feedback` skill, with this PR as the PR the
    owner names, unless `gh repo view --json nameWithOwner` prints another repository than step 7
