@@ -96,7 +96,7 @@ test('PRs prune after the task commit and before structure even for small change
   expect(procedure).toContain('Repeat after each batch of fixes before review or checks');
 
   expect(procedure).toMatch(
-    /Commit the task.*Run \[automatic comment cleanup\]\(cleanup\.md\).*Run `structure` once/su,
+    /Commit the task.*Run \[automatic comment cleanup\]\(cleanup\.md\).*run `review` on it/su,
   );
 });
 

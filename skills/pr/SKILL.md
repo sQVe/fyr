@@ -44,41 +44,39 @@ description: >-
 
 2. Commit the task in logical groups with any required release note.
 
-3. Check review coverage from merge base to head. Without `review`, count all commits as unreviewed.
-   - A report from this range is a report that `review` or `structure` saved for the merge base and
-     a commit that is the head or an ancestor of the head, with no `-dirty`.
-   - Run [automatic comment cleanup](cleanup.md) even when skipping structure. Repeat after each
-     batch of fixes before review or checks.
-   - Run `structure` once before review. Skip it for mechanical changes, fewer than 100 changed
-     lines outside tests, lockfiles and generated files, or an existing `review` or complete
-     `structure` report from this range. Never repeat a complete run, even after fixes.
-   - While no `review` report from this range exists, act with the `triage` skill on each finding of
-     the latest complete `structure` report from this range that its Triage section does not hold,
-     and on each Fixed finding whose fix commit is not in the range. The first round then covers the
-     fixes.
-   - A complete `review` report from this range covers the range only with its JSON record beside
-     it. Its commit must be the head, or each later commit must be a low fix or fix no finding and
-     change only formatter output or code comments that are not tool directives. A low fix is a
-     commit that the report's Triage section marks Fixed for [low findings](../review/SKILL.md)
-     only. Any other commit needs a round, Markdown included, because a skill or a rule is behavior.
-   - A review must cover each criterion in scope. If its intent omits any, count the range as
-     unreviewed. When no report covers the range, run `review` on it.
+3. Check review coverage from merge base to head. A change that holds only prose no agent or tool
+   reads needs no review, unless `full-send` asks for one. Without `review`, count all commits as
+   unreviewed.
+   - A report from this range is a report that `review` saved for the merge base and a commit that
+     is the head or an ancestor of the head, with no `-dirty`.
+   - Run [automatic comment cleanup](cleanup.md) on every change. Repeat after each batch of fixes
+     before review or checks.
+   - A complete report from this range covers the range only with its JSON record beside it, and
+     when its Rounds section shows no second full search due. Its commit must be the head, or each
+     later commit must fix no finding and change only formatter output or code comments that are not
+     tool directives. Any other commit needs a round, Markdown included, because a skill or a rule
+     is behavior.
+   - A rebase alone needs no round when such a report covers the old head and
+     `fyr pr rebased <old-base> <old-head> <new-base> <new-head>` exits 0.
    - Act with the `triage` skill on each finding of the latest report that its Triage section does
-     not hold, and on each ledger entry it calls resolved whose saved verdict is Blocked. An older
-     verdict in the ledger does not count. When triage commits a fix that needs a round, run
-     `review` again. The loop ends when a report covers the range and its Triage section holds each
-     of its findings.
+     not hold or marks Fixed in a commit the head lacks, and on each ledger entry it calls resolved
+     whose saved verdict is `blocked`. An older verdict in the ledger does not count. Always triage
+     before the next round.
+   - A review must cover each criterion in scope. If its intent omits any, count the range as
+     unreviewed. When no report covers the range, run `review` on it. Repeat triage and `review`
+     while triage commits a fix or a second full search is due. The loop ends when a report covers
+     the range and its Triage section holds each of its findings.
    - The loop also ends when `review` stops without a complete report for the head, or `triage`
      stops without verdicts, such as on someone else's commits. Report the reason. Step 5 then
-     counts what is left as not reviewed or not triaged. Never ask for a round, and list each
-     finding held for the budget in the report. When the owner adds a round, run `triage` again on
-     those findings.
+     counts what is left as not reviewed or not triaged. Never ask for a round. In the report, list
+     each finding held because no fix check is left. When the owner adds a round, run `triage` again
+     on those findings.
 
 4. Pick and run the checks on the committed head, by the check rules.
    - Run the [QA skill](../qa/SKILL.md) for user-visible changes. In `pr-feedback`, stop before
      pushing if any journey failed or went untested. Report the gap. Outside `pr-feedback`, make at
-     most one round of fixes with `fix-bug` for in-scope QA failures per PR run. If anything
-     changed, return to step 2. Carry remaining failures to step 5.
+     most one round of fixes with `fix-bug` for in-scope QA failures per PR run, and none when no
+     fix check is left. If anything changed, return to step 2. Carry remaining failures to step 5.
    - Settle the status the PR will get: the status the owner named, else the PR's current status
      when `pr-feedback` started this step, else draft while step 5 lists anything besides the
      checks, else ready.
@@ -95,8 +93,8 @@ description: >-
    ready PR, else ready. When step 4 settled another, run step 4's checks for this one.
    - A check from step 4 failed, could not run, or did not run on the head. A check the repository
      forbids does not count here.
-   - Commits no review covers.
-   - A confirmed or `structure` finding with no triage verdict, or one that triage marked Blocked.
+   - Commits no review covers, when step 3 asks for one.
+   - A confirmed or unsure finding with no triage verdict, or one that triage marked Blocked.
    - A failed or untested QA journey.
    - Unproved acceptance items. A partial PR needs proof of its own result. A closing PR needs the
      whole outcome.
@@ -138,7 +136,7 @@ description: >-
    link, compare the PR's stack and position and the parent's base that step 1's `fyr pr parent` now
    prints, never `gh stack view`. Expect `--attach` URLs in place of local artifact paths in the
    body. Report each write, the URL, the status, any force-push, each difference, the confirmed
-   findings not marked Fixed, whether `structure` ran complete or why not, and the review rounds.
+   findings not marked Fixed, and the review rounds.
 
 9. Settle the PR's feedback with one run of the `pr-feedback` skill, with this PR as the PR the
    owner names, unless `gh repo view --json nameWithOwner` prints another repository than step 7

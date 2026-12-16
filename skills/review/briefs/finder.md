@@ -17,7 +17,9 @@ candidate.
 Find first, judge second. Report every plausible defect you see, and leave the judging to a checker
 that tests each one. Filtering while you read is how defects get missed.
 
-1. Read the diff, then the code around each change: callers, callees and the tests that cover it.
+1. Read the diff, then the code around each change: callers, callees and the tests that cover it. In
+   a later round, read each commit in the scope on its own too, because a later commit can hide what
+   an earlier one did.
 2. Map each acceptance item to the code and the test that meet it. An item nothing meets is a
    candidate.
 3. For each changed condition or guard, name the test that fails if it is inverted. A change no test

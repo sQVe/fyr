@@ -120,7 +120,7 @@ description: >-
    - Points from review summaries and top-level comments: one `summaryComment` that covers them.
      None for a bot's summary.
    - Never restate the reviewer's point, thank, praise or sign off. Never name skills, review
-     rounds, the review budget or models.
+     rounds, the review limit or models.
 
 7. Run `fyr pr feedback publish <plan> --dry-run`. On `previewed`, use its digest:
    - With no drafts, run `fyr pr feedback publish <plan> --sha256 <digest>`.

@@ -23,7 +23,8 @@ description: >-
   helper, and never put them or the token in a prompt for a helper or a schedule.
 - Where a rule or a skill says to ask the owner, stop and report that choice as the blocker. Do
   nothing the grant does not cover, such as a merge, closing a PR or a write to another branch. A
-  base branch that needs its own fix PR is a blocker too.
+  base branch that needs its own fix PR is a blocker too. The grant covers the tickets that `triage`
+  files for this change's findings, and no other write to a tracker.
 - The words override ask-first rules for this task's tests only. They never allow a change to
   production, deleted data or a bypassed harness prompt.
 - Never set `fyr.grant.max` or start a second grant.
@@ -51,9 +52,9 @@ description: >-
    its body names the blocker. Else go to step 5.
 
 4. Run the `pr` skill. Repeat step 2 before and after each publish or rerun that it or its
-   `pr-feedback` run makes. Before the first publish of its step 7, also run step 1's command with
-   `--sha256 <digest>` in place of `--dry-run`. Pass the token it prints to each publish of that
-   step.
+   `pr-feedback` run makes. Before the first publish of its step 7, unless this run started the
+   grant before, also run step 1's command with `--sha256 <digest>` in place of `--dry-run`. Pass
+   the token it prints to each publish of that step.
 
 5. When the grant started, run `fyr grant end --branch <branch> --token <token>`. Then repeat
    step 2. Report the PR, its head and status, the proof, the review rounds and what stays

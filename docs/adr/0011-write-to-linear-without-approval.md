@@ -25,9 +25,10 @@ report after the writes names every write, with the identifier and URL of each c
 ticket, so the owner sees what changed.
 
 The owner still decides what to file. `slice` shows its plan and asks before filing unless the owner
-asked for tickets, and `triage` still offers a ticket instead of filing one. Agents still ask for a
-team, project, parent or label they cannot find, and change a ticket's status only when the owner
-asks. Helper agents never write to Linear.
+asked for tickets. `triage` files a follow-up for a low finding or an existing problem that it
+leaves unfixed, because the owner chose that for every review, and offers any other ticket. Agents
+still ask for a team, project, parent or label they cannot find, and change a ticket's status only
+when the owner asks. Helper agents never write to Linear.
 
 ## Consequences
 

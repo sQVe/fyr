@@ -2,25 +2,24 @@
 name: structure
 description: >-
   Find removable complexity, scattered special cases, oversized files and logic in the wrong layer,
-  and report without code edits. Run it when the owner names this skill or `pr` starts it.
+  and report without code edits. Run it when the owner names this skill.
 ---
 
 # Structure
 
 ## Hard rules
 
-- Start only at the owner's explicit request for a structure review, or when the `pr` skill starts
-  it.
+- Start only at the owner's explicit request for a structure review.
 - Change no code. Write only the report.
 
 ## Procedure
 
-1. Pin the scope. Use the files, directory or commit range the owner or `pr` names. For a named
-   branch, review its changes from the merge base with its base branch to its tip. With no scope
-   named, review from the current branch's merge base through the working tree, including untracked
-   files. The base branch is the parent branch for a stacked branch and the default branch
-   otherwise. Record full commit IDs for ranges and whether the scope includes working tree changes.
-   Ask when a scope or base cannot be resolved. If the scope is empty, say so and stop.
+1. Pin the scope. Use the files, directory or commit range the owner names. For a named branch,
+   review its changes from the merge base with its base branch to its tip. With no scope named,
+   review from the current branch's merge base through the working tree, including untracked files.
+   The base branch is the parent branch for a stacked branch and the default branch otherwise.
+   Record full commit IDs for ranges and whether the scope includes working tree changes. Ask when a
+   scope or base cannot be resolved. If the scope is empty, say so and stop.
 
 2. Start one fresh reviewer using the model rules for size `L`. Give it the full text of the
    [reviewer brief](briefs/reviewer.md), the pinned scope, and any owner-stated intent or

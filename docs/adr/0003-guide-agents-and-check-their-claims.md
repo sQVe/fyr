@@ -65,7 +65,7 @@ found that a nudge is what made agents run their reviews.
   because the merge check reads none. A merge with nobody watching needs a check that reads facts,
   and real reports drift from their template, so parsing the Markdown would fail. fyr checks a
   record when it is written, so a mistake shows in the round that made it. The coverage rules and
-  the round budget stay prose in the `pr` and `review` skills.
+  the round limit stay prose in the `pr` and `review` skills.
 
 Workers still finish and report freely, failures included. fyr tells the receiver which claims the
 evidence supports.
