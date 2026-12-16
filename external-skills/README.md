@@ -8,8 +8,10 @@ owner, and list the change here.
 | --------------------------- | ---------------------------------------------------------- | -------- |
 | `open-code-review-delegate` | `alibaba/open-code-review`, `skills/` folder of the source | v1.14.14 |
 
-Changes to `open-code-review-delegate`: the command examples put paths in single quotes, and step 3
-tells the agent to do so, because upstream's double quotes let a file name run a shell command.
+Changes to `open-code-review-delegate`: the command examples put paths and refs in single quotes,
+and step 3 tells the agent to do so, because otherwise a file or branch name can run a shell
+command. The examples also use `--` and `--literal-pathspecs`, so no name is read as an option or a
+pattern.
 
 To update a copy, replace its files with the files of the new release tag, make each listed change
 again unless upstream fixed it, and change the version here. `open-code-review-delegate` needs the
