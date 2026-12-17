@@ -22,9 +22,9 @@ Use the imperative mood.
 - Proof is a list of at most 4 items. Each names the command or scenario and what it showed on the
   head commit. Name that commit by its SHA. List only checks that ran on the head commit.
 - "Not verified" lists at most 3 items, each with what could go wrong: a behavior of the change that
-  no test covers, a repository check that failed or did not run, or a defect the PR leaves in,
-  stated as the defect a user would meet. List each defect once. When more remain, keep the 3 with
-  the most risk.
+  no test covers, a repository check that failed or did not run, or a defect the PR leaves in with
+  no follow-up ticket, stated as the defect a user would meet. List each defect once. When more
+  remain, keep the 3 with the most risk.
 - Tickets: `Fixes <id>` for the ticket the PR completes, `References <id>` for the rest, follow-ups
   included, on one line.
 - Write commit SHAs bare, never in a code span, so GitHub links them. Cite code with a bare

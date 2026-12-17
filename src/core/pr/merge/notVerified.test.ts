@@ -19,6 +19,10 @@ describe('listsUnverified', () => {
       body: '**Not verified:**\n\n-\n  Windows',
     },
     { case: 'a plain line below', body: '**Not verified:**\nWindows and macOS' },
+    {
+      case: 'a bold label with text after it below',
+      body: '**Not verified:**\n\n**Follow-ups:** ME-2, a slow search.',
+    },
     { case: 'a plain line below a blank line', body: '**Not verified:**\n\nFixes ME-1\n- x' },
     { case: 'a line below that starts with a number sign', body: '**Not verified:**\n#12 fails.' },
     {
@@ -58,6 +62,10 @@ describe('listsUnverified', () => {
     { case: 'a missing heading separator', body: '##Not verified\n- Example' },
     { case: 'too many heading signs', body: '####### Not verified\n- Example' },
     { case: 'a body without the line', body: '**Lead.**\n\n- Windows.' },
+    {
+      case: 'a line of follow-up tickets',
+      body: 'Fixes ME-1\n\n**Follow-ups:** ME-2, a slow search.',
+    },
     { case: 'a line with nothing after it', body: '**Not verified:**  \n' },
     { case: 'a line followed only by blank lines', body: '**Not verified:**\n\n   \n\n' },
     { case: 'a line followed by a heading', body: '**Not verified:**\n\n## Proof\n- x' },

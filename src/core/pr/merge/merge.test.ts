@@ -19,6 +19,7 @@ import {
   inReviewRepository,
   linearHistory,
   writeReport,
+  makeFinding,
 } from '../../../../tests/reviewRepository.ts';
 import { Git, GitCommandError } from '../../git.ts';
 import { GhCommandError } from '../gh/gh.ts';
@@ -66,6 +67,7 @@ const grant = {
 };
 
 const round = {
+  version: 2,
   report: `${mergeBase}..${head}.md`,
   base: mergeBase,
   head,
@@ -477,7 +479,7 @@ describe('the refusals of mergePullRequest', () => {
   ])('refuses as $tag from the review records', ({ tag, verdicts }) =>
     Effect.gen(function* () {
       const { result, ghWrites } = yield* runMerge({
-        round: { ...round, findings: ['1'], verdicts },
+        round: { ...round, findings: [makeFinding('1')], verdicts },
       });
 
       expect(result).toMatchObject({ outcome: 'refused', tag });

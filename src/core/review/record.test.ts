@@ -1,13 +1,15 @@
+import { Schema } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { choosePrevious } from './record.ts';
-import type { ReviewRecord } from './record.ts';
+import { choosePrevious, reviewRecord } from './record.ts';
+import type { CurrentRecord } from './record.ts';
 
 const base = '1'.repeat(40);
 const otherBase = '2'.repeat(40);
 const from = '3'.repeat(40);
 
-const makeRecord = (report: string, fields: Partial<ReviewRecord> = {}): ReviewRecord => ({
+const makeRecord = (report: string, fields: Partial<CurrentRecord> = {}): CurrentRecord => ({
+  version: 2,
   report,
   base,
   head: from,
@@ -19,6 +21,21 @@ const makeRecord = (report: string, fields: Partial<ReviewRecord> = {}): ReviewR
   findings: [],
   verdicts: {},
   ...fields,
+});
+
+const isReviewRecord = Schema.is(reviewRecord);
+
+describe('reviewRecord', () => {
+  const resolved = { id: '1', place: 'src/cli.ts', status: 'resolved' as const };
+
+  test.each([
+    { case: 'one finding', findings: [resolved], expected: true },
+    { case: 'one finding twice', findings: [resolved, resolved], expected: false },
+  ])('says whether a stored record with $case is valid', ({ findings, expected }) => {
+    const record = makeRecord('a.md', { findings });
+
+    expect(isReviewRecord(record)).toBe(expected);
+  });
 });
 
 describe('choosePrevious', () => {

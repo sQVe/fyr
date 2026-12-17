@@ -36,7 +36,7 @@ describe('runCli', () => {
     expect(result).toEqual({
       exitCode: 2,
       stdout: '',
-      stderr: `fyr: review needs a command: record or verdicts\n${usage}`,
+      stderr: `fyr: review needs a command: record, verdicts or status\n${usage}`,
     });
   });
 

@@ -20,12 +20,42 @@ const settledVerdictNames = ['not-worth-changing', 'incorrect', 'blocked'] as co
 
 const settledVerdict = Schema.Struct({ verdict: Schema.Literals(settledVerdictNames) });
 
+const followUpVerdict = Schema.Struct({
+  verdict: Schema.Literal('follow-up'),
+  ticket: printableText,
+});
+
 const recordedVerdict = Schema.Union([
   Schema.Struct({ verdict: Schema.Literal('fixed'), commit: commitId }),
+  followUpVerdict,
   settledVerdict,
 ]);
 
-export const reviewRecord = Schema.Struct({
+const rating = Schema.Literals(['low', 'medium', 'high']);
+
+// `place` is a path from the repository root, with a line number where the finding has one.
+const findingPlace = { id: findingId, place: printableText };
+
+const finding = Schema.Union([
+  Schema.Struct({
+    ...findingPlace,
+    status: Schema.Literal('confirmed'),
+    rating,
+    writeSafety: Schema.Boolean,
+    origin: Schema.Literals(['added', 'existing']),
+  }),
+  Schema.Struct({ ...findingPlace, status: Schema.Literals(['unsure', 'resolved']) }),
+]);
+
+const hasDistinctIds = Schema.makeFilter((findings: readonly Finding[]) => {
+  const ids = new Set(findings.map(({ id }) => id));
+
+  return ids.size === findings.length ? undefined : 'holds a finding ID twice';
+});
+
+export const findingsFile = Schema.Array(finding).check(hasDistinctIds);
+
+const recordFields = {
   report: reportName,
   base: commitId,
   head: commitId,
@@ -35,20 +65,42 @@ export const reviewRecord = Schema.Struct({
   clean: Schema.Boolean,
   // A record without the key cannot show that its review kept its independence.
   independent: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-  findings: Schema.Array(findingId),
   verdicts: Schema.Record(findingId, recordedVerdict),
+};
+
+const currentRecord = Schema.Struct({
+  version: Schema.Literal(2),
+  ...recordFields,
+  findings: findingsFile,
 });
+
+const firstFormat = Effect.succeed(1 as const);
+const firstFormatVersion = Schema.Literal(1).pipe(Schema.withDecodingDefaultKey(firstFormat));
+
+// The first format has no version key and holds only the IDs of its findings.
+const firstFormatRecord = Schema.Struct({
+  version: firstFormatVersion,
+  ...recordFields,
+  findings: Schema.Array(findingId),
+});
+
+export const reviewRecord = Schema.Union([currentRecord, firstFormatRecord]);
 
 // The commit of a `fixed` verdict is any name git resolves, which the record stores in full.
 export const verdictsFile = Schema.Record(
   findingId,
   Schema.Union([
     Schema.Struct({ verdict: Schema.Literal('fixed'), commit: printableText }),
+    followUpVerdict,
     settledVerdict,
   ]),
 );
 
-export const findingsFile = Schema.Array(findingId).check(Schema.isUnique());
+export type Finding = typeof finding.Type;
+
+export type Rating = typeof rating.Type;
+
+export type CurrentRecord = typeof currentRecord.Type;
 
 export type ReviewRecord = typeof reviewRecord.Type;
 
@@ -62,8 +114,10 @@ export const isReviewStatus = Schema.is(reviewStatus);
 
 export const isReportName = Schema.is(reportName);
 
-export const isCleanAndComplete = (record: ReviewRecord): boolean =>
-  record.clean && record.status === 'complete';
+export const isCurrent = (record: ReviewRecord): record is CurrentRecord => record.version === 2;
+
+export const listFindingIds = (record: ReviewRecord): readonly string[] =>
+  isCurrent(record) ? record.findings.map(({ id }) => id) : record.findings;
 
 // A round continues only a round of its own base. A merge chain covers only through clean,
 // complete, independent records, so one of those wins over the others. Among those, the
@@ -71,7 +125,10 @@ export const isCleanAndComplete = (record: ReviewRecord): boolean =>
 // `x-3.md`. Among equals, the first report name in code point order wins, so the choice never
 // depends on the order the folder lists its files in.
 export const isWalkable = (record: ReviewRecord): boolean =>
-  isCleanAndComplete(record) && record.independent;
+  record.clean && record.status === 'complete' && record.independent;
+
+export const readsWholeRange = (record: Pick<ReviewRecord, 'base' | 'from'>): boolean =>
+  record.from === record.base;
 
 const repeatPattern = /-(?<round>[1-9]\d*)\.md$/u;
 

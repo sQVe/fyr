@@ -88,9 +88,11 @@ description: >-
 
 4. Start a fresh checker the same way with the full text of the [checker brief](briefs/checker.md),
    the scope, the merge base, the intent, any ledger with the previous report's intent, and the
-   candidates of the finder and the structure reviewer word for word, numbered in one sequence.
-   Start it even when the finder found nothing, because it also looks for defects the finder missed.
-   When it leaves files in the scope unread, start its role once more on only those files.
+   candidates of the finder and the structure reviewer word for word, numbered in one sequence from
+   1, or from past the highest ID of the previous report. Start it even when the finder found
+   nothing, because it also looks for defects the finder missed. When it leaves files in the scope
+   unread, start its role once more on only those files, with the next free number and neither
+   candidates nor ledger, and join the two JSON arrays.
 
 5. If a helper's model cannot run, follow the model rules. If a helper fails in another way or
    returns nothing usable, run it once more, a finder before the checker starts. If it fails again,
@@ -104,16 +106,19 @@ description: >-
      named files. When that name exists, add `-2`, `-3` and so on before `.md`.
    - Status: `incomplete` when the finder or the checker failed, or when either of them left a file
      in the scope unread, else `complete`.
-   - IDs: number Findings, Existing problems and Unsure in one sequence, most harmful first by the
-     checker's rating. In a follow-up round, start past the highest ID of the previous report, and
-     re-list each still-open ledger entry in the section it came from with its original ID.
+   - IDs: keep the numbers of the checker's JSON array, and list the most harmful first. Re-list
+     each still-open ledger entry in the section it came from.
    - For a range report, before any fix or edit, run
      `fyr review record --report <file> --base <base> --head <head> --from <from> --status <status> --independence <kept|lost> --findings <json-file>`,
      where `--from` is `<base>` for a first or whole-range round (or the previous report's head for
-     an incremental follow-up) and `<json-file>` sits outside the worktree with a JSON array of
-     every ID, such as `["14", "15", "9"]`. Pass `kept` only when the harness says that every finder
-     run was in another model family than every checker run, else `lost`. On a refusal or a stop,
-     fix what it names and run it again. When it refuses `--from`, run the round on the whole range.
+     an incremental follow-up) and `<json-file>` sits outside the worktree with the checker's JSON
+     array, unedited, or `[]` only when no checker run returned one. For a whole-range round, add
+     `--previous <report>` with the previous report, when that report has a JSON record, so that
+     this round answers its findings. Pass `kept` only when the harness says that every finder run
+     was in another model family than every checker run, else `lost`. On a refusal or a stop, fix
+     what it names and run it again. When it refuses `--from`, run the round on the whole range. On
+     `existing-in-added-file` or `unknown-place`, correct only that origin or place in the array.
+     When it refuses `--previous`, leave it out.
 
 7. Reply with the confirmed findings, the unsettled candidates and the report's path. When there are
    neither, say that no defects were found in what was read. Never say the change is correct.

@@ -19,7 +19,9 @@ import {
   wholeRangeName,
   wholeRecordName,
   writeReport,
+  makeFinding,
 } from '../../../tests/reviewRepository.ts';
+import type { Finding } from './record.ts';
 import type { ReviewRefusal } from './refusal.ts';
 import { recordReview, recordVerdicts, ReviewRefusedError } from './review.ts';
 
@@ -32,8 +34,8 @@ const changedFile = `1 .M N... 100644 100644 100644 ${unchangedBlob} ${unchanged
 const recordRound = (
   commonFolder: string,
   report: string,
-  commits: { base: string; head: string; from: string },
-  findings: readonly string[] = [],
+  commits: { base: string; head: string; from: string; previous?: string },
+  findings: readonly Finding[] = [],
 ) =>
   recordAtHead(commonFolder, {
     report,
@@ -233,15 +235,167 @@ describe('recordReview, on input to refuse', () => {
     ),
   );
 
+  it.effect('refuses a previous round without a record, and writes nothing', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+        const previous = yield* writeReport(commonFolder, nextName);
+        const recording = recordRound(commonFolder, report, { ...firstRound, previous });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'unknown-previous',
+            `--previous "${nextName}" has no review record; leave --previous out`,
+          ),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName, nextName].toSorted());
+      }),
+    ),
+  );
+
+  it.effect('refuses a previous round whose own chain is broken', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const previous = yield* recordTwoRounds(commonFolder);
+        const report = yield* writeReport(commonFolder, `${commitAt(1)}..${commitAt(5)}-2.md`);
+        const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(1) };
+
+        yield* fileSystem.remove(join(findReviewFolder(commonFolder), wholeRecordName));
+
+        const recording = recordRound(commonFolder, report, { ...commits, previous });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'broken-chain',
+            `the chain of --previous "${nextName}" breaks at "${wholeRangeName}"; leave ` +
+              '--previous out',
+          ),
+        );
+      }),
+    ),
+  );
+
+  it.effect('refuses to continue a round whose own chain is broken', () =>
+    inReviewRepository(
+      { ...linearHistory, commits: [1, 2, 3, 4, 5, 6].map(commitAt), head: commitAt(6) },
+      (commonFolder) =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+
+          yield* recordTwoRounds(commonFolder);
+          yield* fileSystem.remove(join(findReviewFolder(commonFolder), wholeRecordName));
+
+          const report = yield* writeReport(commonFolder, `${commitAt(1)}..${commitAt(6)}.md`);
+          const commits = { base: commitAt(1), head: commitAt(6), from: commitAt(5) };
+          const recording = recordRound(commonFolder, report, commits);
+
+          expect(yield* Effect.result(recording)).toEqual(
+            refusedWith(
+              'broken-chain',
+              `the chain of --from ${commitAt(5)}, "${nextName}", breaks at ` +
+                `"${wholeRangeName}"; record a whole-range round`,
+            ),
+          );
+        }),
+    ),
+  );
+
+  it.effect('refuses a previous round for a round that names one with its from', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const previous = yield* recordTwoRounds(commonFolder);
+        const report = yield* writeReport(commonFolder, `${commitAt(1)}..${commitAt(5)}-2.md`);
+        const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
+        const recording = recordRound(commonFolder, report, { ...commits, previous });
+
+        expect(yield* Effect.result(recording)).toEqual(
+          refusedWith(
+            'unexpected-previous',
+            '--previous is only for a round whose --from is --base; --from names the round before',
+          ),
+        );
+      }),
+    ),
+  );
+
+  it.effect.each([
+    { spelling: 'a leading dot', place: './added-2.ts:7', tag: 'unknown-place' as const },
+    { spelling: 'a path that no file has', place: 'gone.ts', tag: 'unknown-place' as const },
+    {
+      spelling: 'a line that another file name ends with',
+      place: 'added-3.ts:1',
+      tag: 'existing-in-added-file' as const,
+    },
+    { spelling: 'lines', place: 'added-2.ts:7-9', tag: 'existing-in-added-file' as const },
+    { spelling: 'a column', place: 'added-2.ts:7:9', tag: 'existing-in-added-file' as const },
+    {
+      spelling: 'a line of an added file whose name ends like a line',
+      place: 'old.ts:9:2',
+      tag: 'existing-in-added-file' as const,
+    },
+  ])('refuses an existing problem in an added file, spelled with $spelling', ({ place, tag }) =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+        const findings = [makeFinding('1', { place, origin: 'existing' })];
+
+        const error = yield* Effect.flip(recordRound(commonFolder, report, firstRound, findings));
+
+        expect(error).toMatchObject({ refusals: [{ tag }] });
+      }),
+    ),
+  );
+
+  it.effect('refuses an existing problem in a file that the range added, and writes nothing', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const report = yield* writeReport(commonFolder, wholeRangeName);
+
+        const findings = [
+          makeFinding('1', { place: 'added-2.ts:7', origin: 'existing' }),
+          makeFinding('2', { place: 'added-3.ts', origin: 'existing' }),
+          makeFinding('3', { place: 'added-3.ts:1', origin: 'added' }),
+          makeFinding('4', { place: 'old.ts:1', origin: 'existing' }),
+        ];
+
+        const result = yield* Effect.result(
+          recordRound(commonFolder, report, firstRound, findings),
+        );
+
+        expect(result).toEqual(
+          Result.fail(
+            new ReviewRefusedError({
+              refusals: [
+                {
+                  tag: 'existing-in-added-file',
+                  message:
+                    'finding "1" has the origin existing, but the range added "added-2.ts:7"',
+                },
+                {
+                  tag: 'existing-in-added-file',
+                  message: 'finding "2" has the origin existing, but the range added "added-3.ts"',
+                },
+              ],
+            }),
+          ),
+        );
+
+        expect(yield* listReviewFiles(commonFolder)).toEqual([wholeRangeName]);
+      }),
+    ),
+  );
+
   it.effect('refuses a round whose report already has a record, and keeps that record', () =>
     inReviewRepository(linearHistory, (commonFolder) =>
       Effect.gen(function* () {
         const report = yield* writeReport(commonFolder, wholeRangeName);
 
-        yield* recordRound(commonFolder, report, firstRound, ['1', '2']);
+        yield* recordRound(commonFolder, report, firstRound, [makeFinding('1'), makeFinding('2')]);
 
         const recordBefore = yield* readRecordFile(commonFolder, wholeRecordName);
-        const recording = recordRound(commonFolder, report, firstRound, ['9']);
+        const recording = recordRound(commonFolder, report, firstRound, [makeFinding('9')]);
 
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith('record-exists', `the report "${wholeRangeName}" already has a record`),
@@ -257,11 +411,14 @@ describe('recordReview, on input to refuse', () => {
       Effect.gen(function* () {
         const firstReport = yield* writeReport(commonFolder, wholeRangeName);
 
-        yield* recordRound(commonFolder, firstReport, firstRound, ['1', '2']);
+        yield* recordRound(commonFolder, firstReport, firstRound, [
+          makeFinding('1'),
+          makeFinding('2'),
+        ]);
 
         const report = yield* writeReport(commonFolder, nextName);
         const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(2) };
-        const recording = recordRound(commonFolder, report, commits, ['3']);
+        const recording = recordRound(commonFolder, report, commits, [makeFinding('3')]);
 
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
@@ -287,12 +444,16 @@ describe('recordReview, on input to refuse', () => {
         const firstReport = yield* writeReport(commonFolder, wholeRangeName);
         const repeatReport = yield* writeReport(commonFolder, repeatName);
 
-        yield* recordRound(commonFolder, firstReport, firstRound, ['1', '2']);
-        yield* recordRound(commonFolder, repeatReport, firstRound, ['1']);
+        yield* recordRound(commonFolder, firstReport, firstRound, [
+          makeFinding('1'),
+          makeFinding('2'),
+        ]);
+
+        yield* recordRound(commonFolder, repeatReport, firstRound, [makeFinding('1')]);
 
         const report = yield* writeReport(commonFolder, nextName);
         const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
-        const recording = recordRound(commonFolder, report, commits, ['3']);
+        const recording = recordRound(commonFolder, report, commits, [makeFinding('3')]);
 
         expect(yield* Effect.result(recording)).toEqual(
           refusedWith(
@@ -316,11 +477,11 @@ describe('recordReview, on input to refuse', () => {
           const dirtyName = `${commitAt(1)}..${commitAt(3)}-dirty.md`;
           const dirtyReport = yield* writeReport(commonFolder, dirtyName);
 
-          yield* recordRound(commonFolder, dirtyReport, firstRound, ['1']);
+          yield* recordRound(commonFolder, dirtyReport, firstRound, [makeFinding('1')]);
 
           const report = yield* writeReport(commonFolder, nextName);
           const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
-          const recording = recordRound(commonFolder, report, commits, ['2']);
+          const recording = recordRound(commonFolder, report, commits, [makeFinding('2')]);
 
           expect(yield* Effect.result(recording)).toEqual(
             refusedWith(
@@ -342,20 +503,23 @@ describe('recordReview, on input to refuse', () => {
         const firstReport = yield* writeReport(commonFolder, wholeRangeName);
         const repeatReport = yield* writeReport(commonFolder, repeatName);
 
-        yield* recordRound(commonFolder, firstReport, firstRound, ['1', '2']);
+        yield* recordRound(commonFolder, firstReport, firstRound, [
+          makeFinding('1'),
+          makeFinding('2'),
+        ]);
 
         yield* recordAtHead(commonFolder, {
           report: repeatReport,
           ...firstRound,
           status: 'complete',
           independent: false,
-          findings: ['1'],
+          findings: [makeFinding('1')],
         });
 
         const report = yield* writeReport(commonFolder, nextName);
         const commits = { base: commitAt(1), head: commitAt(5), from: commitAt(3) };
 
-        yield* recordRound(commonFolder, report, commits, ['3']);
+        yield* recordRound(commonFolder, report, commits, [makeFinding('3')]);
 
         expect(yield* listReviewFiles(commonFolder)).toContain(nextRecordName);
       }),
@@ -369,12 +533,15 @@ describe('recordReview, on input to refuse', () => {
         Effect.gen(function* () {
           const firstReport = yield* writeReport(commonFolder, wholeRangeName);
 
-          yield* recordRound(commonFolder, firstReport, firstRound, ['1', '2']);
+          yield* recordRound(commonFolder, firstReport, firstRound, [
+            makeFinding('1'),
+            makeFinding('2'),
+          ]);
 
           const otherBaseName = `${commitAt(2)}..${commitAt(5)}.md`;
           const report = yield* writeReport(commonFolder, otherBaseName);
           const commits = { base: commitAt(2), head: commitAt(5), from: commitAt(3) };
-          const recording = recordRound(commonFolder, report, commits, ['3']);
+          const recording = recordRound(commonFolder, report, commits, [makeFinding('3')]);
 
           expect(yield* Effect.result(recording)).toEqual(
             refusedWith(
@@ -425,7 +592,10 @@ describe('recordVerdicts, on input to refuse', () => {
       Effect.gen(function* () {
         const firstReport = yield* writeReport(commonFolder, wholeRangeName);
 
-        yield* recordRound(commonFolder, firstReport, firstRound, ['1', '2']);
+        yield* recordRound(commonFolder, firstReport, firstRound, [
+          makeFinding('1'),
+          makeFinding('2'),
+        ]);
 
         const outsideReport = join(commonFolder, wholeRangeName);
         const fileSystem = yield* FileSystem.FileSystem;

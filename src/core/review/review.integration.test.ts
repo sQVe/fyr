@@ -8,6 +8,7 @@ import { SecureRandom } from 'effect/crypto';
 import { describe, expect } from 'vitest';
 
 import { gitEnvironment, runGitIn } from '../../../tests/rebaseRepository.ts';
+import { makeFinding } from '../../../tests/reviewRepository.ts';
 import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import { Git } from '../git.ts';
 import { Lock } from '../lock.ts';
@@ -99,7 +100,7 @@ describe('review records in a real repository', () => {
         from: 'main',
         status: 'complete',
         independent: true,
-        findings: ['1'],
+        findings: [makeFinding('1')],
       }).pipe(inFolder(repository.worktree), Effect.result);
 
       expect(result).toMatchObject(
@@ -354,7 +355,7 @@ describe('review records in a real repository', () => {
         from: base,
         status: 'complete',
         independent: true,
-        findings: ['1'],
+        findings: [makeFinding('1')],
       }).pipe(inFolder(repository.worktree));
 
       const elsewhere = commitFile(repository.main, 'main.txt', 'move main');
@@ -415,7 +416,7 @@ describe('review records in a real repository', () => {
         from: base,
         status: 'complete',
         independent: true,
-        findings: ['1', '2'],
+        findings: [makeFinding('1'), makeFinding('2')],
       }).pipe(inFolder(repository.worktree));
 
       const fix = commitFile(repository.worktree, 'fix.txt', 'fix one');

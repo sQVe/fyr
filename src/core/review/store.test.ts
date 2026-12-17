@@ -11,7 +11,7 @@ import {
   linearHistory,
   writeReport,
 } from '../../../tests/reviewRepository.ts';
-import type { ReviewRecord } from './record.ts';
+import type { CurrentRecord } from './record.ts';
 import { readAllRecords, readRecord, ReviewFileError, walkChain } from './store.ts';
 
 const reportName = `${commitAt(1)}..${commitAt(3)}.md`;
@@ -22,7 +22,8 @@ const nextReportName = `${commitAt(1)}..${commitAt(5)}.md`;
 
 const nextRecordName = `${commitAt(1)}..${commitAt(5)}.json`;
 
-const makeRecord = (fields: Partial<ReviewRecord> = {}): ReviewRecord => ({
+const makeRecord = (fields: Partial<CurrentRecord> = {}): CurrentRecord => ({
+  version: 2,
   report: reportName,
   base: commitAt(1),
   head: commitAt(3),
@@ -58,6 +59,20 @@ describe('readRecord', () => {
         const record = yield* readRecord(findReviewFolder(commonFolder), reportName);
 
         expect(record).toEqual(makeRecord());
+      }),
+    ),
+  );
+
+  it.effect('reads a record of the first format, which holds only finding IDs', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const { version: _version, ...stored } = makeRecord();
+
+        yield* writeRecordFile(commonFolder, recordName, { ...stored, findings: ['1'] });
+
+        const record = yield* readRecord(findReviewFolder(commonFolder), reportName);
+
+        expect(record).toEqual({ ...makeRecord(), version: 1, findings: ['1'] });
       }),
     ),
   );
@@ -112,6 +127,27 @@ describe('readRecord', () => {
 
         expect(Result.isFailure(result) && result.failure.message).toMatch(
           `the review record ${file} is unreadable: `,
+        );
+      }),
+    ),
+  );
+});
+
+describe('readRecord with a key twice', () => {
+  it.effect('fails, since the last value would hide the first one', () =>
+    inReviewRepository(linearHistory, (commonFolder) =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const file = yield* writeRecordFile(commonFolder, recordName, makeRecord());
+        const text = yield* fileSystem.readFileString(file);
+
+        yield* fileSystem.writeFileString(file, text.replace(/^\{/u, '{"status":"incomplete",'));
+
+        const reading = readRecord(findReviewFolder(commonFolder), reportName);
+        const result = yield* Effect.result(reading);
+
+        expect(Result.isFailure(result) && result.failure.message).toBe(
+          `the review record ${file} is unreadable: it holds the key "status" twice`,
         );
       }),
     ),

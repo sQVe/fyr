@@ -8,10 +8,11 @@ import { SecureRandom } from 'effect/crypto';
 import { describe, expect } from 'vitest';
 
 import { gitEnvironment, makeRebase, twoLines } from '../../../tests/rebaseRepository.ts';
+import { makeFinding } from '../../../tests/reviewRepository.ts';
 import { Git } from '../git.ts';
 import { findMergeRefusal } from './merge.ts';
 import type { MergeRange } from './merge.ts';
-import type { ReviewRecord } from './record.ts';
+import type { CurrentRecord } from './record.ts';
 import { writeRecord } from './store.ts';
 
 // A branch of two commits, `oldOne` and `oldHead`, and the same two commits rebased onto a base
@@ -32,7 +33,12 @@ const makeRebasedBranch = () => {
 
 type RebasedBranch = ReturnType<typeof makeRebasedBranch>;
 
-const round = (base: string, head: string, changes: Partial<ReviewRecord> = {}): ReviewRecord => ({
+const round = (
+  base: string,
+  head: string,
+  changes: Partial<CurrentRecord> = {},
+): CurrentRecord => ({
+  version: 2,
   report: `${base}..${head}.md`,
   base,
   head,
@@ -48,7 +54,7 @@ const round = (base: string, head: string, changes: Partial<ReviewRecord> = {}):
 
 const checkRounds = (
   branch: RebasedBranch,
-  rounds: readonly ReviewRecord[],
+  rounds: readonly CurrentRecord[],
   range?: MergeRange,
 ) => {
   const { folder } = branch.repository;
@@ -119,6 +125,31 @@ describe('the merge check after a rebase', () => {
     }),
   );
 
+  it.effect(
+    'keeps a blocked finding that a round without independence settled before a rebase',
+    () =>
+      Effect.gen(function* () {
+        const branch = makeRebasedBranch();
+        const { oldBase, oldOne, oldHead, newBase, newHead } = branch;
+
+        const first = round(oldBase, oldOne, {
+          findings: [makeFinding('1')],
+          verdicts: { '1': { verdict: 'blocked' } },
+        });
+
+        const next = round(oldBase, oldHead, {
+          from: oldOne,
+          previous: first.report,
+          independent: false,
+          verdicts: { '1': { verdict: 'fixed', commit: oldHead } },
+        });
+
+        const refusal = yield* checkRounds(branch, [first, next, round(newBase, newHead)]);
+
+        expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+      }),
+  );
+
   it.effect('refuses the head as unreviewed after a rebase that changed a commit', () =>
     Effect.gen(function* () {
       const branch = makeRebasedBranch();
@@ -140,7 +171,7 @@ describe('the merge check after a rebase', () => {
     Effect.gen(function* () {
       const branch = makeRebasedBranch();
       const { oldBase, oldOne, oldHead } = branch;
-      const first = round(oldBase, oldOne, { findings: ['1'] });
+      const first = round(oldBase, oldOne, { findings: [makeFinding('1')] });
 
       const next = round(oldBase, oldHead, {
         from: oldOne,
@@ -149,6 +180,23 @@ describe('the merge check after a rebase', () => {
       });
 
       const refusal = yield* checkRounds(branch, [first, next]);
+
+      expect(refusal).toBeUndefined();
+    }),
+  );
+
+  it.effect('accepts such a finding when a new round after the rebase names the old one', () =>
+    Effect.gen(function* () {
+      const branch = makeRebasedBranch();
+      const { oldBase, oldHead, newBase, newHead } = branch;
+
+      const carried = round(oldBase, oldHead, {
+        findings: [makeFinding('1')],
+        verdicts: { '1': { verdict: 'fixed', commit: oldHead } },
+      });
+
+      const next = round(newBase, newHead, { previous: carried.report });
+      const refusal = yield* checkRounds(branch, [carried, next]);
 
       expect(refusal).toBeUndefined();
     }),
@@ -166,7 +214,7 @@ describe('the merge check after a rebase', () => {
 
         const refusal = yield* checkRounds(branch, [
           round(branch.oldBase, oldHead, {
-            findings: ['1'],
+            findings: [makeFinding('1')],
             verdicts: { '1': { verdict: 'fixed', commit: dropped } },
           }),
         ]);
@@ -181,7 +229,7 @@ describe('the merge check after a rebase', () => {
       const verdicts = { '1': { verdict: 'fixed' as const, commit: 'f'.repeat(40) } };
 
       const refusal = yield* checkRounds(branch, [
-        round(branch.oldBase, branch.oldHead, { findings: ['1'], verdicts }),
+        round(branch.oldBase, branch.oldHead, { findings: [makeFinding('1')], verdicts }),
       ]);
 
       expect(refusal?.tag).toBe('untriaged-finding');
@@ -199,7 +247,7 @@ describe('the merge check after a rebase', () => {
 
       const refusal = yield* checkRounds(branch, [
         round(newBase, newHead, {
-          findings: ['1'],
+          findings: [makeFinding('1')],
           verdicts: { '1': { verdict: 'fixed', commit: fix } },
         }),
       ]);
@@ -249,7 +297,7 @@ describe('the merge check after a rebase', () => {
 
       const latest = round(oldBase, oldHead, {
         report: `${oldBase}..${oldHead}-3.md`,
-        findings: ['1'],
+        findings: [makeFinding('1')],
       });
 
       const refusal = yield* checkRounds(branch, [earlier, latest]);
@@ -264,7 +312,7 @@ describe('the merge check after a rebase', () => {
       const { oldBase, oldHead } = branch;
 
       const blocked = round(oldBase, oldHead, {
-        findings: ['1'],
+        findings: [makeFinding('1')],
         verdicts: { '1': { verdict: 'blocked' } },
       });
 
@@ -283,18 +331,20 @@ describe('the merge check after a rebase', () => {
 
       const earlier = round(oldBase, oldHead, {
         report: `${oldBase}..${oldHead}-2.md`,
-        findings: ['1'],
+        findings: [makeFinding('1')],
         verdicts: { '1': { verdict: 'blocked' } },
       });
 
       const latest = round(oldBase, oldHead, {
         report: `${oldBase}..${oldHead}-3.md`,
-        findings: ['2'],
+        findings: [makeFinding('2')],
       });
 
       const refusal = yield* checkRounds(branch, [earlier, latest]);
 
-      expect(refusal?.message).toBe('finding "2" has no triage verdict');
+      expect(refusal?.message).toBe(
+        'finding "2" has no verdict in a clean, independent round since the last round that lists it',
+      );
     }),
   );
 
@@ -304,7 +354,7 @@ describe('the merge check after a rebase', () => {
       const { oldBase, oldHead, newBase, newHead } = branch;
 
       const carried = round(oldBase, oldHead, {
-        findings: ['1'],
+        findings: [makeFinding('1')],
         verdicts: { '1': { verdict: 'blocked' } },
       });
 
@@ -323,7 +373,10 @@ describe('the merge check after a rebase', () => {
       const dropped = repository.commit('dropped.txt', 'dropped\n', 'drop later');
 
       const refusal = yield* checkRounds(branch, [
-        round(newBase, dropped, { findings: ['1'], verdicts: { '1': { verdict: 'blocked' } } }),
+        round(newBase, dropped, {
+          findings: [makeFinding('1')],
+          verdicts: { '1': { verdict: 'blocked' } },
+        }),
         round(newBase, newHead),
       ]);
 

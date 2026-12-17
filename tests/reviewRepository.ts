@@ -7,6 +7,7 @@ import { SecureRandom } from 'effect/crypto';
 
 import { Git, GitCommandError } from '../src/core/git.ts';
 import { Lock } from '../src/core/lock.ts';
+import type { Finding } from '../src/core/review/record.ts';
 import { recordReview } from '../src/core/review/review.ts';
 import type { ReviewError } from '../src/core/review/review.ts';
 
@@ -25,6 +26,21 @@ export type ReviewServices =
   | Lock
   | SecureRandom.SecureRandom
   | Scope.Scope;
+
+type ConfirmedFinding = Extract<Finding, { status: 'confirmed' }>;
+
+export const makeFinding = (
+  id: string,
+  fields: Partial<ConfirmedFinding> = {},
+): ConfirmedFinding => ({
+  id,
+  place: 'src/owner.ts:1',
+  status: 'confirmed',
+  rating: 'low',
+  writeSafety: false,
+  origin: 'added',
+  ...fields,
+});
 
 export const commitAt = (position: number): string => String(position).repeat(40);
 
@@ -107,6 +123,30 @@ const answerGit = (
     const commit = findCommit(history, name);
 
     return commit === undefined ? Effect.fail(quietMiss) : Effect.succeed(`${commit}\n`);
+  }
+
+  // Every commit of the fake history adds one file, which is named for its position.
+  if (command === 'diff' && option === '--name-only' && gitArguments.includes('--diff-filter=A')) {
+    const [base = '', head = ''] = gitArguments.slice(-2);
+    const positions = [history.commits.indexOf(base), history.commits.indexOf(head)];
+    const added = history.commits.slice((positions[0] ?? 0) + 1, (positions[1] ?? 0) + 1);
+
+    // The third commit also adds a file whose name ends like a line of `old.ts`.
+    const files = added.flatMap((commit) => {
+      const name = `added-${commit[0] ?? ''}.ts\0`;
+
+      return commit === commitAt(3) ? [name, 'old.ts:9\0'] : [name];
+    });
+
+    return Effect.succeed(files.join(''));
+  }
+
+  if (command === 'ls-tree') {
+    const files = history.commits.map((commit) => `added-${commit[0] ?? ''}.ts`);
+
+    return Effect.succeed(
+      [...files, 'old.ts', 'old.ts:9', 'added-3.ts:1', 'src/owner.ts', ''].join('\0'),
+    );
   }
 
   if (command === 'merge-base' && option === '--is-ancestor') {
@@ -241,7 +281,7 @@ export const recordTwoRounds = (
       from: commitAt(1),
       status: 'complete',
       independent: true,
-      findings: ['1', '2'],
+      findings: [makeFinding('1'), makeFinding('2')],
     });
 
     yield* recordAtHead(commonFolder, {
@@ -251,7 +291,7 @@ export const recordTwoRounds = (
       from: commitAt(3),
       status: 'complete',
       independent: true,
-      findings: ['Unsure 1'],
+      findings: [makeFinding('Unsure 1')],
     });
 
     return nextReport;
