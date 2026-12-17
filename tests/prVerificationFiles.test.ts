@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { verificationPatterns } from '../src/core/pr/publish/verificationFiles.ts';
+import { verificationPatterns } from '../src/core/publish/publish.ts';
 import { readInstructions } from './readInstructions.ts';
 
 describe('PR verification file instructions', () => {

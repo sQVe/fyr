@@ -32,6 +32,15 @@ export { absolutePath, argumentText, digestOfField, fullCommit } from './fields.
 export { readRemoteHead } from './git.ts';
 
 export {
+  describeVerificationNotes,
+  readVerificationFiles,
+  unknownVerificationFiles,
+  verificationPatterns,
+} from './verificationFiles.ts';
+
+export type { VerificationFilesResult } from './verificationFiles.ts';
+
+export {
   checkPushCommit,
   checkPushTarget,
   makeLeasedPush,

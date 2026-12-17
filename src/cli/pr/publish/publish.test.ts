@@ -21,6 +21,7 @@ import {
   writePublishPlan,
 } from '../../../../tests/publishWorld.ts';
 import type { PlanFiles, PublishWorld } from '../../../../tests/publishWorld.ts';
+import { GhCommandError } from '../../../core/pr/gh/gh.ts';
 import { CommandFailureError } from '../../../core/process.ts';
 
 const publish = ['pr', 'publish'];
@@ -674,13 +675,61 @@ describe('fyr pr publish verification file alerts', () => {
       const world = makePublishWorld();
       const merged = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
 
-      world.gitHub.findBranchHead = (name) => (name === 'main' ? merged : undefined);
+      world.gitHub.findBranchHead = (_repository, name) => (name === 'main' ? merged : undefined);
       world.head = commitInWorld(world, 'knip.json', '{}\n');
 
       const previewed = yield* preview(world, yield* writePublishPlan(world));
 
       expect(previewed.stdout).toContain(
         'Pull request: none yet\nVerification file: knip.json\nPush: ',
+      );
+    }),
+  );
+
+  it.effect('compares with the base of the plan repository when gh switches to a fork', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const forkBase = world.git(['rev-parse', 'main']).trim();
+      const merged = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      world.gitHub.findBranchHead = (repository, name) => {
+        if (name !== 'main') {
+          return undefined;
+        }
+
+        return repository === 'sQVe/fyr' ? merged : forkBase;
+      };
+
+      world.head = commitInWorld(world, 'knip.json', '{}\n');
+
+      const files = yield* writePublishPlan(world);
+
+      world.gitHub.afterHeadsRead = () => {
+        world.gitHub.defaultRepository = 'fork/fyr';
+      };
+
+      const previewed = yield* preview(world, files);
+
+      expect(previewed.stdout).toContain(
+        'Pull request: none yet\nVerification file: knip.json\nPush: ',
+      );
+    }),
+  );
+
+  it.effect('reports unknown verification files when the read of the base fails', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      world.gitHub.findBranchHead = () => {
+        throw new GhCommandError({ message: 'HTTP 502', exitStatus: 1 });
+      };
+
+      const previewed = yield* preview(world, yield* writePublishPlan(world));
+
+      expect(previewed.exitCode).toBe(0);
+
+      expect(previewed.stdout).toContain(
+        'Verification files: unknown (could not read main on GitHub: HTTP 502)\nPush: planned',
       );
     }),
   );
@@ -732,6 +781,23 @@ describe('fyr pr publish verification file alerts', () => {
           'Result: drift',
         ].join('\n'),
       );
+    }),
+  );
+
+  it.effect('names no verification files when a halted publish sent nothing', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      const files = yield* writePublishPlan(world);
+
+      world.isPushFailing = true;
+
+      const sent = yield* publishPreviewed(world, files);
+
+      expect(sent.stdout).not.toContain('Verification file');
+      expect(sent.stdout).toContain('Push: not sent new-branch\n');
     }),
   );
 

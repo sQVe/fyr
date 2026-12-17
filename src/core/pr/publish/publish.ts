@@ -2,7 +2,12 @@ import { Effect } from 'effect';
 
 import { sha256Of } from '../../digest.ts';
 import type { Lock } from '../../lock.ts';
-import { previewPlan, publishPlan, readInput } from '../../publish/publish.ts';
+import {
+  describeVerificationNotes,
+  previewPlan,
+  publishPlan,
+  readInput,
+} from '../../publish/publish.ts';
 import type {
   JsonFile,
   PreviewResult,
@@ -20,7 +25,6 @@ import type { PlannedPublish, PublishTarget } from './preflight.ts';
 import { describeReports } from './preview.ts';
 import { parseSavedParent } from './savedParent.ts';
 import { makeSender } from './send.ts';
-import { describeVerificationNotes } from './verificationFiles.ts';
 import type { PublishWrite } from './writes.ts';
 
 type Command = PublishCommand<PublishPlan, PlannedPublish, PublishWrite, PublishTarget>;

@@ -5,7 +5,9 @@ import {
   checkPushCommit,
   drift,
   makeLeasedPush,
+  readVerificationFiles,
   recheckPushTarget,
+  unknownVerificationFiles,
 } from '../../publish/publish.ts';
 import type {
   CheckedPush,
@@ -15,9 +17,10 @@ import type {
   PublishServices,
   ReadError,
   StopProblem,
+  VerificationFilesResult,
 } from '../../publish/publish.ts';
 import { readBranchHead } from '../gh/gh.ts';
-import type { Gh, GhCommandError, GhResponseError } from '../gh/gh.ts';
+import type { Gh, GhCommandError, GhResponseError, Repository } from '../gh/gh.ts';
 import { checkParent, compareWithApproved } from '../parent/parent.ts';
 import type { ParsedPushUrls } from '../parent/parent.ts';
 import { findApproval } from './approval.ts';
@@ -25,8 +28,6 @@ import { judgePullRequest } from './judge.ts';
 import { readLive } from './live.ts';
 import type { PublishPlan } from './plan.ts';
 import type { SavedParent } from './savedParent.ts';
-import { readVerificationFiles } from './verificationFiles.ts';
-import type { VerificationFilesResult } from './verificationFiles.ts';
 import { planPullRequestWrites } from './writes.ts';
 import type { PublishWrite } from './writes.ts';
 
@@ -61,6 +62,9 @@ interface PushCheck {
   writes: CheckedPush[];
   problems: StopProblem[];
 }
+
+const failedBaseRead = (base: string, message: string) =>
+  Effect.succeed(unknownVerificationFiles(`could not read ${base} on GitHub: ${message}`));
 
 const stop = (problems: StopProblem[]): Check => ({ outcome: 'stopped', problems });
 
@@ -170,6 +174,25 @@ const checkRemoteBranch = Effect.fn('checkRemoteBranch')(function* (
   return { writes, problems: [] };
 });
 
+// `plan.repository` holds one `/`, between the owner and the name.
+const splitRepository = ({ repository }: PublishPlan): Repository => {
+  const slash = repository.indexOf('/');
+
+  return { owner: repository.slice(0, slash), name: repository.slice(slash + 1) };
+};
+
+// The files only inform the reviewer, so a read of the base that fails never stops the publish.
+// The read names the repository that `readLive` checked, since gh can switch repository between
+// two calls.
+const checkVerificationFiles = (plan: PublishPlan, base: string) =>
+  readBranchHead(splitRepository(plan), base).pipe(
+    Effect.flatMap((baseHead) => readVerificationFiles({ base, baseHead, head: plan.head })),
+    Effect.catchTags({
+      GhCommandError: ({ message }) => failedBaseRead(base, message),
+      GhResponseError: ({ message }) => failedBaseRead(base, message),
+    }),
+  );
+
 // Checks every target of the plan before anything is written. A target must hold what the plan read,
 // or what its write leaves.
 export const checkPublish = Effect.fn('checkPublish')(function* (
@@ -218,8 +241,7 @@ export const checkPublish = Effect.fn('checkPublish')(function* (
 
   // An open pull request can target another base than the plan names.
   const base = pullRequest?.baseRefName ?? plan.base;
-  const baseHead = yield* readBranchHead(base);
-  const verificationFiles = yield* readVerificationFiles({ base, baseHead, head: plan.head });
+  const verificationFiles = yield* checkVerificationFiles(plan, base);
   const { repositoryUrl } = live;
   const publishTarget = { ...target, repositoryUrl, url: pullRequest?.url, verificationFiles };
 

@@ -68,6 +68,11 @@ export const describePlanned = <Write extends { state: WriteState }>(
   return escapeControls(`${lines.join('\n')}\n`);
 };
 
+// The notes describe what the writes send, so a run that stopped before it sent anything prints
+// none.
+const isNothingSent = <Write>(result: SendResult<Write>): boolean =>
+  result.outcome === 'halted' && result.reports.every(({ outcome }) => outcome === 'not sent');
+
 // One line per write with its outcome, then the reason of a stop, or `closingLines`, then the notes.
 // A run can stop after a write landed, so a stop prints the notes too.
 export const describeSent = <Write>(
@@ -83,7 +88,9 @@ export const describeSent = <Write>(
     lines.push(...closingLines);
   }
 
-  lines.push(...(result.notes ?? []));
+  if (!isNothingSent(result)) {
+    lines.push(...(result.notes ?? []));
+  }
 
   return escapeControls(`${lines.join('\n')}\n`);
 };

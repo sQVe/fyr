@@ -5,11 +5,11 @@ import { it } from '@effect/vitest';
 import { Effect } from 'effect';
 import { describe, expect, test } from 'vitest';
 
-import { withGit } from '../../../../tests/gitService.ts';
-import { runGitIn } from '../../../../tests/rebaseRepository.ts';
-import { makeTemporaryFolder } from '../../../../tests/temporaryFolders.ts';
-import type { RunGit } from '../../git.ts';
-import { CommandFailureError } from '../../process.ts';
+import { withGit } from '../../../tests/gitService.ts';
+import { runGitIn } from '../../../tests/rebaseRepository.ts';
+import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
+import type { RunGit } from '../git.ts';
+import { CommandFailureError } from '../process.ts';
 import {
   describeVerificationNotes,
   isVerificationFile,
@@ -242,7 +242,7 @@ describe('readVerificationFiles', () => {
       );
 
       expect(result).toEqual({ outcome: 'unknown', reason: 'fatal: unable to read tree' });
-      expect(fetchSettings).toEqual(['1', '1', '1']);
+      expect(fetchSettings).toEqual(['1', '1', '1', '1']);
     }),
   );
 
@@ -259,6 +259,59 @@ describe('readVerificationFiles', () => {
         outcome: 'unknown',
         reason: 'no merge base with main',
       });
+    }),
+  );
+
+  it.effect('lists the files of every best merge base of a criss-cross history', () =>
+    Effect.gen(function* () {
+      const repo = makeRepository();
+
+      repo.runGit(['switch', '--quiet', '--create', 'feat/criss-cross']);
+      const featureSide = repo.commitFile('knip.json', '{}\n', 'add knip');
+      repo.runGit(['switch', '--quiet', 'main']);
+      const mainSide = repo.commitFile('src/app.ts', 'export const one = 1;\n', 'add app');
+      repo.runGit(['merge', '--quiet', '--no-edit', featureSide]);
+      repo.runGit(['switch', '--quiet', 'feat/criss-cross']);
+      repo.runGit(['merge', '--quiet', '--no-edit', mainSide]);
+      const head = repo.commitFile('CODEOWNERS', '* @owner\n', 'add codeowners');
+
+      const result = yield* compareWithMain(repo, head);
+
+      expect(result).toEqual({ outcome: 'checked', files: ['CODEOWNERS', 'knip.json'] });
+    }),
+  );
+
+  it.effect('reports unknown in a shallow clone', () =>
+    Effect.gen(function* () {
+      const repo = makeRepository();
+      const head = repo.commitFile('stomme.toml', 'schema = 1\n', 'add stomme');
+      const cloneFolder = makeTemporaryFolder('fyr-verification-shallow-');
+      const source = `file://${repo.folder}`;
+
+      repo.runGit(['clone', '--quiet', '--depth', '1', source, cloneFolder]);
+
+      const request = { base: 'main', baseHead: head, head };
+      const result = yield* readVerificationFiles(request).pipe(withGit(runGitIn(cloneFolder)));
+
+      expect(result).toEqual({
+        outcome: 'unknown',
+        reason: 'this clone is shallow, so its merge base can be wrong',
+      });
+    }),
+  );
+
+  it.effect('compares the commits themselves whatever replacement refs say', () =>
+    Effect.gen(function* () {
+      const repo = makeRepository();
+
+      repo.runGit(['switch', '--quiet', '--create', 'feat/replaced']);
+      const regular = repo.commitFile('src/app.ts', 'export const one = 1;\n', 'add app');
+      const head = repo.commitFile('stomme.toml', 'schema = 1\n', 'add stomme');
+      repo.runGit(['replace', head, regular]);
+
+      const result = yield* compareWithMain(repo, head);
+
+      expect(result).toEqual({ outcome: 'checked', files: ['stomme.toml'] });
     }),
   );
 });

@@ -1,8 +1,8 @@
 import { Effect } from 'effect';
 
-import { catchStatusOne, Git, ignoreReplacements, resolveCommit } from '../../git.ts';
-import type { GitCommandError } from '../../git.ts';
-import { escapeValue } from '../../publish/publish.ts';
+import { catchStatusOne, Git, ignoreReplacements, resolveCommit } from '../git.ts';
+import type { GitCommandError } from '../git.ts';
+import { escapeValue } from './describe.ts';
 
 export type VerificationFilesResult =
   | { outcome: 'checked'; files: string[] }
@@ -52,7 +52,10 @@ export const describeVerificationNotes = (result: VerificationFilesResult): stri
   return result.files.map((file) => `Verification file: ${escapeValue(file)}`);
 };
 
-const unknown = (reason: string): VerificationFilesResult => ({ outcome: 'unknown', reason });
+export const unknownVerificationFiles = (reason: string): VerificationFilesResult => ({
+  outcome: 'unknown',
+  reason,
+});
 
 // `diff-tree` ignores the user's diff settings, which can hide paths or stop `git diff`.
 // `--no-renames` lists the old path of a file that moved out of a watched folder.
@@ -73,23 +76,37 @@ const compareWithBase = Effect.fn('compareWithBase')(function* ({
   head,
 }: VerificationFilesRequest): Effect.fn.Return<VerificationFilesResult, GitCommandError, Git> {
   if (baseHead === undefined) {
-    return unknown(`GitHub has no branch ${base}`);
+    return unknownVerificationFiles(`GitHub has no branch ${base}`);
   }
 
   if ((yield* resolveCommit(baseHead)) === undefined) {
-    return unknown(`this repository lacks the latest commit of ${base} on GitHub`);
+    return unknownVerificationFiles(`this repository lacks the latest commit of ${base} on GitHub`);
   }
 
   const git = yield* Git;
-  const mergeBase = yield* catchStatusOne(git.run(['merge-base', baseHead, head]));
+  const shallow = yield* git.run(['rev-parse', '--is-shallow-repository']);
 
-  if (mergeBase === undefined) {
-    return unknown(`no merge base with ${base}`);
+  // The cut history of a shallow clone can hide the newest common ancestor.
+  if (shallow.trimEnd() === 'true') {
+    return unknownVerificationFiles('this clone is shallow, so its merge base can be wrong');
   }
 
-  const changedPaths = yield* readChangedPaths(mergeBase.trimEnd(), head);
+  const mergeBases = yield* catchStatusOne(git.run(['merge-base', '--all', baseHead, head]));
 
-  return { outcome: 'checked', files: changedPaths.filter(isVerificationFile) };
+  if (mergeBases === undefined) {
+    return unknownVerificationFiles(`no merge base with ${base}`);
+  }
+
+  // A criss-cross history has more than one best merge base, and GitHub may diff with any of them.
+  const mergeBaseList = mergeBases.trimEnd().split('\n');
+
+  const changedPaths = yield* Effect.forEach(mergeBaseList, (mergeBase) =>
+    readChangedPaths(mergeBase, head),
+  );
+
+  const files = [...new Set(changedPaths.flat())].filter(isVerificationFile).toSorted();
+
+  return { outcome: 'checked', files };
 });
 
 // A partial clone fetches a missing object on its own, which can wait on the network or fail.
@@ -103,7 +120,9 @@ export const readVerificationFiles = (
   request: VerificationFilesRequest,
 ): Effect.Effect<VerificationFilesResult, never, Git> =>
   compareWithBase(request).pipe(
-    Effect.catchTag('GitCommandError', ({ message }) => Effect.succeed(unknown(message))),
+    Effect.catchTag('GitCommandError', ({ message }) =>
+      Effect.succeed(unknownVerificationFiles(message)),
+    ),
     withoutFetch,
     ignoreReplacements,
   );
