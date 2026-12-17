@@ -129,16 +129,17 @@ description: >-
      Report each stop with what the command printed.
    - When the harness tracks a thread's PRs, add a PR you created, also one that joins a stack.
    - Under a grant, run no `--attach` and no `link`: report each file and command as a blocker.
-   - Else attach each image or video with `gh pr edit <number> --attach <path>`, which needs `gh`
-     2.99 or later and push access. Then, when `link` is set, run step 1's `fyr pr parent` again
-     with `--sha256` and step 1's `digest`. Stop on a stop, or on a change that this step did not
-     write. Else run step 1's `link`, with the new PR's number for `<pr>`. Never pass `--open`.
+   - Else attach each image or video the body lacks with `gh pr edit <number> --attach <path>` (`gh`
+     2.99 or later, push access). Then, when `link` is set, run step 1's `fyr pr parent` again with
+     `--sha256` and step 1's `digest`. Stop on a stop, or on a change that this step did not write.
+     Else run step 1's `link`, with the new PR's number for `<pr>`. Never pass `--open`.
 
 8. Read the PR back with `gh pr view <number> --json url,title,body,baseRefName,headRefOid,isDraft`
    and compare its title, body, base, head commit and draft status with what step 7 sent. After a
    link, compare the PR's stack and position and the parent's base that step 1's `fyr pr parent` now
-   prints, never `gh stack view`, then go back to step 1 once for the new base. Expect `--attach`
-   URLs in place of local artifact paths in the body. Report each write, the URL, the status, any
+   prints, never `gh stack view`, then go back to step 1 once for the new base. Go back to step 1
+   too when the report's verification lines differ from the preview's. Expect `--attach` URLs in
+   place of local artifact paths in the body. Report each write, the URL, the status, any
    force-push, each difference, any touched or unknown verification files (omit when none), the
    confirmed findings not marked Fixed, and the review rounds.
 
@@ -147,5 +148,4 @@ description: >-
    noted. That run waits for the checks and loops. Except for a ready PR under a grant, when step 7
    neither created the PR as ready nor marked it ready, or step 4 found that the repository has no
    CI or that CI skips this head, start the run only when `fyr pr feedback <pr> --json` shows an
-   unresolved thread. On exit 2, report its message and that no thread was read. Report how the run
-   ended.
+   unresolved thread. On exit 2, report that message and that no thread was read. Report the end.

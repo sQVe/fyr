@@ -122,8 +122,8 @@ description: >-
    - Never restate the reviewer's point, thank, praise or sign off. Never name skills, review
      rounds, the review limit or models.
 
-7. Run `fyr pr feedback publish <plan> --dry-run`. Add each `Verification file:` path it prints to
-   the body's `**Verification files:**` list by `pr` step 7, and preview again. Else use its digest:
+7. Run `fyr pr feedback publish <plan> --dry-run`. Make the body's verification files match its
+   lines by `pr` step 7. Preview again when that changed `body`, else use its digest:
    - With no drafts, run `fyr pr feedback publish <plan> --sha256 <digest>`.
    - Read the verbatim draft text from plan bytes. Check that the same bytes hash to the preview
      digest. On a match, show the PR URL, each draft's destination and any paired resolution from

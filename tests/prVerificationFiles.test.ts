@@ -26,6 +26,8 @@ describe('PR verification file instructions', () => {
     );
 
     expect(prSkill).toMatch(/never `gh stack view`, then go back to step 1 once for the new base/u);
+    expect(prSkill).toMatch(/when the report's verification lines differ from the preview's/u);
+    expect(prSkill).toMatch(/attach each image or video the body lacks/u);
     expect(prSkill).toMatch(/what stays unknown under "Not verified"/u);
     expect(prSkill).toMatch(/Report .*verification files.*omit when none/iu);
   });
@@ -34,7 +36,7 @@ describe('PR verification file instructions', () => {
     const feedbackSkill = readInstructions('pr-feedback/SKILL.md');
 
     expect(feedbackSkill).toMatch(
-      /Add each `Verification file:` path it prints to the body's `\*\*Verification files:\*\*` list/u,
+      /Make the body's verification files match its lines by `pr` step 7\. Preview again when that changed `body`/u,
     );
   });
 });
