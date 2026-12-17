@@ -11,10 +11,12 @@ import { makeTemporaryFolder } from '../../../tests/temporaryFolders.ts';
 import type { RunGit } from '../git.ts';
 import { CommandFailureError } from '../process.ts';
 import {
+  confirmVerificationFiles,
   describeVerificationNotes,
   isVerificationFile,
   readVerificationFiles,
 } from './verificationFiles.ts';
+import type { VerificationFilesResult } from './verificationFiles.ts';
 
 describe('isVerificationFile', () => {
   test.each([
@@ -134,6 +136,27 @@ const compareWithMain = (
 
   return readVerificationFiles({ base: 'main', baseHead, head }).pipe(withGit(runGit));
 };
+
+describe('confirmVerificationFiles', () => {
+  const listed = { outcome: 'checked', files: ['knip.json'] } satisfies VerificationFilesResult;
+
+  test.each([
+    ['a push that landed', [{ write: { kind: 'push' }, outcome: 'landed' }]],
+    ['a push already in place', [{ write: { kind: 'push' }, outcome: 'already' }]],
+    ['another write with an unknown outcome', [{ write: { kind: 'edit' }, outcome: 'unknown' }]],
+  ])('keeps the files after %s', (_name, reports) => {
+    expect(confirmVerificationFiles(listed, reports)).toEqual(listed);
+  });
+
+  test('reports the files unknown after a push with an unknown outcome', () => {
+    const reports = [{ write: { kind: 'push' }, outcome: 'unknown' }];
+
+    expect(confirmVerificationFiles(listed, reports)).toEqual({
+      outcome: 'unknown',
+      reason: 'the push may not have reached the branch',
+    });
+  });
+});
 
 describe('readVerificationFiles', () => {
   it.effect('returns no files when the diff touches only regular files', () =>

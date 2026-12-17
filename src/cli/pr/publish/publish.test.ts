@@ -784,6 +784,33 @@ describe('fyr pr publish verification file alerts', () => {
     }),
   );
 
+  it.effect('reports unknown verification files when the push may not have landed', () =>
+    Effect.gen(function* () {
+      const pullRequest = existingPullRequest();
+      const world = makePublishWorld([pullRequest]);
+
+      world.pushToRemote(world.earlier);
+      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      const files = yield* writePublishPlan(world, {
+        lease: world.earlier,
+        pullRequest: asRead(pullRequest),
+      });
+
+      world.afterPush = () => {
+        world.moveRemoteBranch();
+      };
+
+      const sent = yield* publishPreviewed(world, files);
+
+      expect(sent.stdout).toContain(
+        'Verification files: unknown (the push may not have reached the branch)\nResult: unknown',
+      );
+
+      expect(sent.stdout).not.toContain('Verification file: stomme.toml');
+    }),
+  );
+
   it.effect('reports unknown verification files when GitHub answers with no commit ID', () =>
     Effect.gen(function* () {
       const world = makePublishWorld();

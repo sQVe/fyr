@@ -8,6 +8,11 @@ export type VerificationFilesResult =
   | { outcome: 'checked'; files: string[] }
   | { outcome: 'unknown'; reason: string };
 
+interface SentWrite {
+  write: { kind: string };
+  outcome: string;
+}
+
 export interface VerificationFilesRequest {
   base: string;
   // The commit that the base is at on GitHub, or `undefined` when GitHub has no such branch.
@@ -56,6 +61,21 @@ export const unknownVerificationFiles = (reason: string): VerificationFilesResul
   outcome: 'unknown',
   reason,
 });
+
+// The files were read for the head that the push sends, so a push with an unknown outcome leaves
+// them unconfirmed.
+export const confirmVerificationFiles = (
+  result: VerificationFilesResult,
+  reports: readonly SentWrite[],
+): VerificationFilesResult => {
+  const isPushUnknown = reports.some(
+    ({ write, outcome }) => write.kind === 'push' && outcome === 'unknown',
+  );
+
+  return isPushUnknown
+    ? unknownVerificationFiles('the push may not have reached the branch')
+    : result;
+};
 
 // `diff-tree` ignores the user's diff settings, which can hide paths or stop `git diff`.
 // `--no-renames` lists the old path of a file that moved out of a watched folder.

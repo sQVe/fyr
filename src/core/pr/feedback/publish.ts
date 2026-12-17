@@ -4,6 +4,7 @@ import type { FileSystem } from 'effect';
 import type { Git } from '../../git.ts';
 import type { Lock } from '../../lock.ts';
 import {
+  confirmVerificationFiles,
   describeVerificationNotes,
   previewPlan,
   publishPlan,
@@ -51,8 +52,10 @@ const feedbackCommand: PublishCommand<PublishPlan, PlannedWrites, CheckedWrite, 
   preflight: checkPlan,
   makeSender,
   describeReports,
-  findNotes: (_planned, { verificationFiles }) =>
-    verificationFiles === undefined ? [] : describeVerificationNotes(verificationFiles),
+  findNotes: (_planned, { verificationFiles }, reports) =>
+    verificationFiles === undefined
+      ? []
+      : describeVerificationNotes(confirmVerificationFiles(verificationFiles, reports)),
 };
 
 const checkWithoutDraftApproval: typeof checkPlan = (planned) => {
