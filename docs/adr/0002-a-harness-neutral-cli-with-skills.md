@@ -654,12 +654,13 @@ listed here.
   that the worktrees share. A create has no pull request ID yet, so the branch names the lock.
 - **Output:** one line per write, and the URL of the pull request after the last one. The preview
   and the report also name each CI, test, check or governance file that the pull request changes, so
-  a weakened check cannot pass unseen. Both say so when the local repository cannot answer, and a
-  report of a stopped run names the files too, because its push may have landed. The comparison uses
-  the base commit that GitHub names, and fetches nothing. The result tags and exit codes match
-  `fyr pr feedback publish`. Here, `needs-approval` names a write the grant does not cover. Drift
-  wins over `needs-approval`, and `needs-approval` over `refused`, because a fixed plan would still
-  need the grant.
+  a weakened check cannot pass unseen. Both say so when the local repository or GitHub cannot
+  answer, and a report of a stopped run names the files too once a write was sent. The comparison
+  uses the base commit that GitHub names in the plan's repository, takes every best merge base, and
+  fetches nothing. `fyr pr feedback publish` names the files of its push the same way. The result
+  tags and exit codes match `fyr pr feedback publish`. Here, `needs-approval` names a write the
+  grant does not cover. Drift wins over `needs-approval`, and `needs-approval` over `refused`,
+  because a fixed plan would still need the grant.
 - **Credentials:** a push URL may hold a token, so both publish commands remove the user part of
   every URL from what they print and from their stop messages. That includes the SSH form
   `<user>@<host>:<path>`, also with no path after the `:`, so an email address stays only when no
