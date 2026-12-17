@@ -50,7 +50,7 @@ description: >-
 
 3. For a slice, continue at `run-slice` step 3. Otherwise build it as the workflow rules say for
    small work. On a blocker, commit what holds. When a PR can show it, go to step 4: the owner names
-   draft as its status, and its body names the blocker. Else go to step 5.
+   draft as its status, and the report names the blocker. Else go to step 5.
 
 4. Run the `pr` skill. Repeat step 2 before and after each publish or rerun that it or its
    `pr-feedback` run makes. Before the first publish of its step 7, unless this run started the
