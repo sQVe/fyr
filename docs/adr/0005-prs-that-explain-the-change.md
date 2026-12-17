@@ -19,15 +19,18 @@ A PR explains the change as it stands, not the work that led to it.
 
 - **Lead:** one or two bold sentences that say what changes for whom. A reader can stop after them.
 - **What and why:** why this is the fix. A short paragraph, no history.
-- **Proof:** the command, test or demo that shows it works, with its result on the head commit.
-- **Not verified:** what the proof does not cover: a behavior or case of the change with no test, a
-  check that failed or did not run, and a defect the PR leaves in, stated as the defect. Leave it
-  out when empty.
+- **Proof:** at most 4 commands, tests or demos that show it works, with their results on the head
+  commit.
+- **Not verified:** at most 3 things the proof does not cover: a behavior of the change with no
+  test, a check that failed or did not run, or a defect the PR leaves in, stated as the defect a
+  user would meet. Leave it out when empty.
 
-Attempts that were dropped, dead ends, the order of the work and how the agent worked, such as
-skills run, review rounds and model choices, stay out of the body. The owner sees the agent's work
-in the report after publishing. A rejected approach appears only when a reviewer would otherwise ask
-for it, in one sentence with the reason.
+The PR is the package being shipped, so the body describes only that package. Attempts that were
+dropped, dead ends, the order of the work and how the agent worked stay out of the body. That
+includes skills run, review rounds, review findings with their verdicts and ratings, lists of
+acceptance criteria and model choices. A PR that must not merge stays a draft, and the agent's
+report names why. The owner sees the agent's work in that report. A rejected approach appears only
+when a reviewer would otherwise ask for it, in one sentence with the reason.
 
 ### Proof that fits the change
 

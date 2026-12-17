@@ -18,7 +18,8 @@ description: >-
 - If an attach or a stack link fails, or the recheck before the link finds a stop or a change that
   step 7 did not write, stop and report what landed. Before a retry, read the PR and its stack, and
   send only what has not landed.
-- Start every report, also after a stop, with the `**Blocked:**` line step 6 wrote, if any.
+- While step 5 lists an open item, start every report, also after a stop, with
+  `**Blocked:** <wrong result>. <what clears it>.` for the most harmful one. Never put it in the PR.
 - Do not merge or request reviewers. Of the `gh stack` commands that write, run only `link`.
 
 ## Procedure
@@ -104,9 +105,9 @@ description: >-
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Before you list an
    item under "Not verified", check it when you can. Put observed outcomes in Proof and failures or
    gaps in "Not verified", even on a ready PR. Start that line with `**Not verified:**` even in a
-   repository template. While step 5 lists an open item, start the body with a `**Blocked:**` line.
-   Remove an old one only after step 5 ran and lists none. Save images and videos outside the
-   branch. Put each in the body as `![<what it shows>](<local path>)`, but none under a grant.
+   repository template. Remove a `**Blocked:**` line that an earlier body holds. Save images and
+   videos outside the branch. Put each in the body as `![<what it shows>](<local path>)`, but none
+   under a grant.
 
 7. Publish with the status from step 5.
    - Check that the head is the one step 4 checked, else go back to step 1. Note the repository that
