@@ -1305,14 +1305,17 @@ triaged review saw the exact head.
     Without such a chain the head is unreviewed. The refusal names the problem of the first failing
     record, by the order of **Previous** under Review records.
   - The findings of every tip must be settled. A tip is a candidate that the chain of no other
-    candidate reaches. Its chain is checked as far as it runs, also when it is broken. In one chain,
-    the order of the tags above decides which finding the refusal names. The refusal is that of the
+    candidate reaches. A chain that ends in a loop reaches no record for this, so every record of a
+    loop is a tip. Its chain is checked as far as it runs, also when it is broken. In one chain, the
+    order of the tags above decides which finding the refusal names. The refusal is that of the
     first failing tip, in the order of **Previous**.
   - The newest round that lists a finding decides. When it says `resolved`, the finding is settled,
-    but only a clean, complete, independent round can say so. Else the finding needs a verdict from
-    a clean, independent record of that round or a later one, so an older `fixed` does not count. A
-    finding without one, or fixed in a commit that the head does not hold, is untriaged. For a
-    carried record, a fix commit counts as the commit that replays it.
+    but only a clean, complete, independent round can say so, and only while the newest verdict of
+    any clean, independent round is `incorrect`, or `fixed` in a commit that the head holds. So a
+    rebase that drops the fix reopens it. Else the finding needs a verdict from a clean, independent
+    record of that round or a later one, so an older `fixed` does not count. A finding without one,
+    or fixed in a commit that the head does not hold, is untriaged. For a carried record, a fix
+    commit counts as the commit that replays it.
   - Any verdict besides `fixed` and `blocked` leaves the finding in. It then passes only when it is
     added, low and not write safety, or existing and not both high and write safety. Else it is an
     `open-finding`, as is an unsure one. The most harmful rating, tag and origin of all rounds

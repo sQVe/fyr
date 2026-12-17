@@ -21,7 +21,7 @@ description: >-
 ## Procedure
 
 1. Read the full report or list, including pasted findings or those from `pr-feedback`. If it has no
-   findings, report that and stop.
+   findings and no ledger entry for step 6 to map, report that and stop.
 
    List the findings. From a `review` report, take the Findings, Existing problems and Unsure
    sections. From a `structure` report, take the Findings section. Split a finding that holds
@@ -96,4 +96,8 @@ description: >-
      `{"verdict": "blocked" | "not-worth-changing" | "incorrect"}`. Give a split finding one
      verdict: `blocked` when any point is Blocked, else `follow-up` when any is Ticketed, else
      `fixed` with its last fix commit when any is Fixed, else the verdict of its first point.
+   - Also map each ledger entry that the report calls resolved, and whose newest saved verdict is
+     neither `incorrect` nor `fixed` in a commit the head holds, as `fixed` with the commit that
+     removed its path, once step 5's checks pass on a head that holds it. Without that commit, the
+     merge check counts the entry as untriaged.
    - On a refusal or a stop, fix what it names and run it again.

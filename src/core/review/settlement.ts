@@ -93,18 +93,52 @@ const refuseOpen = (
       };
 };
 
+const checkFixCommit = Effect.fn('checkFixCommit')(function* (
+  id: string,
+  fixed: string,
+  { head, replayed }: MergedHead,
+): Effect.fn.Return<MergeRefusal | undefined, GitCommandError, Git> {
+  const commit = replayed.get(fixed) ?? fixed;
+
+  return (yield* isHeldByHead(commit, head)) ? undefined : refuseFixed(id, commit, head);
+});
+
+// A resolved finding stays settled only while the head holds the commit that fixed it, so a
+// rebase that drops the fix reopens it. Any older verdict counts here, because no later round
+// calls the finding open.
+const checkResolved = (
+  records: readonly CurrentRecord[],
+  id: string,
+  merged: MergedHead,
+): Effect.Effect<MergeRefusal | undefined, GitCommandError, Git> => {
+  const verdict = findVerdict(records, id);
+
+  if (verdict?.verdict === 'incorrect') {
+    return Effect.undefined;
+  }
+
+  if (verdict?.verdict === 'fixed') {
+    return checkFixCommit(id, verdict.commit, merged);
+  }
+
+  return Effect.succeed({
+    tag: 'untriaged-finding',
+    message: `finding ${quote(id)} is resolved, but no clean, independent round names the commit that fixed it`,
+  });
+};
+
 // `records` runs from the newest round back.
 const checkFinding = Effect.fn('checkFinding')(function* (
   records: readonly CurrentRecord[],
   id: string,
-  { head, replayed }: MergedHead,
+  merged: MergedHead,
 ): Effect.fn.Return<MergeRefusal | undefined, GitCommandError, Git> {
   const newest = records.findIndex((record) => findListing(record, id) !== undefined);
   const listing = records[newest];
   const latest = listing === undefined ? undefined : findListing(listing, id);
 
   if (latest?.status === 'resolved') {
-    return undefined;
+    return yield* checkResolved(records, id, merged);
   }
 
   const verdict = findVerdict(records.slice(0, newest + 1), id);
@@ -124,9 +158,7 @@ const checkFinding = Effect.fn('checkFinding')(function* (
     return refuseOpen(id, records, latest);
   }
 
-  const commit = replayed.get(verdict.commit) ?? verdict.commit;
-
-  return (yield* isHeldByHead(commit, head)) ? undefined : refuseFixed(id, commit, head);
+  return yield* checkFixCommit(id, verdict.commit, merged);
 });
 
 const refusalOrder: readonly MergeRefusal['tag'][] = [

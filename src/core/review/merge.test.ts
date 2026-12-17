@@ -543,6 +543,66 @@ describe('findMergeRefusal', () => {
     }),
   );
 
+  it.effect('refuses a resolved finding whose fix commit the head does not hold', () =>
+    Effect.gen(function* () {
+      const dropped = settledAs({ verdict: 'fixed', commit: outsideCommit });
+
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [{ ...added, rating: 'medium' }], verdicts: dropped },
+        { ...nextRound, findings: [resolved] },
+      ]);
+
+      expect(refusal).toEqual({
+        tag: 'untriaged-finding',
+        message: `finding "1" was fixed in ${outsideCommit}, which ${commitAt(5)} does not hold`,
+      });
+    }),
+  );
+
+  it.effect('refuses a resolved finding that no verdict calls fixed or incorrect', () =>
+    Effect.gen(function* () {
+      const blocked = settledAs({ verdict: 'blocked' });
+
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [{ ...added, rating: 'medium' }], verdicts: blocked },
+        { ...nextRound, findings: [resolved] },
+      ]);
+
+      expect(refusal?.tag).toBe('untriaged-finding');
+    }),
+  );
+
+  it.effect('passes a resolved finding whose fix commit the head holds', () =>
+    Effect.gen(function* () {
+      const blocked = settledAs({ verdict: 'blocked' });
+      const fixed = settledAs({ verdict: 'fixed', commit: commitAt(4) });
+
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [{ ...added, rating: 'medium' }], verdicts: blocked },
+        { ...nextRound, findings: [resolved], verdicts: fixed },
+      ]);
+
+      expect(refusal).toBeUndefined();
+    }),
+  );
+
+  it.effect('checks the findings of two records that name each other', () =>
+    Effect.gen(function* () {
+      const refusal = yield* checkRounds([
+        {
+          ...firstRound,
+          previous: nextName,
+          findings: [added],
+          verdicts: settledAs({ verdict: 'blocked' }),
+        },
+        nextRound,
+        wholeRound,
+      ]);
+
+      expect(refusal).toEqual({ tag: 'blocked-finding', message: 'finding "1" is blocked' });
+    }),
+  );
+
   it.effect('keeps the highest rating that a round gave a finding', () =>
     Effect.gen(function* () {
       const refusal = yield* checkRounds([

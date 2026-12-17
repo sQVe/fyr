@@ -125,9 +125,10 @@ const walkCandidate = Effect.fn('walkCandidate')(function* (folder: string, cand
 });
 
 // A chain answers for every round that it reaches, so only a round that no other chain reaches is
-// checked on its own.
+// checked on its own. A chain that ends in a loop answers for none, or a loop would hide them all.
 const listTips = (candidates: readonly WalkedCandidate[]): WalkedCandidate[] => {
-  const earlier = candidates.flatMap(({ chain }) => chain.records.slice(1));
+  const ending = candidates.filter(({ chain }) => chain.end !== 'loop');
+  const earlier = ending.flatMap(({ chain }) => chain.records.slice(1));
   const reports = earlier.map(({ report }) => report);
   const reached = new Set(reports);
 
