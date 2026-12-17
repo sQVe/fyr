@@ -269,7 +269,7 @@ describe('readVerificationFiles', () => {
       repo.runGit(['switch', '--quiet', '--create', 'feat/criss-cross']);
       const featureSide = repo.commitFile('knip.json', '{}\n', 'add knip');
       repo.runGit(['switch', '--quiet', 'main']);
-      const mainSide = repo.commitFile('src/app.ts', 'export const one = 1;\n', 'add app');
+      const mainSide = repo.commitFile('stomme.toml', 'schema = 1\n', 'add stomme');
       repo.runGit(['merge', '--quiet', '--no-edit', featureSide]);
       repo.runGit(['switch', '--quiet', 'feat/criss-cross']);
       repo.runGit(['merge', '--quiet', '--no-edit', mainSide]);
@@ -277,7 +277,11 @@ describe('readVerificationFiles', () => {
 
       const result = yield* compareWithMain(repo, head);
 
-      expect(result).toEqual({ outcome: 'checked', files: ['CODEOWNERS', 'knip.json'] });
+      // Each best merge base lacks one side's file, so one base alone misses a file.
+      expect(result).toEqual({
+        outcome: 'checked',
+        files: ['CODEOWNERS', 'knip.json', 'stomme.toml'],
+      });
     }),
   );
 

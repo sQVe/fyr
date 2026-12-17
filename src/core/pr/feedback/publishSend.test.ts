@@ -187,9 +187,10 @@ const failReadsAfterPush = (fake: GitHubFake, failure: string, reads: number) =>
 describe('publishFeedback', () => {
   const { gitHub, reply, thread, threadComment } = publishThreadFixture;
 
-  it.effect('lists the verification files that the push changes', () =>
+  it.effect('lists the verification files that the pull request changes after the push', () =>
     Effect.gen(function* () {
-      const { repository, runGit, head } = makeHistory();
+      const { repository, runGit } = makeHistory();
+      const head = repository.commit('stomme.toml', 'schema = 1\n', 'add stomme');
       const fix = repository.commit('knip.json', '{}\n', 'change knip');
       const baseRef = { target: { oid: runGit(['rev-parse', 'main']).trim() } };
       const live = { ...gitHub, details: { headRefOid: head, baseRef } };
@@ -200,7 +201,7 @@ describe('publishFeedback', () => {
 
       expect(result).toMatchObject({
         outcome: 'published',
-        notes: ['Verification file: knip.json'],
+        notes: ['Verification file: knip.json', 'Verification file: stomme.toml'],
       });
     }),
   );
