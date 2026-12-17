@@ -1,7 +1,7 @@
 import { Effect } from 'effect';
 
 import { inputError } from '../../publish/publish.ts';
-import type { PublishInputError } from '../../publish/publish.ts';
+import type { PublishInputError, VerificationFilesResult } from '../../publish/publish.ts';
 import {
   readConversationComments,
   readPullRequestDetails,
@@ -25,6 +25,8 @@ export interface LivePullRequest {
   threads: ReviewThread[];
   comments: ConversationComment[];
   reviews: ReviewSummary[];
+  // What the planned push changes in verification files, when the plan has a push.
+  verificationFiles?: VerificationFilesResult;
 }
 
 export type GhFailure = GhCommandError | GhResponseError;

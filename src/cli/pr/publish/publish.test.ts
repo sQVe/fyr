@@ -21,6 +21,7 @@ import {
   writePublishPlan,
 } from '../../../../tests/publishWorld.ts';
 import type { PlanFiles, PublishWorld } from '../../../../tests/publishWorld.ts';
+import { GhCommandError } from '../../../core/pr/gh/gh.ts';
 import { CommandFailureError } from '../../../core/process.ts';
 
 const publish = ['pr', 'publish'];
@@ -616,6 +617,254 @@ describe('fyr pr publish --sha256 writes', () => {
       expect(result.stdout).toContain('Stopped: the answer was lost\n');
       expect(result.stdout).toContain('Result: unknown\n');
       expect(writeNames(world)).toEqual(['pr create']);
+    }),
+  );
+});
+
+const commitInWorld = (world: PublishWorld, path: string, content: string): string => {
+  const folder = world.git(['rev-parse', '--show-toplevel']).trim();
+  const fullPath = join(folder, path);
+
+  mkdirSync(join(fullPath, '..'), { recursive: true });
+  writeFileSync(fullPath, content);
+  world.git(['add', path]);
+  world.git(['commit', '--quiet', '-m', `touch ${path}`]);
+
+  return world.git(['rev-parse', 'HEAD']).trim();
+};
+
+describe('fyr pr publish verification file alerts', () => {
+  it.effect('lists touched verification files in both dry-run preview and publish report', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+      world.head = commitInWorld(world, '.github/workflows/ci.yml', 'name: CI\n');
+
+      const files = yield* writePublishPlan(world);
+      const previewed = yield* preview(world, files);
+
+      expect(previewed.exitCode).toBe(0);
+
+      expect(previewed.stdout).toContain(
+        [
+          'Pull request: none yet',
+          'Verification file: .github/workflows/ci.yml',
+          'Verification file: stomme.toml',
+          'Push: planned new-branch',
+        ].join('\n'),
+      );
+
+      const sent = yield* publishPreviewed(world, files);
+
+      expect(sent.exitCode).toBe(0);
+
+      expect(sent.stdout).toContain(
+        [
+          'Pull request: https://github.com/sQVe/fyr/pull/30',
+          'Verification file: .github/workflows/ci.yml',
+          'Verification file: stomme.toml',
+          'Result: done',
+        ].join('\n'),
+      );
+    }),
+  );
+
+  it.effect('compares with the base on GitHub when the local base is behind it', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const merged = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      world.gitHub.findBranchHead = (_repository, name) => (name === 'main' ? merged : undefined);
+      world.head = commitInWorld(world, 'knip.json', '{}\n');
+
+      const previewed = yield* preview(world, yield* writePublishPlan(world));
+
+      expect(previewed.stdout).toContain(
+        'Pull request: none yet\nVerification file: knip.json\nPush: ',
+      );
+    }),
+  );
+
+  it.effect('compares with the base of the plan repository when gh switches to a fork', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+      const forkBase = world.git(['rev-parse', 'main']).trim();
+      const merged = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      world.gitHub.findBranchHead = (repository, name) => {
+        if (name !== 'main') {
+          return undefined;
+        }
+
+        return repository === 'sQVe/fyr' ? merged : forkBase;
+      };
+
+      world.head = commitInWorld(world, 'knip.json', '{}\n');
+
+      const files = yield* writePublishPlan(world);
+
+      world.gitHub.afterHeadsRead = () => {
+        world.gitHub.defaultRepository = 'fork/fyr';
+      };
+
+      const previewed = yield* preview(world, files);
+
+      expect(previewed.stdout).toContain(
+        'Pull request: none yet\nVerification file: knip.json\nPush: ',
+      );
+    }),
+  );
+
+  it.effect('reports unknown verification files when the read of the base fails', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      world.gitHub.findBranchHead = () => {
+        throw new GhCommandError({ message: 'HTTP 502', exitStatus: 1 });
+      };
+
+      const previewed = yield* preview(world, yield* writePublishPlan(world));
+
+      expect(previewed.exitCode).toBe(0);
+
+      expect(previewed.stdout).toContain(
+        'Verification files: unknown (could not read main on GitHub: HTTP 502)\nPush: planned',
+      );
+    }),
+  );
+
+  it.effect('compares an open pull request with the base that it targets on GitHub', () =>
+    Effect.gen(function* () {
+      const pullRequest = existingPullRequest({ base: 'release' });
+      const world = makePublishWorld([pullRequest]);
+
+      world.pushToRemote(world.earlier);
+      world.git(['branch', 'release', 'main']);
+
+      const releaseOnGitHub = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      world.head = commitInWorld(world, 'knip.json', '{}\n');
+      world.git(['branch', '--force', 'main', world.head]);
+
+      const findBranchHead = world.gitHub.findBranchHead;
+
+      world.gitHub.findBranchHead = (repository, branch) =>
+        branch === 'release' ? releaseOnGitHub : findBranchHead(repository, branch);
+
+      const files = yield* writePublishPlan(world, {
+        lease: world.earlier,
+        pullRequest: asRead(pullRequest),
+      });
+
+      const previewed = yield* preview(world, files);
+
+      expect(previewed.stdout).toContain('/pull/30\nVerification file: knip.json\nPush: ');
+    }),
+  );
+
+  it.effect('lists the verification files that a halted publish already pushed', () =>
+    Effect.gen(function* () {
+      const pullRequest = existingPullRequest();
+      const world = makePublishWorld([pullRequest]);
+
+      world.pushToRemote(world.earlier);
+      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      const files = yield* writePublishPlan(world, {
+        lease: world.earlier,
+        pullRequest: asRead(pullRequest),
+      });
+
+      world.afterPush = () => {
+        world.gitHub.pullRequests[0]!.title = 'feat: theirs';
+      };
+
+      const sent = yield* publishPreviewed(world, files);
+
+      expect(sent.stdout).toContain(
+        [
+          'Stopped: the title of #30 changed since the read',
+          'Verification file: stomme.toml',
+          'Result: drift',
+        ].join('\n'),
+      );
+    }),
+  );
+
+  it.effect('reports unknown verification files when the push may not have landed', () =>
+    Effect.gen(function* () {
+      const pullRequest = existingPullRequest();
+      const world = makePublishWorld([pullRequest]);
+
+      world.pushToRemote(world.earlier);
+      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      const files = yield* writePublishPlan(world, {
+        lease: world.earlier,
+        pullRequest: asRead(pullRequest),
+      });
+
+      world.afterPush = () => {
+        world.moveRemoteBranch();
+      };
+
+      const sent = yield* publishPreviewed(world, files);
+
+      expect(sent.stdout).toContain(
+        'Verification files: unknown (the push may not have reached the branch)\nResult: unknown',
+      );
+
+      expect(sent.stdout).not.toContain('Verification file: stomme.toml');
+    }),
+  );
+
+  it.effect('reports unknown verification files when GitHub answers with no commit ID', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      world.gitHub.findBranchHead = () => 'main';
+
+      const previewed = yield* preview(world, yield* writePublishPlan(world));
+
+      expect(previewed.exitCode).toBe(0);
+
+      expect(previewed.stdout).toMatch(
+        /Verification files: unknown \(could not read main on GitHub: .+\)\nPush: planned/u,
+      );
+    }),
+  );
+
+  it.effect('names no verification files when a halted publish sent nothing', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      const files = yield* writePublishPlan(world);
+
+      world.isPushFailing = true;
+
+      const sent = yield* publishPreviewed(world, files);
+
+      expect(sent.stdout).not.toContain('Verification file');
+      expect(sent.stdout).toContain('Push: not sent new-branch\n');
+    }),
+  );
+
+  it.effect('reports unknown verification files when the base on GitHub was not fetched', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      world.gitHub.findBranchHead = () => 'f'.repeat(40);
+
+      const previewed = yield* preview(world, yield* writePublishPlan(world));
+
+      expect(previewed.exitCode).toBe(0);
+
+      expect(previewed.stdout).toContain(
+        'Verification files: unknown (this repository lacks the latest commit of main on GitHub)\n',
+      );
     }),
   );
 });

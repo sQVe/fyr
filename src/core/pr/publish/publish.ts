@@ -2,7 +2,13 @@ import { Effect } from 'effect';
 
 import { sha256Of } from '../../digest.ts';
 import type { Lock } from '../../lock.ts';
-import { previewPlan, publishPlan, readInput } from '../../publish/publish.ts';
+import {
+  confirmVerificationFiles,
+  describeVerificationNotes,
+  previewPlan,
+  publishPlan,
+  readInput,
+} from '../../publish/publish.ts';
 import type {
   JsonFile,
   PreviewResult,
@@ -37,6 +43,8 @@ const makeCommand = (token: string | undefined): Command => ({
     ),
   findUrl: (_planned, target) => target.url,
   findRepository: ({ plan }) => plan.repository,
+  findNotes: (_planned, target, reports) =>
+    describeVerificationNotes(confirmVerificationFiles(target.verificationFiles, reports)),
   lockFolder: 'pr-publish',
   // A create has no pull request ID yet, so the branch names the lock. A branch name can hold `/`.
   findLock: ({ plan }) => ({

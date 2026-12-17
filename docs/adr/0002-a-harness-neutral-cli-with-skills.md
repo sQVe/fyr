@@ -652,7 +652,12 @@ listed here.
   link a stack, so a skill reports both as blockers under a grant.
 - **Lock:** one publish at a time for a branch of a clone, in `fyr/pr-publish` in the git folder
   that the worktrees share. A create has no pull request ID yet, so the branch names the lock.
-- **Output:** one line per write, and the URL of the pull request after the last one. The result
+- **Output:** one line per write, and the URL of the pull request after the last one. The preview
+  and the report also name each CI, test, check or governance file that the pull request changes, so
+  a weakened check cannot pass unseen. Both say so when the local repository or GitHub cannot
+  answer, and a report of a stopped run names the files too once a write was sent. The comparison
+  uses the base commit that GitHub names in the plan's repository, takes every best merge base, and
+  fetches nothing. `fyr pr feedback publish` names the files of its push the same way. The result
   tags and exit codes match `fyr pr feedback publish`. Here, `needs-approval` names a write the
   grant does not cover. Drift wins over `needs-approval`, and `needs-approval` over `refused`,
   because a fixed plan would still need the grant.

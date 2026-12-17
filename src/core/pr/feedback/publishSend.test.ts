@@ -187,6 +187,25 @@ const failReadsAfterPush = (fake: GitHubFake, failure: string, reads: number) =>
 describe('publishFeedback', () => {
   const { gitHub, reply, thread, threadComment } = publishThreadFixture;
 
+  it.effect('lists the verification files that the pull request changes after the push', () =>
+    Effect.gen(function* () {
+      const { repository, runGit } = makeHistory();
+      const head = repository.commit('stomme.toml', 'schema = 1\n', 'add stomme');
+      const fix = repository.commit('knip.json', '{}\n', 'change knip');
+      const baseRef = { target: { oid: runGit(['rev-parse', 'main']).trim() } };
+      const live = { ...gitHub, details: { headRefOid: head, baseRef } };
+      const { planPath, digest } = writePlan({ push: fix }, live);
+      const fake = makeGitHubFake(live, runGit);
+
+      const result = yield* publishWithLock(planPath, digest, effectsWith(fake.runGh, fake.runGit));
+
+      expect(result).toMatchObject({
+        outcome: 'published',
+        notes: ['Verification file: knip.json', 'Verification file: stomme.toml'],
+      });
+    }),
+  );
+
   it.effect(
     'sends every write in order, pauses and reads again before each one after the first',
     () =>

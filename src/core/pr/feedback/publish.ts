@@ -3,7 +3,13 @@ import type { FileSystem } from 'effect';
 
 import type { Git } from '../../git.ts';
 import type { Lock } from '../../lock.ts';
-import { previewPlan, publishPlan, readInput } from '../../publish/publish.ts';
+import {
+  confirmVerificationFiles,
+  describeVerificationNotes,
+  previewPlan,
+  publishPlan,
+  readInput,
+} from '../../publish/publish.ts';
 import type {
   JsonFile,
   PreviewResult as EnginePreviewResult,
@@ -46,6 +52,10 @@ const feedbackCommand: PublishCommand<PublishPlan, PlannedWrites, CheckedWrite, 
   preflight: checkPlan,
   makeSender,
   describeReports,
+  findNotes: (_planned, { verificationFiles }, reports) =>
+    verificationFiles === undefined
+      ? []
+      : describeVerificationNotes(confirmVerificationFiles(verificationFiles, reports)),
 };
 
 const checkWithoutDraftApproval: typeof checkPlan = (planned) => {

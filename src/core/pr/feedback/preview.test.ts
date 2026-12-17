@@ -18,6 +18,7 @@ describe('describePreview', () => {
   test('prints each write in full, in its order, and the digest of the plan last', () => {
     const text = describePreview({
       url: pullRequestUrl,
+      notes: [],
       digest,
       writes: [
         {
@@ -92,6 +93,7 @@ describe('describePreview', () => {
   test('shows control characters in body diffs, replies and summaries', () => {
     const text = describePreview({
       url: pullRequestUrl,
+      notes: [],
       digest,
       writes: [
         {
@@ -131,6 +133,7 @@ describe('describePreview', () => {
   test('names a push that only adds commits, and a thread on a file without a line', () => {
     const text = describePreview({
       url: pullRequestUrl,
+      notes: [],
       digest,
       writes: [
         {
@@ -157,6 +160,7 @@ describe('describePreview', () => {
 
     const text = describePreview({
       url: pullRequestUrl,
+      notes: [],
       digest,
       writes: [
         { kind: 'resolve', state: 'planned', thread: forgedThread },
@@ -183,7 +187,7 @@ describe('describePreview', () => {
   });
 
   test('prints a plan without a write with its digest', () => {
-    const text = describePreview({ url: pullRequestUrl, digest, writes: [] });
+    const text = describePreview({ url: pullRequestUrl, notes: [], digest, writes: [] });
 
     expect(text).toBe(`Pull request: ${pullRequestUrl}\nDigest: ${digest}\n`);
   });

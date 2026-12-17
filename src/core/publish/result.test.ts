@@ -27,7 +27,7 @@ describe('findResultTag', () => {
   test.each<[string, Parameters<typeof findResultTag>[0], ResultTag]>([
     [
       'a dry run whose preflight passed',
-      { outcome: 'clear', url: '', writes: [], digest: '' },
+      { outcome: 'clear', url: '', notes: [], writes: [], digest: '' },
       'previewed',
     ],
     [

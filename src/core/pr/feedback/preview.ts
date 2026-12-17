@@ -3,16 +3,12 @@ import {
   describePushCommand,
   describePushHeader,
   describeSent,
-  toUnicodeEscape,
+  escapeValue,
 } from '../../publish/publish.ts';
-import type { Preview, SendResult } from '../../publish/publish.ts';
+import type { Preview, SentResult } from '../../publish/publish.ts';
 import type { BaselineThread } from './baseline.ts';
 import { diffLines } from './diff.ts';
 import type { CheckedWrite } from './targets.ts';
-
-// A value from GitHub or Git that a header line names. It may hold a line break, so every control
-// character is escaped here to keep it on its header line.
-const escapeValue = (value: string): string => value.replaceAll(/\p{Cc}/gu, toUnicodeEscape);
 
 const placeThread = (thread: BaselineThread): string => {
   const path = escapeValue(thread.path);
@@ -66,5 +62,5 @@ const describeContent = (write: CheckedWrite): string[] => {
 export const describePreview = (preview: Preview<CheckedWrite>): string =>
   describePlanned(preview, { describeHeader, describeContent });
 
-export const describeReports = (result: SendResult<CheckedWrite>): string =>
+export const describeReports = (result: SentResult<CheckedWrite>): string =>
   describeSent(result, describeHeader);

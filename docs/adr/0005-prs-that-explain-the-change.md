@@ -18,6 +18,8 @@ A PR explains the change as it stands, not the work that led to it.
 ### The body
 
 - **Lead:** one or two bold sentences that say what changes for whom. A reader can stop after them.
+- **Verification files:** any touched CI, test, check or governance paths, listed right after the
+  lead. Leave it out when untouched.
 - **What and why:** why this is the fix. A short paragraph, no history.
 - **Proof:** at most 4 commands, tests or demos that show it works, with their results on the head
   commit.

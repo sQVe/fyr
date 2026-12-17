@@ -1,7 +1,13 @@
 import { Effect } from 'effect';
 
 import type { Git } from '../../git.ts';
-import { checkHeadTarget, checkPushTarget, drift, findState } from '../../publish/publish.ts';
+import {
+  checkHeadTarget,
+  checkPushTarget,
+  drift,
+  findState,
+  readVerificationFiles,
+} from '../../publish/publish.ts';
 import type { Drift, Preflight, Problem, ReadError } from '../../publish/publish.ts';
 import type { Gh } from '../gh/gh.ts';
 import type { BaselineThread } from './baseline.ts';
@@ -164,5 +170,12 @@ export const checkPlan = Effect.fn('checkPlan')(function* (
     return { outcome: 'stopped', problems };
   }
 
-  return { outcome: 'clear', writes: ready, live };
+  if (push === undefined) {
+    return { outcome: 'clear', writes: ready, live };
+  }
+
+  const { baseRefName: base, baseHead } = live.details;
+  const verificationFiles = yield* readVerificationFiles({ base, baseHead, head: push.sha });
+
+  return { outcome: 'clear', writes: ready, live: { ...live, verificationFiles } };
 });

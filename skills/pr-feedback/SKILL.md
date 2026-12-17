@@ -122,7 +122,9 @@ description: >-
    - Never restate the reviewer's point, thank, praise or sign off. Never name skills, review
      rounds, the review limit or models.
 
-7. Run `fyr pr feedback publish <plan> --dry-run`. On `previewed`, use its digest:
+7. Run `fyr pr feedback publish <plan> --dry-run`. With `push`, match the body's verification files
+   to its lines by `pr` step 7, else keep them. Preview again if `body` changed, else use its
+   digest:
    - With no drafts, run `fyr pr feedback publish <plan> --sha256 <digest>`.
    - Read the verbatim draft text from plan bytes. Check that the same bytes hash to the preview
      digest. On a match, show the PR URL, each draft's destination and any paired resolution from
@@ -133,8 +135,7 @@ description: >-
 
 8. Read back the PR with `fyr pr feedback <pr> --json`. Read each started rerun with
    `gh run view <runId> --json attempt,url,jobs`, and take the status and conclusion of the rerun's
-   job in that attempt, not `failingChecks` or the run's conclusion. Check that the planned writes
-   landed.
+   job in that attempt, not `failingChecks` or the run's conclusion. Check that the writes landed.
 
 9. Wait for each PR that got a push or a rerun in this run, or that waits by step 1, while the run
    is under its caps. Skip a PR whose `checks` is not `pending` and whose repository runs no CI on
