@@ -45,11 +45,12 @@ gets a second full review. The count never resets, so the loop ends without aski
 owner can still add rounds in their own words.
 
 Every fix gets a check, also one for a low-harm finding. In one PR a commit that fixed only low
-findings wrote the lines behind two medium defects. So a low finding is fixed only together with a
-fix that gets a check anyway. Otherwise it becomes a follow-up ticket. An existing problem also
-becomes a ticket, because a fix for it grows the change. When no check is left, agents fix nothing
-more. What the change added and is still open above low harm blocks the PR, which stays a draft. An
-existing problem blocks only when it is a high write-safety one.
+findings wrote the lines behind two medium defects, and fixes of lows beside a medium fix wrote new
+defects too. So a low finding without the write-safety tag is never fixed in the change. It becomes
+a follow-up ticket, saved as deferred, and a deferred finding never blocks a merge. An existing
+problem also becomes a ticket, because a fix for it grows the change. When no check is left, agents
+fix nothing more. What the change added and is still open above low harm blocks the PR, which stays
+a draft. An existing problem blocks only when it is a high write-safety one.
 
 ## Consequences
 
