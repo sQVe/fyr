@@ -19,7 +19,8 @@ description: >-
   step 7 did not write, stop and report what landed. Before a retry, read the PR and its stack, and
   send only what has not landed.
 - While step 5 lists an open item, start every report, also after a stop, with
-  `**Blocked:** <wrong result>. <what clears it>.` for the most harmful one. Never put it in the PR.
+  `**Blocked:** <wrong result>. <what clears it>.` for the most harmful one. Then list each open
+  item the body leaves out. Never put them in the PR.
 - Do not merge or request reviewers. Of the `gh stack` commands that write, run only `link`.
 
 ## Procedure

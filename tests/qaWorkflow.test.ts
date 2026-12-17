@@ -56,6 +56,18 @@ test('ready PRs disclose QA gaps under the merge marker', () => {
   expect(body).toContain('**Not verified:**');
 });
 
+test('the PR body caps proof and gaps and leaves the blocker to the report', () => {
+  const writing = readInstructions('pr/templates/writing.md');
+
+  expect(writing).toContain('Proof is a list of at most 4 items');
+  expect(writing).toContain('"Not verified" lists at most 3 items');
+  expect(writing).not.toContain('**Blocked:**');
+
+  expect(readInstructions('pr/SKILL.md')).toMatch(
+    /list each open item the body leaves out\. Never put them in the PR/u,
+  );
+});
+
 test('QA looks for configured guides', () => {
   expect(readInstructions('qa/SKILL.md')).toContain('stomme.toml');
 });

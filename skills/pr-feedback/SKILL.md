@@ -96,10 +96,10 @@ description: >-
    - When a Blocked finding waits on a design choice, judge every PR first, then ask the owner with
      the options and your recommendation. Continue from this step once the owner answers.
    - Fix each check failure that is the PR's at its cause with the `fix-bug` skill.
-   - Refresh scope by [pr](../pr/SKILL.md) step 1. Pass the original acceptance criteria from PR and
-     tickets to QA within that scope. Count missing ones as gaps. Run `pr` step 4 on the clean head
-     for its current status, plus the full check after rebase. Record the passing head. Refresh
-     proof by `pr` step 6 using text only.
+   - Refresh scope by [pr](../pr/SKILL.md) step 1. Pass the original acceptance criteria from the
+     tickets and the slice source to QA within that scope. Count missing ones as gaps. Run `pr` step
+     4 on the clean head for its current status, plus the full check after rebase. Record the
+     passing head. Refresh proof by `pr` step 6 using text only.
 
 6. Decide which points need a reply. Write a plan outside the worktree: `version` `2`, `document`
    with the `path` and `sha256` of the saved read, `push` with the full 40-character SHA of the
