@@ -704,7 +704,7 @@ describe('fyr review, on a bad call', () => {
         const findings = join(commonFolder, 'findings.json');
         const text = JSON.stringify([makeFinding('1')]);
 
-        yield* fileSystem.writeFileString(findings, text.replace('{', '{"rating":"high",'));
+        yield* fileSystem.writeFileString(findings, text.replace(/^\[\{/u, '[{"rating":"high",'));
 
         const result = yield* runReview(recordArguments(report, findings, firstRound));
 

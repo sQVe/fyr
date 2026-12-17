@@ -141,7 +141,7 @@ describe('readRecord with a key twice', () => {
         const file = yield* writeRecordFile(commonFolder, recordName, makeRecord());
         const text = yield* fileSystem.readFileString(file);
 
-        yield* fileSystem.writeFileString(file, text.replace('{', '{"status":"incomplete",'));
+        yield* fileSystem.writeFileString(file, text.replace(/^\{/u, '{"status":"incomplete",'));
 
         const reading = readRecord(findReviewFolder(commonFolder), reportName);
         const result = yield* Effect.result(reading);
