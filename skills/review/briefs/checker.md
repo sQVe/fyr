@@ -42,8 +42,8 @@ In a later round you also get a ledger: each earlier finding with its verdict an
 the finder's candidates and read the scope as above. Then give each ledger entry that is not yet
 resolved one status, from evidence you gather at the head:
 
-- `resolved`: the fix removes the path, or the code shows that a verdict of incorrect or not worth
-  changing holds.
+- `resolved`: the fix removes the path, or the code shows that a verdict of incorrect holds. A
+  verdict of not worth changing leaves the path, so that entry stays open.
 - `still open: <reason>`: anything else, such as a fix that leaves the path reachable, a held fix,
   or an entry with no verdict.
 

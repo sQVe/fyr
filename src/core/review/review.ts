@@ -224,6 +224,18 @@ const findPrevious = Effect.fn('findPrevious')(function* (
     });
   }
 
+  // A chain with a gap or a loop hides findings, and a round that continues it would hide them too.
+  const chain = yield* walkChain(folder, previous);
+
+  if (chain.end !== 'root') {
+    return yield* refuse({
+      tag: 'broken-chain',
+      message:
+        `the chain of --from ${range.from}, ${quote(previous.report)}, breaks at ` +
+        `${quote(chain.previous)}; record a whole-range round`,
+    });
+  }
+
   return previous.report;
 });
 

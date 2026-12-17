@@ -7,7 +7,25 @@ import { quote, refuseAny } from './refusal.ts';
 import type { ReviewRefusal, ReviewRefusedError } from './refusal.ts';
 
 // A line, a range of lines, or a line and a column, after the path of a place.
-const positionSuffix = /:\d+(?:[-:]\d+)?$/u;
+const positionSuffix = /^\d+(?:[-:]\d+)?$/u;
+
+// A file name can end like a line number, so a place can name a file at each colon that a position
+// follows.
+const listReadings = (place: string): string[] => {
+  const readings = [place];
+
+  let index = place.indexOf(':');
+
+  while (index !== -1) {
+    if (positionSuffix.test(place.slice(index + 1))) {
+      readings.push(place.slice(0, index));
+    }
+
+    index = place.indexOf(':', index + 1);
+  }
+
+  return readings;
+};
 
 // Runs a git command that ends each path it prints with a NUL.
 const readPaths = Effect.fn('readPaths')(function* (gitArguments: readonly string[]) {
@@ -49,8 +67,7 @@ export const checkOrigins = Effect.fn('checkOrigins')(function* (
   const refusals: ReviewRefusal[] = [];
 
   for (const { id, place } of existing) {
-    // A file name can end like a line number, so a place can name two files.
-    const paths = [place, place.replace(positionSuffix, '')].filter((path) => files.has(path));
+    const paths = listReadings(place).filter((path) => files.has(path));
 
     if (paths.length === 0) {
       const message = `finding ${quote(id)} has the place ${quote(place)}, which names no file of ${head}; write the path from the repository root`;

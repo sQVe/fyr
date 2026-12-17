@@ -55,8 +55,8 @@ description: >-
      before review or checks.
    - The JSON records cover the range only when
      `fyr review status --base <merge-base> --head <head>` exits 0, or exits 1 with another `Result`
-     than `unreviewed-head`. A second full search that the Rounds section of the latest report shows
-     as due is still missing. On exit 2, fix the call once, else count all commits as unreviewed.
+     than `unreviewed-head`. A risky change also needs a complete report of its second full search.
+     On exit 2, fix the call once, else count all commits as unreviewed.
    - Without a grant, a complete report with its JSON record covers an `unreviewed-head` too, when
      the round only lost its independence, or when each commit after it fixes no finding and changes
      only formatter output or code comments that are not tool directives. Any other commit needs a

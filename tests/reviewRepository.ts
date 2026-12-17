@@ -131,7 +131,12 @@ const answerGit = (
     const positions = [history.commits.indexOf(base), history.commits.indexOf(head)];
     const added = history.commits.slice((positions[0] ?? 0) + 1, (positions[1] ?? 0) + 1);
 
-    const files = added.map((commit) => `added-${commit[0] ?? ''}.ts\0`);
+    // The third commit also adds a file whose name ends like a line of `old.ts`.
+    const files = added.flatMap((commit) => {
+      const name = `added-${commit[0] ?? ''}.ts\0`;
+
+      return commit === commitAt(3) ? [name, 'old.ts:9\0'] : [name];
+    });
 
     return Effect.succeed(files.join(''));
   }
@@ -139,7 +144,9 @@ const answerGit = (
   if (command === 'ls-tree') {
     const files = history.commits.map((commit) => `added-${commit[0] ?? ''}.ts`);
 
-    return Effect.succeed([...files, 'old.ts', 'added-3.ts:1', 'src/owner.ts', ''].join('\0'));
+    return Effect.succeed(
+      [...files, 'old.ts', 'old.ts:9', 'added-3.ts:1', 'src/owner.ts', ''].join('\0'),
+    );
   }
 
   if (command === 'merge-base' && option === '--is-ancestor') {
