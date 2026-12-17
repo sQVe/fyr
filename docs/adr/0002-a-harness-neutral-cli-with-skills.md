@@ -1183,7 +1183,8 @@ the records exist and what they hold.
   as full commit IDs, where `from` is `base` for a whole-range round and the head of the previous
   round otherwise; `previous`, the report of the round before it, or `null`; `status`, `complete` or
   `incomplete`; `clean`; `independent`, true for `kept`; `findings`; and `verdicts`, by finding ID,
-  `{ "verdict": "fixed", "commit": <full ID> }`, `{ "verdict": "follow-up", "ticket": <ID> }` or
+  `{ "verdict": "fixed", "commit": <full ID> }`, `{ "verdict": "follow-up", "ticket": <ID> }`, where
+  the ticket is `not filed` when triage could not file one, or
   `{ "verdict": "not-worth-changing" | "incorrect" | "blocked" }`.
 - **Finding:** `id`, the number in the report; `place`, the path from the repository root with a
   line where there is one; and `status`, `confirmed`, `unsure` or `resolved`. A confirmed one also
@@ -1279,21 +1280,14 @@ triaged review saw the exact head.
   - `no-grant`: the head is in a fork, or no active `full-send` grant with the token covers the head
     branch in this repository. A fork can have a branch of the same name as a granted one.
   - `stacked`: the base is not the default branch.
-  - `not-verified`: a line of the body holds the marker `**Not verified:**` or `**Not verified**:`,
-    with an item. The marker counts in any letter case and with any space between its words, after
-    up to three spaces or heading signs, and at the start of a list item, a task item or a quote at
-    any depth. Text after it is an item. So is the first line below it that is not blank, unless
-    that line is a heading or holds only a bold label. Only a space or a tab after number signs
-    makes a heading. A plain Markdown heading named `Not verified` also counts as a marker, with or
-    without a colon.
   - `merge-method`: the repository allows no merge method, or more than one while
     `git config fyr.merge.method` names none of them as `merge`, `squash` or `rebase`.
   - `unreviewed-head`, `old-record`, `untriaged-finding`, `blocked-finding` or `open-finding`: the
     merge check refuses.
 
   The checks of the pull request and the grant run again right before the merge call, since the
-  status, the base, the body and the grant can change while the other checks read. A head that moved
-  meanwhile is `head-changed`.
+  status, the base and the grant can change while the other checks read. A head that moved meanwhile
+  is `head-changed`.
 
 - **Merge check:** it takes the merge base from GitHub's compare of the base and the head, and the
   head that the status read judged. Both must be in the local repository, and the command fetches
@@ -1341,8 +1335,8 @@ triaged review saw the exact head.
   before the merge call. 4 when `gh` or `git` is not installed. 5 when the outcome is unknown, or
   when the result of a sent merge call cannot be printed.
 - **Limits:**
-  - `--match-head-commit` holds the head only. A change of the status, the base branch or the body
-    between the last check and the merge call is not seen.
+  - `--match-head-commit` holds the head only. A change of the status or the base branch between the
+    last check and the merge call is not seen.
   - The command knows `head-changed` by the words `Head branch was modified` in the message of `gh`.
     A refusal in other words reads as unknown.
   - A branch rule can allow fewer merge methods than the repository does. GitHub then refuses the
@@ -1359,7 +1353,7 @@ It prints the merge commit, or the result with its reason:
 Merge: <sha>
 Refused: <text>
 Unknown: <text>
-Result: <not-ready|no-grant|stacked|not-verified|merge-method|unreviewed-head|old-record|untriaged-finding|blocked-finding|open-finding|merge-queued|head-changed|unknown>
+Result: <not-ready|no-grant|stacked|merge-method|unreviewed-head|old-record|untriaged-finding|blocked-finding|open-finding|merge-queued|head-changed|unknown>
 ```
 
 ### Coding defaults

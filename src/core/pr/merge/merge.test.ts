@@ -267,7 +267,6 @@ const checks: readonly { tag: string; changes: Partial<World> }[] = [
   { tag: 'not-ready', changes: { status: { mergeStateStatus: 'BLOCKED' } } },
   { tag: 'no-grant', changes: { grant: undefined } },
   { tag: 'stacked', changes: { details: { baseRefName: 'parent' } } },
-  { tag: 'not-verified', changes: { details: { body: '**Not verified:** Windows.' } } },
   { tag: 'merge-method', changes: { allowed: { merge: true, squash: true, rebase: false } } },
   { tag: 'unreviewed-head', changes: { round: undefined } },
 ];
@@ -293,12 +292,39 @@ describe('the refusals of mergePullRequest', () => {
       }),
   );
 
-  it.effect('refuses a closing PR with an unverified integrated outcome', () =>
-    Effect.gen(function* () {
-      const body = 'Fixes CAT-7\n\n## Not verified\n- Search no longer ignores case.';
-      const { result, ghWrites } = yield* runMerge({ details: { body } });
+  const followUp = { verdict: 'follow-up', ticket: 'CAT-8' };
 
-      expect(result).toMatchObject({ outcome: 'refused', tag: 'not-verified' });
+  it.effect.each([
+    {
+      shape: 'one low follow-up and one fixed finding',
+      verdicts: { '1': followUp, '2': { verdict: 'fixed', commit: head } },
+    },
+    {
+      shape: 'only low follow-up findings',
+      verdicts: { '1': followUp, '2': followUp },
+    },
+  ])('merges a PR that lists unverified items and has $shape', ({ verdicts }) =>
+    Effect.gen(function* () {
+      const body = 'Fixes CAT-7\n\n**Not verified:** search on Windows.';
+
+      const { result } = yield* runMerge({
+        details: { body },
+        round: { ...round, findings: [makeFinding('1'), makeFinding('2')], verdicts },
+      });
+
+      expect(result).toEqual({ outcome: 'merged', commit: mergeCommit });
+    }),
+  );
+
+  it.effect('refuses an added blocked finding beside a fixed one as blocked-finding', () =>
+    Effect.gen(function* () {
+      const verdicts = { '1': { verdict: 'fixed', commit: head }, '2': { verdict: 'blocked' } };
+
+      const { result, ghWrites } = yield* runMerge({
+        round: { ...round, findings: [makeFinding('1'), makeFinding('2')], verdicts },
+      });
+
+      expect(result).toEqual(refused('finding "2" is blocked', 'blocked-finding'));
       expect(ghWrites).toEqual([]);
     }),
   );
@@ -385,13 +411,6 @@ describe('the refusals of mergePullRequest', () => {
       change: () => undefined,
       details: (details: JsonRecord) => {
         details['baseRefName'] = 'parent';
-      },
-    },
-    {
-      tag: 'not-verified',
-      change: () => undefined,
-      details: (details: JsonRecord) => {
-        details['body'] = '**Not verified:** Windows.';
       },
     },
   ])('refuses as $tag when the pull request changes while the merge check reads', (late) =>

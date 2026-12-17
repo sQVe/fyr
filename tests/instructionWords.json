@@ -4,7 +4,7 @@
   "skills/brainstorm": 1194,
   "skills/delegate": 754,
   "skills/fix-bug": 303,
-  "skills/full-send": 345,
+  "skills/full-send": 368,
   "skills/full-stop": 783,
   "skills/huddle": 503,
   "skills/pr-feedback": 1929,
@@ -18,5 +18,5 @@
   "skills/structure": 635,
   "skills/tdd": 663,
   "skills/tickets": 1073,
-  "skills/triage": 1226
+  "skills/triage": 1250
 }

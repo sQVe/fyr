@@ -20,7 +20,8 @@ description: >-
 
 1. Run steps 1 to 4 of the [full-stop skill](../full-stop/SKILL.md), with `full-send` in place of
    `full-stop` in its commands. Go on only when the PR ended ready, the run met no blocker, refused
-   write or unknown write. Else report the blocker and go to step 4.
+   write or unknown write. A Ticketed finding is no blocker, also when its ticket was not filed, and
+   a refused write of that ticket does not count. Else report the blocker and go to step 4.
 
 2. Before every merge attempt, check the current source and published proof against the final audit
    when criteria apply. For a partial merge the owner's grant must name the part. Report the blocker

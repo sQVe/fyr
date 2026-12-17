@@ -27,7 +27,6 @@ import type {
   Repository,
 } from '../gh/gh.ts';
 import { describeStatus, listBlockers } from '../status.ts';
-import { listsUnverified } from './notVerified.ts';
 
 export interface MergeRequest {
   number: number;
@@ -36,7 +35,7 @@ export interface MergeRequest {
 
 interface Refused {
   outcome: 'refused';
-  tag: 'not-ready' | 'no-grant' | 'stacked' | 'not-verified' | 'merge-method' | MergeRefusal['tag'];
+  tag: 'not-ready' | 'no-grant' | 'stacked' | 'merge-method' | MergeRefusal['tag'];
   message: string;
 }
 
@@ -237,8 +236,8 @@ const sendMerge = (target: Target, method: MergeMethod): Effect.Effect<MergeResu
     Effect.catchDefect((defect) => disarmAutoMerge(target, describeDefect(defect))),
   );
 
-// The checks of the pull request itself: it is ready, a full-send grant covers it, it is not
-// stacked, and its body lists nothing unverified.
+// The checks of the pull request itself: it is ready, a full-send grant covers it, and it is not
+// stacked.
 const checkPullRequest = Effect.fn('checkPullRequest')(function* (
   number: number,
   { nameWithOwner, defaultBranch }: CurrentRepository,
@@ -266,15 +265,11 @@ const checkPullRequest = Effect.fn('checkPullRequest')(function* (
     return refuse('stacked', `the base ${base} is not the default branch of ${nameWithOwner}`);
   }
 
-  if (listsUnverified(details.body)) {
-    return refuse('not-verified', 'the body lists items under "**Not verified:**"');
-  }
-
   return { head: facts.head, baseRefName: details.baseRefName };
 });
 
 // Merges the pull request only when every check passes, in this order: it is ready, a full-send
-// grant covers it, it is not stacked, its body lists nothing unverified, one merge method applies,
+// grant covers it, it is not stacked, one merge method applies,
 // and the review records cover its head.
 export const mergePullRequest = Effect.fn('mergePullRequest')(function* ({
   number,
