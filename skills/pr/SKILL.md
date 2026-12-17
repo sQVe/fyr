@@ -92,8 +92,7 @@ description: >-
 
 5. Pick the status: the one the owner named, else draft while anything below is open, even for a
    ready PR, else ready. When step 4 settled another, run step 4's checks for this one.
-   - A check from step 4 failed, could not run, or did not run on the head. A check the repository
-     forbids does not count here.
+   - A check from step 4 that failed, could not run or skipped the head, unless the repo forbids it.
    - Commits no review covers, when step 3 asks for one.
    - A confirmed or unsure finding with no triage verdict, or one that triage marked Blocked. Under
      a grant, also any result of `fyr review status` but `settled`, when step 3 asks for a review.
@@ -106,9 +105,8 @@ description: >-
 6. Write the title and the body by the [PR writing rules](templates/writing.md). Before you list an
    item under "Not verified", check it when you can. Put observed outcomes in Proof and failures or
    gaps in "Not verified", even on a ready PR. Start that line with `**Not verified:**` even in a
-   repository template. Remove a `**Blocked:**` line that an earlier body holds. Save images and
-   videos outside the branch. Put each in the body as `![<what it shows>](<local path>)`, but none
-   under a grant.
+   repository template. Remove a `**Blocked:**` line that an earlier body holds. Save media outside
+   the branch, and put each in the body as `![<what it shows>](<local path>)`, none under a grant.
 
 7. Publish with the status from step 5.
    - Check that the head is the one step 4 checked, else go back to step 1. Note the repository that
