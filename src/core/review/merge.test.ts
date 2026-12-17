@@ -572,6 +572,28 @@ describe('findMergeRefusal', () => {
     }),
   );
 
+  it.effect('does not count a fixed verdict older than the round that last listed it open', () =>
+    Effect.gen(function* () {
+      const middleName = `${commitAt(1)}..${commitAt(4)}.md`;
+      const fixed = settledAs({ verdict: 'fixed', commit: commitAt(2) });
+
+      const refusal = yield* checkRounds([
+        { ...firstRound, findings: [added], verdicts: fixed },
+        {
+          ...nextRound,
+          report: middleName,
+          head: commitAt(4),
+          from: commitAt(3),
+          previous: wholeRangeName,
+          findings: [added],
+        },
+        { ...nextRound, from: commitAt(4), previous: middleName, findings: [resolved] },
+      ]);
+
+      expect(refusal?.tag).toBe('untriaged-finding');
+    }),
+  );
+
   it.effect('passes a resolved finding whose fix commit the head holds', () =>
     Effect.gen(function* () {
       const blocked = settledAs({ verdict: 'blocked' });

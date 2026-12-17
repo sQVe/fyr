@@ -103,15 +103,23 @@ const checkFixCommit = Effect.fn('checkFixCommit')(function* (
   return (yield* isHeldByHead(commit, head)) ? undefined : refuseFixed(id, commit, head);
 });
 
+const isListedOpen = (record: CurrentRecord, id: string): boolean => {
+  const listing = findListing(record, id);
+
+  return listing !== undefined && listing.status !== 'resolved';
+};
+
 // A resolved finding stays settled only while the head holds the commit that fixed it, so a
-// rebase that drops the fix reopens it. Any older verdict counts here, because no later round
-// calls the finding open.
+// rebase that drops the fix reopens it. A verdict older than the last round that listed the
+// finding open does not count, because that round found the earlier fix wanting.
 const checkResolved = (
   records: readonly CurrentRecord[],
   id: string,
   merged: MergedHead,
 ): Effect.Effect<MergeRefusal | undefined, GitCommandError, Git> => {
-  const verdict = findVerdict(records, id);
+  const lastOpen = records.findIndex((record) => isListedOpen(record, id));
+  const counted = lastOpen === -1 ? records : records.slice(0, lastOpen + 1);
+  const verdict = findVerdict(counted, id);
 
   if (verdict?.verdict === 'incorrect') {
     return Effect.undefined;

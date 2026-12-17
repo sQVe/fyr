@@ -1310,12 +1310,12 @@ triaged review saw the exact head.
     order of the tags above decides which finding the refusal names. The refusal is that of the
     first failing tip, in the order of **Previous**.
   - The newest round that lists a finding decides. When it says `resolved`, the finding is settled,
-    but only a clean, complete, independent round can say so, and only while the newest verdict of
-    any clean, independent round is `incorrect`, or `fixed` in a commit that the head holds. So a
-    rebase that drops the fix reopens it. Else the finding needs a verdict from a clean, independent
-    record of that round or a later one, so an older `fixed` does not count. A finding without one,
-    or fixed in a commit that the head does not hold, is untriaged. For a carried record, a fix
-    commit counts as the commit that replays it.
+    but only a clean, complete, independent round can say so, and only while the newest verdict of a
+    clean, independent round, from the last round that listed it open on, is `incorrect`, or `fixed`
+    in a commit that the head holds. So a rebase that drops the fix reopens it. Else the finding
+    needs a verdict from a clean, independent record of that round or a later one, so an older
+    `fixed` does not count. A finding without one, or fixed in a commit that the head does not hold,
+    is untriaged. For a carried record, a fix commit counts as the commit that replays it.
   - Any verdict besides `fixed` and `blocked` leaves the finding in. It then passes only when it is
     added, low and not write safety, or existing and not both high and write safety. Else it is an
     `open-finding`, as is an unsure one. The most harmful rating, tag and origin of all rounds
