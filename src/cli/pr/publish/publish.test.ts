@@ -741,8 +741,16 @@ describe('fyr pr publish verification file alerts', () => {
 
       world.pushToRemote(world.earlier);
       world.git(['branch', 'release', 'main']);
-      world.head = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      const releaseOnGitHub = commitInWorld(world, 'stomme.toml', 'schema = 1\n');
+
+      world.head = commitInWorld(world, 'knip.json', '{}\n');
       world.git(['branch', '--force', 'main', world.head]);
+
+      const findBranchHead = world.gitHub.findBranchHead;
+
+      world.gitHub.findBranchHead = (repository, branch) =>
+        branch === 'release' ? releaseOnGitHub : findBranchHead(repository, branch);
 
       const files = yield* writePublishPlan(world, {
         lease: world.earlier,
@@ -751,7 +759,7 @@ describe('fyr pr publish verification file alerts', () => {
 
       const previewed = yield* preview(world, files);
 
-      expect(previewed.stdout).toContain('/pull/30\nVerification file: stomme.toml\nPush: ');
+      expect(previewed.stdout).toContain('/pull/30\nVerification file: knip.json\nPush: ');
     }),
   );
 
