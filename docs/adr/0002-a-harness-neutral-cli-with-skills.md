@@ -1278,9 +1278,9 @@ triaged review saw the exact head.
     with an item. The marker counts in any letter case and with any space between its words, after
     up to three spaces or heading signs, and at the start of a list item, a task item or a quote at
     any depth. Text after it is an item. So is the first line below it that is not blank, unless
-    that line is a heading, holds only a bold label or starts with `**Follow-ups:**`. Only a space
-    or a tab after number signs makes a heading. A plain Markdown heading named `Not verified` also
-    counts as a marker, with or without a colon.
+    that line is a heading or holds only a bold label. Only a space or a tab after number signs
+    makes a heading. A plain Markdown heading named `Not verified` also counts as a marker, with or
+    without a colon.
   - `merge-method`: the repository allows no merge method, or more than one while
     `git config fyr.merge.method` names none of them as `merge`, `squash` or `rebase`.
   - `unreviewed-head`, `old-record`, `untriaged-finding`, `blocked-finding` or `open-finding`: the

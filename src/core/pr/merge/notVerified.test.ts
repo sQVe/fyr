@@ -19,6 +19,10 @@ describe('listsUnverified', () => {
       body: '**Not verified:**\n\n-\n  Windows',
     },
     { case: 'a plain line below', body: '**Not verified:**\nWindows and macOS' },
+    {
+      case: 'a bold label with text after it below',
+      body: '**Not verified:**\n\n**Follow-ups:** ME-2, a slow search.',
+    },
     { case: 'a plain line below a blank line', body: '**Not verified:**\n\nFixes ME-1\n- x' },
     { case: 'a line below that starts with a number sign', body: '**Not verified:**\n#12 fails.' },
     {
@@ -70,14 +74,6 @@ describe('listsUnverified', () => {
     { case: 'a line followed by a bold line', body: '**Not verified:**\n\n**Proof**:\n- x' },
     { case: 'the words inside a sentence', body: 'The **Not verified:** line lists gaps.' },
     { case: 'an empty marker with its colon outside', body: '**Not verified**:\n\n## Proof' },
-    {
-      case: 'a line followed by follow-up tickets',
-      body: '**Not verified:**\n\n**Follow-ups:** ME-2, a slow search.',
-    },
-    {
-      case: 'a line followed by follow-up tickets with the colon outside',
-      body: '**Not verified:**\n\n**Follow-ups**: ME-2, a slow search.',
-    },
     { case: 'a marker indented as code', body: '    **Not verified:** Windows.' },
   ])('finds no item in $case', ({ body }) => {
     expect(listsUnverified(body)).toBe(false);

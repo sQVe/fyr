@@ -7,11 +7,9 @@ const markerPattern =
 const headingPattern = /^ {0,3}#{1,6}[ \t]+not\s+verified(?:\s*:|\s*$)/iu;
 
 // A heading, or a line that holds only a bold label, opens the next section of the body. A line
-// with text after its bold start is an item, such as `**Windows** is untested.` The `Follow-ups`
-// label is the exception, since the PR writing rules put its tickets on its own line. Only a space or a
+// with text after its bold start is an item, such as `**Windows** is untested.` Only a space or a
 // tab after the number signs makes a heading.
-const sectionStartPattern =
-  /^(?: {0,3}#{1,6}(?:[ \t]|$)|\*\*Follow-ups(?::\*\*|\*\*:)|\*\*(?!\s)[^*]+(?<!\s)\*\*:?\s*$)/u;
+const sectionStartPattern = /^(?: {0,3}#{1,6}(?:[ \t]|$)|\*\*(?!\s)[^*]+(?<!\s)\*\*:?\s*$)/u;
 
 const isBlank = (line: string): boolean => line.trim() === '';
 
