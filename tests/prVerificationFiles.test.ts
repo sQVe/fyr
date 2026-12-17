@@ -36,7 +36,7 @@ describe('PR verification file instructions', () => {
     const feedbackSkill = readInstructions('pr-feedback/SKILL.md');
 
     expect(feedbackSkill).toMatch(
-      /Make the body's verification files match its lines by `pr` step 7\. Preview again when that changed `body`/u,
+      /With `push`, match the body's verification files to its lines by `pr` step 7, else keep them\. Preview again if `body` changed/u,
     );
   });
 });
