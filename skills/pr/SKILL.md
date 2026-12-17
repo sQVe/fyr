@@ -54,17 +54,15 @@ description: >-
    - Run [automatic comment cleanup](cleanup.md) on every change. Repeat after each batch of fixes
      before review or checks.
    - The JSON records cover the range only when
-     `fyr review status --base <merge-base> --head <head>` exits 0, or exits 1 with another `Result`
-     than `unreviewed-head`. A risky change also needs a complete report of its second full search.
-     On exit 2, fix the call once, else count all commits as unreviewed.
-   - Without a grant, a complete report with its JSON record covers an `unreviewed-head` too, when
-     the round only lost its independence, or when each commit after it fixes no finding and changes
-     only formatter output or code comments that are not tool directives. Any other commit needs a
-     round, Markdown included, because a skill or a rule is behavior.
-   - Act with the `triage` skill on each finding of the latest report that its Triage section does
-     not hold or marks Fixed in a commit the head lacks, and on the finding that an
-     `untriaged-finding` result names. An older verdict in the ledger does not count. Always triage
-     before the next round.
+     `fyr review status --base <merge-base> --head <head>` exits 0, or 1 but not `unreviewed-head`,
+     and a risky change has a complete report of its second full search. On exit 2, fix the call
+     once, else count all commits as unreviewed.
+   - Without a grant, a complete report with its JSON record also covers an `unreviewed-head` when
+     its round only lost independence, or each later commit fixes no finding and changes only
+     formatter output or non-directive comments. Other commits, Markdown included, need a round.
+   - Act with `triage` on each finding of the latest report that its Triage section does not hold or
+     marks Fixed in a commit the head lacks, and on the finding an `untriaged-finding` result names.
+     An older verdict in the ledger does not count. Always triage before the next round.
    - A review must cover each criterion in scope. If its intent omits any, count the range as
      unreviewed. When no report covers the range, run `review` on it. Repeat triage and `review`
      while triage commits a fix or a second full search is due. The loop ends when a report covers
