@@ -20,7 +20,7 @@ describe('the preview of an edit', () => {
     const plan = publishPlanOf({ pullRequest: asRead(read), ...changes });
     const writes = planPullRequestWrites(plan, 'sQVe', read);
 
-    const text = describePreview({ url: read.url, writes, digest: 'd' });
+    const text = describePreview({ url: read.url, notes: [], writes, digest: 'd' });
 
     expect(text).toBe(
       [`Pull request: ${read.url}`, `Edit: planned ${header}`, ...content, 'Digest: d', ''].join(

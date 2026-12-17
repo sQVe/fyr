@@ -53,7 +53,7 @@ export const describePlanned = <Write extends { state: WriteState }>(
     ...indent(describeContent(write)),
   ]);
 
-  const { repository, notes = [] } = preview;
+  const { repository, notes } = preview;
   const repositoryLines = repository === undefined ? [] : [`Repository: ${repository}`];
   const url = preview.url ?? 'none yet';
 
@@ -76,7 +76,7 @@ const isNothingSent = <Write>(result: SendResult<Write>): boolean =>
 // One line per write with its outcome, then the reason of a stop, or `closingLines`, then the notes.
 // A run can stop after a write landed, so a stop prints the notes too.
 export const describeSent = <Write>(
-  result: SendResult<Write> & { notes?: string[] },
+  result: SendResult<Write> & { notes: string[] },
   describeHeader: WriteLines<Write>['describeHeader'],
   closingLines: string[] = [],
 ): string => {
@@ -89,7 +89,7 @@ export const describeSent = <Write>(
   }
 
   if (!isNothingSent(result)) {
-    lines.push(...(result.notes ?? []));
+    lines.push(...result.notes);
   }
 
   return escapeControls(`${lines.join('\n')}\n`);

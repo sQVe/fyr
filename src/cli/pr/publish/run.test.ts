@@ -34,12 +34,14 @@ const halted = (stop: Stop): PublishResult<string> => ({
   reason: 'why',
   stop,
   url: undefined,
+  notes: [],
 });
 
 const published: PublishResult<string> = {
   outcome: 'published',
   reports: [{ write: 'first', outcome: 'landed' }],
   url: undefined,
+  notes: [],
 };
 
 const lines = (...entries: string[]): string => entries.map((entry) => `${entry}\n`).join('');
@@ -65,6 +67,7 @@ describe('runDryRun', () => {
   const clear: PreviewResult<string> = {
     outcome: 'clear',
     url: 'https://example.test/pull/1',
+    notes: [],
     writes: ['first'],
     digest: 'd'.repeat(64),
   };
@@ -188,6 +191,7 @@ describe('the redaction of a publish run', () => {
     outcome: 'published',
     reports: [{ write: 'secret', outcome: 'landed' }],
     url: undefined,
+    notes: [],
   };
 
   const stayedLock = new PublishReleaseError({
@@ -201,7 +205,13 @@ describe('the redaction of a publish run', () => {
       'the preview',
       runDryRun(
         redacting,
-        Effect.succeed({ outcome: 'clear', url: undefined, writes: ['secret'], digest: 'd' }),
+        Effect.succeed({
+          outcome: 'clear',
+          url: undefined,
+          notes: [],
+          writes: ['secret'],
+          digest: 'd',
+        }),
       ),
     ],
     ['the problems of a preview', runDryRun(redacting, Effect.succeed(stopped(secretProblem)))],

@@ -45,6 +45,7 @@ const makeFixture = (problems: Problem[] = []) => {
     findRead: () => ({ file: { path: readPath, sha256: readDigest }, name: 'the read' }),
     loadWrites: (plan) => Effect.succeed(plan),
     findUrl: () => url,
+    findNotes: () => [],
     lockFolder: 'fake',
     findLock: () => ({
       id: 'target-1',
@@ -101,7 +102,14 @@ describe('previewPlan', () => {
         withGh(refuseGh),
       );
 
-      expect(preview).toEqual({ outcome: 'clear', url, writes: ['first'], digest: planDigest });
+      expect(preview).toEqual({
+        outcome: 'clear',
+        url,
+        notes: [],
+        writes: ['first'],
+        digest: planDigest,
+      });
+
       expect(fixture.sent).toEqual([]);
     }),
   );
@@ -135,6 +143,7 @@ describe('publishPlan', () => {
           outcome: 'published',
           reports: [{ write: 'first', outcome: 'landed' }],
           url,
+          notes: [],
         }),
       );
 

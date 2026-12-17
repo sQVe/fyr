@@ -53,7 +53,7 @@ export { findResultTag } from './result.ts';
 export type { ResultTag } from './result.ts';
 export { WriteNotSentError } from './send.ts';
 
-export type { PublishServices, ReadError, SendResult, WriteSender, Writer } from './send.ts';
+export type { PublishServices, ReadError, WriteSender, Writer } from './send.ts';
 
 export { checkHeadTarget, describeProblems, drift, findState } from './targets.ts';
 export type { Drift, Problem, StopProblem, WriteState } from './targets.ts';
@@ -69,7 +69,7 @@ export interface Preview<Write> {
   repository?: string;
   // `undefined` before the pull request exists.
   url: string | undefined;
-  notes?: string[];
+  notes: string[];
   writes: Write[];
   digest: string;
 }
@@ -77,7 +77,7 @@ export interface Preview<Write> {
 export type PreviewResult<Write> = ({ outcome: 'clear' } & Preview<Write>) | Stopped;
 
 // A publish that sent a write reports every write of the plan, and the URL of the pull request.
-export type SentResult<Write> = SendResult<Write> & { url: string | undefined; notes?: string[] };
+export type SentResult<Write> = SendResult<Write> & { url: string | undefined; notes: string[] };
 
 // `stopped` sent nothing.
 export type PublishResult<Write> = Stopped | SentResult<Write>;
@@ -103,7 +103,7 @@ export interface PublishCommand<Plan, Planned, Write, Live> {
   // The repository that a preview names.
   findRepository?: (planned: Planned) => string;
   // Extra lines that a preview and a publish report print.
-  findNotes?: (planned: Planned, live: Live) => string[];
+  findNotes: (planned: Planned, live: Live) => string[];
   // The folder of the command's locks in the Git common folder. No two commands share one.
   lockFolder: string;
   findLock: (planned: Planned) => { id: string; describeHolder: (holder: number) => string };
@@ -159,13 +159,13 @@ export const previewPlan: <Plan, Planned, Write, Live>(
     }
 
     const repository = command.findRepository?.(planned);
-    const notes = command.findNotes?.(planned, preflight.live);
+    const notes = command.findNotes(planned, preflight.live);
 
     return {
       outcome: 'clear' as const,
       ...(repository === undefined ? {} : { repository }),
       url: command.findUrl(planned, preflight.live),
-      ...(notes === undefined ? {} : { notes }),
+      notes,
       writes: preflight.writes,
       digest: file.digest,
     };
@@ -203,13 +203,9 @@ const sendPlanned = Effect.fn('sendPlanned')(function* <Plan, Planned, Write, Li
   command: PublishCommand<Plan, Planned, Write, Live>,
 ): Effect.fn.Return<SentResult<Write>, ReadError, PublishServices> {
   const sent = yield* sendWrites(writes, command.makeSender(planned, live));
-  const notes = command.findNotes?.(planned, live);
+  const notes = command.findNotes(planned, live);
 
-  return {
-    ...sent,
-    url: command.findUrl(planned, live),
-    ...(notes === undefined ? {} : { notes }),
-  };
+  return { ...sent, url: command.findUrl(planned, live), notes };
 });
 
 // Publishes the plan file that has `digest`, which is the one that was previewed. Each command has
