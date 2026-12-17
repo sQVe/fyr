@@ -182,10 +182,10 @@ const splitRepository = ({ repository }: PublishPlan): Repository => {
 };
 
 // The files only inform the reviewer, so a read of the base that fails never stops the publish.
-// The read names the repository that `readLive` checked, since gh can switch repository between
+// The read names the repository and host that `readLive` checked, since gh can switch both between
 // two calls.
-const checkVerificationFiles = (plan: PublishPlan, base: string) =>
-  readBranchHead(splitRepository(plan), base).pipe(
+const checkVerificationFiles = (plan: PublishPlan, repositoryUrl: string, base: string) =>
+  readBranchHead(new URL(repositoryUrl).host, splitRepository(plan), base).pipe(
     Effect.flatMap((baseHead) => readVerificationFiles({ base, baseHead, head: plan.head })),
     Effect.catchTags({
       GhCommandError: ({ message }) => failedBaseRead(base, message),
@@ -241,8 +241,8 @@ export const checkPublish = Effect.fn('checkPublish')(function* (
 
   // An open pull request can target another base than the plan names.
   const base = pullRequest?.baseRefName ?? plan.base;
-  const verificationFiles = yield* checkVerificationFiles(plan, base);
   const { repositoryUrl } = live;
+  const verificationFiles = yield* checkVerificationFiles(plan, repositoryUrl, base);
   const publishTarget = { ...target, repositoryUrl, url: pullRequest?.url, verificationFiles };
 
   return { outcome: 'clear', writes, live: publishTarget };

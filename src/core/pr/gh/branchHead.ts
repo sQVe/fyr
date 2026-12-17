@@ -32,8 +32,10 @@ const decodeBranchHead = decodeGhResponse(
 const parseBranchHead = (output: string): Result.Result<string | undefined, GhResponseError> =>
   Result.map(decodeBranchHead(output), ({ data }) => data.repository.ref?.target.oid);
 
-// The commit that a branch of `repository` is at.
+// The commit that a branch of `repository` on the GitHub `host` is at. Without `--hostname`, gh picks
+// its host again for every call.
 export const readBranchHead = (
+  host: string,
   repository: Repository,
   branch: string,
 ): GhRead<string | undefined> =>
@@ -41,6 +43,8 @@ export const readBranchHead = (
     [
       'api',
       'graphql',
+      '--hostname',
+      host,
       ...nameRepository(repository),
       '-f',
       `ref=refs/heads/${branch}`,

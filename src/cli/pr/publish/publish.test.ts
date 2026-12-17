@@ -784,6 +784,22 @@ describe('fyr pr publish verification file alerts', () => {
     }),
   );
 
+  it.effect('reports unknown verification files when GitHub answers with no commit ID', () =>
+    Effect.gen(function* () {
+      const world = makePublishWorld();
+
+      world.gitHub.findBranchHead = () => 'main';
+
+      const previewed = yield* preview(world, yield* writePublishPlan(world));
+
+      expect(previewed.exitCode).toBe(0);
+
+      expect(previewed.stdout).toMatch(
+        /Verification files: unknown \(could not read main on GitHub: .+\)\nPush: planned/u,
+      );
+    }),
+  );
+
   it.effect('names no verification files when a halted publish sent nothing', () =>
     Effect.gen(function* () {
       const world = makePublishWorld();
